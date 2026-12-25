@@ -8,6 +8,7 @@ import { Block, Cancel, CheckCircle, PlayerStop, Robot, Terminal } from '../icon
 import { DisclosureChevron } from '../common/Disclosure';
 import { useNotify } from '../../hooks/useNotify';
 import { formatBytes, formatTokens, timeAgo } from '../../utils/format';
+import { backgroundHeaders } from '../../utils/hosts';
 import { serverNow } from '../../utils/serverClock';
 import type { BackgroundTaskRow } from './backgroundTasks';
 import { radius } from '@tingly/ui/theme/radius';
@@ -199,7 +200,8 @@ function CommandDetail({ sessionId, task, running }: { sessionId: string; task: 
     useEffect(() => {
         if (!task.outputFile || snapshot) return;
         let live = true;
-        const load = () => unwrap(api.GET('/api/v1/projects/threads/{id}/tasks/{task_id}/output', {
+        const load = (background = false) => unwrap(api.GET('/api/v1/projects/threads/{id}/tasks/{task_id}/output', {
+            headers: background ? backgroundHeaders(sessionId) : undefined,
             params: { path: { id: sessionId, task_id: task.taskId }, query: { tail: OUTPUT_TAIL } },
         }))
             .then((o) => {
@@ -210,7 +212,7 @@ function CommandDetail({ sessionId, task, running }: { sessionId: string; task: 
             })
             .catch(() => live && setMissing(true));
         void load();
-        const id = running ? setInterval(load, OUTPUT_REFRESH_MS) : undefined;
+        const id = running ? setInterval(() => void load(true), OUTPUT_REFRESH_MS) : undefined;
         return () => {
             live = false;
             if (id) clearInterval(id);

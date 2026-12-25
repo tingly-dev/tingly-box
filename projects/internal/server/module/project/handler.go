@@ -23,6 +23,8 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	rt "github.com/tingly-dev/tingly-box/projects/internal/project"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module/apierr"
 	"github.com/tingly-dev/tingly-box/sandbox"
@@ -78,7 +80,11 @@ type CreateProjectRequest struct {
 	// Path is the folder to open for type folder: it must exist, and the
 	// folder's project is returned when it already has one.
 	Path string `json:"path,omitempty"`
-	Goal string `json:"goal,omitempty"`
+	// NewGroup, for type folder, adds another group for the folder even when
+	// it has one, so the same directory can be managed apart; Name names it
+	// (default "<folder> (N)"). Without it the folder's group is returned.
+	NewGroup bool   `json:"new_group,omitempty"`
+	Goal     string `json:"goal,omitempty"`
 	// Repos are local repository paths; each thread branches from the
 	// repository's current branch.
 	Repos           []string            `json:"repos,omitempty"`
@@ -96,9 +102,22 @@ type ProjectDefaultsResponse struct {
 	Builtin  db.Project `json:"builtin"`
 }
 
-// ForkProjectRequest names the fork; empty is "<source name> (fork)".
+// ForkProjectRequest names the fork (empty is "<source name> (fork)") and
+// says what it copies besides the basics. An option left out keeps what a
+// fork copied before there were options: the library and memory, not the
+// schedules.
 type ForkProjectRequest struct {
-	Name string `json:"name,omitempty"`
+	Name      string `json:"name,omitempty"`
+	Library   *bool  `json:"library,omitempty"`
+	Memory    *bool  `json:"memory,omitempty"`
+	Schedules *bool  `json:"schedules,omitempty"`
+}
+
+// ForkProjectResponse is the new project and how far its library copy is
+// (empty state when the library was not copied).
+type ForkProjectResponse struct {
+	Project     db.Project           `json:"project"`
+	LibraryCopy rt.LibraryCopyStatus `json:"library_copy"`
 }
 
 // UpdateProjectRequest changes the fields that are set.
@@ -358,12 +377,13 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithQuery("archived", "boolean", "List archived projects"),
 		swagger.WithResponseModel(ProjectListResponse{}))
 	api.POST("/projects", h.create, tag,
-		swagger.WithDescription("Create a project, or open a folder (type folder with its path; the folder's existing project is returned when there is one)"),
+		swagger.WithDescription("Create a project, or open a folder (type folder with its path; the folder's existing group is returned when there is one, unless new_group asks for another)"),
 		swagger.WithRequestModel(CreateProjectRequest{}),
 		swagger.WithResponseModel(db.Project{}))
 	api.GET("/projects/models", h.models, tag,
 		swagger.WithDescription("Models the coordinator and threads can use"),
 		swagger.WithResponseModel(ProjectModelsResponse{}))
+	h.registerProfileRoutes(api, tag)
 	api.GET("/projects/runtime", h.runtime, tag,
 		swagger.WithDescription("What threads run on: the Claude Code CLI and the gateway it is pointed at"),
 		swagger.WithResponseModel(ProjectRuntimeResponse{}))
@@ -402,7 +422,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithResponseModel(db.Project{}))
 	api.POST("/projects/:id/links/refresh", h.refreshLinks, tag,
 		swagger.WithDescription("Read the project's open issues and PRs from GitHub again now: the least recently read first, at most 20 per call. An item read under 30 seconds ago answers recent without asking GitHub, and so does every item when the project was refreshed this way under a minute ago; while GitHub's request budget is nearly used up the answer is limited. The readings arrive on the threads' events; the answer only says what happened to each item."),
-		swagger.WithResponseModel(rt.RefreshLinksResponse{}))
+		swagger.WithResponseModel(links.RefreshLinksResponse{}))
 	api.POST("/projects/:id/coordinator/recover", h.recoverCoordinator, tag,
 		swagger.WithDescription("Resolve an interrupted coordinator input; retry may repeat side effects"),
 		swagger.WithRequestModel(RecoverCoordinatorRequest{}),
@@ -422,6 +442,10 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Stop the running coordinator turn and answer a queued message in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting."),
 		swagger.WithResponseModel(ProjectDetailResponse{}),
 		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "the message is no longer waiting"}))
+	api.GET("/projects/:id/thread-model-reset", h.threadModelReset, tag,
+		swagger.WithDescription("Preview resetting worker profiles and models to follow this project."), swagger.WithResponseModel(db.ThreadModelReset{}))
+	api.POST("/projects/:id/thread-model-reset", h.threadModelReset, tag,
+		swagger.WithDescription("Confirm the preview and reset this project's workers without interrupting turns."), swagger.WithRequestModel(db.ThreadModelReset{}), swagger.WithResponseModel(db.ThreadModelReset{}))
 	api.PATCH("/projects/:id", h.update, tag,
 		swagger.WithDescription("Update project settings; pause, resume, archive, unarchive, star. A folder has no repos or thread model: setting either on a folder is a 400."),
 		swagger.WithRequestModel(UpdateProjectRequest{}),
@@ -439,18 +463,19 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.GET("/projects/:id/leftovers", h.leftovers, tag,
 		swagger.WithDescription("What a project (deleted or not) still has on disk: its own directory, its threads' worktrees and their local branches, with sizes and whether a worktree has uncommitted changes or a branch unpushed commits. Read only: Projects removes none of it; the user does, by hand, if they want."),
 		swagger.WithResponseModel(rt.ProjectLeftovers{}))
+	api.GET("/projects/:id/fork", h.forkPreview, tag,
+		swagger.WithDescription("What forking the project could copy: the library's files and size, the memory files and the schedules"),
+		swagger.WithResponseModel(rt.ForkPreview{}))
 	api.POST("/projects/:id/fork", h.fork, tag,
-		swagger.WithDescription("Fork a project into a new one: its settings, library files and memory are copied; its conversation, threads and usage are not (the fork starts like a new project). A folder cannot be forked"),
+		swagger.WithDescription("Fork a project into a new one. Its settings and composer skills are always copied, its grants (GitHub approvals, auto-start) and IM chats never; the library, memory and schedules as the request says. Its conversation, threads and usage are not (the fork starts like a new project). The library is copied in the background: follow it at GET /projects/{id}/library/copy. A folder cannot be forked"),
 		swagger.WithRequestModel(ForkProjectRequest{}),
-		swagger.WithResponseModel(db.Project{}))
+		swagger.WithResponseModel(ForkProjectResponse{}))
+	api.GET("/projects/:id/library/copy", h.libraryCopy, tag,
+		swagger.WithDescription("How far a fork's library copy is; an empty state when no copy runs or ran since the server started"),
+		swagger.WithResponseModel(rt.LibraryCopyStatus{}))
 
-	api.GET("/projects/events", h.allEvents, tag,
-		swagger.WithDescription("Server-sent events for every project, for the sidebar and lists: project, thread and coordinator frames only. Transcript entries (thread_event) and streamed coordinator text are not sent here; subscribe to /projects/{id}/events for those"),
-		swagger.WithResponseModel(rt.Event{}))
-	api.GET("/projects/:id/events", h.events, tag,
-		swagger.WithDescription("Server-sent events for one project: message_delta (streamed coordinator text), thread, thread_event (a main thread's are the project conversation), project, coordinator"),
-		swagger.WithQuery("clip", "boolean", "Send transcript entries the way GET /projects/threads/{id}/events?clip=true reads them: long tool output and input cut and marked clipped"),
-		swagger.WithResponseModel(rt.Event{}))
+	api.GET("/projects/events", h.events, tag,
+		swagger.WithDescription("WebSocket for workspace and project events. Send {project, watch} to subscribe or unsubscribe. An empty project selects workspace notifications."))
 
 	api.GET("/projects/:id/skill-sources", h.skillSources, tag,
 		swagger.WithDescription("The places the composer reads skills from for this project (its own folders, its repository, the user's home), whether each is on and how many skills it holds"),
@@ -616,13 +641,13 @@ func (h *Handler) create(c *gin.Context) {
 		apierr.BadRequest(c, "directory settings do not apply to a folder")
 		return
 	}
-	p, err := h.svc.Create(c.Request.Context(), rt.NewProjectSpec{Type: req.Type, Name: req.Name, Goal: req.Goal, Repos: req.Repos, Path: req.Path, Directories: req.Directories, PrimaryRepoPath: req.PrimaryRepoPath})
+	p, err := h.svc.Create(c.Request.Context(), rt.NewProjectSpec{Type: req.Type, Name: req.Name, Goal: req.Goal, Repos: req.Repos, Path: req.Path, NewGroup: req.NewGroup, Directories: req.Directories, PrimaryRepoPath: req.PrimaryRepoPath})
 	if err != nil {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
 	status := http.StatusCreated
-	if p.Type == db.ProjectFolder {
+	if p.Type == db.ProjectFolder && !req.NewGroup {
 		// Opening a folder returns its project, new or not.
 		status = http.StatusOK
 	}
@@ -639,7 +664,20 @@ func (h *Handler) refreshLinks(c *gin.Context) {
 		apierr.Store(c, err, "project")
 		return
 	}
-	c.JSON(http.StatusOK, rt.RefreshLinksResponse{Results: results})
+	c.JSON(http.StatusOK, links.RefreshLinksResponse{Results: results})
+}
+
+func (h *Handler) forkPreview(c *gin.Context) {
+	out, err := h.svc.ForkPreview(c.Param("id"))
+	if err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			apierr.Store(c, err, "project")
+			return
+		}
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, out)
 }
 
 // readRemotes reads the remote web page of the project's Git directories
@@ -669,7 +707,7 @@ func (h *Handler) readRemotes(c *gin.Context) {
 		slots <- struct{}{}
 		go func() {
 			defer func() { <-slots; wg.Done() }()
-			urls[i] = rt.RemoteURL(c.Request.Context(), path)
+			urls[i] = gitcli.RemoteURL(c.Request.Context(), path)
 		}()
 	}
 	wg.Wait()
@@ -704,7 +742,18 @@ func (h *Handler) fork(c *gin.Context) {
 	if !apierr.Bind(c, &req) {
 		return
 	}
-	fork, err := h.svc.Fork(c.Param("id"), req.Name)
+	on := func(b *bool, def bool) bool {
+		if b == nil {
+			return def
+		}
+		return *b
+	}
+	fork, err := h.svc.Fork(c.Param("id"), rt.ForkOptions{
+		Name:      req.Name,
+		Library:   on(req.Library, true),
+		Memory:    on(req.Memory, true),
+		Schedules: on(req.Schedules, false),
+	})
 	if err != nil {
 		// An unknown project is 404; everything else (a folder, a failed
 		// copy) is the caller's mistake in words.
@@ -715,7 +764,15 @@ func (h *Handler) fork(c *gin.Context) {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
-	c.JSON(http.StatusCreated, projectView(*fork))
+	c.JSON(http.StatusCreated, ForkProjectResponse{Project: projectView(*fork), LibraryCopy: h.svc.LibraryCopyStatus(fork.ID)})
+}
+
+func (h *Handler) libraryCopy(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	c.JSON(http.StatusOK, h.svc.LibraryCopyStatus(p.ID))
 }
 
 func defaultsView(p *db.Project) db.Project {
@@ -724,6 +781,9 @@ func defaultsView(p *db.Project) db.Project {
 	if v.GitHubAuto == nil {
 		v.GitHubAuto = []string{}
 	}
+	// Like a project, the defaults answer the effective config.
+	cfg := db.ParseProjectConfig(v.ConfigJSON)
+	v.Config = &cfg
 	return v
 }
 
@@ -745,8 +805,12 @@ func (h *Handler) updateDefaults(c *gin.Context) {
 	}
 	if req.Name != nil || req.Goal != nil || req.Instructions != nil || req.Repos != nil || req.Directories != nil ||
 		req.PrimaryRepoPath != nil || req.PrimaryDirectoryMode != nil || req.DisableWorktree != nil ||
-		req.ThreadGitHubAccess != nil || req.Starred != nil || req.Paused != nil || req.Archived != nil || req.Config != nil {
+		req.ThreadGitHubAccess != nil || req.Starred != nil || req.Paused != nil || req.Archived != nil {
 		apierr.BadRequest(c, "only settings that carry over to new projects can be defaults")
+		return
+	}
+	if req.Config != nil && req.Config.ProjectFiles != nil {
+		apierr.BadRequest(c, "project_files is granted per project (it reads this project's directories) and cannot be a default")
 		return
 	}
 	h.updateMu.Lock()
@@ -823,7 +887,7 @@ func (h *Handler) inspectRepo(c *gin.Context) {
 		c.JSON(http.StatusOK, InspectRepoResponse{Error: err.Error()})
 		return
 	}
-	info, err := rt.InspectRepo(c.Request.Context(), repos[0].Path)
+	info, err := gitcli.InspectRepo(c.Request.Context(), repos[0].Path)
 	if err != nil {
 		c.JSON(http.StatusOK, InspectRepoResponse{Error: err.Error()})
 		return
@@ -960,6 +1024,49 @@ func (h *Handler) get(c *gin.Context) {
 	}
 	busy := h.svc.Coordinator.Busy(p.ID)
 	c.JSON(http.StatusOK, ProjectDetailResponse{Project: projectView(*p), Threads: threads, Counts: db.CountsOf(m), CoordinatorBusy: busy, CoordinatorInsertable: h.svc.Coordinator.Insertable(p.ID), CoordinatorRecovery: recovery, Coordinator: coordinator, CoordinatorQueued: len(queue), CoordinatorQueue: queue, GitHubRepos: rt.GitHubRepos(p)})
+}
+
+func (h *Handler) threadModelReset(c *gin.Context) {
+	var confirm *db.ThreadModelReset
+	if c.Request.Method == http.MethodPost {
+		confirm = new(db.ThreadModelReset)
+		if !apierr.Bind(c, confirm) {
+			return
+		}
+	}
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	if p.Type != db.ProjectProject || p.ArchivedAt != nil {
+		apierr.Message(c, http.StatusForbidden, "only active projects can reset thread models")
+		return
+	}
+	if confirm != nil {
+		l, available := h.svc.Host.(rt.Launcher)
+		if !available && p.ThreadProfile != "" {
+			apierr.BadRequest(c, "profile unavailable")
+			return
+		}
+		if available && (p.ThreadProfile != "" || p.ThreadModel != "") {
+			if err := l.CheckLaunch(c.Request.Context(), p.ThreadProfile, p.ThreadModel); err != nil {
+				apierr.BadRequest(c, err.Error())
+				return
+			}
+		}
+	}
+	result, err := h.svc.Threads.ResetThreadModels(p.ID, confirm)
+	if errors.Is(err, db.ErrResetChanged) {
+		apierr.Message(c, http.StatusConflict, err.Error())
+		return
+	}
+	if err != nil {
+		apierr.Store(c, err, "project")
+		return
+	}
+	c.JSON(http.StatusOK, result)
 }
 
 func (h *Handler) update(c *gin.Context) {
@@ -1243,11 +1350,11 @@ func (h *Handler) applySettings(ctx context.Context, p *db.Project, req UpdatePr
 	}
 	if req.ThreadGitHubAccess != nil {
 		switch *req.ThreadGitHubAccess {
-		case rt.GitHubAsk:
+		case links.GitHubAsk:
 			p.GitHubAuto = []string{}
-		case rt.GitHubAllow:
-			if !slices.Contains(p.GitHubAuto, rt.GitHubPublish) {
-				p.GitHubAuto = append(slices.Clone(p.GitHubAuto), rt.GitHubPublish)
+		case links.GitHubAllow:
+			if !slices.Contains(p.GitHubAuto, links.GitHubPublish) {
+				p.GitHubAuto = append(slices.Clone(p.GitHubAuto), links.GitHubPublish)
 			}
 		default:
 			return http.StatusBadRequest, "unknown GitHub access"
@@ -1257,7 +1364,7 @@ func (h *Handler) applySettings(ctx context.Context, p *db.Project, req UpdatePr
 	if req.GitHubAuto != nil {
 		auto := []string{}
 		for _, g := range *req.GitHubAuto {
-			if !slices.Contains(rt.GitHubGroups, g) {
+			if !slices.Contains(links.GitHubGroups, g) {
 				return http.StatusBadRequest, "unknown GitHub group " + g
 			}
 			if !slices.Contains(auto, g) {
@@ -1343,49 +1450,6 @@ func (h *Handler) leftovers(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, r)
-}
-
-func (h *Handler) events(c *gin.Context) {
-	p, ok := h.project(c)
-	if !ok {
-		return
-	}
-	h.stream(c, p.ID)
-}
-
-func (h *Handler) allEvents(c *gin.Context) { h.stream(c, rt.AllProjects) }
-
-func (h *Handler) stream(c *gin.Context, key string) {
-	subscribe := h.svc.Hub.Subscribe
-	if clip, _ := strconv.ParseBool(c.Query("clip")); clip {
-		subscribe = h.svc.Hub.SubscribeClipped
-	}
-	ch, cancel := subscribe(key)
-	defer cancel()
-	w := c.Writer
-	// A stream outlives the server's WriteTimeout; cut at it, every page
-	// would reconnect and re-fetch everything it shows.
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("X-Accel-Buffering", "no")
-	w.WriteHeader(http.StatusOK)
-	fmt.Fprint(w, ": connected\n\n")
-	w.Flush()
-	ping := time.NewTicker(20 * time.Second)
-	defer ping.Stop()
-	for {
-		select {
-		case <-c.Request.Context().Done():
-			return
-		case b := <-ch:
-			fmt.Fprintf(w, "data: %s\n\n", b)
-			w.Flush()
-		case <-ping.C:
-			fmt.Fprint(w, ": ping\n\n")
-			w.Flush()
-		}
-	}
 }
 
 func (h *Handler) skillSources(c *gin.Context) {

@@ -14,7 +14,7 @@ Audit date: 2026-10-01. LOC are non-test Go lines unless noted. Items marked
 
 | Problem | Evidence |
 |---|---|
-| `internal/server/config` (7.6k LOC) does not depend on `server` but is a core dependency of the repo | 35 non-test files outside `internal/server/` import it: command, protocolserver, usecase, agent, dataio, protocoltest, mcp, tbclient, app, appconfig, middleware, probe, vision |
+| `internal/server/config` (7.6k LOC) does not depend on `server` but is a core dependency of the repo | 35 non-test files outside `internal/server/` import it: command, protocolserver, usecase, agent, dataio, protocoltest, mcp, (tbclient, removed 2026-12), app, appconfig, middleware, probe, vision |
 | It mixes six concerns | core config + watcher; routing rules; providers/profiles/scenarios; guardrails/enterprise settings; client-config writers (`apply_config_*`, ~2k LOC); migration (`migration.go`) |
 | `Server` is a ~60-field god-struct | `internal/server/server.go` |
 | No common module contract | `RegisterRoutes` has 5+ signatures; ad hoc constructors and auth-middleware plumbing |

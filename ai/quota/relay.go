@@ -10,7 +10,7 @@ import (
 
 // A tingly-box can be the upstream of another: an edge points a provider at a
 // central box's /tingly/<scenario>. The central box relays its quota as one
-// ProviderUsage, which the edge's tingly_box fetcher stores as is. Display
+// ProviderUsage, dated by its oldest reading. Display
 // only. See .design/quota-relay.md.
 
 // RelayUsage merges upstream providers into one ProviderUsage, labelling each
@@ -36,11 +36,12 @@ func RelayUsage(upstreams []*ProviderUsage) *ProviderUsage {
 		if len(windows) == 0 {
 			continue
 		}
+		readAt := up.readingTime()
 		freshness := up.Verdict()
 		if freshness != FreshnessFresh {
 			lastKnown = append(lastKnown, windows...)
-			if lastKnownFetched.IsZero() || up.FetchedAt.Before(lastKnownFetched) {
-				lastKnownFetched = up.FetchedAt
+			if lastKnownFetched.IsZero() || readAt.Before(lastKnownFetched) {
+				lastKnownFetched = readAt
 			}
 			if worst != FreshnessUnauthorized {
 				worst = freshness
@@ -51,8 +52,8 @@ func RelayUsage(upstreams []*ProviderUsage) *ProviderUsage {
 			continue
 		}
 		out.Windows = append(out.Windows, windows...)
-		if out.FetchedAt.IsZero() || up.FetchedAt.Before(out.FetchedAt) {
-			out.FetchedAt = up.FetchedAt // the oldest reading dates the relay
+		if out.FetchedAt.IsZero() || readAt.Before(out.FetchedAt) {
+			out.FetchedAt = readAt // the oldest reading dates the relay
 		}
 	}
 	if len(out.Windows) == 0 && len(lastKnown) > 0 {

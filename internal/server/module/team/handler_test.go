@@ -82,7 +82,7 @@ func TestHandler_TeamLifecycle(t *testing.T) {
 	if list.Code != http.StatusOK {
 		t.Fatalf("list status = %d: %s", list.Code, list.Body.String())
 	}
-	var listed ListResponse
+	var listed TeamListResponse
 	if err := json.Unmarshal(list.Body.Bytes(), &listed); err != nil {
 		t.Fatal(err)
 	}

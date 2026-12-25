@@ -236,9 +236,7 @@ func (m *Manager) annotate(usage *ProviderUsage) {
 
 // QuotaHistory returns stored snapshots without contacting upstream providers.
 func (m *Manager) QuotaHistory(ctx context.Context, query HistoryQuery) ([]*ProviderUsage, error) {
-	historyStore, ok := m.store.(interface {
-		History(context.Context, HistoryQuery) ([]*ProviderUsage, error)
-	})
+	historyStore, ok := m.store.(HistoryStore)
 	if !ok {
 		return nil, errors.New("quota store does not support history")
 	}
@@ -416,7 +414,7 @@ func (m *Manager) fetchProviderQuota(ctx context.Context, provider *typ.Provider
 // it, and returns what is now stored.
 //
 // A failure is not stored over the last reading: the store keeps the readings
-// and only swaps in the error (see GormStore.Save), so what comes back for a
+// and only swaps in the error (see LatestAfterSave), so what comes back for a
 // failed fetch is the stored record — the last successful reading, FetchedAt
 // still that success's time, LastError saying the latest attempt failed.
 func (m *Manager) saveUsage(ctx context.Context, log *logrus.Entry, uuid string, usage *ProviderUsage, auto bool) *ProviderUsage {

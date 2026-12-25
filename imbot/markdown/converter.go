@@ -2,6 +2,7 @@ package markdown
 
 import (
 	"strings"
+	"unicode/utf8"
 )
 
 // ConvertResult holds the result of markdown conversion
@@ -137,16 +138,23 @@ func determineChunks(text string, offsets []int, newlines []int, maxLen int) []c
 			}
 		}
 
-		// If no newline works, hard split at UTF-16 boundary
+		// If no newline works, hard split at the last rune boundary within
+		// the budget. offsets[i] is the UTF-16 length of text[:i], so the
+		// first rune start past the budget ends a chunk that is too long;
+		// the rune start before it is the split (never mid-rune).
 		if bestSplit == start {
 			for i := start + 1; i <= len(text); i++ {
 				if offsets[i] > budget {
 					bestSplit = i - 1
+					for bestSplit > start && !utf8.RuneStart(text[bestSplit]) {
+						bestSplit--
+					}
 					break
 				}
 			}
 			if bestSplit == start {
-				bestSplit = start + 1 // Force progress
+				_, size := utf8.DecodeRuneInString(text[start:])
+				bestSplit = start + size // Force progress by one whole rune
 			}
 		}
 

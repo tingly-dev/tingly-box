@@ -9,9 +9,9 @@ The two entry points answer different user questions:
 
 Primary frontend files:
 
-- `frontend/src/pages/DashboardPage.tsx`
+- `frontend/src/features/dashboard/DashboardPage.tsx`
 - `frontend/src/pages/UserUsagePage.tsx`
-- `frontend/src/components/dashboard/`
+- `frontend/src/features/dashboard/`
 
 Primary backend files:
 
@@ -27,7 +27,7 @@ Route: `/dashboard/:timeRange`, where `timeRange ∈ today | yesterday | 3d | 7d
 
 `today` and `yesterday` are hourly views backed by minute-level time series. The other ranges are daily views.
 
-The range is picked with the shared segmented `TimeRangeControl` (`components/TimeRangeControl.tsx`): `Today | 7D | 30D` are one click away and `Yesterday | 3D | 90D` sit behind a trailing **More** segment, which shows the chosen range ("90D ▾") while one of them is active. Team Usage uses the same control and the same ranges (`components/dashboard/usageRanges.ts`); Quota History and Guardrails History use the control with their own presets and no More. The filter selects beside it share its 36px height and the 8px input radius.
+The range is picked with the shared segmented `TimeRangeControl` (`components/TimeRangeControl.tsx`): `Today | 7D | 30D` are one click away and `Yesterday | 3D | 90D` sit behind a trailing **More** segment, which shows the chosen range ("90D ▾") while one of them is active. Team Usage uses the same control and the same ranges (`features/dashboard/usageRanges.ts`); Quota History and Guardrails History use the control with their own presets and no More. The filter selects beside it share its 36px height and the 8px input radius.
 
 Four global filters (Agent, Provider, Model, Account) apply to the stat cards, chart, request view, performance card, activity heatmap, and Usage by Model table:
 
@@ -102,7 +102,7 @@ The other dimensions use a two-stage drill-down:
    - By provider: every provider with usage in range (roster is stats-driven, from `group_by=provider`).
 
    Model and provider rosters have no "registered" concept, so unused ones simply don't appear — unlike the account roster, which keeps registered-but-unused identities visible.
-2. **Selected roster item detail** — identity context, four summary metrics, and the complementary breakdown table: model breakdown for a selected account; account breakdown for a selected model or provider. All three breakdown directions render through one shared `RosterBreakdownTable` component (`frontend/src/components/dashboard/RosterAxis.tsx`) — only the identity column(s), row key, and empty-state copy differ per direction.
+2. **Selected roster item detail** — identity context, four summary metrics, and the complementary breakdown table: model breakdown for a selected account; account breakdown for a selected model or provider. All three breakdown directions render through one shared `RosterBreakdownTable` component (`frontend/src/features/dashboard/RosterAxis.tsx`) — only the identity column(s), row key, and empty-state copy differ per direction.
 
 Selecting a row updates the second stage and scrolls it into view. The tables remain full width so Cache/Input/Output values can be compared as columns instead of being compressed into prose or progress bars.
 
@@ -149,7 +149,7 @@ Because Input contains writes, a write correctly counts as a miss. The helper `g
 
 ### Low-cache annotation on the token trend charts
 
-The Summary trend (`DailyChart` / `HourlyChart`) highlights buckets whose cache hit rate is poor, so a dip is visible without hovering every bar. The rules live in `frontend/src/components/dashboard/TokenHistoryChart/lowCache.ts`; the charts, the tooltip and the summary chip all read that one module.
+The Summary trend (`DailyChart` / `HourlyChart`) highlights buckets whose cache hit rate is poor, so a dip is visible without hovering every bar. The rules live in `frontend/src/features/dashboard/TokenHistoryChart/lowCache.ts`; the charts, the tooltip and the summary chip all read that one module.
 
 A bucket is **low cache** only when every condition holds:
 
@@ -365,7 +365,7 @@ Dashboard preserves its existing display conventions:
 
 `loadRosters` fetches the token roster, `group_by=team_user` stats, `group_by=model` stats, and `group_by=provider` stats concurrently — all four, regardless of which axis is currently toggled on. It synthesizes the primary `admin` account, filters `admin` out of sharing-key metadata, then maps every registered identity to a `UserUsageRow`. This roster fetch stays page-specific (not part of the shared hook below) because how each roster is fetched genuinely differs: the account roster is left-joined against registered tokens, model/provider rosters are pure stats reads.
 
-Everything downstream of "here is a roster array" — search, sort, pagination, selection (with fallback to the first visible row when the current selection is filtered out or the roster changes), and the race-guarded load of that selection's "detail" data — is identical across axes and is driven by one shared hook, `useRosterAxis` (`frontend/src/components/dashboard/RosterAxis.tsx`), called once per axis:
+Everything downstream of "here is a roster array" — search, sort, pagination, selection (with fallback to the first visible row when the current selection is filtered out or the roster changes), and the race-guarded load of that selection's "detail" data — is identical across axes and is driven by one shared hook, `useRosterAxis` (`frontend/src/features/dashboard/RosterAxis.tsx`), called once per axis:
 
 ```ts
 const accountAxis = useRosterAxis({ roster: rows, getKey: accountKey, loadDetail: fetchModelsForAccount, ... })
@@ -411,7 +411,7 @@ The identity title/subtitle/status-chip block is factored into its own `RosterDe
 
 Four summary cells below it show Input, Output, Cache Read, and Cache Hit Rate, sourced from whichever roster row is selected on the active axis. Cache Write is annotated beneath Input because it is a subset.
 
-The breakdown table below that adds the complementary identity column(s) — Provider + Model for an account's model breakdown, a single User column (display name over the raw `user_id`, resolved from the token roster when known) for a model's or provider's account breakdown — then uses the same shared metric sequence as the roster table. All three directions render through one shared `RosterBreakdownTable` component (`components/dashboard/RosterAxis.tsx`); callers pass an `identityColumns` array (one column for accounts, two for account→model) and a `rowKey`, so the table markup exists once rather than being duplicated per direction. It requests up to 1000/500 rows respectively and does not add a second pagination control; the table body has a bounded, internally scrollable height.
+The breakdown table below that adds the complementary identity column(s) — Provider + Model for an account's model breakdown, a single User column (display name over the raw `user_id`, resolved from the token roster when known) for a model's or provider's account breakdown — then uses the same shared metric sequence as the roster table. All three directions render through one shared `RosterBreakdownTable` component (`features/dashboard/RosterAxis.tsx`); callers pass an `identityColumns` array (one column for accounts, two for account→model) and a `rowKey`, so the table markup exists once rather than being duplicated per direction. It requests up to 1000/500 rows respectively and does not add a second pagination control; the table body has a bounded, internally scrollable height.
 
 Backend model results are requested with `sort_by=total_tokens`, whose stored meaning is input + output. The displayed Total includes cache reads. If ordering must exactly follow displayed Total, sort the returned rows by `getTotalTokens()` on the client or add a distinct backend sort contract—do not silently redefine `total_tokens`.
 
@@ -425,7 +425,7 @@ The shared layer intentionally owns metric columns, not the entire table. Dashbo
 
 Team Usage's four axes (account/team/model/provider) share a genuinely identical *state* shape even though their *rendering* differs, so this file draws the line at state, not markup: it owns `MetricRow` (the common row shape), `filterAndSort`/`computeUsageSummary` (pure functions), the `useRosterAxis` hook (search/sort/page/selection/detail-load lifecycle for one axis), and `RosterBreakdownTable` (the one "which X used this Y" table shape, parameterized by identity columns). It does not know about accounts, models, or providers specifically — `UserUsagePage.tsx` supplies the axis-specific `getKey`/`nameOf`/`searchText`/`loadDetail` functions and the axis-specific identity columns/headers.
 
-Exported via `components/dashboard/index.ts` like the rest of this directory's shared pieces.
+Exported via `features/dashboard/index.ts` like the rest of this directory's shared pieces.
 
 ### `usageMetricColumns.ts`
 
@@ -471,7 +471,7 @@ Loading states use skeletons rather than briefly rendering empty-state copy. Reg
 
 ## Mock data and verification
 
-Mock usage endpoints live in `frontend/src/mocks/handlers.ts`. They must include:
+Mock usage endpoints live in `frontend/src/mocks/usageHandlers.ts`. They must include:
 
 - multiple registered identities, including disabled and unused users;
 - model groups from more than one provider;
@@ -480,14 +480,14 @@ Mock usage endpoints live in `frontend/src/mocks/handlers.ts`. They must include
 
 `group_by=user` with a `model` or `provider` filter (the model/provider axes' account-breakdown queries) is mock-served by deterministically scaling/dropping the base user list per `(scope, user)` hash, where scope is `model:<name>` or `provider:<uuid>` — so different models/providers return different, sortable account mixes instead of one fixed list reused everywhere, and some accounts legitimately drop out of some scopes, exercising the "not every account used every model/provider" case. `group_by=model` and `group_by=provider` both derive from one unscaled `modelUsageBase` array in the handler — the provider branch reduces it by `provider_uuid` at request time — so there is a single source of truth for the mock figures instead of a hand-maintained sum that can drift out of sync.
 
-Shared column ordering is covered by `frontend/src/components/dashboard/usageMetricColumns.test.ts`. Cache hit and read/write formatting invariants are covered by `frontend/src/components/dashboard/cacheBreakdown.test.ts`.
+Shared column ordering is covered by `frontend/src/features/dashboard/usageMetricColumns.test.ts`. Cache hit and read/write formatting invariants are covered by `frontend/src/features/dashboard/cacheBreakdown.test.ts`.
 
 For frontend changes, verify at minimum:
 
 ```bash
 pnpm -C frontend exec vitest run \
-  src/components/dashboard/usageMetricColumns.test.ts \
-  src/components/dashboard/cacheBreakdown.test.ts
+  src/features/dashboard/usageMetricColumns.test.ts \
+  src/features/dashboard/cacheBreakdown.test.ts
 pnpm -C frontend exec oxlint <changed-files>
 pnpm -C frontend build
 ```
@@ -511,7 +511,7 @@ Use the repository `ui-preview` workflow to inspect:
 - Keep the account roster metadata-driven (left-joined against `listAPITokens`); the model roster is stats-driven and has no equivalent registered/unused concept.
 - Filter a single model by provider + model together, never model name alone — names can collide across providers. A single provider has no such collision risk and filters by `provider_uuid` alone.
 - Keep each axis's search/sort/pagination state independent; a filter typed on one axis must not silently apply to another.
-- A new roster axis (e.g. by scenario) should be built on the shared `useRosterAxis` hook and `RosterBreakdownTable` component (`components/dashboard/RosterAxis.tsx`) rather than re-implementing the search/sort/page/selection/detail-load lifecycle or the breakdown table markup per axis.
+- A new roster axis (e.g. by scenario) should be built on the shared `useRosterAxis` hook and `RosterBreakdownTable` component (`features/dashboard/RosterAxis.tsx`) rather than re-implementing the search/sort/page/selection/detail-load lifecycle or the breakdown table markup per axis.
 - Never hand-derive one mock aggregation from another (e.g. provider sums from per-model figures) as a separately maintained literal — compute it from the one source array at request time.
 - Parse `YYYY-MM-DD` as local midnight (`new Date(\`${date}T00:00:00\`)`), not bare UTC-parsed dates.
 - `usage_daily` has no scenario/rule/status dimension; scenario lives in `usage_daily_scenario` (no provider/model/user), and rule/status/team filters or scenario combined with provider/model/user require raw scans unless the aggregate schema is extended. See `usage-dashboard-db-cost.md` for why scenario is not a `usage_daily` dimension.

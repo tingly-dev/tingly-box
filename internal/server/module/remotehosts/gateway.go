@@ -10,7 +10,6 @@ package remotehosts
 // else goes on to this box's Projects unchanged.
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -22,10 +21,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/coder/websocket/wsjson"
 	"github.com/gin-gonic/gin"
 
 	"github.com/tingly-dev/tingly-box/internal/remotehost"
-	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
+	"github.com/tingly-dev/tingly-box/projects"
 )
 
 // Origin is where a merged list's entry comes from; absent for this box's.
@@ -45,33 +45,11 @@ var paramSeg = regexp.MustCompile(`:([A-Za-z0-9_]+)`)
 
 // Gateway is the middleware Projects' routes run after user auth.
 func (h *Handler) Gateway(c *gin.Context) {
-	if h.enabled == nil || !h.enabled() || h.mgr == nil {
+	if !h.projectsOn() || h.mgr == nil {
 		c.Next()
 		return
 	}
-	h.mgr.StartEnabled()
-	host, remotePath, err := target(c.Request)
-	if err != nil {
-		apierr.Message(c, http.StatusBadRequest, err.Error())
-		c.Abort()
-		return
-	}
-	if host != "" {
-		// Only Projects' own routes reach here (the gateway sits on their
-		// group); each must be classified, and only forwardable ones go out.
-		class := projectsRoutes[c.Request.Method+" "+routePattern(c.FullPath())]
-		if class != routeRewrite && class != routePlain {
-			apierr.Message(c, http.StatusForbidden, "this route is not open to remote hosts")
-			c.Abort()
-			return
-		}
-		if _, err := h.mgr.Status(host); err != nil {
-			apierr.Message(c, http.StatusNotFound, "remote host not found")
-			c.Abort()
-			return
-		}
-		h.forward(c, host, remotePath, class)
-		c.Abort()
+	if h.dispatch(c, h.projects) {
 		return
 	}
 	r := c.Request
@@ -82,12 +60,18 @@ func (h *Handler) Gateway(c *gin.Context) {
 				h.mergeList(c, "projects")
 				return
 			}
+		case "/api/v1/projects/bookmarks":
+			if !r.URL.Query().Has("project") && !r.URL.Query().Has("thread") && c.Query("local") != "true" {
+				h.mergeList(c, "bookmarks")
+				return
+			}
 		case threadsPrefix:
 			h.mergeList(c, "threads")
 			return
 		case "/api/v1/projects/events":
-			h.mergeEvents(c)
-			return
+			if c.Query("local") != "true" {
+				c.Set(projects.RemoteEventsKey, projects.RemoteEvents(h.relayEvents))
+			}
 		}
 	}
 	c.Next()
@@ -118,10 +102,12 @@ func target(r *http.Request) (host, remotePath string, err error) {
 	return host, strings.Join(segs, "/"), nil
 }
 
-func (h *Handler) forward(c *gin.Context, host, remotePath string, class routeClass) {
+func (h *Handler) forward(c *gin.Context, host, remotePath string, class routeClass, api *gatewayAPI) {
 	r := c.Request
 	q := r.URL.Query()
 	q.Del("host")
+	background := q.Get("_background") == "1"
+	q.Del("_background")
 	for k, vs := range q {
 		for i, v := range vs {
 			vs[i] = remotehost.StripHost(host, v)
@@ -138,35 +124,54 @@ func (h *Handler) forward(c *gin.Context, host, remotePath string, class routeCl
 				h.fail(c, remotehost.ErrBodyTooLarge)
 				return
 			}
-			raw = remotehost.StripJSON(host, raw)
+			if api.keepBody == nil || !api.keepBody(c.FullPath()) {
+				raw = remotehost.StripJSON(host, raw)
+			}
+			if api.checkBody != nil && !api.checkBody(c, host, raw) {
+				return
+			}
 			body, length = bytes.NewReader(raw), int64(len(raw))
 		} else {
 			// Uploads stream through untouched.
 			body = limited
 		}
 	}
-	resp, err := h.mgr.RoundTrip(r.Context(), host, r.Method, h.remotePath(r.Context(), host, remotePath), q.Encode(), r.Header, body, length)
+	// Passive reads (the sidebar and polls) must not wake or pin a host.
+	passive := background
+	if r.Method != http.MethodGet || !passive {
+		release, err := h.mgr.Access(r.Context(), host)
+		if err != nil {
+			h.fail(c, err)
+			return
+		}
+		defer release()
+	}
+	if api.remotePath != nil {
+		remotePath = api.remotePath(r.Context(), host, remotePath)
+	}
+	resp, err := h.mgr.RoundTrip(r.Context(), host, r.Method, remotePath, q.Encode(), r.Header, body, length)
 	if err != nil {
 		h.fail(c, err)
 		return
 	}
 	defer resp.Body.Close()
+	if api.refuse != nil && api.refuse(c, resp) {
+		return
+	}
 	ctype := resp.Header.Get("Content-Type")
 	switch {
 	case class == routePlain:
 		_ = remotehost.CopyResponse(c.Writer, resp)
-	case strings.HasPrefix(ctype, "text/event-stream"):
-		copyEvents(c.Writer, resp, host, nil)
 	case strings.HasPrefix(ctype, "application/json"):
 		raw, err := io.ReadAll(resp.Body)
 		if err != nil {
 			h.fail(c, err)
 			return
 		}
-		if r.Method == http.MethodPost && c.FullPath() == "/api/v1/projects" && resp.StatusCode/100 == 2 {
-			h.chooseCreated(host, raw)
+		if api.created != nil && resp.StatusCode/100 == 2 {
+			api.created(c, host, raw)
 		}
-		raw = remotehost.PrefixIDs(host, raw)
+		raw = api.prefix(c, host, raw)
 		for _, name := range []string{"Content-Type", "Cache-Control"} {
 			if v := resp.Header.Get(name); v != "" {
 				c.Writer.Header().Set(name, v)
@@ -207,61 +212,6 @@ func (h *Handler) chooseCreated(host string, raw []byte) {
 	}
 }
 
-// copyEvents relays an event stream, prefixing each frame's ids. keep, when
-// set, drops frames about a project it does not hold (the remote's own id).
-func copyEvents(w gin.ResponseWriter, resp *http.Response, host string, keep func(projectID string) bool) {
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("X-Accel-Buffering", "no")
-	w.WriteHeader(resp.StatusCode)
-	readEvents(resp.Body, host, keep, func(frame []byte) bool {
-		if _, err := w.Write(frame); err != nil {
-			return false
-		}
-		w.Flush()
-		return true
-	})
-}
-
-// readEvents reads SSE frames from body and hands each one, ids prefixed, to
-// emit; it stops when emit returns false or the body ends.
-func readEvents(body io.Reader, host string, keep func(string) bool, emit func([]byte) bool) {
-	sc := bufio.NewScanner(body)
-	sc.Buffer(make([]byte, 64*1024), 16<<20)
-	var frame bytes.Buffer
-	drop := false
-	for sc.Scan() {
-		line := sc.Bytes()
-		if len(line) == 0 {
-			if frame.Len() > 0 && !drop {
-				frame.WriteString("\n")
-				if !emit(frame.Bytes()) {
-					return
-				}
-			}
-			frame.Reset()
-			drop = false
-			continue
-		}
-		if data, ok := bytes.CutPrefix(line, []byte("data: ")); ok {
-			if keep != nil {
-				var ev struct {
-					ProjectID string `json:"project_id"`
-				}
-				if json.Unmarshal(data, &ev) == nil && !keep(ev.ProjectID) {
-					drop = true
-				}
-			}
-			frame.WriteString("data: ")
-			frame.Write(remotehost.PrefixIDs(host, data))
-			frame.WriteString("\n")
-			continue
-		}
-		frame.Write(line)
-		frame.WriteString("\n")
-	}
-}
-
 // chosen is a host's subscription list (D12) by the host's own ids.
 func chosen(st remotehost.RemoteHostStatus) map[string]remotehost.ProjectRef {
 	out := make(map[string]remotehost.ProjectRef, len(st.Projects))
@@ -295,6 +245,7 @@ func (h *Handler) mergeList(c *gin.Context, key string) {
 
 	hosts := h.mgr.List()
 	extra := make([][]json.RawMessage, len(hosts))
+	missing := make([]bool, len(hosts))
 	var wg sync.WaitGroup
 	for i, st := range hosts {
 		refs := chosen(st)
@@ -304,11 +255,14 @@ func (h *Handler) mergeList(c *gin.Context, key string) {
 		wg.Add(1)
 		go func(i int, st remotehost.RemoteHostStatus) {
 			defer wg.Done()
-			extra[i] = h.remoteItems(c.Request.Context(), st, refs, key, c.Request.URL.RawQuery)
+			extra[i], missing[i] = h.remoteItems(c.Request.Context(), st, refs, key, c.Request.URL.RawQuery)
 		}(i, st)
 	}
 	wg.Wait()
-	for _, e := range extra {
+	for i, e := range extra {
+		if key == "bookmarks" && missing[i] {
+			local["partial"] = json.RawMessage(`true`)
+		}
 		items = append(items, e...)
 	}
 	merged, _ := json.Marshal(items)
@@ -320,22 +274,26 @@ func (h *Handler) mergeList(c *gin.Context, key string) {
 	_, _ = c.Writer.Write(out)
 }
 
-func (h *Handler) remoteItems(ctx context.Context, st remotehost.RemoteHostStatus, refs map[string]remotehost.ProjectRef, key, rawQuery string) []json.RawMessage {
+func (h *Handler) remoteItems(ctx context.Context, st remotehost.RemoteHostStatus, refs map[string]remotehost.ProjectRef, key, rawQuery string) ([]json.RawMessage, bool) {
 	origin := Origin{HostID: st.ID, HostName: st.Name, State: string(st.State)}
 	var items []map[string]any
 	if st.State == remotehost.StateOnline {
 		rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
 		path := "/api/v1/projects"
-		if key == "threads" {
+		if key == "bookmarks" {
+			path += "/bookmarks"
+		} else if key == "threads" {
 			path = h.remotePath(rctx, st.ID, threadsPrefix)
 		}
 		resp, err := h.mgr.RoundTrip(rctx, st.ID, http.MethodGet, path, rawQuery, http.Header{"Accept": {"application/json"}}, nil, 0)
 		if err == nil {
 			defer resp.Body.Close()
-			var body map[string][]map[string]any
+			var body map[string]json.RawMessage
 			if resp.StatusCode == http.StatusOK && json.NewDecoder(resp.Body).Decode(&body) == nil {
-				items = body[key]
+				if json.Unmarshal(body[key], &items) != nil {
+					items = nil
+				}
 			}
 		}
 	}
@@ -375,56 +333,77 @@ func (h *Handler) remoteItems(ctx context.Context, st remotehost.RemoteHostStatu
 			out = append(out, b)
 		}
 	}
-	return out
+	return out, items == nil
 }
 
-// mergeEvents is the all-projects stream: this box's, with each connected
-// host's events about its chosen projects mixed in (ids prefixed). The
-// browser keeps one connection for every machine.
-func (h *Handler) mergeEvents(c *gin.Context) {
-	fw := &frameWriter{ResponseWriter: c.Writer}
-	c.Writer = fw
-	ctx, cancel := context.WithCancel(c.Request.Context())
-	var wg sync.WaitGroup
+// The workspace follows chosen projects on each online machine. A detail
+// subscription has its own lifetime so a host going offline only detaches it.
+func (h *Handler) relayEvents(ctx context.Context, project string, ready func(), emit func([]byte) bool) {
+	if project != "" {
+		if host, id, ok := remotehost.SplitID(project); ok {
+			h.follow(ctx, host, id, ready, emit)
+		}
+		return
+	}
 	for _, st := range h.mgr.List() {
 		if len(st.Projects) == 0 {
 			continue
 		}
-		wg.Add(1)
-		go func(id string) {
-			defer wg.Done()
-			h.relayHost(ctx, id, fw)
-		}(st.ID)
+		go func() {
+			for ctx.Err() == nil {
+				h.follow(ctx, st.ID, "", ready, emit)
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(2 * time.Second):
+				}
+			}
+		}()
 	}
-	c.Next()
-	// No host frame may reach the response once the handler is done with it.
-	fw.close()
-	cancel()
-	wg.Wait()
-	c.Writer = fw.ResponseWriter
 }
 
-// relayHost follows one host's all-projects stream for as long as ctx lives,
-// reopening it whenever the host is (back) online.
-func (h *Handler) relayHost(ctx context.Context, id string, fw *frameWriter) {
-	for ctx.Err() == nil {
-		st, err := h.mgr.Status(id)
-		if err != nil {
+func (h *Handler) follow(ctx context.Context, host, project string, ready func(), emit func([]byte) bool) {
+	st, err := h.mgr.Status(host)
+	if err != nil || st.State != remotehost.StateOnline {
+		return
+	}
+	refs := chosen(st)
+	conn, err := h.mgr.DialProjectEvents(ctx, host)
+	if err != nil {
+		return
+	}
+	defer conn.CloseNow()
+	conn.SetReadLimit(16 << 20)
+	if wsjson.Write(ctx, conn, projects.EventWatch{Project: project, Watch: true}) != nil {
+		return
+	}
+	for {
+		var frame projects.EventFrame
+		if wsjson.Read(ctx, conn, &frame) != nil || frame.State == "detached" {
 			return
 		}
-		if st.State == remotehost.StateOnline {
-			refs := chosen(st)
-			resp, err := h.mgr.RoundTrip(ctx, id, http.MethodGet, "/api/v1/projects/events", "", http.Header{"Accept": {"text/event-stream"}}, nil, 0)
-			if err == nil {
-				if resp.StatusCode == http.StatusOK {
-					readEvents(resp.Body, id, func(pid string) bool { _, ok := refs[pid]; return ok }, fw.writeFrame)
-				}
-				resp.Body.Close()
-			}
+		if frame.Project != project {
+			continue
 		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(2 * time.Second):
+		if frame.State == "ready" {
+			ready()
+			continue
+		}
+		var ev struct {
+			ProjectID string `json:"project_id"`
+		}
+		if json.Unmarshal(frame.Event, &ev) != nil {
+			continue
+		}
+		if project == "" {
+			if _, ok := refs[ev.ProjectID]; !ok {
+				continue
+			}
+		} else if ev.ProjectID != project {
+			continue
+		}
+		if !emit(remotehost.PrefixIDs(host, frame.Event)) {
+			return
 		}
 	}
 }
@@ -455,90 +434,4 @@ func (w *bufferWriter) replay() {
 	}
 	w.ResponseWriter.WriteHeader(w.status)
 	_, _ = w.ResponseWriter.Write(w.body.Bytes())
-}
-
-// frameWriter lets this box's stream and the hosts' share one response: the
-// local handler's writes go out a whole frame at a time, and a host's frame
-// waits until the local handler has sent its headers.
-type frameWriter struct {
-	gin.ResponseWriter
-	mu      sync.Mutex
-	pending bytes.Buffer
-	started bool
-	closed  bool
-	queued  [][]byte
-}
-
-func (w *frameWriter) close() {
-	w.mu.Lock()
-	w.closed = true
-	w.mu.Unlock()
-}
-
-func (w *frameWriter) WriteHeader(code int) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.ResponseWriter.WriteHeader(code)
-	w.start()
-}
-
-func (w *frameWriter) start() {
-	if w.started {
-		return
-	}
-	w.started = true
-	w.ResponseWriter.WriteHeaderNow()
-	for _, f := range w.queued {
-		_, _ = w.ResponseWriter.Write(f)
-	}
-	w.queued = nil
-	w.ResponseWriter.Flush()
-}
-
-func (w *frameWriter) Write(b []byte) (int, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.start()
-	w.pending.Write(b)
-	for {
-		i := bytes.Index(w.pending.Bytes(), []byte("\n\n"))
-		if i < 0 {
-			break
-		}
-		frame := w.pending.Next(i + 2)
-		if _, err := w.ResponseWriter.Write(frame); err != nil {
-			return 0, err
-		}
-	}
-	return len(b), nil
-}
-
-func (w *frameWriter) WriteString(s string) (int, error) { return w.Write([]byte(s)) }
-
-func (w *frameWriter) Flush() {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.started {
-		w.ResponseWriter.Flush()
-	}
-}
-
-// writeFrame adds one host frame; false once the client is gone.
-func (w *frameWriter) writeFrame(frame []byte) bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.closed {
-		return false
-	}
-	if !w.started {
-		if len(w.queued) < 256 {
-			w.queued = append(w.queued, append([]byte(nil), frame...))
-		}
-		return true
-	}
-	if _, err := w.ResponseWriter.Write(frame); err != nil {
-		return false
-	}
-	w.ResponseWriter.Flush()
-	return true
 }

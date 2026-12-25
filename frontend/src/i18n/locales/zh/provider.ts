@@ -319,6 +319,8 @@ export default {
     "deleteFailed": "删除令牌失败",
     "copiedToClipboard": "令牌已复制到剪贴板",
     "copyFailed": "复制密钥失败",
+    "revealFailed": "无法读取密钥",
+    "hostTooOld": "该主机的 tingly-box 版本过旧，无法在这里管理它的密钥，请先升级。",
     "disabled": "令牌已停用",
     "enabled": "令牌已启用",
     "updateFailed": "更新令牌失败",
@@ -376,6 +378,12 @@ export default {
     "duplicateDescription": "创建一个新 Team,沿用相同的模型路由。Team 密钥不会被复制,新 Team 没有任何密钥。{{team}} 保持不变。",
     "duplicated": "Team 已复制",
     "duplicateFailed": "复制 Team 失败",
+    "remote": {
+      "hostState": "{{host}}（{{state}}）：主机连上后即可使用此 Team 页面",
+      "openHost": "打开主机",
+      "missing": "{{host}} 上已没有这个 Team。可以把它从主机的 Team 列表中移除，或检查主机。",
+      "baseUrlUnknown": "成员要通过 {{host}} 自己的地址访问这个 Team，本机不知道该地址。请在主机页设置 Team 地址。"
+    },
     "deleteConfirm": "删除 {{team}} 及其模型路由？请先移动或删除它的全部 Team 密钥。",
     "loadFailed": "加载 Team 失败",
     "saveFailed": "保存 Team 失败",
@@ -502,5 +510,139 @@ export default {
       "message": "您的新用户令牌已生成并保存到您的会话中。请确保安全保存。",
       "saved": "我已经保存了我的令牌"
     }
+  },
+  "credentialsSection": {
+    "system": {
+      "title": "系统",
+      "subtitle": "Tingly Box 发给用户、客户端和智能体的令牌与密钥",
+      "emptyTitle": "没有系统凭证",
+      "emptyDescription": "Tingly Box 首次启动时会生成访问令牌。"
+    },
+    "tools": {
+      "title": "工具",
+      "subtitle": "工具、机器人和 MCP 服务使用的密钥",
+      "emptyTitle": "还没有工具凭证",
+      "emptyDescription": "设置网页搜索、机器人或 MCP 服务后，密钥会出现在这里。",
+      "setUpWebSearch": "设置网页搜索",
+      "connectBot": "连接机器人"
+    },
+    "count_one": "{{count}} 个凭证",
+    "count_other": "{{count}} 个凭证",
+    "groups": {
+      "access": "访问令牌",
+      "sharing": "共享密钥",
+      "remote": "远程主机",
+      "signing": "签名密钥",
+      "webtool": "网页搜索",
+      "mcp": "MCP 服务",
+      "bot": "IM 机器人",
+      "github": "Projects"
+    },
+    "columns": {
+      "status": "状态",
+      "name": "名称",
+      "usedBy": "用于",
+      "value": "值",
+      "lastUsed": "最近使用",
+      "actions": "操作"
+    },
+    "status": {
+      "set": "已设置",
+      "unset": "未设置",
+      "invalid": "无效"
+    },
+    "names": {
+      "user_token": "用户令牌",
+      "model_token": "模型令牌",
+      "mcp_token": "MCP 令牌",
+      "jwt_secret": "JWT 密钥",
+      "api_token_secret": "共享密钥签名密钥",
+      "sharing_key": "共享密钥",
+      "github": "GitHub（gh 登录）",
+      "mcp_oauth_secret": "OAuth 客户端密钥"
+    },
+    "usedBy": {
+      "user_token": "网页登录、控制 API",
+      "model_token": "网关：智能体、Claude Code、Projects",
+      "mcp_token": "MCP 客户端",
+      "jwt_secret": "旧版令牌接口",
+      "api_token_secret": "共享密钥",
+      "sharing_key": "团队访问网关",
+      "remote_host": "{{name}} 上的 Projects",
+      "webtool_key": "网页工具",
+      "mcp_header": "MCP 服务 {{name}}",
+      "mcp_env": "MCP 服务 {{name}}",
+      "mcp_oauth_secret": "MCP 服务 {{name}}",
+      "bot_secret": "{{platform}} 机器人",
+      "github": "推送、PR、Issue"
+    },
+    "botFields": {
+      "token": "机器人令牌",
+      "clientId": "App ID",
+      "clientSecret": "App Secret"
+    },
+    "flags": {
+      "token": "令牌",
+      "password": "密码",
+      "passphrase": "密钥口令"
+    },
+    "value": {
+      "unset": "未设置",
+      "set": "已设置，不显示",
+      "hidden": "已隐藏，不显示",
+      "github": "已通过 gh 登录",
+      "flags": "已设置{{flags}}"
+    },
+    "lastUsedAt": "{{when}} 使用",
+    "actions": {
+      "reveal": "显示",
+      "copy": "复制",
+      "rotate": "轮换",
+      "edit": "编辑",
+      "set": "设置",
+      "test": "测试",
+      "testing": "测试中…",
+      "more": "{{name}} 的更多操作"
+    },
+    "openIn": {
+      "access": "在访问控制中打开",
+      "sharing": "在团队密钥中打开",
+      "remote": "打开远程主机",
+      "mcp": "在 MCP 工具中打开",
+      "bot": "打开机器人页面"
+    },
+    "revealConfirm": {
+      "title": "显示「{{name}}」？",
+      "copyTitle": "复制「{{name}}」？",
+      "description": "完整的值只会发送到此浏览器一次，并记入审计日志。"
+    },
+    "revealing": "正在显示…",
+    "revealedNote": "刚刚显示 · 已记入审计日志",
+    "rotateConfirm": {
+      "title": "轮换「{{name}}」？",
+      "body": "会生成一个新值，只显示一次。",
+      "usedBy": "用于：{{usedBy}}",
+      "stops": "仍在使用旧值的地方会失效",
+      "userToken": "此浏览器会切换到新令牌，其他已登录的浏览器会退出登录",
+      "audit": "这次轮换会记入审计日志。"
+    },
+    "rotating": "正在轮换…",
+    "rotated": {
+      "title": "「{{name}}」已轮换",
+      "message": "完整的值只在这里显示这一次，请保存到需要的地方。",
+      "saved": "我已保存"
+    },
+    "test": {
+      "ok": "测试通过（{{ms}} 毫秒）",
+      "connected": "测试通过",
+      "failed": "测试失败：{{error}}"
+    },
+    "copied": "已复制",
+    "copyFailed": "复制失败",
+    "close": "关闭",
+    "cancel": "取消",
+    "loadFailed": "无法加载凭证",
+    "revealFailed": "无法显示此凭证",
+    "rotateFailed": "无法轮换此凭证"
   }
 };

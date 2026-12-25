@@ -16,10 +16,13 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/coordtest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 func (f *linksFixture) setMerge(n int, state string) {
-	f.gh.set(n, func(it *GitHubItem) { it.MergeState = state })
+	f.gh.set(n, func(it *github.Item) { it.MergeState = state })
 }
 
 func TestEnteringConflictsIsOneEventAndOneInputThatNeedsTheUser(t *testing.T) {
@@ -28,7 +31,7 @@ func TestEnteringConflictsIsOneEventAndOneInputThatNeedsTheUser(t *testing.T) {
 	f.setMerge(l.Number, "conflicts")
 	before := f.thread(t)
 
-	f.sweepAfter(linkInterval)
+	f.sweepAfter(links.LinkInterval)
 
 	notes := githubNotes(t, f, f.worker.ID)
 	require.Len(t, notes, 1)
@@ -43,7 +46,7 @@ func TestEnteringConflictsIsOneEventAndOneInputThatNeedsTheUser(t *testing.T) {
 	assert.Equal(t, before.Status, f.thread(t).Status)
 
 	// Still conflicting on the next sweep: nothing more.
-	f.sweepAfter(linkInterval)
+	f.sweepAfter(links.LinkInterval)
 	assert.Len(t, githubNotes(t, f, f.worker.ID), 1)
 	assert.Equal(t, 1, f.pending(t))
 }
@@ -51,8 +54,8 @@ func TestEnteringConflictsIsOneEventAndOneInputThatNeedsTheUser(t *testing.T) {
 func TestMergedAndClosedNeverAskForTheUser(t *testing.T) {
 	f := eventsFixture(t)
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
-	f.gh.set(l.Number, func(it *GitHubItem) { it.State = "merged" })
-	f.sweepAfter(linkInterval)
+	f.gh.set(l.Number, func(it *github.Item) { it.State = "merged" })
+	f.sweepAfter(links.LinkInterval)
 	assert.NotContains(t, renderHistory(githubInputs(t, f), "")[0].Content, "needs_user")
 }
 
@@ -60,11 +63,11 @@ func TestLeavingConflictsIsOnlyRecorded(t *testing.T) {
 	f := eventsFixture(t)
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	f.setMerge(l.Number, "conflicts")
-	f.sweepAfter(linkInterval)
+	f.sweepAfter(links.LinkInterval)
 	require.Equal(t, 1, f.pending(t))
 
 	f.setMerge(l.Number, "ready")
-	f.sweepAfter(linkInterval)
+	f.sweepAfter(links.LinkInterval)
 
 	notes := githubNotes(t, f, f.worker.ID)
 	require.Len(t, notes, 2)
@@ -77,11 +80,11 @@ func TestConflictsWakeTheCoordinatorOncePerPRInThirtyMinutes(t *testing.T) {
 	f := eventsFixture(t)
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	f.setMerge(l.Number, "conflicts")
-	f.sweepAfter(linkInterval) // woke at +5
+	f.sweepAfter(links.LinkInterval) // woke at +5
 	f.setMerge(l.Number, "ready")
-	f.sweepAfter(linkInterval) // +10
+	f.sweepAfter(links.LinkInterval) // +10
 	f.setMerge(l.Number, "conflicts")
-	f.sweepAfter(linkInterval) // +15: entered again, within 30 minutes of the wake
+	f.sweepAfter(links.LinkInterval) // +15: entered again, within 30 minutes of the wake
 
 	notes := githubNotes(t, f, f.worker.ID)
 	require.Len(t, notes, 3, "entered, resolved, entered again: all recorded")
@@ -89,10 +92,10 @@ func TestConflictsWakeTheCoordinatorOncePerPRInThirtyMinutes(t *testing.T) {
 	assert.Equal(t, 1, f.pending(t), "but the coordinator was woken once")
 
 	f.setMerge(l.Number, "ready")
-	f.sweepAfter(linkInterval) // +20
-	f.advance(conflictWakeGap - 10*time.Minute)
+	f.sweepAfter(links.LinkInterval) // +20
+	f.advance(links.ConflictWakeGap - 10*time.Minute)
 	f.setMerge(l.Number, "conflicts")
-	f.sweepAfter(linkInterval) // past 30 minutes since the first wake
+	f.sweepAfter(links.LinkInterval) // past 30 minutes since the first wake
 	assert.Equal(t, 2, f.pending(t), "after the gap a new entry wakes it")
 }
 
@@ -103,7 +106,7 @@ func TestConflictsOfTwoPRsAreOneInputPerSweep(t *testing.T) {
 	f.setMerge(a.Number, "conflicts")
 	f.setMerge(b.Number, "conflicts")
 
-	f.sweepAfter(linkInterval)
+	f.sweepAfter(links.LinkInterval)
 
 	assert.Len(t, githubNotes(t, f, f.worker.ID), 2)
 	require.Len(t, githubInputs(t, f), 1)
@@ -116,7 +119,7 @@ func TestAFirstReadingThatIsAlreadyConflictingCounts(t *testing.T) {
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	assert.Empty(t, f.link(t, l.Number).MergeState, "never read for merge state")
 	f.setMerge(l.Number, "conflicts")
-	f.sweepAfter(linkInterval)
+	f.sweepAfter(links.LinkInterval)
 	assert.Equal(t, 1, f.pending(t))
 }
 
@@ -139,7 +142,7 @@ func conflictFixture(t *testing.T, reply func(*coordtest.Turn) error) (*testFixt
 	require.NoError(t, f.store.SaveProject(p))
 	w := &db.Thread{ProjectID: f.project.ID, ParentID: f.project.MainThreadID, Agent: db.AgentClaudeCode, Title: "Fix export", Status: db.ThreadReady}
 	require.NoError(t, f.store.CreateThread(w))
-	it := gh.add(db.LinkPR, "Fix export", func(it *GitHubItem) { it.Head, it.Base, it.MergeState = "tp/x", "main", "conflicts" })
+	it := gh.add(db.LinkPR, "Fix export", func(it *github.Item) { it.Head, it.Base, it.MergeState = "tp/x", "main", "conflicts" })
 	_, err = f.store.UpsertThreadLink(w.ID, db.ThreadLink{Kind: db.LinkPR, Repo: "acme/widgets", Number: it.Number, Role: db.LinkOpened, State: db.LinkStateOpen, Head: "tp/x", Base: "main"})
 	require.NoError(t, err)
 	return f, svc, sink, gh, w
@@ -253,10 +256,10 @@ func TestACoordinatorTurnThatFailsLeavesTheConflictLineInTheChat(t *testing.T) {
 // restart is a new Links over the same store, as after the service restarted:
 // whatever it kept in memory is gone.
 func (f *linksFixture) restart() {
-	events := f.links.events
-	f.links = NewLinks(f.store, f.gh, func(id string) { f.events = append(f.events, id) })
-	f.links.now = func() time.Time { return *f.clock }
-	f.links.events = events
+	events := f.links.Events
+	f.links = newLinks(f.store, f.gh, func(id string) { f.events = append(f.events, id) })
+	f.links.Now = func() time.Time { return *f.clock }
+	f.links.Events = events
 	f.svc.Links = f.links
 }
 
@@ -264,7 +267,7 @@ func TestAConflictThatStaysIsOneAlertThroughUnknownReadingsAndRestarts(t *testin
 	f := eventsFixture(t)
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	f.setMerge(l.Number, "conflicts")
-	f.sweepAfter(linkInterval)
+	f.sweepAfter(links.LinkInterval)
 	require.Equal(t, 1, f.pending(t))
 
 	// Hours of the same conflict, GitHub recomputing in between (main moved),
@@ -278,7 +281,7 @@ func TestAConflictThatStaysIsOneAlertThroughUnknownReadingsAndRestarts(t *testin
 		if i == 9 || i == 20 {
 			f.restart()
 		}
-		f.sweepAfter(linkInterval)
+		f.sweepAfter(links.LinkInterval)
 		if i%2 == 0 {
 			assert.Equal(t, "conflicts", f.link(t, l.Number).MergeState, "an unknown reading keeps the last settled one")
 		}
@@ -289,12 +292,12 @@ func TestAConflictThatStaysIsOneAlertThroughUnknownReadingsAndRestarts(t *testin
 
 	// Leaving and coming back, past the cap, is a new entry.
 	f.setMerge(l.Number, "ready")
-	f.sweepAfter(linkInterval)
+	f.sweepAfter(links.LinkInterval)
 	f.setMerge(l.Number, "unknown")
-	f.sweepAfter(linkInterval)
+	f.sweepAfter(links.LinkInterval)
 	assert.Equal(t, "ready", f.link(t, l.Number).MergeState)
 	f.setMerge(l.Number, "conflicts")
-	f.sweepAfter(linkInterval)
+	f.sweepAfter(links.LinkInterval)
 	notes := githubNotes(t, f, f.worker.ID)
 	require.Len(t, notes, 3, "entered, resolved, entered again")
 	assert.Equal(t, 2, f.pending(t))
@@ -305,7 +308,7 @@ func TestACommentReadingUnknownDoesNotEnterConflictsAgain(t *testing.T) {
 	f.allowAll()
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	f.setMerge(l.Number, "conflicts")
-	f.sweepAfter(linkInterval)
+	f.sweepAfter(links.LinkInterval)
 	require.Equal(t, 1, f.pending(t))
 
 	// The comment tool records its own reading of the PR.
@@ -315,8 +318,8 @@ func TestACommentReadingUnknownDoesNotEnterConflictsAgain(t *testing.T) {
 	assert.Equal(t, "conflicts", f.link(t, l.Number).MergeState)
 
 	f.setMerge(l.Number, "conflicts")
-	f.advance(conflictWakeGap)
-	f.sweepAfter(linkInterval)
+	f.advance(links.ConflictWakeGap)
+	f.sweepAfter(links.LinkInterval)
 	assert.Len(t, githubNotes(t, f, f.worker.ID), 1)
 	assert.Equal(t, 1, f.pending(t))
 }
@@ -398,7 +401,7 @@ func TestAConflictAnswerReachesItsOwnThread(t *testing.T) {
 	mu.Unlock()
 	t.Logf("the coordinator's input for the answer:\n%s", got)
 	assert.Contains(t, got, fmt.Sprintf(`thread="#%d Fix export"`, w.Seq))
-	assert.Contains(t, got, fmt.Sprintf("(System: answer to your decision card %s, about #%d Fix export · PR #", short(card.ID), w.Seq))
+	assert.Contains(t, got, fmt.Sprintf("(System: answer to your decision card %s, about #%d Fix export · PR #", utils.Short(card.ID), w.Seq))
 	assert.Contains(t, got, "The user picked option 2:)\nI will handle it")
 	waitQuiet(t, f, svc, w.ID)
 }

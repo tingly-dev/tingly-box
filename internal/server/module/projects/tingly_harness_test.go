@@ -633,3 +633,62 @@ func TestTinglyChatFilesKeepTheirNames(t *testing.T) {
 		require.NotContains(t, p, "AgACAgIAAxkDAAIB")
 	}
 }
+
+// Files sent as separate platform events, with text next to them, reach the
+// session as one message: every file downloaded and stored as an upload
+// (as the web composer's are) before the message is sent, and one turn.
+func TestTinglyChatFilesAndTextAreOneMessage(t *testing.T) {
+	h := newTinglyProjectsHarness(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(200 * time.Millisecond)
+		_, _ = w.Write(append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 32)...))
+	}))
+	defer srv.Close()
+	chat := h.env.NewUser("batch-user").OpenDM(h.chosenID)
+	chat.SendText("start")
+	chat.WaitText(10*time.Second).AssertContains(t, "Harness reply: start")
+	var list struct {
+		Bindings []struct {
+			ThreadID string `json:"thread_id"`
+		} `json:"bindings"`
+	}
+	h.call("GET", "/projects/channel-bindings", nil, &list)
+	require.Len(t, list.Bindings, 1)
+	threadID := list.Bindings[0].ThreadID
+	h.setPrivileged(t, chat, true)
+
+	chat.SendMedia([]core.MediaAttachment{{Type: "image", URL: srv.URL + "/a", MimeType: "image/png", Filename: "a.png"}})
+	time.Sleep(20 * time.Millisecond)
+	chat.SendMedia([]core.MediaAttachment{{Type: "image", URL: srv.URL + "/b", MimeType: "image/png", Filename: "b.png"}})
+	time.Sleep(20 * time.Millisecond)
+	chat.SendText("what changed between these?")
+
+	reply := chat.WaitText(15 * time.Second)
+	reply.AssertContains(t, "Harness reply: what changed between these?")
+	reply.AssertContains(t, "a.png").AssertContains(t, "b.png")
+	chat.ExpectNoEvent(2*time.Second, tingly.EventSend)
+
+	var events struct {
+		Events []struct {
+			Kind    string `json:"kind"`
+			Payload string `json:"payload"`
+		} `json:"events"`
+	}
+	h.call("GET", "/projects/threads/"+threadID+"/events", nil, &events)
+	var withFiles int
+	var names []string
+	for _, e := range events.Events {
+		var p struct {
+			Attachments []struct{ Name, Path string } `json:"attachments"`
+		}
+		if json.Unmarshal([]byte(e.Payload), &p) == nil && len(p.Attachments) > 0 {
+			withFiles++
+			for _, a := range p.Attachments {
+				names = append(names, a.Name)
+				require.Regexp(t, `^uploads/[0-9a-f]{12}-`, a.Path)
+			}
+		}
+	}
+	require.Equal(t, 1, withFiles, "one message carries both files")
+	require.Equal(t, []string{"a.png", "b.png"}, names)
+}

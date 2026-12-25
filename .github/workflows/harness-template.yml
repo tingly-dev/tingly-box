@@ -168,6 +168,10 @@ jobs:
             tier: duo
             focus: duo
             cmd: duo --skip-memory
+          - name: trio-functional-load
+            tier: trio
+            focus: trio
+            cmd: trio --skip-memory --body-mb=0.25 --rounds=2 --per-worker=2 --load-routes=all --json
           - name: routing
             tier: routing
             focus: routing
@@ -230,9 +234,9 @@ jobs:
           echo "▶️ harness ${{ matrix.leg.cmd }}"
           ./harness-bin ${{ matrix.leg.cmd }} | tee "harness-${{ matrix.leg.name }}.log"
 
-      # matrix legs emit JSON — keep it for inspection and surface a summary.
-      - name: Upload matrix JSON
-        if: steps.gate.outputs.run == 'true' && matrix.leg.tier == 'matrix' && always()
+      # Matrix and trio legs emit JSON — retain it for inspection.
+      - name: Upload harness JSON
+        if: steps.gate.outputs.run == 'true' && (matrix.leg.tier == 'matrix' || matrix.leg.tier == 'trio') && always()
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.leg.name }}-json

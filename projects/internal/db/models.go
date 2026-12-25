@@ -82,7 +82,9 @@ type Project struct {
 	ID string `gorm:"primaryKey;size:36" json:"id"`
 	// Type is project or folder.
 	Type string `gorm:"size:20;not null;default:project;index" json:"type"`
-	// Path is a folder project's canonical path (unique); empty for a project.
+	// Path is a folder project's canonical path; empty for a project. A folder
+	// can have several groups with the same path, told apart by id and Name
+	// (.design/workdir-groups.md).
 	Path string `gorm:"size:1000" json:"path,omitempty"`
 	// MainThreadID is the project's conversation, the thread its coordinator
 	// talks in; empty for a folder.
@@ -347,6 +349,15 @@ type Thread struct {
 	// project directory for a main thread.
 	Cwd       string `gorm:"type:text" json:"cwd"`
 	SessionID string `gorm:"size:64" json:"session_id,omitempty"`
+	// ForkFrom and ForkAt are set on a fork until its first turn: that
+	// launch creates SessionID as a fork of the session ForkFrom, cut at its
+	// message ForkAt (agentboot ExecutionOptions.ForkFrom / ForkAt).
+	ForkFrom string `gorm:"size:64" json:"-"`
+	ForkAt   string `gorm:"size:64" json:"-"`
+	// ImportedFrom is the Claude Code session, started in a terminal, this
+	// thread was imported from (see project.LoadLocalSession): its own
+	// session is a fork of that one. Empty otherwise.
+	ImportedFrom string `gorm:"size:64;index" json:"imported_from,omitempty"`
 	// Model is the observed model for a project worker, or a folder thread's
 	// selected launch model. Never use a worker's observation as its choice.
 	Model string `gorm:"size:200" json:"model,omitempty"`
@@ -354,8 +365,8 @@ type Thread struct {
 	ReportedModel string `gorm:"size:200" json:"reported_model,omitempty"`
 	// ProfileOverride, ModelOverride, EffortOverride and PermissionMode are a
 	// project worker's own launch settings. They are copied from the project's
-	// thread defaults when the thread starts and never read back from the
-	// project afterwards, so changing the defaults reaches only later threads.
+	// thread defaults at start. After a bulk reset, nil profile + empty model
+	// follows both project defaults until an explicit worker choice.
 	// Empty model and effort mean the profile's (or connection's) default.
 	// ModelOverride is the requested model; folder threads keep theirs in Model.
 	// PermissionMode is empty only for a folder thread that follows its folder.
@@ -398,6 +409,11 @@ type Thread struct {
 	// MergedAt is set when the branch was merged from the Overview.
 	MergedAt   *time.Time `json:"merged_at,omitempty"`
 	ResolvedAt *time.Time `json:"resolved_at,omitempty"`
+	// PinnedAt is when the user pinned the thread to the top of its Overview
+	// (newest pin first), or nil when it is not pinned. It is read-only to
+	// GORM (->): only SetThreadPinned writes it, so a status or settings save
+	// holding an older copy of the row can never move a pin.
+	PinnedAt *time.Time `gorm:"->;index" json:"pinned_at,omitempty"`
 	// ArchivedAt hides a folder session from active work without resolving it.
 	ArchivedAt *time.Time `gorm:"index" json:"archived_at,omitempty"`
 	// WorktreeFreedAt is when the thread's worktree was freed (archive). Cwd
@@ -409,14 +425,16 @@ type Thread struct {
 
 // Thread event kinds.
 const (
-	EvUser       = "user"        // a message to the thread (from the user or the coordinator)
-	EvAssistant  = "assistant"   // the thread's text
-	EvFile       = "file"        // a file published by the thread
-	EvToolUse    = "tool_use"    // a tool call (content: tool name, payload: input)
-	EvToolResult = "tool_result" // a tool's output
-	EvApproval   = "approval"    // a permission request (payload: request + answer)
-	EvAsk        = "ask"         // a question for the user
-	EvSystem     = "system"      // lifecycle notes
+	EvBtwUser      = "btw_user"
+	EvBtwAssistant = "btw_assistant"
+	EvUser         = "user"        // a message to the thread (from the user or the coordinator)
+	EvAssistant    = "assistant"   // the thread's text
+	EvFile         = "file"        // a file published by the thread
+	EvToolUse      = "tool_use"    // a tool call (content: tool name, payload: input)
+	EvToolResult   = "tool_result" // a tool's output
+	EvApproval     = "approval"    // a permission request (payload: request + answer)
+	EvAsk          = "ask"         // a question for the user
+	EvSystem       = "system"      // lifecycle notes
 	// EvQueued is a message the user chose to send after the running turn,
 	// held until then (payload: state "held", "sent" or "removed", and the
 	// attachments). A held one shows above the composer; sending it adds the
@@ -440,11 +458,12 @@ const (
 
 // ThreadEvent is one step of a thread's transcript.
 type ThreadEvent struct {
-	ID       string `gorm:"primaryKey;size:36" json:"id"`
-	ThreadID string `gorm:"size:36;index;not null" json:"thread_id"`
-	Kind     string `gorm:"size:20;not null" json:"kind"`
-	Content  string `gorm:"type:text" json:"content"`
-	Payload  string `gorm:"type:text" json:"payload,omitempty"`
+	StarredAt *time.Time `json:"-"` // Shared bookmark metadata, independent of transcript synchronization.
+	ID        string     `gorm:"primaryKey;size:36" json:"id"`
+	ThreadID  string     `gorm:"size:36;index;not null" json:"thread_id"`
+	Kind      string     `gorm:"size:20;not null" json:"kind"`
+	Content   string     `gorm:"type:text" json:"content"`
+	Payload   string     `gorm:"type:text" json:"payload,omitempty"`
 	// Source says where a user event came from: empty for the web, im,
 	// thread (SourceRef is the sending thread) or system.
 	Source         string `gorm:"size:10" json:"source,omitempty"`

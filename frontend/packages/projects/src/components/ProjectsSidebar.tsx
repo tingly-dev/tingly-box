@@ -1,3 +1,4 @@
+import { groupHref, pickGroup } from '../utils/folderGroups';
 import { useEffect, useId, useMemo, useState, type DragEvent, type ReactNode } from 'react';
 import { Box, ButtonBase, Divider, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Tooltip, Typography } from '@mui/material';
 import { NAV_ROW_COMPACT_SX, navRowTextSlotProps, SIDEBAR_DIVIDER_SX, SIDEBAR_ROW_BOX_SX, sidebarRowSx } from '@tingly/ui/theme/nav';
@@ -12,6 +13,7 @@ import { useNotify } from '../hooks/useNotify';
 import { Add, ChatBubble, Folder, Pause, Stack, Star, StarBorder } from './icons';
 import { readLocal, writeLocal } from '../utils/storage';
 import { useProjectsHost } from '../host/ProjectsHost';
+import { BookmarksMenu } from './BookmarksMenu';
 import { NavTree } from './NavTree';
 import { ICON_SLOT_SX, StatusDots, statusWords, VISUALLY_HIDDEN } from './StatusDots';
 import { endProjectDrag, startProjectDrag, type DraggedProject } from './workspace/projectDrag';
@@ -61,6 +63,7 @@ export interface ProjectsSidebarSection {
     to?: string;
     /** A "+" next to the title. */
     action?: { label: string; onClick: () => void };
+    end?: ReactNode;
     /** A gear before the "+": the section's default settings. */
     settings?: { label: string; onClick: () => void };
     rows: ProjectsSidebarRow[];
@@ -86,6 +89,8 @@ export interface ProjectsSidebarGroup {
     to?: string;
     /** The page open is this group's. */
     selected?: boolean;
+    start?: ReactNode;
+    foldAtEnd?: boolean;
     /** Right of the title: a count, a status mark. */
     end?: ReactNode;
     /** A "+" beside the header, after `end`. */
@@ -125,11 +130,13 @@ export interface SidebarChoice {
 export interface SidebarLiveGroup {
     chosen: SidebarChoice[];
     projectTo: (id: string) => string;
-    folderTo: (path: string) => string;
+    /** A folder page link; `id` names the workdir group (two groups can share a path). */
+    folderTo: (path: string, id?: string) => string;
     /** The project whose page is open. */
     selectedProject?: string;
-    /** The folder whose page is open, and its open session. */
+    /** The folder whose page is open, its group when the URL names one, and its open session. */
     openFolder?: string;
+    openGroup?: string;
     openSession?: string | null;
 }
 
@@ -300,9 +307,10 @@ function GroupView({ group, onNavigate }: { group: ProjectsSidebarGroup; onNavig
                 hint={group.hint}
                 to={group.to}
                 selected={group.selected}
+                start={group.start}
                 end={group.end}
                 action={group.action}
-                fold={{ folded, toggle, label: t(folded ? 'sidebar.unfold' : 'sidebar.fold', { name: group.title }) }}
+                fold={{ atEnd: group.foldAtEnd, folded, toggle, label: t(folded ? 'sidebar.unfold' : 'sidebar.fold', { name: group.title }) }}
                 onNavigate={onNavigate}
             />
             {!folded && (
@@ -349,6 +357,9 @@ function LiveRows({ live, onNavigate }: { live: SidebarLiveGroup; onNavigate?: (
     const [params] = useSearchParams();
     const inSplit = splitIds(params);
     const { all } = useProjectList();
+    const active = live.openFolder === undefined ? undefined : pickGroup(
+        all?.filter((p) => p.type === 'folder' && live.chosen.some((c) => c.id === p.id)), live.openFolder, live.openGroup,
+    );
     return (
         <>
             {live.chosen.map((c) => {
@@ -356,12 +367,12 @@ function LiveRows({ live, onNavigate }: { live: SidebarLiveGroup; onNavigate?: (
                 const folder = (p?.type ?? c.type) === 'folder';
                 if (folder && p) {
                     return (
-                        <NavTree key={c.id} items={[p]} activeId={live.openFolder !== undefined && live.openFolder === p.path ? p.id : undefined}
-                            openSession={live.openSession ?? null} to={(f) => live.folderTo(f.path ?? '')}
+                        <NavTree key={c.id} items={[p]} activeId={active?.id}
+                            openSession={live.openSession ?? null} to={(f) => live.folderTo(f.path ?? '', f.id)}
                             onNavigate={onNavigate} />
                     );
                 }
-                const to = folder && c.path ? live.folderTo(c.path) : live.projectTo(c.id);
+                const to = folder && c.path ? live.folderTo(c.path, c.id) : live.projectTo(c.id);
                 return (
                     <SidebarRow
                         key={c.id}
@@ -390,7 +401,7 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
     return (
         <Box component="section" aria-label={section.title || undefined}>
             {section.title && (
-                <GroupHeader title={section.title} to={section.to} settings={section.settings} action={section.action} onNavigate={onNavigate} />
+                <GroupHeader title={section.title} to={section.to} end={section.end} settings={section.settings} action={section.action} onNavigate={onNavigate} />
             )}
             <List disablePadding>
                 {section.content}
@@ -429,7 +440,7 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
     const folders = useMemo(() => list.folders?.filter(isLocal), [list.folders]);
     const notify = useNotify();
     const [params] = useSearchParams();
-    const scope = location.pathname === paths.folder().split('?')[0] ? params.get('path') ?? '' : undefined;
+    const scope = !params.get('host') && location.pathname === paths.folder().split('?')[0] ? params.get('path') ?? '' : undefined;
     const onProjectPage = !!projects?.some((p) => location.pathname === paths.project(p.id));
 
     // What waits on the user, and what works, each dots the row: both can show.
@@ -442,6 +453,7 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
         key: 'projects',
         title: t('nav.projects'),
         to: paths.list,
+        end: <BookmarksMenu onNavigate={onNavigate} />,
         action: {
             label: t('projects.new'),
             onClick: () => {
@@ -484,6 +496,7 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
         key: 'workdirs',
         title: t('workdir.title'),
         to: paths.folder(),
+        end: <BookmarksMenu workdirs onNavigate={onNavigate} />,
         action: {
             label: t('workdir.add'),
             onClick: () => {
@@ -492,8 +505,8 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
             },
         },
         rows: [],
-        content: folders?.length ? <NavTree items={folders} activeId={folders.find((f) => f.path === scope)?.id}
-            openSession={scope === undefined ? null : params.get('session')} to={(f) => paths.folder(f.path ?? '')}
+        content: folders?.length ? <NavTree items={folders} activeId={scope === undefined ? undefined : pickGroup(folders, scope, params.get('group'))?.id}
+            openSession={scope === undefined ? null : params.get('session')} to={(f) => groupHref(paths.folder(f.path ?? ''), f.id)}
             onNavigate={onNavigate} /> : undefined,
         empty: folders ? t('sidebar.noWorkdirs') : undefined,
     } : null;

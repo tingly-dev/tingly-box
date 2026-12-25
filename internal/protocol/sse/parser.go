@@ -142,7 +142,8 @@ func ParseAnthropicResult(m map[string]interface{}) *ParsedResult {
 		}
 		switch bMap["type"] {
 		case "text":
-			r.Content, _ = bMap["text"].(string)
+			text, _ := bMap["text"].(string)
+			r.Content += text
 		case "thinking":
 			r.ThinkingContent, _ = bMap["thinking"].(string)
 		case "tool_use":
@@ -337,6 +338,10 @@ func AssembleAnthropicStream(events []string) *ParsedResult {
 			}
 		case "content_block_start":
 			cb, _ := m["content_block"].(map[string]interface{})
+			if cb != nil && cb["type"] == "text" {
+				text, _ := cb["text"].(string)
+				content.WriteString(text)
+			}
 			if cb != nil && cb["type"] == "tool_use" {
 				id, _ := cb["id"].(string)
 				name, _ := cb["name"].(string)

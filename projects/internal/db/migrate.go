@@ -148,6 +148,11 @@ func migrate(g *gorm.DB, o openOptions) (err error) {
 	if err = tx.AutoMigrate(&Project{}, &Thread{}, &ThreadEvent{}, &Conversation{}, &Message{}, &Setting{}, &ChannelBinding{}, &WorkerInput{}, &CoordinatorSettingsDelivery{}, &Schedule{}); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
+	if m.HasTable("message_bookmarks") {
+		if err = migrateBookmarks(tx); err != nil {
+			return fmt.Errorf("migrate bookmarks: %w", err)
+		}
+	}
 	// Columns added to old rows are NULL, not "".
 	for _, q := range []string{
 		"UPDATE projects SET type = 'project' WHERE type IS NULL OR type = ''",
@@ -200,10 +205,15 @@ func migrate(g *gorm.DB, o openOptions) (err error) {
 		"UPDATE schedules SET updated_by = '' WHERE updated_by IS NULL",
 		"UPDATE channel_bindings SET new_thread = false WHERE new_thread IS NULL",
 		`UPDATE channel_bindings SET target_project_id = COALESCE(CASE WHEN COALESCE(folder, '') <> '' THEN
-			(SELECT id FROM projects WHERE type = 'folder' AND path = channel_bindings.folder AND archived_at IS NULL LIMIT 1)
+			(SELECT id FROM projects WHERE type = 'folder' AND path = channel_bindings.folder AND archived_at IS NULL ORDER BY created_at, rowid LIMIT 1)
 			ELSE (SELECT project_id FROM threads WHERE id = channel_bindings.thread_id) END, '') WHERE target_project_id IS NULL`,
 		"UPDATE channel_bindings SET target_thread_id = '' WHERE target_thread_id IS NULL",
-		"CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_path ON projects(path) WHERE path <> ''",
+		// A folder can have several groups (.design/workdir-groups.md): the
+		// path names the directory, not the group, so it is no longer unique.
+		// Existing folders keep their one group, and path look-ups their result.
+		"DROP INDEX IF EXISTS idx_projects_path",
+		"CREATE INDEX IF NOT EXISTS idx_thread_events_starred ON thread_events(starred_at DESC, id DESC) WHERE starred_at IS NOT NULL",
+		"CREATE INDEX IF NOT EXISTS idx_projects_folder_path ON projects(path) WHERE path <> ''",
 		// Inputs from before they were keyed by thread were all the
 		// coordinator's: the project's main thread.
 		`UPDATE coordinator_inputs SET thread_id = COALESCE((SELECT main_thread_id FROM projects WHERE projects.id = coordinator_inputs.project_id), '')

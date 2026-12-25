@@ -1,6 +1,6 @@
 // The power-up registry: one row per `_global` on/off flag, rendered by both
 // the gear's Power-ups menu (layout/PowerUpsMenu.tsx) and System →
-// Experimental (pages/system/GlobalExperimentalFeatures.tsx). A flag is added
+// Experimental (features/system/GlobalExperimentalFeatures.tsx). A flag is added
 // here once and shows in both, with the same name, icon and stage.
 // Page-free on purpose (frontend/CLAUDE.md): the layout imports it.
 // How to add one: .design/power-ups.md.
@@ -9,12 +9,13 @@ import type { ComponentType } from 'react';
 import {
     Bolt as IconBolt,
     Computer as IconComputer,
+    Users as IconUsers,
     Folder as IconFolder,
     Palette,
     Shield as IconShield,
 } from '@/components/icons';
 import { armWorkspaceImHint } from '@tingly/projects/workspace-im-hint';
-import type { PowerUpFlag } from './flags';
+import type { PowerUpFlag } from '@/constants/powerUpFlags';
 
 export interface PowerUpDef {
     key: PowerUpFlag;
@@ -56,6 +57,16 @@ export const POWER_UPS: readonly PowerUpDef[] = [
         nameKey: 'system.experimentalFeatures.remoteHosts',
         descriptionKey: 'system.experimentalFeatures.enableRemoteHosts',
         path: '/workspace',
+        stage: 'exp',
+    },
+    {
+        // A remote host's Teams in the Team section (.design/team-remote-hosts.md G9);
+        // its own switch, apart from the Projects side above.
+        key: 'team_remote_hosts',
+        icon: IconUsers,
+        nameKey: 'system.experimentalFeatures.teamRemoteHosts',
+        descriptionKey: 'system.experimentalFeatures.enableTeamRemoteHosts',
+        path: '/agent/team',
         stage: 'exp',
     },
     {

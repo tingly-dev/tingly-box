@@ -30,6 +30,24 @@ func TestBuildCommonArgsLetsSettingsOwnPermissionMode(t *testing.T) {
 	assert.NotContains(t, args, "--permission-mode")
 }
 
+// A bounded run names the tools that exist in it and loads no settings file.
+func TestDriverBuildArgsBoundsTools(t *testing.T) {
+	d := NewDriver(DefaultConfig())
+	args, err := d.buildArgs(agentboot.OutputFormatStreamJSON, "hi", agentboot.ExecutionOptions{
+		Tools: []string{"Read", "Edit"}, SettingSources: new(string),
+	}, DefaultConfig(), false)
+	require.NoError(t, err)
+	at := slices.Index(args, "--tools")
+	require.GreaterOrEqual(t, at, 0, args)
+	assert.Equal(t, "Read,Edit", args[at+1])
+	assert.Contains(t, args, "--setting-sources=")
+
+	args, err = d.buildArgs(agentboot.OutputFormatStreamJSON, "hi", agentboot.ExecutionOptions{}, DefaultConfig(), false)
+	require.NoError(t, err)
+	assert.NotContains(t, args, "--tools")
+	assert.NotContains(t, strings.Join(args, " "), "--setting-sources")
+}
+
 // TestCompareVersions tests version comparison
 func TestCompareVersions(t *testing.T) {
 	tests := []struct {
@@ -320,4 +338,46 @@ func TestBuildCommonArgsEffort(t *testing.T) {
 			assert.Equal(t, "high", args[i+1])
 		}
 	}
+}
+
+// TestForkStartsANewSessionFromAnother: a fork resumes its source with
+// --fork-session under its own pinned id, cut at ForkAt when given; Resume
+// does not apply, and a later launch without ForkFrom resumes the fork.
+func TestForkStartsANewSessionFromAnother(t *testing.T) {
+	build := func(opts agentboot.ExecutionOptions) []string {
+		args, err := NewDriver(Config{}).buildArgs(agentboot.OutputFormatStreamJSON, "hi", opts, Config{}, false)
+		require.NoError(t, err)
+		return args
+	}
+	window := func(args []string, flag string, n int) []string {
+		i := slices.Index(args, flag)
+		require.GreaterOrEqual(t, i, 0, "no %s in %q", flag, args)
+		require.LessOrEqual(t, i+n, len(args))
+		return args[i : i+n]
+	}
+
+	args := build(agentboot.ExecutionOptions{SessionID: "new", ForkFrom: "src", ForkAt: "msg-7", Resume: true})
+	assert.Equal(t, []string{"--resume", "src"}, window(args, "--resume", 2))
+	assert.Equal(t, []string{"--resume-session-at", "msg-7"}, window(args, "--resume-session-at", 2))
+	assert.Equal(t, []string{"--fork-session", "--session-id", "new"}, window(args, "--fork-session", 3))
+	assert.Equal(t, 1, countOf(args, "--resume"), "only the source is resumed")
+
+	args = build(agentboot.ExecutionOptions{SessionID: "new", ForkFrom: "src"})
+	assert.NotContains(t, args, "--resume-session-at")
+	assert.Equal(t, []string{"--fork-session", "--session-id", "new"}, window(args, "--fork-session", 3))
+
+	args = build(agentboot.ExecutionOptions{SessionID: "new", Resume: true})
+	assert.Equal(t, []string{"--resume", "new"}, window(args, "--resume", 2))
+	assert.NotContains(t, args, "--fork-session")
+	assert.NotContains(t, args, "--session-id")
+}
+
+func countOf(args []string, s string) int {
+	n := 0
+	for _, a := range args {
+		if a == s {
+			n++
+		}
+	}
+	return n
 }

@@ -6,6 +6,7 @@
 import {
     activityBottomItemMinHeight,
     activityContainerPaddingY,
+    activityIconSize,
     activityItemGap,
     activityItemMinHeight,
     activityItemPaddingX,
@@ -79,17 +80,10 @@ export const activityItemSx = (extra?: Record<string, unknown>) => ({
     color: 'text.secondary',
     borderRadius: activityItemRadius,
     cursor: 'pointer',
+    // One icon size for every rail entry, whatever size the item passed.
+    '& .MuiListItemIcon-root .MuiSvgIcon-root': { fontSize: activityIconSize },
     ...extra,
 });
-
-/** The sections of an expanded rail item (Gateway → Agent, Team,
- *  Tools): ordinary rail items, nothing added. Only the item's arrow says
- *  they fold. */
-export const activitySectionsSx: SxProps<Theme> = {
-    display: 'flex',
-    flexDirection: 'column',
-};
-
 /** Keyboard focus on a rail entry: a ring in the text colour, not an accent. */
 export const railFocusSx = {
     '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'text.primary', outlineOffset: -2 },

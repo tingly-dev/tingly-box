@@ -8,17 +8,17 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Z_INDEX } from '@tingly/ui/theme/zIndex';
 import { activityBarWidth, sidebarWidth } from './constants';
 import { mobileContentSx, mobileMenuButtonSx, mobileNavigationBarSx } from './styles';
-import { ActivityBar } from './ActivityBar.tsx';
+import { ActivityBar } from './ActivityBar';
 import { Sidebar } from './Sidebar';
-import { useActivityItems } from './useActivityItems.tsx';
+import { useActivityItems } from './useActivityItems';
+import { menuMemory } from './menuMemory';
 import { resolveActiveActivity } from './activeActivity';
 import { SidebarCollapsedProvider, useSidebarCollapsed } from './useSidebarCollapsed';
 import type { ActivityItem, LayoutProps, RailSection } from './types';
-import { resolveActiveSection, sectionChildren, useRailOpen } from './railSections';
-import { FloatingStatusIndicators } from '../components/FloatingStatusIndicators';
-import { syncUiPrefs } from '../services/uiPrefs';
+import { resolveActiveSection, sectionChildren } from './railSections';
+import { FloatingStatusIndicators } from './FloatingStatusIndicators';
+import { syncUiPrefs } from '@/services/uiPrefs';
 import { useHiddenScenarios, usePinnedScenarios } from '@/features/scenario/scenarioRegistry';
-import { rememberAgentPath } from '@/features/scenario/lastAgent';
 import { CoachMark } from '@tingly/ui';
 import { useOneTimeTip } from '@/hooks/useOneTimeTip';
 import { AGENT_VISIBILITY_TIP_KEY } from '@/utils/onboardingFlags';
@@ -89,21 +89,13 @@ const LayoutInner = ({ children }: LayoutProps) => {
 
     // Determine active activity from current path, falling back to localStorage
     const activeActivity = useMemo(
-        () => resolveActiveActivity(activityItems, location.pathname, sessionStorage.getItem('layout.activeActivity') || localStorage.getItem('layout.activeActivity')),
+        () => resolveActiveActivity(activityItems, location.pathname, menuMemory.activity()),
         [activityItems, location.pathname],
     );
 
-    // Persist the active activity for cross-session boot. Each activity
-    // re-opens at its defaultPath (the scenario activity opens its overview).
     useEffect(() => {
-        sessionStorage.setItem('layout.activeActivity', activeActivity);
-        localStorage.setItem('layout.activeActivity', activeActivity);
-    }, [activeActivity, location.pathname]);
-
-    // Agent pages are what /agent (the rail item and the landing) reopens.
-    useEffect(() => {
-        rememberAgentPath(location.pathname);
-    }, [location.pathname]);
+        menuMemory.saveActivity(activeActivity);
+    }, [activeActivity]);
 
     // Edit mode of the Agent sidebar: every agent, hidden ones included,
     // each with its visibility toggle. It replaced the /agent card page.
@@ -135,18 +127,17 @@ const LayoutInner = ({ children }: LayoutProps) => {
     // the section the URL belongs to (railSections.ts).
     const activeItem = activityItems.find(item => item.key === activeActivity);
     const activeSection = useMemo(
-        () => resolveActiveSection(activeItem, location.pathname, sessionStorage.getItem('layout.railSection')),
+        () => resolveActiveSection(activeItem, location.pathname, menuMemory.section()),
         [activeItem, location.pathname],
     );
     useEffect(() => {
-        if (activeSection) sessionStorage.setItem('layout.railSection', activeSection.key);
+        if (activeSection) menuMemory.selectSection(activeSection.key);
     }, [activeSection]);
     // Agent visibility editing lives in the Agent section only.
     const canEditAgents = activeActivity === 'scenario' && (!activeSection || activeSection.key === 'agent');
     useEffect(() => {
         if (!canEditAgents) setEditingAgents(false);
     }, [canEditAgents]);
-    const rail = useRailOpen();
 
     const sidebarItems = useMemo(() => {
         const children = activeItem && activeSection ? sectionChildren(activeItem, activeSection) : activeItem?.children || [];
@@ -173,15 +164,15 @@ const LayoutInner = ({ children }: LayoutProps) => {
         }
         setFlyoutOpen(sidebarCollapsed && hasSidebarItems);
 
-        sessionStorage.setItem('layout.activeActivity', item.key);
+        menuMemory.selectActivity(item.key);
     };
 
     const handleSectionClick = (item: ActivityItem, section: RailSection) => {
         const hasSidebarItems = sectionChildren(item, section).filter(child => child.type !== 'divider').length > 1;
         if (!hasSidebarItems) setMobileOpen(false);
         setFlyoutOpen(sidebarCollapsed && hasSidebarItems);
-        sessionStorage.setItem('layout.activeActivity', item.key);
-        sessionStorage.setItem('layout.railSection', section.key);
+        menuMemory.selectActivity(item.key);
+        menuMemory.selectSection(section.key);
     };
 
     // Sidebar header actions: the collapse toggle always sits in the header
@@ -277,8 +268,6 @@ const LayoutInner = ({ children }: LayoutProps) => {
                 onActivityClick={handleActivityClick}
                 activeSection={activeSection?.key}
                 onSectionClick={handleSectionClick}
-                isOpen={rail.isOpen}
-                setOpen={rail.setOpen}
                 onStandaloneNavigate={() => setMobileOpen(false)}
                 // One callout at a time: the rail's waits for this one.
                 tipsBlocked={showTip || !!disabledNotice}
@@ -287,6 +276,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                 <Sidebar
                     sidebarItems={sidebarItems}
                     body={activeSidebar}
+                    footer={activeSection?.footer}
                     activeActivityLabel={activeActivityLabel}
                     onClose={() => setMobileOpen(false)}
                     headerAction={sidebarHeaderAction}
@@ -308,6 +298,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                         <Sidebar
                             sidebarItems={sidebarItems}
                             body={activeSidebar}
+                            footer={activeSection?.footer}
                             activeActivityLabel={activeActivityLabel}
                             onClose={() => { setFlyoutOpen(false); setMobileOpen(false); }}
                             headerAction={sidebarHeaderAction}
@@ -405,9 +396,14 @@ const Shell = ({ children }: LayoutProps) => {
     );
 };
 
-const Layout = ({ children }: LayoutProps) => {
+type LocationChange = (location: Pick<Location, 'pathname' | 'search'>) => void;
+
+const Layout = ({ children, onLocationChange }: LayoutProps & { onLocationChange?: LocationChange }) => {
     const { enableProjects } = useFeatureFlags();
-    const { pathname } = useLocation();
+    const { pathname, search } = useLocation();
+    useEffect(() => {
+        onLocationChange?.({ pathname, search });
+    }, [onLocationChange, pathname, search]);
     return (
         <>
             <Shell>{children}</Shell>

@@ -519,13 +519,25 @@ h3 { font-size: 1.02rem; font-weight: 600; }
 /* while sliding, the option the thumb moves to takes the inverted colour */
 .switch[data-moving] a.is-target { color: var(--bg); }
 .switch-short { display: none; }
-@media (max-width: 560px) { .switch-long { display: none; } .switch-short { display: inline; } }
+@media (max-width: 1080px) { .switch-long { display: none; } .switch-short { display: inline; } }
 /* the language switcher sits before the GitHub button, quieter and smaller */
 .switch-lang { margin-left: 0; }
 .switch-lang a { padding: 5px 10px; font-size: 0.8rem; }
 .nav-links + .switch-lang { margin-left: 8px; }
-@media (max-width: 860px) { .switch-lang { margin-left: auto; } .nav .btn { margin-left: 0; } }
+/* without the section links the language switch and GitHub button sit at the right edge */
+@media (max-width: 860px) { .nav-links + .switch-lang { margin-left: auto; } .nav .btn { margin-left: 0; } }
 @media (max-width: 560px) { .nav-inner { gap: 10px; } .nav .btn-label { display: none; } .nav .btn-sm { padding: 0 10px; } }
+/* three products: on phones the switchers need the brand mark's room (they name the product) */
+@media (max-width: 480px) { .nav .brand { display: none; } .nav-inner { gap: 8px; } .switch-product { margin-left: 0; } .switch a { padding-inline: 7px; } .switch-lang a { padding-inline: 6px; } }
+/* the GitHub button stays at every width (it is how visitors reach the repo):
+   below 360px the gutters, gaps and switcher padding shrink to make room */
+@media (max-width: 359px) {
+  .nav .container { padding-inline: 12px; }
+  .nav-inner { gap: 6px; }
+  .switch a { padding-inline: 5px; font-size: 0.82rem; }
+  .switch-lang a { padding-inline: 5px; font-size: 0.78rem; }
+  .nav .btn-sm { padding: 0 9px; }
+}
 @media (prefers-reduced-motion: reduce) { .switch-thumb { transition: none; } }
 /* Browsers with cross-document view transitions keep the thumb moving into the next page. */
 @view-transition { navigation: auto; }
@@ -605,3 +617,85 @@ html:lang(zh) .hero h1 em, html:lang(zh) .tagline { font-style: normal; }
 html:lang(zh) h2 { line-height: 1.25; letter-spacing: 0.01em; }
 html:lang(zh) .eyebrow, html:lang(zh) .step-kicker { letter-spacing: 0.1em; }
 html:lang(zh) .strip strong { font-size: 2rem; }
+
+/* ================= design hero samples (src/hero/design.ts, samples.ts) ================= */
+.td-kind { cursor: pointer; }
+.pg-node-body.on .pg-tile { fill: var(--ink); stroke: var(--ink); }
+.pg-node-body.on .pg-tabler { color: var(--bg); }
+.td-label { font: 500 13.5px var(--sans); fill: var(--ink-2); text-anchor: middle; }
+.td-prompt { filter: drop-shadow(0 6px 14px rgba(16, 18, 24, 0.08)); }
+.td-ask { font: 500 17px var(--sans); fill: var(--ink); }
+.td-caret { fill: var(--ink-3); animation: td-blink 1s steps(1) infinite; }
+.td-send-dot { fill: var(--ink); }
+.td-send { fill: none; stroke: var(--bg); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.td-card { animation: td-pop 0.45s cubic-bezier(0.3, 1.2, 0.5, 1) backwards; }
+.td-card-bg { fill: var(--surface); stroke: var(--line-strong); filter: drop-shadow(0 18px 32px rgba(16, 18, 24, 0.1)); }
+.td-title { font: 700 24px var(--sans); fill: var(--ink); }
+.td-says { font: 400 15px var(--sans); fill: var(--ink-2); }
+/* The artwork: a design's own colours, the same in both themes, on its own light board. */
+.td-night { fill: #17161d; }
+.td-blue { fill: #2563eb; }
+.td-blue-pale { fill: #bcccf7; }
+.td-blue-soft { fill: #e8edfb; }
+.td-green { fill: #15803d; }
+.td-green-soft { fill: #e3f2e8; }
+.td-orange { fill: #c2410c; }
+.td-orange-soft { fill: #fbe9df; }
+.td-yellow { fill: #fdf0c4; }
+.td-board { fill: #efeee9; }
+.td-line { fill: #d5d5dc; }
+.td-white { fill: #fff; }
+.td-sheet { fill: #fff; stroke: #dcdcd6; }
+.td-h3 { font: 700 15px var(--sans); fill: #17161d; }
+.td-eyebrow { font: 700 13px var(--sans); letter-spacing: 0.08em; fill: #2563eb; }
+.td-headline { font: 400 31px var(--serif); fill: #17161d; }
+.td-promo { font: 700 36px var(--sans); fill: #17161d; }
+.td-figure { font: 700 24px var(--sans); fill: #17161d; }
+.td-figure-big { font: 700 32px var(--sans); fill: #17161d; }
+.td-delta { font: 600 14px var(--sans); fill: #15803d; text-anchor: end; }
+.td-small { font: 500 13px var(--sans); fill: #55555f; }
+.td-body { font: 500 13.5px var(--sans); fill: #33333c; }
+.td-strong { font: 700 13.5px var(--sans); fill: #17161d; }
+.td-button { font: 600 14px var(--sans); fill: #fff; text-anchor: middle; }
+.td-on-night { fill: #fff; }
+.td-on-sheet { fill: #17161d; }
+.td-aa-serif { font: 400 76px var(--serif); fill: #17161d; }
+.td-aa-sans { font: 800 62px var(--sans); fill: #17161d; }
+.td-select { fill: none; stroke: #17161d; stroke-width: 2; }
+.td-select-blue { fill: none; stroke: #2563eb; stroke-width: 2.5; }
+.td-cursor { fill: #17161d; stroke: #fff; stroke-width: 1.5; }
+.td-stroke { fill: none; stroke: #17161d; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+/* Each sample's motion: the element's own look is where it ends up. */
+.td-pop, .td-rise, .td-grow, .td-write, .td-pick, .td-spin, .td-bounce { transform-box: fill-box; transform-origin: center; }
+.td-pop { animation: td-pop 0.45s cubic-bezier(0.3, 1.4, 0.5, 1) backwards; }
+.td-rise { animation: td-rise 0.45s ease-out backwards; }
+.td-grow { transform-origin: bottom; animation: td-grow 0.6s cubic-bezier(0.3, 1.2, 0.5, 1) backwards; }
+.td-write { transform-origin: left; animation: td-write 0.45s ease-out backwards; }
+.td-type { animation: td-type 0.5s ease-out backwards; }
+.td-draw { stroke-dasharray: 1; animation: td-draw 1.2s ease-in-out backwards; }
+.td-drag { animation: td-drag 1.8s cubic-bezier(0.5, 0, 0.2, 1) backwards; }
+.td-leave { animation: td-leave 0.7s cubic-bezier(0.5, 0, 0.2, 1) both; }
+.td-thumbs { animation: td-thumbs 1.2s ease-in-out backwards; }
+.td-slide { animation: td-slide 0.7s cubic-bezier(0.3, 0.7, 0.2, 1) backwards; }
+.td-pick { transform: translateX(0); animation: td-pick 1.2s ease-in-out backwards; }
+.td-theme { fill: #15803d; animation: td-theme 1.2s ease-in-out backwards; }
+.td-spin { animation: td-spin 2s cubic-bezier(0.6, 0, 0.2, 1) infinite; }
+.td-bounce { animation: td-bounce 1.4s cubic-bezier(0.4, 0, 0.4, 1) infinite alternate; }
+.td-play { animation: td-play 4s linear infinite; }
+@keyframes td-blink { 50% { opacity: 0; } }
+@keyframes td-pop { from { opacity: 0; transform: scale(0.5); } }
+@keyframes td-rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes td-grow { from { transform: scaleY(0); } }
+@keyframes td-write { from { transform: scaleX(0); } }
+@keyframes td-type { from { opacity: 0; } }
+@keyframes td-draw { from { stroke-dashoffset: 1; } }
+@keyframes td-drag { 0%, 25% { transform: translate(-34px, 40px); } }
+@keyframes td-leave { from { opacity: 1; } to { opacity: 0; transform: translateX(-60px); } }
+@keyframes td-thumbs { 0%, 40% { transform: translateY(-68px); } }
+@keyframes td-slide { from { opacity: 0; transform: translateX(-60px); } }
+@keyframes td-pick { 0%, 40% { transform: translateX(-116px); } }
+@keyframes td-theme { 0%, 40% { fill: #2563eb; } }
+@keyframes td-spin { from { transform: rotate(0); } to { transform: rotate(180deg); } }
+@keyframes td-bounce { from { transform: translateY(-14px); } to { transform: translateY(40px); } }
+@keyframes td-play { from { transform: translateX(-432px); } }
+@media (prefers-reduced-motion: reduce) { .pg-wrap [class*="td-"] { animation: none; } }

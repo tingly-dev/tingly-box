@@ -248,6 +248,8 @@ func (d *Driver) buildArgs(
 		MaxTurns:             opts.MaxTurns,
 		CustomSystemPrompt:   opts.CustomSystemPrompt,
 		AppendSystemPrompt:   opts.AppendSystemPrompt,
+		Tools:                opts.Tools,
+		SettingSources:       opts.SettingSources,
 		AllowedTools:         allowedTools(opts),
 		DisallowedTools:      disallowedTools(opts),
 		MCPServers:           opts.MCPServers,
@@ -284,8 +286,12 @@ func (d *Driver) buildArgs(
 		}
 	}
 
-	// Session/resume handling.
-	if opts.SessionID != "" {
+	// Session/resume handling. A fork resumes its source and saves the copy
+	// under its own id.
+	fork := opts.ForkFrom != "" && opts.SessionID != ""
+	if fork {
+		commonOpts.Resume = opts.ForkFrom
+	} else if opts.SessionID != "" {
 		if opts.Resume || config.ContinueConversation {
 			commonOpts.Resume = opts.SessionID
 		}
@@ -295,8 +301,13 @@ func (d *Driver) buildArgs(
 
 	args := BuildCommonArgs(config, commonOpts)
 
-	// Non-resume session ID.
-	if opts.SessionID != "" && !opts.Resume && !config.ContinueConversation {
+	if fork {
+		if opts.ForkAt != "" {
+			args = append(args, "--resume-session-at", opts.ForkAt)
+		}
+		args = append(args, "--fork-session", "--session-id", opts.SessionID)
+	} else if opts.SessionID != "" && !opts.Resume && !config.ContinueConversation {
+		// Non-resume session ID.
 		args = append(args, "--session-id", opts.SessionID)
 	}
 
@@ -308,7 +319,10 @@ func (d *Driver) buildArgs(
 			args = append(args, "--print", prompt)
 		} else {
 			args = append(args, "--print", "")
-			args = append(args, "--input-format", "stream-json")
+			// The CLI echoes each user message as it takes it up: the only
+			// sign of when a message written into a running turn was read
+			// (KindInputRead).
+			args = append(args, "--input-format", "stream-json", "--replay-user-messages")
 		}
 	case agentboot.OutputFormatText:
 		args = append(args, "--print", "--output-format", "text")

@@ -274,6 +274,35 @@ func GetForwardedAnthropicBetas(ctx context.Context) []string {
 	return nil
 }
 
+// AnthropicInboundHeaders are the inbound Anthropic-protocol request headers
+// the generic api_key Anthropic client may replay upstream (x-app and the
+// anthropic-beta values). Attached only when the inbound protocol is Anthropic;
+// the client transport applies the beta allowlist (see client/rule_flag_transport.go).
+type AnthropicInboundHeaders struct {
+	XApp  string
+	Betas []string
+}
+
+// AnthropicInboundHeadersKey is the context key for AnthropicInboundHeaders.
+const AnthropicInboundHeadersKey contextKey = "anthropic_inbound_headers"
+
+// WithAnthropicInboundHeaders attaches h; an empty value is not attached.
+func WithAnthropicInboundHeaders(ctx context.Context, h AnthropicInboundHeaders) context.Context {
+	if h.XApp == "" && len(h.Betas) == 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, AnthropicInboundHeadersKey, h)
+}
+
+// GetAnthropicInboundHeaders returns the attached headers, or the zero value.
+func GetAnthropicInboundHeaders(ctx context.Context) AnthropicInboundHeaders {
+	if ctx == nil {
+		return AnthropicInboundHeaders{}
+	}
+	h, _ := ctx.Value(AnthropicInboundHeadersKey).(AnthropicInboundHeaders)
+	return h
+}
+
 // ClaudeOrgIDAuto is the sentinel claude_org_id value that attaches the
 // organization captured at OAuth login
 // (OAuthDetail.ExtraFields["organization_id"]) as anthropic-organization-id.

@@ -63,13 +63,19 @@ type pumped struct {
 
 func newPumped(t *testing.T, state SessionState) *pumped {
 	t.Helper()
+	return newPumpedOver(t, state, stateTransport{})
+}
+
+// newPumpedOver is newPumped over transport tr.
+func newPumpedOver(t *testing.T, state SessionState, tr AgentTransport) *pumped {
+	t.Helper()
 	h, err := process.NewFakeFactory().Start(context.Background(), process.LaunchSpec{Command: []string{"agent"}})
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
 	p := &pumped{in: make(chan protocol.Event), h: h.(*process.FakeHandle)}
 	p.s = &persistentSession{
 		runCtx: ctx, cancel: cancel, events: make(chan StreamEvent, 64), state: state,
-		pendingInput: map[string]map[string]any{}, transport: stateTransport{},
+		pendingInput: map[string]map[string]any{}, transport: tr,
 		encoder: protocol.NewEncoder(io.Discard), proc: h, shutdownGracePeriod: time.Second,
 		done: make(chan struct{}),
 	}

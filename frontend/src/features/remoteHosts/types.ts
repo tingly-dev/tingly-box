@@ -39,6 +39,18 @@ export interface RemoteHostStatus {
     has_passphrase: boolean;
     /** The projects the user chose to show in this Workspace (a local list). */
     projects: RemoteProjectRef[];
+    /** The host's Teams shown in this box's Team section (a local list). */
+    teams?: RemoteTeamRef[];
+    /** Where Team members reach the host's /tingly/team (optional). */
+    team_base_url?: string;
+}
+
+/** One chosen remote Team; name and slug are the last the host reported. */
+export interface RemoteTeamRef {
+    id: string;
+    name: string;
+    slug: string;
+    is_default?: boolean;
 }
 
 /** One chosen remote project. The name is the last the remote reported, shown
@@ -92,6 +104,8 @@ export interface RemoteHostInput {
     enabled?: boolean;
     ssh: RemoteSSH;
     remote?: RemoteEndpoint;
+    /** Where Team members reach the host; '' clears it. */
+    team_base_url?: string;
     token?: string;
     key_passphrase?: string;
     password?: string;

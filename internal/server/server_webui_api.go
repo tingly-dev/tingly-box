@@ -63,6 +63,8 @@ func (s *Server) UseWebAPIEndpoints(manager *swagger.RouteManager) *module.Route
 	// Create authenticated API groups
 	apiV1 := manager.NewGroup("api", "v1", "")
 	apiV1.Router.Use(s.getUserAuthMiddleware())
+	// v1 reads Team data but no longer changes it (.design/team-remote-hosts.md T6).
+	apiV1.Router.Use(s.teamScopeGuard())
 	apiV2 := manager.NewGroup("api", "v2", "")
 	apiV2.Router.Use(s.getUserAuthMiddleware())
 
@@ -266,13 +268,7 @@ func (s *Server) UseWebAPIEndpoints(manager *swagger.RouteManager) *module.Route
 	// Scenario Management - register from scenario module
 	// Routes for the model-tier listing and a session's status line (which
 	// also reads the routed provider's quota).
-	var quotaMgr statusline.QuotaManager
-	if s.quotaManager != nil {
-		quotaMgr = s.quotaManager
-	}
-	scenarioHandler := scenario.NewHandler(s.config, s).
-		WithRoutePreview(statusline.NewHandler(s.config, s.loadBalancer, statusline.NewCache(), quotaMgr))
-	module.Mount(rt, scenarioHandler)
+	module.Mount(rt, s.scenarioHandler())
 
 	// Image generation output directory (authenticated) - lets the frontend
 	// show the user where generated images are saved (~/.tingly-box/image).
@@ -344,20 +340,22 @@ type AuthValidateResponse struct {
 // One field per constant.KnownExtensionBoolFlags key (the power-up switches;
 // TestAuthBootFlagsCoverEveryExtensionFlag fails when one is missing).
 type AuthBootFlags struct {
-	SkillIDE    bool `json:"skill_ide"`
-	Guardrails  bool `json:"guardrails"`
-	Projects    bool `json:"projects"`
-	Design      bool `json:"design"`
-	RemoteHosts bool `json:"remote_hosts"`
+	SkillIDE        bool `json:"skill_ide"`
+	Guardrails      bool `json:"guardrails"`
+	Projects        bool `json:"projects"`
+	Design          bool `json:"design"`
+	RemoteHosts     bool `json:"remote_hosts"`
+	TeamRemoteHosts bool `json:"team_remote_hosts"`
 }
 
 func bootFlags(cfg *config.Config) *AuthBootFlags {
 	return &AuthBootFlags{
-		SkillIDE:    cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionSkillIDE),
-		Guardrails:  cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionGuardrails),
-		Projects:    cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionProjects),
-		Design:      cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionDesign),
-		RemoteHosts: cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionRemoteHosts),
+		SkillIDE:        cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionSkillIDE),
+		Guardrails:      cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionGuardrails),
+		Projects:        cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionProjects),
+		Design:          cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionDesign),
+		RemoteHosts:     cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionRemoteHosts),
+		TeamRemoteHosts: cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionTeamRemoteHosts),
 	}
 }
 
@@ -496,4 +494,19 @@ func (s *Server) ResetMCPToken(c *gin.Context) {
 		"success": true,
 		"data":    gin.H{"token": newToken},
 	})
+}
+
+// scenarioHandler is the one scenario module: its routes and the services
+// Projects' profile API answers from (the model-tier listing and a session's
+// route, which also reads the routed provider's quota).
+func (s *Server) scenarioHandler() *scenario.Handler {
+	s.scenarioOnce.Do(func() {
+		var quotaMgr statusline.QuotaManager
+		if s.quotaManager != nil {
+			quotaMgr = s.quotaManager
+		}
+		s.scenarioH = scenario.NewHandler(s.config, s).
+			WithRoutePreview(statusline.NewHandler(s.config, s.loadBalancer, statusline.NewCache(), quotaMgr))
+	})
+	return s.scenarioH
 }

@@ -8,7 +8,7 @@ the web UI shows as switches.
 
 Two places switch the same flags: the gear (bottom-left of the layout) →
 **Power-ups** submenu (`frontend/src/layout/PowerUpsMenu.tsx`) and **System →
-Experimental** (`frontend/src/pages/system/GlobalExperimentalFeatures.tsx`).
+Experimental** (`frontend/src/features/system/GlobalExperimentalFeatures.tsx`).
 Each kept its own hand-written list and its own state:
 
 - Remote (`remote_hosts`) shipped with a row on the page only; the gear never
@@ -27,7 +27,7 @@ gear renders a subset". Both lists exist to show the same switches; a subset
 needs a second "show in gear?" decision per flag, which is the step that was
 forgotten for Remote. With one list there is nothing to forget.
 
-- `frontend/src/features/powerUps/flags.ts` — `POWER_UP_FLAGS`, the keys only
+- `frontend/src/constants/powerUpFlags.ts` — `POWER_UP_FLAGS`, the keys only
   (no UI imports, so `FeatureFlagsContext` reads them cheaply).
 - `frontend/src/features/powerUps/registry.tsx` — `POWER_UPS`, one row per key:
   icon, name, description, landing path, stage tag (`exp`/`beta`), notice
@@ -56,8 +56,9 @@ forgotten for Remote. With one list there is nothing to forget.
   caption descriptions and shows `warning` notices below the list; inline is
   full width and shows every notice (as info) under its row. The Projects
   row carries the bot count in both.
-- Order (both places): VModel, Projects, Remote, Tingly-Design, Guardrails,
-  Skills — Remote right after Projects, whose sidebar it lives in.
+- Order (both places): VModel, Projects, Remote · Projects, Remote · Team,
+  Tingly-Design, Guardrails, Skills — the two Remote rows right after Projects
+  ([team-remote-hosts.md](./team-remote-hosts.md) G9).
 
 **Not the rail's Tools section.** The gear's Power-ups (zh 「扩展」) holds
 switches only. The pages of the switchable tools (Guardrails, Skills) and
@@ -83,7 +84,7 @@ Tests fail until each step is done:
 - `features/powerUps/registry.test.ts` — the registry equals the Go
   `KnownExtensionBoolFlags` set (read from `flag.go`), is in flag order, and
   every label exists in en/zh/ru.
-- `pages/system/GlobalExperimentalFeatures.test.tsx` — every registry row is a
+- `features/system/GlobalExperimentalFeatures.test.tsx` — every registry row is a
   switch in the gear; toggling in either place updates the other and the nav;
   the popover links to the page; the page is the inline list with the gear
   note and no other toggles, and keeps the requested-row landing.

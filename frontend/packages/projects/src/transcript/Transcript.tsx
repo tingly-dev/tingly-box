@@ -1,3 +1,4 @@
+import {BookmarkButton} from '../components/MessageBookmarks';
 import {Block, Build, Cancel, Check, CheckCircle, Close, ContentCopy, ErrorOutline, Help, Info, OpenInFull, Psychology, Robot, Terminal} from '@tingly/ui/icons';
 import {Alert, Box, Button, ButtonBase, Chip, CircularProgress, Collapse, Dialog, DialogContent, DialogTitle, IconButton, Paper, Stack, Tooltip, Typography} from '@mui/material';
 import type {Theme} from '@mui/material/styles';
@@ -15,7 +16,7 @@ import {CitedQuotes, LoadedMessagesProvider} from './CitedQuotes';
 import {splitQuote} from './citedQuote';
 import {CardHeader} from './CardHeader';
 import type {ActivityStep, CommandPayload, RequestBlock, RequestOutcome, TaskState, ThinkingStep, Todo, TodoGroup, ToolStep, TranscriptBlock, TranscriptEntry, WorkingVerb} from './model';
-import {CHECKLIST_TOOL, FOLD_MIN_CALLS, agentReport, agentStatus, approvalSubject, askQuestions, blockTime, firstNewBlock, formatTokens, hasFiles, uniqueFiles, todoGroups, requestOutcome, summarizeRun, toolSummary, workingState} from './model';
+import {CHECKLIST_TOOL, FOLD_MIN_CALLS, agentReport, agentStatus, approvalSubject, askQuestions, blockTime, firstNewBlock, formatTokens, hasFiles, uniqueFiles, todoGroups, requestOutcome, summarizeRun, toolImages, toolSummary, uniqueByPath, workingState} from './model';
 import ClampedText from './ClampedText';
 import Markdown from './Markdown';
 import QuestionCard from './QuestionCard';
@@ -128,11 +129,17 @@ const sentCaptions = (messages: TranscriptEntry[]): Record<string, string> => Ob
     messages.flatMap((m) => (m.content.trim() ? (m.attachments ?? []).map((f) => [f.path, m.content.trim()]) : [])),
 );
 
+// A sent file's bookmark is its event's: the chip carries it (a row of files
+// has one footer for all of them).
+const sentEvents = (messages: TranscriptEntry[]): Record<string, string> => Object.fromEntries(
+    messages.flatMap((m) => (m.bookmarkable && m.id ? (m.attachments ?? []).map((f) => [f.path, m.id!]) : [])),
+);
+
 const AssistantText = ({message, phone = false}: {message: TranscriptEntry; phone?: boolean}) => {
     const {attachments: Attachments} = useTranscriptHost();
     if (hasFiles(message)) {
         const files = message.attachments ?? [];
-        return Attachments ? <Attachments items={files} align="flex-start" captions={sentCaptions([message])}/> : <Typography variant="caption">{files.map((f) => f.name).join(', ')}</Typography>;
+        return Attachments ? <Attachments items={files} align="flex-start" captions={sentCaptions([message])} events={sentEvents([message])}/> : <Typography variant="caption">{files.map((f) => f.name).join(', ')}</Typography>;
     }
     if (!message.content) return null;
     // A reply with a fenced code block is not outer-clamped: the phone code
@@ -153,7 +160,7 @@ const FilesGroup = ({messages}: {messages: TranscriptEntry[]}) => {
     return (
         <Box role="group" aria-label={t('projects.transcript.filesSent', {defaultValue: '{{count}} files sent', count: files.length})}>
             {Attachments
-                ? <Attachments items={files} align="flex-start" captions={sentCaptions(messages)}/>
+                ? <Attachments items={files} align="flex-start" captions={sentCaptions(messages)} events={sentEvents(messages)}/>
                 : <Typography variant="caption">{files.map((f) => f.name).join(', ')}</Typography>}
         </Box>
     );
@@ -256,9 +263,20 @@ const Section = ({label, children}: {label: string; children: string}) => (
     </Box>
 );
 
+// ToolImages shows the images tool calls showed the agent, as thumbnails that
+// open the host's preview; nothing without a host that can load them.
+const ToolImages = ({steps}: {steps: ActivityStep[]}) => {
+    const {attachments: Attachments} = useTranscriptHost();
+    // The same picture read twice is one upload: shown once.
+    const items = useMemo(() => uniqueByPath(toolImages(steps)), [steps]);
+    if (!Attachments || items.length === 0) return null;
+    return <Box data-tool-images sx={{pl: 2.5, pt: 0.5}}><Attachments items={items} align="flex-start"/></Box>;
+};
+
 // ToolRow is one tool call on one line: the tool and the concrete thing it
 // did (the command, the file), how its approval went when it needed one, and
-// whether it failed. Opened, it shows its input and its output.
+// whether it failed. Opened, it shows its input and its output. The images
+// its result showed the agent sit under the line, open or not.
 const ToolRow = ({step, live, expandAll, pendingRequestId}: {step: ToolStep; live: boolean; expandAll: boolean; pendingRequestId?: string}) => {
     const {t} = useTranslation();
     const [open, toggle] = useExpanded(expandAll);
@@ -323,6 +341,7 @@ const ToolRow = ({step, live, expandAll, pendingRequestId}: {step: ToolStep; liv
                     )}
                 </RowLine>
             </HoverPreview>
+            {step.images && <ToolImages steps={[step]}/>}
             <Collapse in={open} unmountOnExit>
                 <Stack spacing={0.75} sx={{mt: 0.5, mb: 1, pl: 1.5, borderLeft: 2, borderColor: 'divider'}}>
                     {input && <Section label={t('projects.transcript.input', {defaultValue: 'Input'})}>{input}</Section>}
@@ -432,6 +451,8 @@ const ActivityRun = ({steps, live, hold = false, expandAll, pendingRequestId}: {
                     )}
                 </RowLine>
             </HoverPreview>
+            {/* Folded, the run still shows what images it looked at; opened, each sits under its call. */}
+            {!open && <ToolImages steps={steps}/>}
             <Collapse in={open} unmountOnExit>
                 <Box sx={{mt: 0.5, mb: 1, pl: 1.5, borderLeft: 2, borderColor: 'divider'}}>
                     <RunRows steps={steps} live={live} expandAll={expandAll} pendingRequestId={pendingRequestId}/>
@@ -737,24 +758,24 @@ const BlockRow = memo(({item: {block: b, index: i, files}, anchored, phone, live
     switch (b.type) {
         case 'user':
             return (
-                <Box {...anchor} sx={phone ? undefined : stampHost}>
+                <Box {...anchor} data-message-id={b.message.id} sx={phone ? undefined : stampHost}>
                     <UserBubble message={b.message} phone={phone}/>
-                    <MessageFooter at={b.message.timestamp} text={messageCopyText(b)} source={messageSource?.(b.message)} user phone={phone}/>
+                    <MessageFooter at={b.message.timestamp} target={b.message.bookmarkable ? b.message.id : undefined} text={messageCopyText(b)} source={messageSource?.(b.message)} user phone={phone}/>
                 </Box>
             );
         case 'assistant':
             if (files) {
                 return (
-                    <Box {...anchor} sx={phone ? undefined : stampHost}>
+                    <Box {...anchor} data-message-id={b.message.id} sx={phone ? undefined : stampHost}>
                         <FilesGroup messages={files}/>
                         <MessageFooter at={b.message.timestamp} user={false} phone={phone}/>
                     </Box>
                 );
             }
             return (
-                <Box {...anchor} sx={phone ? undefined : stampHost}>
+                <Box {...anchor} data-message-id={b.message.id} data-report-ids={b.message.reportIds?.join(' ')} sx={phone ? undefined : stampHost}>
                     <AssistantText message={b.message} phone={phone}/>
-                    <MessageFooter at={b.message.timestamp} text={messageCopyText(b)} user={false} phone={phone}/>
+                    <MessageFooter at={b.message.timestamp} target={b.message.bookmarkable && !hasFiles(b.message) ? b.message.id : undefined} aliases={b.message.reportIds} text={messageCopyText(b)} user={false} phone={phone}/>
                 </Box>
             );
         case 'activity':
@@ -896,6 +917,7 @@ const TimeDivider = ({mark}: {mark: TimeMark}) => {
 const stampHost = {
     position: 'relative',
     '& .message-actions': {opacity: 0, pointerEvents: 'none', transition: 'opacity 120ms'},
+    '& .message-actions:has([aria-pressed=true])': {opacity: 1, pointerEvents: 'auto'},
     '@media (hover: hover)': {'&:hover .message-actions, &:focus-within .message-actions': {opacity: 1, pointerEvents: 'auto'}},
     '@media (hover: none)': {'& .message-actions': {opacity: 1, pointerEvents: 'auto'}},
 } as const;
@@ -955,13 +977,14 @@ const MessageCopyButton = ({text}: {text: string}) => {
 // the line is already there and the actions join it.
 //
 // On a phone it is always shown, 44px tall, in the same order.
-type MessageFooterProps = {at?: string; text?: string; source?: ReactNode; user: boolean; phone?: boolean};
+type MessageFooterProps = {target?: string; aliases?: string[]; at?: string; text?: string; source?: ReactNode; user: boolean; phone?: boolean};
 
-const MessageFooter = ({at, text, source, user, phone = false}: MessageFooterProps) => {
+const MessageFooter = ({target, aliases, at, text, source, user, phone = false}: MessageFooterProps) => {
     const {i18n} = useTranslation();
     const hasSource = source != null && source !== false && source !== '';
     const sourceBox = hasSource && <Box sx={{minWidth: 0, display: 'flex'}}>{source}</Box>;
-    const copy = text !== undefined && <MessageCopyButton text={text}/>;
+    // A person's message with only files has nothing to copy but can still be saved.
+    const copy = (text !== undefined || target) && <>{text !== undefined && <MessageCopyButton text={text}/>}{target && <BookmarkButton target={target} aliases={aliases}/>}</>;
     // The copy icon's own padding would inset it from the reply's text edge.
     const edge = user ? {} : {ml: -0.625};
     if (phone) {
@@ -1182,12 +1205,12 @@ const AgentCard = ({block, turnLive, expandAll, pendingRequestId, onRespond}: {
                                 {task?.subagentType || input.subagent_type}
                             </Typography>
                         )}
-                        {task?.background && (
+                        {detail === 'detailed' && task?.background && (
                             <Chip size="small" variant="outlined" label={t('projects.transcript.background', {defaultValue: 'background'})} sx={{height: 18, '& .MuiChip-label': {px: 0.75, fontSize: fontSizes.micro}}}/>
                         )}
                         <Box sx={{flex: 1}}/>
-                        <Stack direction="row" spacing={0.5} sx={{alignItems: 'center', flexShrink: 0}} title={statusLabel(t, status)}>
-                            {statusIcon}
+                        <Stack direction="row" spacing={0.5} sx={{alignItems: 'center', flexShrink: 0}} title={detail === 'detailed' || status === 'failed' ? statusLabel(t, status) : undefined}>
+                            {(detail === 'detailed' || status === 'failed') && statusIcon}
                         </Stack>
                         {subagents?.focus && (
                             <Tooltip title={t('projects.transcript.focusAgent', {defaultValue: 'Open on its own'})}>
@@ -1203,7 +1226,7 @@ const AgentCard = ({block, turnLive, expandAll, pendingRequestId, onRespond}: {
                         )}
                         <DisclosureChevron open={expanded}/>
                     </Stack>
-                    {(running && task?.activity) || meta ? (
+                    {detail === 'detailed' && ((running && task?.activity) || meta) ? (
                         <Typography variant="caption" noWrap component="div" sx={{color: 'text.secondary', pl: 3.25, mt: 0.25}}>
                             {[running ? task?.activity : statusLabel(t, status), meta].filter(Boolean).join(' · ')}
                         </Typography>
@@ -1264,6 +1287,7 @@ const AgentBody = ({block, running, report, steps, expandAll, pendingRequestId, 
     showEarlier?: boolean;
 }) => {
     const {t} = useTranslation();
+    const {detail} = useTranscriptHost();
     const input = (block.call.input ?? {}) as {prompt?: string};
     return (
         <>
@@ -1298,7 +1322,7 @@ const AgentBody = ({block, running, report, steps, expandAll, pendingRequestId, 
                     <Markdown content={report}/>
                 </Box>
             )}
-            {running && block.children.length === 0 && (
+            {detail === 'detailed' && running && block.children.length === 0 && (
                 <Typography variant="body2" sx={{color: 'text.secondary'}}>{t('projects.transcript.working', {defaultValue: 'Working…'})}</Typography>
             )}
         </>
@@ -1486,12 +1510,13 @@ const FocusBody = ({block, working, expandAll, onRespond, pendingRequestId}: {
     onRespond: Respond;
     pendingRequestId?: string;
 }) => {
+    const {detail} = useTranscriptHost();
     const steps = useSubagentSteps(block.call.id, true);
     const running = agentStatus(block, working) === 'running';
     return (
         <Stack spacing={messageSpacing}>
             <AgentBody block={block} running={running} report={agentReport(block)} steps={steps} expandAll={expandAll} pendingRequestId={pendingRequestId} onRespond={onRespond} showEarlier={false}/>
-            {running && block.children.length > 0 && <WorkingLine blocks={block.children}/>}
+            {detail === 'detailed' && running && block.children.length > 0 && <WorkingLine blocks={block.children}/>}
         </Stack>
     );
 };
@@ -1504,15 +1529,10 @@ const backgroundCount = (blocks: TranscriptBlock[], turnLive: boolean, hostCount
 };
 
 const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, detail = 'detailed', expandAll = false, onRespond, drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, newSince, hideChecklist = false, messageSource, renderCustom, onStopPending}: TranscriptProps) => {
-    // While a request waits, its card is the live part; otherwise the turn
-    // gets a line saying what it does and for how long. Background work
-    // outlives the turn: with the turn over, a line still says it runs. The
-    // concise view hides calls and results, so while a request waits it also
-    // keeps a line naming the wait.
-    const showWorking = working && !pendingRequestId;
+    // Concise keeps the conversation and actionable requests without lifecycle lines.
+    const showWorking = detail === 'detailed' && working && !pendingRequestId;
     const running = backgroundCount(blocks, working, backgroundTasks);
-    const showBackground = !working && running > 0;
-    const showWaiting = detail === 'concise' && working && !!pendingRequestId;
+    const showBackground = detail === 'detailed' && !working && running > 0;
     const groups = useMemo(() => todoGroups(blocks), [blocks]);
     const currentGroup = groups.at(-1);
     // The user's messages on the page, for a call's cited ids to read.
@@ -1530,7 +1550,6 @@ const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, det
                     <BlockList anchored timeMarked blocks={blocks} pendingRequestId={pendingRequestId} working={working} expandAll={expandAll} onRespond={onRespond} newFrom={firstNewBlock(blocks, newSince)}/>
                 </LoadedMessagesProvider>
                 {showWorking && <WorkingLine blocks={blocks}/>}
-                {showWaiting && <WorkingLine blocks={blocks} state="waiting"/>}
                 {showBackground && <WorkingLine blocks={blocks} state="background" count={running}/>}
             </Stack>
         </TranscriptHostProvider>

@@ -79,6 +79,10 @@ type ProviderUsage struct {
 	FetchedAt    time.Time    `json:"fetched_at"`    // fetch time
 	ExpiresAt    time.Time    `json:"expires_at"`    // data expiration time
 
+	// UpstreamFetchedAt dates the original reading when FetchedAt records
+	// a successful local pull from another Tingly Box.
+	UpstreamFetchedAt *time.Time `json:"upstream_fetched_at,omitempty"`
+
 	// Account-level quota windows, in display order (see NormalizeWindows).
 	Windows []*UsageWindow `json:"windows,omitempty"`
 

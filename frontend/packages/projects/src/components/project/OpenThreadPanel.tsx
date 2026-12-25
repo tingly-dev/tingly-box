@@ -46,6 +46,7 @@ export function OpenThreadPanel({ feed, quotaRing, ...props }: Props) {
         <ThreadPanel
             {...props}
             events={events}
+            locateMessage={opened.locateMessage}
             more={opened.more}
             loading={opened.loading}
             onLoadEarlier={opened.loadEarlier}

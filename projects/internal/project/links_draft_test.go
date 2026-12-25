@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
 )
 
 // update's draft marks a PR ready for review or turns it back into a draft:
@@ -57,7 +58,7 @@ func TestUpdateDraftIsForPRsAndAsksForOneNotOpened(t *testing.T) {
 	require.True(t, isErr)
 	assert.Contains(t, out, "is an issue")
 
-	theirs := f.gh.add(db.LinkPR, "Theirs", func(it *GitHubItem) { it.Draft = true })
+	theirs := f.gh.add(db.LinkPR, "Theirs", func(it *github.Item) { it.Draft = true })
 	out, isErr = f.call(t, cs, "update", map[string]any{"number": theirs.Number, "draft": false})
 	require.True(t, isErr)
 	assert.Contains(t, out, "did not approve")
@@ -78,9 +79,9 @@ func TestGhCLISetDraftUsesTheGraphQLMutations(t *testing.T) {
 		`"markPullRequestReadyForReview":{"pullRequest":{"number":7,"url":"https://github.com/acme/widgets/pull/7","title":"T","state":"OPEN","isDraft":false,"headRefName":"tp/x","baseRefName":"main"}},` +
 		`"convertPullRequestToDraft":{"pullRequest":{"number":7,"url":"https://github.com/acme/widgets/pull/7","title":"T","state":"OPEN","isDraft":true,"headRefName":"tp/x","baseRefName":"main"}}}}`
 	bin, logFile := fakeGH(t, answer, 0)
-	repo := GitHubRepo{Owner: "acme", Name: "widgets"}
+	repo := github.Repo{Owner: "acme", Name: "widgets"}
 
-	it, err := ghCLI{bin: bin}.SetDraft(context.Background(), repo, 7, false)
+	it, err := github.CLI{Bin: bin}.SetDraft(context.Background(), repo, 7, false)
 	require.NoError(t, err)
 	assert.False(t, it.Draft)
 	assert.Equal(t, "open", it.State)
@@ -91,7 +92,7 @@ func TestGhCLISetDraftUsesTheGraphQLMutations(t *testing.T) {
 	assert.Contains(t, string(b), "markPullRequestReadyForReview")
 	assert.Contains(t, string(b), `"id":"PR_kw7"`)
 
-	it, err = ghCLI{bin: bin}.SetDraft(context.Background(), repo, 7, true)
+	it, err = github.CLI{Bin: bin}.SetDraft(context.Background(), repo, 7, true)
 	require.NoError(t, err)
 	assert.True(t, it.Draft)
 	b, _ = os.ReadFile(logFile)

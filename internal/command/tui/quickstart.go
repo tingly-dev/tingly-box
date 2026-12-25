@@ -8,7 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tingly-dev/tingly-box/internal/agent"
+	"github.com/tingly-dev/tingly-box/ai/agent"
+	internalagent "github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/catalog"
 	"github.com/tingly-dev/tingly-box/internal/command/readiness"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
@@ -50,7 +51,7 @@ type quickstartState struct {
 	selectedAgents      []agent.AgentType
 	ccSubagentModel     string // subagent model, "" = same as the default
 	ccInstallStatusLine bool
-	agentResults        []*agent.ApplyAgentResult
+	agentResults        []*internalagent.ApplyAgentResult
 }
 
 // RunQuickstart runs the interactive Tingly Box quickstart wizard.
@@ -735,18 +736,17 @@ func qsAgent(ctx StepContext, s quickstartState) (quickstartState, StepResult, e
 
 	agentUC := usecase.NewAgentUseCase(s.mgr.GetGlobalConfig(), "localhost")
 	for _, t := range s.selectedAgents {
-		req := &agent.ApplyAgentRequest{
+		req := &internalagent.ApplyAgentRequest{
 			AgentType:         t,
 			Provider:          s.provider.UUID,
 			Model:             s.model,
 			InstallStatusLine: s.ccInstallStatusLine,
-			Yes:               true,
 		}
 		label := string(t)
 		if info, ok := agent.GetAgentInfo(t); ok {
 			label = info.Name
 		}
-		res, err := WithSpinner(fmt.Sprintf("Applying %s configuration", label), func() (*agent.ApplyAgentResult, error) {
+		res, err := WithSpinner(fmt.Sprintf("Applying %s configuration", label), func() (*internalagent.ApplyAgentResult, error) {
 			return agentUC.Apply(req)
 		})
 		if err != nil {

@@ -40,8 +40,14 @@ type BotHandler struct {
 	answerAllowed  bot2.PrivilegeChecker
 	startAllowed   bot2.PrivilegeChecker
 	projectListsMu sync.Mutex
+	projectCards   map[string]projectCard
 	projectLists   map[string][]agent.ProjectChoice
 	folderLists    map[string][]string
+
+	// inbound gathers a sender's messages and files into one delivery
+	// (inbound_batch.go); built on first use.
+	gatherOnce sync.Once
+	inbound    *inboundGather
 }
 
 // HandlerContext contains per-message context data

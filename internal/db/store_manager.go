@@ -38,6 +38,7 @@ type storeSet struct {
 	limitPolicyStore   *LimitPolicyStore
 	remoteChatStore    *RemoteChatStore
 	botAccessStore     *BotAccessStore
+	quotaStore         *QuotaStore
 }
 
 // initialized reports, per health-report name, whether each store is set.
@@ -56,6 +57,7 @@ func (s *storeSet) initialized() map[string]bool {
 		"limitPolicy":   s.limitPolicyStore != nil,
 		"remoteChats":   s.remoteChatStore != nil,
 		"botAccess":     s.botAccessStore != nil,
+		"quota":         s.quotaStore != nil,
 	}
 }
 
@@ -169,6 +171,9 @@ func (sm *StoreManager) initStores() error {
 	if sm.limitPolicyStore, err = newLimitPolicyStore(conn); err != nil {
 		errs = append(errs, fmt.Errorf("limit policy store: %w", err))
 	}
+	if sm.quotaStore, err = newQuotaStore(conn); err != nil {
+		errs = append(errs, fmt.Errorf("quota store: %w", err))
+	}
 	if err = sm.initRemoteStores(); err != nil {
 		errs = append(errs, fmt.Errorf("remote stores: %w", err))
 	}
@@ -202,6 +207,14 @@ func (sm *StoreManager) initRemoteStores() error {
 	sm.remoteChatStore = NewRemoteChatStore(sm.db)
 	sm.botAccessStore = NewBotAccessStore(sm.db)
 	return nil
+}
+
+// Quota returns the provider quota store (thread-safe).
+// Returns nil if the store is not initialized or after Close() has been called.
+func (sm *StoreManager) Quota() *QuotaStore {
+	sm.mu.RLock()
+	defer sm.mu.RUnlock()
+	return sm.quotaStore
 }
 
 // BotAccess returns the final-state Bot Capability and access-policy store.

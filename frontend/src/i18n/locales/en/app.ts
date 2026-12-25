@@ -1,6 +1,7 @@
 // App shell and shared copy: navigation, system settings, help, login, onboarding
 export default {
   "logViewer": {
+    "copyDetails": "Copy full log",
     "views": "Log views",
     "debugMode": "Debug mode",
     "tabs": {
@@ -128,6 +129,7 @@ export default {
     }
   },
   "designWorkspace": {
+    "search": "Search designs",
     "importArchive": "Import ZIP or PowerPoint",
     "archive": "Download ZIP",
     "archiveFull": "Download full ZIP",
@@ -143,8 +145,13 @@ export default {
     "enable": "Enable",
     "enableOpen": "Enable and open",
     "description": "Create and edit design projects. Drawings remain available when disabled.",
+    "subtitle": "{{count}} designs",
+    "trashHint": "Deleted designs can be restored from here.",
     "title": "Design",
     "projects": "All designs",
+    "noMatch": "No designs match.",
+    "showAll": "Show all ({{count}})",
+    "showLess": "Show fewer",
     "error": "Could not open Tingly-Design. Check the connection and try again.",
     "retry": "Retry",
     "move": "Move to trash",
@@ -293,6 +300,9 @@ export default {
     "mcp": "MCP",
     "sources": "Sources",
     "credentials": "Credentials",
+    "credentialsAiKeys": "AI keys",
+    "credentialsSystem": "System",
+    "credentialsTools": "Tools",
     "virtualModels": "Virtual Models",
     "virtualModelsNavLabel": "VModel",
     "virtualModelsTooltip": "Built-in synthetic model providers for onboarding, demos, and dry-runs. They respond locally without contacting any upstream.",
@@ -401,8 +411,10 @@ export default {
       "projects": "Projects",
       "enableProjects": "Use Claude Code from the web and your IM chats: run it in a folder you choose, or hand a project its work and a coordinator runs each task as a thread in its own git worktree.",
       "projectsEnabledInfo": "Anyone who can sign in to this tingly-box, or who may use Remote Control through one of its bots, can now run Claude Code on this machine, in the folders and repositories they choose, and approve the tool calls it makes.",
-      "remoteHosts": "Remote",
+      "remoteHosts": "Remote · Projects",
       "enableRemoteHosts": "Browse projects and threads on another machine whose tingly-box you reach over SSH. Read-only; replies and approvals happen on that machine.",
+      "teamRemoteHosts": "Remote · Team",
+      "enableTeamRemoteHosts": "Manage the Teams of another machine's tingly-box, reached over SSH: their rules and Team Keys, from this box's Team section. That machine's providers stay read-only.",
       "title": "Experimental Features",
       "description": "These experimental features apply globally to all scenarios. Individual scenarios can override these settings.",
       "gearNote": "The same switches as the gear menu at the bottom left (Preferences → Power-ups). A switch in either place changes both.",

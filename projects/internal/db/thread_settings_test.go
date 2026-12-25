@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
+	"github.com/tingly-dev/puresqlite/gorm/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -36,6 +36,7 @@ func TestModelOverrideMigrationDoesNotPinObservedModels(t *testing.T) {
 	assert.Empty(t, got.ModelOverride)
 	got.ModelOverride = "requested-model"
 	got.PermissionMode = "plan"
+	require.NoError(t, store.SaveWorkerLaunch(got))
 	require.NoError(t, store.SaveThread(got))
 	require.NoError(t, store.Close())
 	store, err = Open(path)

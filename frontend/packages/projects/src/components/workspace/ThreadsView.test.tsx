@@ -3,10 +3,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Thread } from '../../client';
 import { ThreadsView } from './ThreadsView';
 
+// Pins are saved on the backend now: the toggle POSTs, and the page shows the row at once.
+const m = vi.hoisted(() => ({ post: vi.fn() }));
+vi.mock('../../client', async (actual) => ({
+    ...(await actual<typeof import('../../client')>()),
+    api: { POST: m.post },
+    unwrap: (r: unknown) => Promise.resolve(r),
+}));
+
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: { count?: number }) => (o?.count != null ? `${key}:${o.count}` : key), i18n: { language: 'en' } }) }));
 afterEach(() => {
     cleanup();
     localStorage.clear();
+    m.post.mockClear();
 });
 
 const th = (id: string, title: string, status: string, over: Partial<Thread> = {}) => ({ id, title, status, updated_at: '2026-10-22T00:00:00Z', ...over }) as Thread;
@@ -19,9 +28,14 @@ const sessions = [
 // A working directory's groups: ready folds into idle, archived is its own.
 const groups = [{ key: 'waiting', label: 'Waiting' }, { key: 'working', label: 'Working' }, { key: 'idle', label: 'Done' }, { key: 'archived', label: 'Archived', collapsed: true }];
 const groupOf = (s: Thread) => (s.archived_at ? 'archived' : s.status === 'ready' ? 'idle' : s.status);
-const show = (over: Partial<React.ComponentProps<typeof ThreadsView>> = {}) => render(
-    <ThreadsView scope="folder-1" threads={sessions} onOpen={vi.fn()} groups={groups} groupOf={groupOf} countLabel={(n) => `${n} sessions`} empty="none" {...over} />,
+const view = (over: Partial<React.ComponentProps<typeof ThreadsView>> = {}) => (
+    <ThreadsView scope="folder-1" threads={sessions} onOpen={vi.fn()} groups={groups} groupOf={groupOf} countLabel={(n) => `${n} sessions`} empty="none" {...over} />
 );
+/** Renders the view; `search` re-renders it with the page's search query, as the Overview's field passes it. */
+const show = (over: Partial<React.ComponentProps<typeof ThreadsView>> = {}) => {
+    const r = render(view(over));
+    return { ...r, search: (query: string) => r.rerender(view({ ...over, query })) };
+};
 
 describe('ThreadsView with a working directory\'s groups', () => {
     it('has the toolbar a project has: the count, the tasks chip and List | Board', () => {
@@ -46,7 +60,7 @@ describe('ThreadsView with a working directory\'s groups', () => {
         expect(screen.getByRole('group', { name: 'Waiting' })).toBeInTheDocument();
         expect(screen.getByRole('group', { name: 'Done' })).toBeInTheDocument();
         fireEvent.click(within(screen.getByRole('group', { name: 'Waiting' })).getByRole('button', { name: 'overview.pin' }));
-        expect(JSON.parse(localStorage.getItem('tingly-project.overview.pinned.folder-1') ?? '[]')).toEqual(['a']);
+        expect(m.post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/pin', { params: { path: { id: 'a' } } });
         expect(screen.getByRole('group', { name: 'overview.pinned' })).toBeInTheDocument();
     });
 
@@ -57,7 +71,7 @@ describe('ThreadsView with a working directory\'s groups', () => {
         const star = within(screen.getByRole('region', { name: 'Done' })).getByRole('button', { name: 'overview.pin' });
         fireEvent.click(star);
         expect(onOpen).not.toHaveBeenCalled();
-        expect(JSON.parse(localStorage.getItem('tingly-project.overview.pinned.folder-1') ?? '[]')).toEqual(['c']);
+        expect(m.post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/pin', { params: { path: { id: 'c' } } });
         // The pinned row leaves its group for the section above every group, and keeps a lit star that unpins.
         const pinned = screen.getByRole('region', { name: 'overview.pinned' });
         expect(within(pinned).getByText('README intro')).toBeInTheDocument();
@@ -69,7 +83,31 @@ describe('ThreadsView with a working directory\'s groups', () => {
         expect(within(screen.getByRole('group', { name: 'overview.pinned' })).getByText('README intro')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'overview.view.list' }));
         fireEvent.click(within(screen.getByRole('region', { name: 'overview.pinned' })).getByRole('button', { name: 'overview.unpin' }));
+        expect(m.post).toHaveBeenLastCalledWith('/api/v1/projects/threads/{id}/unpin', { params: { path: { id: 'c' } } });
         expect(screen.queryByRole('region', { name: 'overview.pinned' })).not.toBeInTheDocument();
+        expect(within(screen.getByRole('region', { name: 'Done' })).getByText('README intro')).toBeInTheDocument();
+    });
+
+    it('reads its pins from the server, newest first, without saving anything', () => {
+        const pinned = sessions.map((s) => (s.id === 'c' ? { ...s, pinned_at: '2026-10-01T00:00:00Z' } : s.id === 'a' ? { ...s, pinned_at: '2026-10-02T00:00:00Z' } : s));
+        render(<ThreadsView scope="folder-2" threads={pinned} onOpen={vi.fn()} groups={groups} groupOf={groupOf} countLabel={(n) => `${n} sessions`} empty="none" />);
+        const section = screen.getByRole('region', { name: 'overview.pinned' });
+        expect(within(section).getAllByText(/README intro|Dark mode/).map((e) => e.textContent)).toEqual([expect.stringContaining('Dark mode'), expect.stringContaining('README intro')]);
+        expect(m.post).not.toHaveBeenCalled();
+    });
+
+    it('sends a browser\'s old pins once, then drops the old key', async () => {
+        localStorage.setItem('tingly-project.overview.pinned.legacy-1', JSON.stringify(['c']));
+        render(<ThreadsView scope="legacy-1" threads={sessions} onOpen={vi.fn()} groups={groups} groupOf={groupOf} countLabel={(n) => `${n} sessions`} empty="none" />);
+        await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/pin', { params: { path: { id: 'c' } } }));
+        await waitFor(() => expect(localStorage.getItem('tingly-project.overview.pinned.legacy-1')).toBeNull());
+    });
+
+    it('puts a row back and says why when the save fails', async () => {
+        m.post.mockRejectedValueOnce(new Error('offline'));
+        show();
+        fireEvent.click(within(screen.getByRole('region', { name: 'Done' })).getByRole('button', { name: 'overview.pin' }));
+        await waitFor(() => expect(screen.queryByRole('region', { name: 'overview.pinned' })).not.toBeInTheDocument());
         expect(within(screen.getByRole('region', { name: 'Done' })).getByText('README intro')).toBeInTheDocument();
     });
 
@@ -121,6 +159,57 @@ describe('ThreadsView with the default project groups', () => {
 });
 
 describe('ThreadsView with the select mode', () => {
+    it('never archives a thread outside the supplied groups on Select All', () => {
+        const bulk = { resolve: vi.fn(), archive: vi.fn() };
+        show({ bulk, groups: groups.slice(0, 1) });
+        fireEvent.click(screen.getByRole('button', { name: 'overview.select' }));
+        fireEvent.click(screen.getByRole('button', { name: 'overview.selectAll' }));
+        fireEvent.click(screen.getByRole('button', { name: 'overview.bulkArchive' }));
+        expect(bulk.archive).toHaveBeenCalledWith(['a']);
+    });
+
+    it.each(['list', 'board'])('toggles just the matching group and preserves other picks on the %s', (view) => {
+        const bulk = { resolve: vi.fn(), archive: vi.fn() };
+        const { search } = show({ bulk, threads: [
+            th('a', 'API 缓存', 'waiting'), th('b', 'api 文档', 'waiting'), th('c', 'UI', 'waiting'),
+            th('d', 'API 客户端', 'working'), th('e', 'API 历史', 'ready'), th('f', 'API 存档', 'ready', { archived_at: '2026-10-01' }),
+        ], groups: groups.filter((g) => g.key !== 'idle') });
+        fireEvent.click(screen.getByRole('button', { name: `overview.view.${view}` }));
+        search('  Pi ');
+        expect(screen.queryByText('UI')).not.toBeInTheDocument();
+        expect(screen.queryByText('API 历史')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'overview.select' }));
+        fireEvent.click(screen.getByText('API 客户端'));
+        fireEvent.click(screen.getByText('API 缓存'));
+        const group = within(screen.getByRole(view === 'list' ? 'region' : 'group', { name: 'Waiting' }));
+        const check = group.getByRole('checkbox', { name: 'overview.selectGroup' });
+        expect(check).toHaveAttribute('aria-checked', 'mixed');
+        fireEvent.click(check);
+        expect(check).toBeChecked();
+        expect(screen.getByText('overview.selectedCount:3')).toBeInTheDocument();
+        fireEvent.click(check);
+        expect(check).not.toBeChecked();
+        expect(screen.getByText('overview.selectedCount:1')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'overview.bulkResolve' }));
+        expect(bulk.resolve).toHaveBeenCalledWith(['d']);
+    });
+
+    it('clears hidden picks, handles no matches and cancels without acting', () => {
+        const bulk = { resolve: vi.fn(), archive: vi.fn() };
+        const { search } = show({ bulk });
+        fireEvent.click(screen.getByRole('button', { name: 'overview.select' }));
+        fireEvent.click(screen.getByRole('button', { name: 'overview.selectAll' }));
+        search('Approve npm test');
+        expect(screen.getByText('overview.noMatches')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'overview.bulkArchive' })).toBeDisabled();
+        search('');
+        expect(screen.getByText('overview.selectedCount:0')).toBeInTheDocument();
+        fireEvent.click(screen.getByText('Dark mode'));
+        fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }));
+        expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+        expect(bulk.archive).not.toHaveBeenCalled();
+    });
+
     it('offers selecting only when the page can bulk-act, and picks rows by click', () => {
         const bulk = { resolve: vi.fn(), archive: vi.fn() };
         const threads = [th('a', 'Dark mode', 'waiting'), th('b', 'Fix links', 'working'), th('c', 'Old', 'resolved', { archived_at: '2026-10-01T00:00:00Z' })];
@@ -129,7 +218,7 @@ describe('ThreadsView with the select mode', () => {
         expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'overview.select' }));
         // Archived threads are not pickable.
-        expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+        expect(screen.getAllByRole('checkbox', { name: '' })).toHaveLength(2);
         fireEvent.click(screen.getByText('Dark mode'));
         fireEvent.click(screen.getByText('Fix links'));
         expect(screen.getByText('overview.selectedCount:2')).toBeInTheDocument();
@@ -170,23 +259,23 @@ describe('ThreadsView with the select mode', () => {
     it('shows a running pinned thread\'s spinner in its star\'s slot, in the list and on the board', () => {
         // The pinned section hides the status group, so the star's slot says the thread is running.
         const queued = th('q', 'Queued one', 'working', { queued: true });
-        localStorage.setItem('tingly-project.overview.pinned.folder-1', JSON.stringify(['b', 'c', 'q']));
-        show({ threads: [...sessions, queued] });
+        const pinned = (list: Thread[]) => list.map((s) => (['b', 'c', 'q'].includes(s.id) ? { ...s, pinned_at: '2026-10-01T00:00:00Z' } : s));
+        show({ threads: pinned([...sessions, queued]) });
         const check = (scope: HTMLElement) => {
             const running = within(scope).getByRole('button', { name: 'overview.pinnedWorking' });
             // The spinner shows at rest; the star stays in the button for hover and focus, which reveal it to toggle.
             expect(running.querySelector('.pin-spin')).not.toBeNull();
             expect(running.querySelector('.pin-icon')).not.toBeNull();
             fireEvent.click(running);
-            expect(JSON.parse(localStorage.getItem('tingly-project.overview.pinned.folder-1') ?? '[]')).toEqual(['c', 'q']);
-            localStorage.setItem('tingly-project.overview.pinned.folder-1', JSON.stringify(['b', 'c', 'q']));
+            expect(m.post).toHaveBeenLastCalledWith('/api/v1/projects/threads/{id}/unpin', { params: { path: { id: 'b' } } });
             // A pinned thread at rest, or queued and not started, keeps the plain star.
             expect(within(scope).getAllByRole('button', { name: 'overview.unpin' })).toHaveLength(2);
             for (const b of within(scope).getAllByRole('button', { name: 'overview.unpin' })) expect(b.querySelector('.pin-spin')).toBeNull();
         };
         check(screen.getByRole('region', { name: 'overview.pinned' }));
         cleanup();
-        show({ threads: [...sessions, queued] });
+        // A fresh mount, as a reload: the server's pins are back.
+        show({ threads: pinned([...sessions, queued]) });
         fireEvent.click(screen.getByRole('button', { name: 'overview.view.board' }));
         check(screen.getByRole('group', { name: 'overview.pinned' }));
     });
@@ -284,8 +373,7 @@ describe('ThreadsView folding its groups', () => {
     });
 
     it('shows a folded group\'s waiting threads on its heading, in the list and on the board', () => {
-        const pinned = [th('a', 'Dark mode', 'waiting'), th('b', 'Needs a look', 'failed'), th('c', 'Fix links', 'working')];
-        localStorage.setItem('tingly-project.overview.pinned.p1', JSON.stringify(['a', 'b']));
+        const pinned = [th('a', 'Dark mode', 'waiting', { pinned_at: '2026-10-02T00:00:00Z' }), th('b', 'Needs a look', 'failed', { pinned_at: '2026-10-01T00:00:00Z' }), th('c', 'Fix links', 'working')];
         localStorage.setItem(FOLDS, JSON.stringify({ pinned: true }));
         render(view({ threads: pinned }));
         board();
@@ -315,5 +403,46 @@ describe('ThreadsView folding its groups', () => {
             expect(header(`overview.group.${k} 1`)).toHaveAttribute('aria-expanded', 'true');
         }
         expect(screen.getByRole('button', { name: 'overview.collapseAll' })).toBeInTheDocument();
+    });
+});
+
+describe('ThreadsView ordering inside a group', () => {
+    // Loaded oldest first, as threads that turned active after the page loaded
+    // (or arrived over the event stream) stand in the list.
+    const list = [
+        th('old', 'Old work', 'working', { updated_at: '2026-10-20T00:00:00Z' }),
+        th('new', 'New work', 'working', { updated_at: '2026-10-22T09:00:00Z' }),
+        th('mid', 'Mid work', 'working', { updated_at: '2026-10-21T00:00:00Z' }),
+        // A later instant written with an offset still sorts by the instant, not the text.
+        th('tz', 'Zoned work', 'working', { updated_at: '2026-10-22T12:00:00+08:00' }),
+        th('r', 'Ready one', 'ready', { updated_at: '2026-10-19T00:00:00Z' }),
+    ];
+    const titles = (el: HTMLElement) => within(el).getAllByText(/ work$/).map((n) => n.textContent);
+    const view = (threads = list) => render(<ThreadsView scope="order" threads={threads} onOpen={vi.fn()} countLabel={(n) => `${n}`} empty="none" />);
+
+    it('puts the most recently updated thread first, in the list and on the board', () => {
+        view();
+        expect(titles(screen.getByRole('region', { name: 'overview.group.working' }))).toEqual(['New work', 'Zoned work', 'Mid work', 'Old work']);
+        fireEvent.click(screen.getByRole('button', { name: 'overview.view.board' }));
+        expect(titles(screen.getByRole('group', { name: 'overview.group.working' }))).toEqual(['New work', 'Zoned work', 'Mid work', 'Old work']);
+    });
+
+    it('moves a thread up only when its update time changes, and keeps ties in place', () => {
+        const tie = [th('x', 'X work', 'working'), th('y', 'Y work', 'working'), th('z', 'Z work', 'working')];
+        const { rerender } = view(tie);
+        const region = () => screen.getByRole('region', { name: 'overview.group.working' });
+        expect(titles(region())).toEqual(['X work', 'Y work', 'Z work']);
+        // Streaming a turn re-sends the thread with the same time: nothing moves.
+        rerender(<ThreadsView scope="order" threads={[tie[0], { ...tie[1], title: 'Y work' }, tie[2]]} onOpen={vi.fn()} countLabel={(n) => `${n}`} empty="none" />);
+        expect(titles(region())).toEqual(['X work', 'Y work', 'Z work']);
+        rerender(<ThreadsView scope="order" threads={[tie[0], tie[1], { ...tie[2], updated_at: '2026-10-23T00:00:00Z' }]} onOpen={vi.fn()} countLabel={(n) => `${n}`} empty="none" />);
+        expect(titles(region())).toEqual(['Z work', 'X work', 'Y work']);
+    });
+
+    it('keeps pinned threads on top in pin order, whatever their update time', () => {
+        // Pins live on the thread (pinned_at); the latest pin comes first.
+        view(list.map((x) => x.id === 'old' ? { ...x, pinned_at: '2026-10-02T00:00:00Z' } : x.id === 'mid' ? { ...x, pinned_at: '2026-10-01T00:00:00Z' } : x));
+        expect(titles(screen.getByRole('region', { name: 'overview.pinned' }))).toEqual(['Old work', 'Mid work']);
+        expect(titles(screen.getByRole('region', { name: 'overview.group.working' }))).toEqual(['New work', 'Zoned work']);
     });
 });

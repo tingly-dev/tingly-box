@@ -1,11 +1,11 @@
-import { Settings as IconSettings, ChevronRight as IconChevronRight, Lightbulb as IconLightbulb, Error as IconAlertCircle, Star as IconStar, ExpandMore as IconExpandMore } from '@/components/icons';
+import { Settings as IconSettings, ChevronRight as IconChevronRight, Lightbulb as IconLightbulb, Error as IconAlertCircle, Star as IconStar } from '@/components/icons';
 import { displayVersion } from '@/utils/version';
-import { Badge, Box, Collapse, Divider, IconButton, ListItemButton, ListItemIcon, Tooltip, Typography } from '@mui/material';
+import { Badge, Box, Divider, IconButton, ListItemButton, ListItemIcon, Tooltip, Typography } from '@mui/material';
 import React, { Suspense, lazy, useCallback, useState } from 'react';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useVersion as useAppVersion } from '../contexts/VersionContext';
-import { useHealth } from '../contexts/HealthContext';
+import { useVersion as useAppVersion } from '@/contexts/VersionContext';
+import { useHealth } from '@/contexts/HealthContext';
 import {
     activityBarWidth,
     footerHeight,
@@ -16,7 +16,6 @@ import {
     activityExpandHandleSx,
     activityIconsScrollSx,
     activityItemSx,
-    activitySectionsSx,
     railFocusSx,
     navRowSelectedSx,
     activityLogoButtonSx,
@@ -39,8 +38,6 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 const MockProfileSwitch = import.meta.env.DEV && import.meta.env.VITE_USE_MOCK === 'true'
     ? lazy(() => import('./MockProfileSwitch').then((module) => ({ default: module.MockProfileSwitch })))
     : null;
-
-const alwaysOpen = () => true;
 
 const railLabelSx = (active: boolean) => ({
     fontWeight: active ? 600 : 400,
@@ -76,9 +73,6 @@ interface ActivityBarProps {
     /** The open page's section of an expandable item (Gateway → Agent, Team, …). */
     activeSection?: string;
     onSectionClick?: (item: ActivityItem, section: RailSection) => void;
-    /** Which rail groups are unfolded (each on its own; railSections.useRailOpen). */
-    isOpen?: (key: string) => boolean;
-    setOpen?: (key: string, open: boolean) => void;
     onStandaloneNavigate?: () => void;
     /** Another callout is showing; hold this one back until it closes. */
     tipsBlocked?: boolean;
@@ -90,8 +84,6 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
     onActivityClick,
     activeSection,
     onSectionClick,
-    isOpen = alwaysOpen,
-    setOpen,
     onStandaloneNavigate,
     tipsBlocked = false,
 }) => {
@@ -114,59 +106,20 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
         if (el && el.offsetParent !== null) setUserButtonEl(el);
     }, []);
 
-    // A group's header in the rail (Gateway, Workspace), drawn like a
-    // grouped sidebar's header (SidebarGroupHeader, as in Design → Image): a
-    // quiet title and a small caret at the right edge, a label rather than a
-    // destination. The whole line folds the rows below; each group's fold is
-    // its own. A header never carries its members' dots, folded or not: the
-    // dot belongs to the item it is about (user, 2026-12-19).
-    const foldHeader = ({ key, label, title = label, open, active, ref, children }: {
-        key: string; label: string; title?: string; open: boolean; active: boolean;
-        ref?: React.Ref<HTMLDivElement>; children: React.ReactNode;
-    }) => {
-        const groupId = `rail-sections-${key}`;
-        return (
-            <>
-                <ListItemButton
-                    ref={ref}
-                    data-rail-item
-                    data-rail-parent={key}
-                    aria-expanded={open}
-                    aria-controls={groupId}
-                    title={title}
-                    onClick={() => setOpen?.(key, !open)}
-                    sx={{
-                        ...railFocusSx,
-                        // Fixed layout: the title is centred on the rail's
-                        // axis like the items below it, and the caret is pinned
-                        // to the right edge, out of the flow, so it never
-                        // pushes the title off-centre. The equal side padding
-                        // keeps a title clear of the caret's glyph.
-                        mx: 0.25, px: '12px', minHeight: 32, justifyContent: 'center', gap: 0,
-                        color: active ? 'text.primary' : 'text.secondary',
-                        '&:hover': { bgcolor: 'action.hover', color: 'text.primary', '& .rail-caret': { color: 'text.primary' } },
-                    }}
-                >
-                    <Typography noWrap sx={{ flex: 1, textAlign: 'center', fontSize: fontSizes.micro, fontWeight: 600, color: 'inherit', minWidth: 0 }}>
-                        {label}
-                    </Typography>
-                    <Box component="span" sx={{ position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)', display: 'flex' }}>
-                        {open
-                            ? <IconExpandMore className="rail-caret" aria-hidden sx={{ fontSize: 14, color: 'text.disabled' }} />
-                            : <IconChevronRight className="rail-caret" aria-hidden sx={{ fontSize: 14, color: 'text.disabled' }} />}
-                    </Box>
-                </ListItemButton>
-                <Collapse in={open} timeout={150} unmountOnExit>
-                    <Box id={groupId} role="group" aria-label={title} sx={activitySectionsSx}>
-                        {children}
-                    </Box>
-                </Collapse>
-            </>
-        );
-    };
+    // A group of the rail (Gateway → Agent, Team, Tools; Workspace → Design,
+    // Projects) is its rows set off by dividers, with no header and no fold
+    // (user, 2026-12-20): a narrow rail stays one level, as in Material's
+    // navigation rail and VS Code's activity bar. The group's name is only
+    // the accessible name of its `role="group"`.
+    const railGroup = (key: string, label: string, rows: React.ReactNode) => (
+        <Box key={`group-${key}`} role="group" aria-label={label} sx={{ display: 'flex', flexDirection: 'column' }}>
+            {rows}
+        </Box>
+    );
+    const railDivider = (key: string) => <Divider key={key} sx={{ mx: 2, my: 0.75 }} />;
 
-    // A rail entry that opens an activity; `childOf` when it sits in a group.
-    const itemButton = (item: ActivityItem, { childOf }: { childOf?: string } = {}) => {
+    // A rail entry that opens an activity.
+    const itemButton = (item: ActivityItem) => {
         const isActiveItem = activeActivity === item.key;
         // Mirrors Layout.handleActivityClick's own targetPath logic, so the
         // rendered href always matches where a click would actually navigate —
@@ -177,11 +130,10 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
             <ListItemButton
                 key={item.key}
                 data-rail-item
-                data-rail-child={childOf}
                 ref={item.key === 'projects' ? workspaceRef : undefined}
                 component={targetPath ? RouterLink : 'div'}
                 to={targetPath}
-                aria-current={childOf && isActiveItem ? 'page' : undefined}
+                aria-current={isActiveItem ? 'page' : undefined}
                 onClick={() => { if (item.key === 'projects') dismissWorkspaceTip(); onActivityClick(item); }}
                 sx={activityItemSx({
                     ...railFocusSx,
@@ -246,78 +198,60 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
             </Box>
 
             {/* Activity Icons */}
-            <Box sx={activityIconsScrollSx} onKeyDown={onRailKeyDown(setOpen)}>
-                {railBlocks(activityItems.filter((item) => !item.railHidden)).map((block) => {
+            <Box sx={activityIconsScrollSx} onKeyDown={onRailKeyDown}>
+                {railBlocks(activityItems.filter((item) => !item.railHidden)).flatMap((block, index, blocks) => {
+                    // A group is set off by a divider on each side; a plain
+                    // item only when it asks for one (Credentials). Never two
+                    // in a row, never one at the top.
+                    const isGroup = (b?: typeof block) => !!b && (b.type === 'group' || !!b.item.sections?.length);
+                    const first = block.type === 'group' ? block.items[0] : block.item;
+                    const ruled = index > 0 && (isGroup(block) || isGroup(blocks[index - 1]) || !!first.railDivider);
+                    const rule = ruled ? [railDivider(`rule-${first.key}`)] : [];
                     if (block.type === 'group') {
-                        // A group (Workspace) folds like Gateway, but each
-                        // member is a whole activity with its own sidebar.
-                        const { group, items } = block;
-                        const open = isOpen(group.key);
-                        const active = items.some((item) => item.key === activeActivity);
-                        return (
-                            <Box key={`group-${group.key}`}>
-                                {items[0].railDivider && <Divider sx={{ mx: 2, my: 1 }} />}
-                                {foldHeader({
-                                    key: group.key, label: group.label, open, active,
-                                    // The Projects tip points at the group while it is folded.
-                                    ref: !open && items.some((item) => item.key === 'projects') ? workspaceRef : undefined,
-                                    children: items.map((item) => itemButton(item, { childOf: group.key })),
-                                })}
-                            </Box>
-                        );
+                        // Workspace: each member is a whole activity with its own sidebar.
+                        return [...rule, railGroup(block.group.key, block.group.label, block.items.map((item) => itemButton(item)))];
                     }
                     const item = block.item;
                     const isActiveItem = activeActivity === item.key;
                     if (item.sections?.length) {
-                        // A group of sections: the header folds them, and each
-                        // section opens a page.
-                        return (
-                            <Box key={item.key}>
-                                {item.railDivider && <Divider sx={{ mx: 2, my: 1 }} />}
-                                {foldHeader({
-                                    key: item.key, label: item.railLabel ?? item.label, title: item.label,
-                                    open: isOpen(item.key), active: isActiveItem,
-                                    children: item.sections.map((section) => {
-                                        const active = isActiveItem && activeSection === section.key;
-                                        return (
-                                            <ListItemButton
-                                                key={section.key}
-                                                data-rail-item
-                                                data-rail-child={item.key}
-                                                component={RouterLink}
-                                                to={section.defaultPath}
-                                                title={section.label}
-                                                aria-current={active ? 'page' : undefined}
-                                                onClick={() => onSectionClick?.(item, section)}
-                                                sx={activityItemSx({
-                                                    ...railFocusSx,
-                                                    '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
-                                                    ...(active && navRowSelectedSx),
-                                                })}
-                                            >
-                                                <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
-                                                    {section.icon}
-                                                </ListItemIcon>
-                                                <Typography variant="caption" sx={railLabelSx(active)}>
-                                                    {section.label}
-                                                </Typography>
-                                            </ListItemButton>
-                                        );
-                                    }),
-                                })}
-                            </Box>
-                        );
+                        // Gateway: one activity whose sections each open a page.
+                        return [...rule, railGroup(item.key, item.label, item.sections.map((section) => {
+                            const active = isActiveItem && activeSection === section.key;
+                            return (
+                                <ListItemButton
+                                    key={section.key}
+                                    data-rail-item
+                                    component={RouterLink}
+                                    to={section.defaultPath}
+                                    title={section.label}
+                                    aria-current={active ? 'page' : undefined}
+                                    onClick={() => onSectionClick?.(item, section)}
+                                    sx={activityItemSx({
+                                        ...railFocusSx,
+                                        '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
+                                        ...(active && navRowSelectedSx),
+                                    })}
+                                >
+                                    <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
+                                        {section.icon}
+                                    </ListItemIcon>
+                                    <Typography variant="caption" sx={railLabelSx(active)}>
+                                        {section.label}
+                                    </Typography>
+                                </ListItemButton>
+                            );
+                        }))];
                     }
-                    return (
-                        <React.Fragment key={item.key}>
-                            {item.railDivider && <Divider sx={{ mx: 2, my: 1 }} />}
-                            {itemButton(item)}
-                        </React.Fragment>
-                    );
+                    return [...rule, <React.Fragment key={item.key}>{itemButton(item)}</React.Fragment>];
                 })}
 
+                {/* Quota sits right under Credentials, the last block above,
+                    in the same block ("my providers"); the divider comes after
+                    Quota and sets Help and Star apart (user, 2026-12-22). */}
+                <QuotaMenu onNavigate={onStandaloneNavigate} />
+                <Divider sx={{ mx: 2, my: 0.75 }} />
+
                 <CoachMark open={!workspaceTipDismissed && powerUpsTipDismissed && !tipsBlocked && !!workspaceEl?.isConnected} anchorEl={workspaceEl} title={t('layout.workspaceTip.title', { defaultValue: 'Meet Projects' })} text={t('layout.workspaceTip.text', { defaultValue: 'Organize projects, work in directories and connect IM chats in one place.' })} gotItLabel={t('layout.coachMarks.gotIt')} onDismiss={dismissWorkspaceTip} />
-                <Divider sx={{ mx: 2, my: 1 }} />
 
                 {/* Help — the onboarding front door now (replaces the old
                     standalone "Quick Add Provider" wand in this exact slot).
@@ -379,8 +313,6 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                         </Typography>
                     </ListItemButton>
                 </Tooltip>
-
-                <QuotaMenu onNavigate={onStandaloneNavigate} />
 
                 {MockProfileSwitch && <Suspense fallback={null}><MockProfileSwitch /></Suspense>}
 

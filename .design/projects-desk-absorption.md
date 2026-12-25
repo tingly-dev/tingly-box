@@ -52,7 +52,7 @@ worktrees or merging.
 | Drafts, queued messages, attention, poll | `useDesk*` hooks | **library** (queue/draft already in `Composer`; attention folds into the waiting signal, #2063 step 2) |
 | Usage per turn (`usage` entries) | converter in the engine | **Projects** keeps them on the session; the status line reads them |
 | Profile (Claude Code settings per session) | `ProfileSelect`, `SetProfile`, `GetClaudeCodeSettingsPathForProfile` | **TB**, as a host capability + picker slot |
-| Model tier (separate vs unified profile) | `ModelSelect`, `/scenario/claude_code/models` | **TB** slot; the generic part is `Thread.Model` |
+| Model tier (separate vs unified profile) | `ModelSelect`, `/scenario/claude_code/models` | **TB** slot (reads Projects' `/projects/profiles/models`, remote-hosts.md D15); the generic part is `Thread.Model` |
 | Status line (routed model, context, tokens, quota) | `StatusLine`, `/desk/sessions/:id/status` | **TB** slot below the box, TB route keyed by session id |
 | Handoff to a terminal | `POST …/handoff` | generic `claude --resume` command in Projects; **TB** overrides with `tingly-box profile default|<id> --resume` through the host |
 | Sessions shared with IM `@cc` (`ChatID="web"`, same store) | `remote/session` | **decision needed**, see below |
@@ -115,6 +115,15 @@ creates a thread in a project with the same session id (TEP #2063 step 5).
   model, in the new-session form and the session composer) and `statusLine`
   (under the composer). Handoff is a library action; TB only changes the
   command through `Handoffer`. Library code stays free of TB imports.
+  Every profile/model choice uses the host's one model menu: thread and Workdir
+  sessions, the new-session form, the coordinator composer, the thread defaults
+  above it and the fields in project settings (and project defaults). The
+  settings fields only look like form controls; a pick still waits for Save.
+  Keep current tiers directly selectable; browsing another profile
+  previews its tiers alongside them (one level at a time on narrow screens).
+  Only the final choice submits the profile and tier, including the default
+  tier. Check the effective profile directly, even when supplied by the
+  project. Changing only its tier preserves the profile source.
 - Delete: `pages/desk`, `components/desk`, `services/deskApi`, `deskHandlers`
   mocks, `desk` i18n.
 

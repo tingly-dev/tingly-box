@@ -21,8 +21,8 @@ shift || true
 
 expected_pattern() {
   case "$1" in
-    linux-amd64)   echo 'ELF 64-bit.*x86-64' ;;
-    linux-arm64)   echo 'ELF 64-bit.*aarch64' ;;
+    linux-amd64|linux-musl-amd64)   echo 'ELF 64-bit.*x86-64' ;;
+    linux-arm64|linux-musl-arm64)   echo 'ELF 64-bit.*aarch64' ;;
     macos-amd64)   echo 'Mach-O 64-bit.*x86_64' ;;
     macos-arm64)   echo 'Mach-O 64-bit.*arm64' ;;
     windows-amd64) echo 'PE32\+ executable.*x86-64' ;;

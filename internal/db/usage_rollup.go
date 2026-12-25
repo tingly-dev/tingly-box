@@ -12,21 +12,6 @@ import (
 // Reads served from the rollup tiers (see usage_rollup_plan.go for the
 // segment plan and usage_rollup_build.go for how buckets get built).
 
-// rollupSegmentRange returns the inclusive raw-scan bounds of a segment. Bounds
-// that are the caller's own are passed through untouched; derived ones are
-// converted to server-local so the driver formats them with the offset the
-// records were stored with.
-func rollupSegmentRange(seg rollupSegment, start, end time.Time) (time.Time, time.Time) {
-	from, to := seg.from, seg.to
-	if !from.Equal(start) {
-		from = from.In(time.Local)
-	}
-	if !to.Equal(end) {
-		to = to.In(time.Local)
-	}
-	return from, to
-}
-
 // mergeBucket adds b into dst under key.
 func mergeBucket(dst map[string]*aggBucket, key string, b aggBucket) {
 	cur, ok := dst[key]
@@ -86,7 +71,7 @@ func (us *UsageStore) aggregatedStatsFromRollups(q UsageStatsQuery) ([]Aggregate
 		var err error
 		if seg.tier == nil {
 			edge := q
-			edge.StartTime, edge.EndTime = rollupSegmentRange(seg, q.StartTime, q.EndTime)
+			edge.StartTime, edge.EndTime = seg.from, seg.to
 			buckets, err = us.rawAggBuckets(edge, false)
 		} else {
 			buckets, err = us.tierStatBuckets(q, seg.tier, seg.from, seg.to)
@@ -279,8 +264,7 @@ func (us *UsageStore) timeSeriesFromRollups(interval string, start, end time.Tim
 		var buckets []aggBucket
 		var err error
 		if seg.tier == nil {
-			from, to := rollupSegmentRange(seg, start, end)
-			buckets, err = us.rawSeriesBuckets(interval, from, to, filters)
+			buckets, err = us.rawSeriesBuckets(interval, seg.from, seg.to, filters)
 		} else {
 			buckets, err = us.tierSeriesBuckets(seg.tier, interval, seg.from, seg.to, filters)
 		}

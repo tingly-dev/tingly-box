@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { ProjectSettingsDialog } from './ProjectSettingsDialog';
@@ -36,6 +36,11 @@ function openTab(tab: 'github' | 'runtime', p: Record<string, unknown> = project
     render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={p as never} open tab={tab} onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
 }
 const withRepos = { ...project, repos };
+function openDirectories(p: Record<string, unknown> = project) {
+    m.get.mockResolvedValue({ data: { max_running_threads_limit: 100 }, response: new Response() });
+    m.patch.mockResolvedValue({ data: { ...p }, response: new Response() });
+    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={p as never} open tab="directories" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+}
 const save = () => screen.getByRole('button', { name: 'common.save' });
 
 it('shows the stored limit as a plain number, 4 for a new project', () => {
@@ -97,6 +102,71 @@ it('renders usage as a stat strip over ranked tables with shares', async () => {
     expect(screen.getByText('305M')).toBeTruthy();
 });
 
+it('says so when the usage cannot be read, rather than spinning forever', async () => {
+    m.get.mockImplementation((path: string) => Promise.resolve(
+        path.endsWith('/usage')
+            ? { data: undefined, error: { error: 'boom' }, response: new Response('{}', { status: 500 }) }
+            : { data: { max_running_threads_limit: 100 }, response: new Response() },
+    ));
+    openUsage();
+    expect(await screen.findByText('projectSettings.usage.loadFailed')).toBeTruthy();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+});
+
+it('opens a memory file from the keyboard, not only by click', async () => {
+    m.get.mockImplementation((path: string) => Promise.resolve(
+        path.endsWith('/memory')
+            ? { data: { dir: '/m', files: [{ name: 'notes.md', size: 10, updated_at: new Date().toISOString() }] }, response: new Response() }
+            : path.endsWith('/memory/{name}')
+                ? { data: { name: 'notes.md', content: 'hello' }, response: new Response() }
+                : { data: { max_running_threads_limit: 100 }, response: new Response() },
+    ));
+    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={project as never} open tab="memory" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+    const row = await screen.findByRole('button', { name: /notes\.md/ });
+    fireEvent.keyDown(row, { key: 'Enter' });
+    await waitFor(() => expect(m.get).toHaveBeenCalledWith('/api/v1/projects/{id}/memory/{name}', expect.anything()));
+});
+
+const memoryDialog = (files: unknown[]) => {
+    m.get.mockImplementation((path: string) => Promise.resolve(
+        path.endsWith('/memory')
+            ? { data: { dir: '/m', files }, response: new Response() }
+            : { data: { max_running_threads_limit: 100 }, response: new Response() },
+    ));
+    m.del.mockResolvedValue({ data: {}, response: new Response() });
+    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={project as never} open tab="memory" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+};
+
+it('asks before deleting a memory file, and does nothing on cancel', async () => {
+    memoryDialog([{ name: 'notes.md', size: 10, updated_at: new Date().toISOString() }]);
+    fireEvent.click(await screen.findByRole('button', { name: 'common.delete' }));
+    expect(m.del).not.toHaveBeenCalled();
+    expect(screen.getByText('projectSettings.memoryDeleteTitle')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }));
+    expect(m.del).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByText('projectSettings.memoryDeleteTitle')).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'common.delete' }));
+    const dialog = await screen.findByRole('dialog', { name: 'projectSettings.memoryDeleteTitle' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'common.delete' }));
+    await waitFor(() => expect(m.del).toHaveBeenCalledWith('/api/v1/projects/{id}/memory/{name}', { params: { path: { id: 'p', name: 'notes.md' } } }));
+});
+
+it('says there are no memory files once the list has loaded empty', async () => {
+    memoryDialog([]);
+    expect(await screen.findByText('projectSettings.memoryEmptyTitle')).toBeTruthy();
+});
+
+it('shows an error, not "no places", when the skill sources cannot be read', async () => {
+    m.get.mockImplementation((path: string) => Promise.resolve(
+        path.endsWith('/skill-sources')
+            ? { data: undefined, error: { error: 'boom' }, response: new Response('{}', { status: 500 }) }
+            : { data: { max_running_threads_limit: 100 }, response: new Response() },
+    ));
+    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={project as never} open tab="skills" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+    expect(await screen.findByText('projectSettings.skills.loadFailed')).toBeTruthy();
+    expect(screen.queryByText('projectSettings.skills.none')).not.toBeInTheDocument();
+});
+
 it('reads a project without usage as empty, not as empty tables', async () => {
     usageOf([], []);
     openUsage();
@@ -111,8 +181,8 @@ it('saves a newly selected primary without changing other modes', async () => {
     ] };
     m.get.mockResolvedValue({ data: {}, response: new Response() });
     m.patch.mockResolvedValue({ data: p, response: new Response() });
-    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={p as never} open tab="basic" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
-    expect(screen.getByRole('combobox', { name: 'repo.mode /docs' })).toHaveAttribute('aria-disabled', 'true');
+    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={p as never} open tab="directories" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+    expect(within(screen.getByRole('group', { name: 'repo.mode /docs' })).getByRole('button', { name: 'git worktree' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'repo.makePrimary' }));
     fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
     await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', expect.objectContaining({ params: { path: { id: 'p' } }, body: expect.objectContaining({ directories: [{ path: '/git', workspace_mode: 'worktree' }, { path: '/docs', workspace_mode: 'shared' }], primary_repo_path: '/docs' }) })));
@@ -133,7 +203,7 @@ it('leaves the directories out of a save that did not change them', async () => 
 });
 
 it('has Project files off by default and saves turning it on as config.project_files only', async () => {
-    open();
+    openDirectories();
     const files = screen.getByRole('switch', { name: 'projectSettings.projectFiles' }) as HTMLInputElement;
     expect(files.checked).toBe(false);
     fireEvent.click(files);
@@ -144,9 +214,9 @@ it('has Project files off by default and saves turning it on as config.project_f
     expect(sent).not.toHaveProperty('directories');
 });
 
-it('leaves config out of a save that did not touch Project files', async () => {
+it('leaves config out of a Basic save, and Basic has no Project files switch', async () => {
     const field = open({ ...project, config: { project_files: true } });
-    expect((screen.getByRole('switch', { name: 'projectSettings.projectFiles' }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByRole('switch', { name: 'projectSettings.projectFiles' })).not.toBeInTheDocument();
     fireEvent.change(field, { target: { value: '2' } });
     fireEvent.click(save());
     await waitFor(() => expect(m.patch).toHaveBeenCalled());
@@ -205,7 +275,7 @@ it('opens on Basic and keeps context, automation and resource settings together'
     open();
     expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('projectSettings.tabBasic');
     expect(screen.getAllByRole('tab').map((el) => el.textContent)).toEqual([
-        'projectSettings.tabBasic', 'projectSettings.tabNotifications', 'projectSettings.tabPrompt', 'projectSettings.tabMemory', 'projectSettings.tabSkills', 'projectSettings.tabSchedule', 'projectSettings.tabGithub', 'projectSettings.tabUsage', 'projectSettings.sandbox',
+        'projectSettings.tabBasic', 'projectSettings.tabDirectories', 'projectSettings.tabAutomation', 'projectSettings.tabPrompt', 'projectSettings.tabMemory', 'projectSettings.tabSkills', 'projectSettings.tabSchedule', 'projectSettings.tabGithub', 'projectSettings.tabFiles', 'projectSettings.sandbox', 'projectSettings.tabUsage',
     ]);
 });
 
@@ -213,12 +283,17 @@ it('keeps Basic to the non-GitHub cards, in order', () => {
     open();
     expect(screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))).toEqual([
         'projectSettings.threadDefaults',
-        'projectSettings.automation.title',
-        'projectSettings.workingDir',
         'projectSettings.runtimeDiagnostics',
         'projectSettings.projectManagement',
         'deletion.dangerZone',
     ]);
+});
+
+it('puts the working directories on their own tab, with the Project files switch', () => {
+    openDirectories();
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('projectSettings.tabDirectories');
+    expect(screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))).toEqual(['projectSettings.workingDir']);
+    expect(screen.getByRole('switch', { name: 'projectSettings.projectFiles' })).toBeTruthy();
 });
 
 it('keeps archive and delete in the danger zone, last on Basic', () => {
@@ -292,6 +367,12 @@ it('puts each thread-default detail behind a labelled info icon', () => {
     expect(screen.queryByText('projectSettings.threadDefaultsHelp')).not.toBeInTheDocument();
 });
 
+it('offers threads three permission levels: ask for everything, auto, never ask', () => {
+    open();
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'projectSettings.permissionMode' }));
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.getAttribute('data-value'))).toEqual(['default', 'auto', 'bypassPermissions']);
+});
+
 it('exposes a thread-default detail on a focusable, labelled info icon', async () => {
     open();
     const hint = screen.getByRole('button', { name: 'projectSettings.maxRunningHelp' });
@@ -326,7 +407,7 @@ const scheduleItem = {
     created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-04T09:00:00Z',
 };
 
-function openSchedule(items: unknown[]) {
+function openSchedule(items: unknown[], id = project.id) {
     m.get.mockImplementation((path: string) => Promise.resolve(
         path.endsWith('/schedules')
             ? { data: { schedules: items }, response: new Response() }
@@ -339,8 +420,20 @@ function openSchedule(items: unknown[]) {
             : { data: { ...scheduleItem, id: 's2', prompt: init?.body?.prompt ?? '' }, response: new Response() },
     ));
     m.del.mockResolvedValue({ data: { ok: true }, response: new Response() });
-    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={project as never} open tab="schedule" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={{ ...project, id } as never} open tab="schedule" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
 }
+
+it('opens remote schedules on demand but keeps the safety poll passive', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+        await act(async () => openSchedule([], 'dev~p'));
+        await act(async () => { await vi.advanceTimersByTimeAsync(5 * 60_000); });
+        const reads = m.get.mock.calls.filter(([path]) => path.endsWith('/schedules'));
+        expect(reads.map(([, init]) => init.headers)).toEqual([undefined, { 'X-Projects-Background': '1' }]);
+    } finally {
+        vi.useRealTimers();
+    }
+});
 
 it('lists a schedule with its expression, next run, last result and an enable switch', async () => {
     openSchedule([scheduleItem]);
@@ -353,6 +446,14 @@ it('lists a schedule with its expression, next run, last result and an enable sw
     await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}/schedules/{scheduleId}', {
         params: { path: { id: 'p', scheduleId: 's1' } }, body: { enabled: false, version: 1 },
     }));
+});
+
+it('says a paused schedule is paused once, by its chip, not again in the next-run line', async () => {
+    openSchedule([{ ...scheduleItem, enabled: false, next_run_at: undefined }]);
+    expect(await screen.findByText('Daily brief')).toBeTruthy();
+    expect(screen.getAllByText('projectSettings.schedulePaused')).toHaveLength(1);
+    expect(screen.queryByText('projectSettings.scheduleNotScheduled')).not.toBeInTheDocument();
+    expect(screen.queryByText('projectSettings.scheduleNext')).not.toBeInTheDocument();
 });
 
 it('deletes a schedule after asking', async () => {
@@ -378,7 +479,7 @@ it('creates a schedule from the editor, previewing the cron expression', async (
     fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
     await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/projects/{id}/schedules', expect.objectContaining({
         params: { path: { id: 'p' } },
-        body: expect.objectContaining({ prompt: 'Morning brief', cron: '0 9 * * *', timezone: 'UTC', enabled: true }),
+        body: expect.objectContaining({ prompt: 'Morning brief', cron: '0 9 * * *', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, enabled: true }),
     })));
 });
 
@@ -448,7 +549,7 @@ it('runs a schedule now, disabled while it runs, and shows its result as the las
 it('reads the repository links again only when asked, without marking the form changed', async () => {
     const linked = { ...withRepos, repos: [{ ...repos[0], remote_url: 'https://github.com/acme/old' }] };
     m.post.mockResolvedValue({ data: { ...withRepos, repos: [{ ...repos[0], remote_url: 'https://github.com/acme/new' }] }, response: new Response() });
-    open(linked);
+    openDirectories(linked);
     expect(m.post).not.toHaveBeenCalledWith('/api/v1/projects/{id}/directories/remotes', expect.anything());
     fireEvent.click(screen.getByRole('button', { name: 'projectSettings.refreshRemotes' }));
     await waitFor(() => expect(screen.getByRole('link', { name: 'repo.openRemote' })).toHaveAttribute('href', 'https://github.com/acme/new'));
@@ -458,19 +559,19 @@ it('reads the repository links again only when asked, without marking the form c
 
 it('drops a link whose remote is gone after a refresh', async () => {
     m.post.mockResolvedValue({ data: withRepos, response: new Response() });
-    open({ ...withRepos, repos: [{ ...repos[0], remote_url: 'https://github.com/acme/old' }] });
+    openDirectories({ ...withRepos, repos: [{ ...repos[0], remote_url: 'https://github.com/acme/old' }] });
     fireEvent.click(screen.getByRole('button', { name: 'projectSettings.refreshRemotes' }));
     await waitFor(() => expect(screen.queryByRole('link', { name: 'repo.openRemote' })).not.toBeInTheDocument());
 });
 
 it('has no refresh button without a Git directory', () => {
-    open();
+    openDirectories();
     expect(screen.queryByRole('button', { name: 'projectSettings.refreshRemotes' })).not.toBeInTheDocument();
 });
 
 describe('defaults mode', () => {
     const defaults = { ...project, id: '', name: '', max_running_threads: 6, github_auto: [], repos: [] };
-    function openDefaults(tab: 'basic' | 'github' | 'skills' | 'prompt' = 'basic') {
+    function openDefaults(tab: 'basic' | 'automation' | 'github' | 'skills' | 'prompt' = 'basic') {
         const styleView = (s: Style) => ({ ...s, presets: PRESETS, max_length: 30 });
         m.get.mockImplementation((url: string) => Promise.resolve({ data: url.endsWith('/coordinator-prompt') ? { prompt: BUILT_IN, custom: false, default: BUILT_IN, max_length: 40 } : url.endsWith('/output-style') ? styleView({ style: '', text: '', scope: '' }) : { max_running_threads_limit: 100, sandboxes: [] }, response: new Response() }));
         m.put.mockImplementation((url: string, o: { body: { prompt: string } & Style }) => Promise.resolve({ data: url.endsWith('/output-style') ? styleView(o.body) : { prompt: o.body.prompt || BUILT_IN, custom: o.body.prompt !== '', default: BUILT_IN, max_length: 40 }, response: new Response() }));
@@ -502,12 +603,17 @@ describe('defaults mode', () => {
         openDefaults();
         expect(screen.getByText('projectDefaults.title')).toBeInTheDocument();
         expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
-            'projectSettings.tabBasic', 'projectSettings.tabPrompt', 'projectSettings.tabSkills', 'projectSettings.tabGithub', 'projectSettings.sandbox',
+            'projectSettings.tabBasic', 'projectSettings.tabAutomation', 'projectSettings.tabPrompt', 'projectSettings.tabSkills', 'projectSettings.tabGithub', 'projectSettings.sandbox',
         ]);
         expect(screen.queryByRole('textbox', { name: 'project.name' })).not.toBeInTheDocument();
         expect(screen.queryByText('projectSettings.workingDir')).not.toBeInTheDocument();
         expect(screen.queryByText('projectSettings.projectManagement')).not.toBeInTheDocument();
         expect(screen.getByRole('textbox', { name: 'projectSettings.maxRunning' })).toHaveValue('6');
+    });
+
+    it('the defaults carry the notification switches, both channels, on the Automation tab', async () => {
+        openDefaults('automation');
+        expect((await screen.findAllByRole('switch', { name: 'projectSettings.notifications.toggle' })).length).toBe(10);
     });
 
     it('saves to the defaults, without a name or directories', async () => {
@@ -546,29 +652,29 @@ describe('defaults mode', () => {
 
 describe('reset to and save as the project defaults, per tab', () => {
     const defaults = { ...project, id: '', name: '', auto_start_requests: false, prompt_suggestions: false, decision_expiry_hours: 0, coordinator_auto_answer: '', thread_auto_answer: '', github_auto: [], repos: [] };
-    function openWith(p: Record<string, unknown>, tab: 'automation' | 'basic' = 'basic') {
+    function openWith(p: Record<string, unknown>, tab: 'automation' | 'notifications' | 'basic' = 'basic') {
         m.get.mockImplementation((path: string) => Promise.resolve({ data: path === '/api/v1/projects/defaults' ? { defaults, builtin: defaults } : { max_running_threads_limit: 100, sandboxes: [] }, response: new Response() }));
         m.patch.mockImplementation((path: string, init: { body: Record<string, unknown> }) => Promise.resolve({ data: path === '/api/v1/projects/defaults' ? { defaults: { ...defaults, ...init.body }, builtin: defaults } : { ...p, ...init.body }, response: new Response() }));
         render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={p as never} open tab={tab} onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
     }
     const autoStart = () => screen.getByRole('switch', { name: 'projectSettings.automation.autoStart' });
 
-    it('keeps old automation links on Basic with the automation card', () => {
-        openWith({ ...defaults, id: 'p', name: 'P' }, 'automation');
-        expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('projectSettings.tabBasic');
+    it('keeps old notifications links on the Automation tab', () => {
+        openWith({ ...defaults, id: 'p', name: 'P' }, 'notifications');
+        expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('projectSettings.tabAutomation');
         expect(autoStart()).toBeInTheDocument();
     });
 
     it('says so when a tab matches the defaults, and offers nothing to do', async () => {
         openWith({ ...defaults, id: 'p', name: 'P' });
         expect(await screen.findByText('projectDefaults.sameAsDefaults')).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'projectDefaults.resetTab' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'projectDefaults.resetCard' })).not.toBeInTheDocument();
     });
 
-    it('fills the tab from the defaults; nothing changes until Save', async () => {
-        openWith({ ...defaults, id: 'p', name: 'P', auto_start_requests: true });
+    it('fills the card from the defaults; nothing changes until Save', async () => {
+        openWith({ ...defaults, id: 'p', name: 'P', auto_start_requests: true }, 'automation');
         expect(autoStart()).toBeChecked();
-        fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.resetTab' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.resetCard' }));
         expect(autoStart()).not.toBeChecked();
         expect(m.patch).not.toHaveBeenCalled();
         fireEvent.click(save());
@@ -576,19 +682,45 @@ describe('reset to and save as the project defaults, per tab', () => {
     });
 
     it('saves the tab as the defaults after a confirm, with only this tab’s settings', async () => {
-        openWith({ ...defaults, id: 'p', name: 'P', auto_start_requests: true, max_running_threads: 9 });
+        openWith({ ...defaults, id: 'p', name: 'P', auto_start_requests: true, max_running_threads: 9 }, 'automation');
         fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.saveTabAs' }));
         expect(m.patch).not.toHaveBeenCalled();
         fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.saveAsConfirm' }));
         await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/defaults', { body: expect.objectContaining({ auto_start_requests: true }) }));
-        expect(m.patch.mock.calls[0][1].body).toHaveProperty('max_running_threads', 9);
+        expect(m.patch.mock.calls[0][1].body).toHaveProperty('config.notifications');
+        expect(m.patch.mock.calls[0][1].body).not.toHaveProperty('max_running_threads');
         expect(m.patch.mock.calls[0][1].body).not.toHaveProperty('name');
         expect(await screen.findByText('projectDefaults.sameAsDefaults')).toBeInTheDocument();
     });
 
+    it('resets only the card whose button is pressed: an unsaved edit in the other card stays', async () => {
+        openWith({ ...defaults, id: 'p', name: 'P', auto_start_requests: true }, 'automation');
+        const first = () => screen.getAllByRole('switch', { name: 'projectSettings.notifications.toggle' })[0] as HTMLInputElement;
+        expect(first().checked).toBe(true);
+        fireEvent.click(first());
+        expect(first().checked).toBe(false);
+        // Only the Automation card differs from the defaults, so it alone has a reset.
+        const resets = await screen.findAllByRole('button', { name: 'projectDefaults.resetCard' });
+        expect(resets).toHaveLength(1);
+        expect(within(screen.getByRole('region', { name: 'projectSettings.automation.title' })).getByRole('button', { name: 'projectDefaults.resetCard' })).toBe(resets[0]);
+        fireEvent.click(resets[0]);
+        expect(autoStart()).not.toBeChecked();
+        expect(first().checked).toBe(false);
+    });
+
+    it('a notifications card that differs from the defaults has its own reset, which leaves Automation alone', async () => {
+        const off = { coordinator: { browser: false, im: true } };
+        openWith({ ...defaults, id: 'p', name: 'P', auto_start_requests: true, config: { notifications: off } }, 'automation');
+        const resets = await screen.findAllByRole('button', { name: 'projectDefaults.resetCard' });
+        expect(resets).toHaveLength(2);
+        fireEvent.click(within(screen.getByRole('region', { name: 'projectSettings.notifications.title' })).getByRole('button', { name: 'projectDefaults.resetCard' }));
+        expect(autoStart()).toBeChecked();
+        expect(screen.getAllByRole('switch', { name: 'projectSettings.notifications.toggle' })[0]).toBeChecked();
+    });
+
     it('resets the thread defaults on Basic, never the name or directories', async () => {
         openWith({ ...defaults, id: 'p', name: 'Mine', max_running_threads: 9 }, 'basic');
-        fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.resetTab' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.resetCard' }));
         expect(screen.getByRole('textbox', { name: 'projectSettings.maxRunning' })).toHaveValue('4');
         expect(screen.getByRole('textbox', { name: 'project.name' })).toHaveValue('Mine');
     });
@@ -683,4 +815,178 @@ it('will not save an empty or too long custom style', async () => {
     fireEvent.change(box, { target: { value: 'x'.repeat(31) } });
     expect(screen.getByText(/projectSettings.promptTooLong/)).toBeTruthy();
     expect(save()).toBeDisabled();
+});
+
+it('previews thread model reset, cancels without writing and confirms once', async () => {
+    open();
+    const data = { affected: 2, model: '', profile: '' };
+    m.get.mockResolvedValue({ data, response: new Response() });
+    const reset = screen.getByText('projectSettings.resetModels');
+    fireEvent.click(reset);
+    fireEvent.click(await screen.findByText('common.cancel'));
+    expect(m.post).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByText('projectSettings.resetConfirm')).toBeNull());
+    m.post.mockResolvedValue({ data, response: new Response() });
+    fireEvent.click(reset);
+    fireEvent.click(await screen.findByText('projectSettings.resetConfirm'));
+    expect(m.post).toHaveBeenCalledWith('/api/v1/projects/{id}/thread-model-reset', { params: { path: { id: 'p' } }, body: data });
+    expect(await screen.findByText('projectSettings.resetDone')).toBeTruthy();
+});
+
+it('requires saved models and recovers from a failed reset', async () => {
+    open();
+    const reset = screen.getByText('projectSettings.resetModels');
+    m.get.mockResolvedValue({ data: { affected: 1, model: '', profile: '' }, response: new Response() });
+    m.post.mockRejectedValueOnce(new Error('conflict'));
+    fireEvent.click(reset);
+    fireEvent.click(await screen.findByText('projectSettings.resetConfirm'));
+    expect(await screen.findByText('projectSettings.resetFailed')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('projectSettings.resetConfirm')).toBeNull());
+    fireEvent.change(screen.getByRole('combobox', { name: 'projectSettings.threadModel' }), { target: { value: 'new' } });
+    expect(reset).toBeDisabled();
+    expect(screen.getByText('projectSettings.resetSave')).toBeTruthy();
+});
+
+it('does not offer a reset for an archived project', () => {
+    open({ ...project, archived_at: '2026-01-01' });
+    expect(screen.queryByText('projectSettings.resetModels')).toBeNull();
+});
+
+it('discards a preview if a model was edited while loading', async () => {
+    open();
+    let finish!: (response: unknown) => void;
+    m.get.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    fireEvent.click(screen.getByText('projectSettings.resetModels'));
+    const model = screen.getByRole('combobox', { name: 'projectSettings.threadModel' });
+    fireEvent.change(model, { target: { value: 'new' } });
+    finish({ data: { affected: 2, profile: '', model: '' }, response: new Response() });
+    await waitFor(() => expect(screen.getByText('projectSettings.resetSave')).toBeTruthy());
+    expect(screen.queryByText('projectSettings.resetConfirm')).toBeNull();
+});
+
+
+describe('the page list', () => {
+    const base = (tab: string, props: Record<string, unknown> = {}) => {
+        m.get.mockImplementation((path: string) => Promise.resolve(
+            path.endsWith('/skill-sources') ? { data: { sources: [] }, response: new Response() } : { data: { max_running_threads_limit: 100, sandboxes: [] }, response: new Response() },
+        ));
+        const onTab = vi.fn();
+        render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={project as never} open tab={tab as never} onTab={onTab} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} {...props} /></MemoryRouter></ProjectsHostProvider>);
+        return onTab;
+    };
+    const narrowScreen = () => vi.stubGlobal('matchMedia', (q: string) => ({ matches: true, media: q, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined }));
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it('lists the pages in four groups beside the page on a wide screen, and opens one on a click', () => {
+        const onTab = base('basic');
+        expect(screen.getByRole('tablist')).toHaveAttribute('aria-orientation', 'vertical');
+        for (const g of ['project', 'agents', 'work', 'runtime']) expect(screen.getByText(`projectSettings.groups.${g}`)).toBeTruthy();
+        fireEvent.click(screen.getByRole('tab', { name: 'projectSettings.tabGithub' }));
+        expect(onTab).toHaveBeenCalledWith('github');
+    });
+
+    it('moves between the pages with the arrow keys, and opens the one in focus with Enter', () => {
+        base('basic');
+        const first = screen.getByRole('tab', { name: 'projectSettings.tabBasic' });
+        first.focus();
+        fireEvent.keyDown(first, { key: 'ArrowDown' });
+        expect(screen.getByRole('tab', { name: 'projectSettings.tabDirectories' })).toHaveFocus();
+        fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'End' });
+        expect(screen.getByRole('tab', { name: 'projectSettings.tabUsage' })).toHaveFocus();
+        fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowDown' });
+        expect(screen.getByRole('tab', { name: 'projectSettings.tabBasic' })).toHaveFocus();
+    });
+
+    it('shows only the pages that carry over in the project defaults', () => {
+        base('basic', { defaults: true });
+        expect(screen.getAllByRole('tab').map((el) => el.textContent)).toEqual([
+            'projectSettings.tabBasic', 'projectSettings.tabAutomation', 'projectSettings.tabPrompt', 'projectSettings.tabSkills', 'projectSettings.tabGithub', 'projectSettings.sandbox',
+        ]);
+        expect(screen.queryByText('projectSettings.groups.work')).toBeTruthy();
+    });
+
+    it('on a narrow screen opens on the list when the gear opened Basic, and on the page for a link', () => {
+        narrowScreen();
+        base('basic');
+        expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'projectSettings.tabGithub' })).toBeTruthy();
+        expect(screen.queryByRole('textbox', { name: 'project.name' })).not.toBeInTheDocument();
+        cleanup();
+        base('memory');
+        expect(screen.getByRole('button', { name: 'projectSettings.back' })).toBeTruthy();
+        expect(screen.getByText('projectSettings.instructions')).toBeTruthy();
+    });
+
+    it('on a narrow screen a pick from the list asks for that page', () => {
+        narrowScreen();
+        const onTab = base('basic');
+        fireEvent.click(screen.getByRole('button', { name: 'projectSettings.tabGithub' }));
+        expect(onTab).toHaveBeenCalledWith('github');
+    });
+
+    it('on a narrow screen lists Files under Work and opens it', () => {
+        narrowScreen();
+        const onTab = base('basic');
+        fireEvent.click(screen.getByRole('button', { name: 'projectSettings.tabFiles' }));
+        expect(onTab).toHaveBeenCalledWith('files');
+    });
+
+    it('back returns to the list; with unsaved edits it asks first and keeps them on Cancel', async () => {
+        narrowScreen();
+        base('automation');
+        fireEvent.click(screen.getByRole('button', { name: 'projectSettings.back' }));
+        expect(screen.getByRole('button', { name: 'projectSettings.tabGithub' })).toBeTruthy();
+        cleanup();
+
+        base('automation');
+        fireEvent.click(screen.getByRole('switch', { name: 'projectSettings.automation.autoStart' }));
+        fireEvent.click(screen.getByRole('button', { name: 'projectSettings.back' }));
+        expect(screen.getByText('projectSettings.discardTitle')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }));
+        await waitFor(() => expect(screen.queryByText('projectSettings.discardTitle')).not.toBeInTheDocument());
+        expect(screen.getByRole('switch', { name: 'projectSettings.automation.autoStart' })).toBeChecked();
+        fireEvent.click(screen.getByRole('button', { name: 'projectSettings.back' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'projectSettings.discardConfirm' }));
+        expect(await screen.findByRole('button', { name: 'projectSettings.tabGithub' })).toBeTruthy();
+    });
+});
+
+describe('the Files page', () => {
+    const file = { thread_id: 't1', thread_seq: 3, thread_title: 'Draft', path: 'out/report.md', name: 'report.md', size: 10, created_at: new Date().toISOString() };
+    const openFiles = (files: unknown[], props: Record<string, unknown> = {}) => {
+        m.get.mockImplementation((path: string) => Promise.resolve(
+            path === '/api/v1/projects/{id}/files' ? { data: { files }, response: new Response() } : { data: { max_running_threads_limit: 100, sandboxes: [] }, response: new Response() },
+        ));
+        const onClose = vi.fn();
+        render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={project as never} open tab="files" onTab={vi.fn()} onClose={onClose} onChanged={vi.fn()} memoryKey={0} {...props} /></MemoryRouter></ProjectsHostProvider>);
+        return onClose;
+    };
+
+    it('lists the files the project sent, read from the project route', async () => {
+        openFiles([file]);
+        expect(await screen.findByText('report.md')).toBeTruthy();
+        expect(m.get).toHaveBeenCalledWith('/api/v1/projects/{id}/files', { params: { path: { id: 'p' } } });
+        expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('projectSettings.tabFiles');
+        expect(screen.queryByRole('button', { name: 'common.save' })).not.toBeInTheDocument();
+    });
+
+    it('closes the settings and shows the message that carried a file', async () => {
+        const onShowFile = vi.fn();
+        const onClose = openFiles([file], { onShowFile });
+        fireEvent.click(await screen.findByRole('button', { name: 'sentFiles.jump' }));
+        expect(onClose).toHaveBeenCalled();
+        expect(onShowFile).toHaveBeenCalledWith(expect.objectContaining({ path: 'out/report.md' }));
+    });
+
+    it('says so when nothing was sent', async () => {
+        openFiles([]);
+        expect(await screen.findByText('sentFiles.empty')).toBeTruthy();
+    });
+
+    it('is not a page of the project defaults', () => {
+        m.get.mockResolvedValue({ data: { max_running_threads_limit: 100, sandboxes: [] }, response: new Response() });
+        render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog defaults project={project as never} open tab="files" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+        expect(screen.queryByRole('tab', { name: 'projectSettings.tabFiles' })).not.toBeInTheDocument();
+        expect(m.get).not.toHaveBeenCalledWith('/api/v1/projects/{id}/files', expect.anything());
+    });
 });

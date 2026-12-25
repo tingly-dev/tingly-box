@@ -59,9 +59,17 @@ notarize() {
   fi
 }
 
+build_cli() {
+  # Sign the embedded dylib and the executable with the same identity.
+  ( unset APPLE_CERTIFICATE_P12_BASE64 APPLE_CERTIFICATE_PASSWORD APPLE_API_KEY
+    export APPLE_SIGNING_IDENTITY
+    .github/scripts/build-cli.sh )
+}
+
 release() {
   if [ -z "${APPLE_CERTIFICATE_P12_BASE64:-}" ]; then
     echo "sign.sh: APPLE_CERTIFICATE_P12_BASE64 not set, ad-hoc signing"
+    if [ "$cmd" = release-cli ]; then build_cli; fi
     sign "$@"
     return
   fi
@@ -82,6 +90,7 @@ release() {
   security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
   APPLE_SIGNING_IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | awk '/Developer ID Application/ { print $2; exit }')"
   [ -n "$APPLE_SIGNING_IDENTITY" ] || die "the .p12 holds no \"Developer ID Application\" certificate"
+  if [ "$cmd" = release-cli ]; then build_cli; fi
   sign "$@"
   notarize "$1"
 }
@@ -89,6 +98,7 @@ release() {
 cmd="${1:-}"
 shift || true
 case "$cmd" in
+  release-cli) release "$@" ;;
   sign | notarize | release)
     [ $# -ge 1 ] || die "usage: sign.sh $cmd <path>"
     "$cmd" "$@" ;;

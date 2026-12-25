@@ -23,9 +23,25 @@ describe('mergeEvents', () => {
         expect(out.map((e) => e.id)).toEqual(['b', 'bb', 'c', 'd']);
         expect(out[2].content).toBe('changed');
     });
+    it('moves a replaced event whose time changed to its new place', () => {
+        const list = [ev('a', 1), ev('msg', 2), ev('b', 3)];
+        const out = mergeEvents(list, [ev('msg', 4)]);
+        expect(out.map((e) => e.id)).toEqual(['a', 'b', 'msg']);
+    });
 });
 
 describe('useTranscript', () => {
+    it('locates an old message by event ID, keeping the tail contiguous without rereading it', async () => {
+        m.get.mockResolvedValueOnce(answer([ev('tail', 55)], true));
+        const { result } = renderHook(() => useTranscript('t1'));
+        await waitFor(() => expect(result.current.events).toHaveLength(1));
+        m.get.mockResolvedValueOnce(answer([ev('old', 1), ev('middle', 2)], true));
+        await act(() => result.current.locateMessage('old'));
+        expect(queries()[1]).toEqual({ from: 'old', before: 'tail', clip: true });
+        expect(result.current.events?.map(e => e.id)).toEqual(['old', 'middle', 'tail']);
+        await act(() => result.current.locateMessage('middle'));
+        expect(queries()).toHaveLength(2);
+    });
     it('opens on the latest page, loads earlier ones on request, and on return reads only what changed', async () => {
         m.get.mockResolvedValueOnce(answer([ev('c', 3), ev('d', 4)], true));
         const { result, rerender } = renderHook(({ id }) => useTranscript(id), { initialProps: { id: 't1' } });

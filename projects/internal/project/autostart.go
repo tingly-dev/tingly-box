@@ -9,6 +9,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // Auto-start of thread requests: a proposal card the coordinator posts
@@ -209,7 +210,7 @@ func (c *Coordinator) settleAuto(p *db.Project, eventID, held string) error {
 		return err
 	}
 	pl.AutoStart.Held = held
-	m.Payload = jsonString(pl)
+	m.Payload = utils.JSONString(pl)
 	if err := c.store.UpdateThreadEvent(m); err != nil {
 		return err
 	}

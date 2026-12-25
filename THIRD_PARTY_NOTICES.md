@@ -63,6 +63,7 @@ NOTICE.
 | github.com/dop251/goja | v0.0.0-20261212152308-d06156346660 | MIT | [LICENSE](https://github.com/dop251/goja/blob/d06156346660/LICENSE) | - |
 | github.com/dop251/goja/ftoa | v0.0.0-20261212152308-d06156346660 | LicenseRef-MIT-Lucent | [LICENSE_LUCENE](https://github.com/dop251/goja/blob/d06156346660/ftoa/LICENSE_LUCENE) | - |
 | github.com/dop251/goja/ftoa/internal/fast | v0.0.0-20261212152308-d06156346660 | BSD-3-Clause | [LICENSE_V8](https://github.com/dop251/goja/blob/d06156346660/ftoa/internal/fast/LICENSE_V8) | - |
+| github.com/ebitengine/purego | v0.11.3 | Apache-2.0 | [LICENSE](https://github.com/ebitengine/purego/blob/v0.11.3/LICENSE) | - |
 | github.com/erikgeiser/coninput | v0.0.0-20211004153227-1c3628e74d0f | MIT | [LICENSE](https://github.com/erikgeiser/coninput/blob/1c3628e74d0f/LICENSE) | - |
 | github.com/esiqveland/notify | v0.13.3 | BSD-3-Clause | [LICENSE.txt](https://github.com/esiqveland/notify/blob/v0.13.3/LICENSE.txt) | - |
 | github.com/felixge/httpsnoop | v1.0.4 | MIT | [LICENSE.txt](https://github.com/felixge/httpsnoop/blob/v1.0.4/LICENSE.txt) | - |
@@ -143,8 +144,11 @@ NOTICE.
 | github.com/tidwall/pretty | v1.3.0 | MIT | [LICENSE](https://github.com/tidwall/pretty/blob/v1.3.0/LICENSE) | - |
 | github.com/tidwall/sjson | v1.2.7 | MIT | [LICENSE](https://github.com/tidwall/sjson/blob/v1.2.7/LICENSE) | - |
 | github.com/tiktoken-go/tokenizer | v0.8.0 | MIT | [LICENSE](https://github.com/tiktoken-go/tokenizer/blob/v0.8.0/LICENSE) | - |
+| github.com/tingly-dev/puresqlite | v0.3.0 | MIT | [LICENSE](https://github.com/tingly-dev/puresqlite/blob/v0.3.0/LICENSE) | - |
+| github.com/tingly-dev/puresqlite/autodriver | v0.3.0 | MIT | [LICENSE](https://github.com/tingly-dev/puresqlite/blob/v0.3.0/LICENSE) | - |
+| github.com/tingly-dev/puresqlite/gorm/sqlite | v0.3.0 | MIT | [LICENSE](https://github.com/tingly-dev/puresqlite/blob/gorm/sqlite/v0.3.0/gorm/sqlite/LICENSE) | - |
 | github.com/tingly-dev/spii | v0.0.0-20261217074100-553e2e395fa6 | MPL-2.0 | [LICENSE.txt](https://github.com/tingly-dev/spii/blob/553e2e395fa6/LICENSE.txt) | - |
-| github.com/tingly-dev/tingly-design/go | v0.4.0 | Apache-2.0 | [LICENSE](https://github.com/tingly-dev/tingly-design/blob/go/v0.4.0/go/LICENSE) | - |
+| github.com/tingly-dev/tingly-design/go | v0.6.0 | Apache-2.0 | [LICENSE](https://github.com/tingly-dev/tingly-design/blob/go/v0.6.0/go/LICENSE) | - |
 | github.com/tingly-dev/tingly-ssh/pkg | v0.1.1-0.20261216061619-02e9b5a593ab | MPL-2.0 | [LICENSE](https://github.com/tingly-dev/tingly-ssh/blob/02e9b5a593ab/LICENSE) | - |
 | github.com/tingly-dev/weixin/v2 | v2.4.14 | MIT | [LICENSE](https://github.com/tingly-dev/weixin/blob/v2.4.14/LICENSE) | - |
 | github.com/ugorji/go/codec | v1.3.1 | MIT | [LICENSE](https://github.com/ugorji/go/blob/codec/v1.3.1/codec/LICENSE) | - |

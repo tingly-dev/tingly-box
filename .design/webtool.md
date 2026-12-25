@@ -159,6 +159,14 @@ key 相同。匿名调用遇到 429 时错误里提示“加 Jina API key 可提
 - 真实冒烟：`TB_LIVE_DUCKDUCKGO=1 go test -run TestLiveSearch ./internal/webtools/duckduckgo/`（默认跳过；
   遇到挑战页记为 skip）。
 
+### 4.6 Firecrawl Search and Fetch (`internal/webtools/firecrawl`)
+
+Optional Search and Fetch backend (`WEB_SEARCH_BACKEND=firecrawl`, `WEB_FETCH_BACKEND=firecrawl`). Uses the Firecrawl v2 API (`/v2/search` and `/v2/scrape`) returning clean Markdown or structured data, and accepts an optional `FIRECRAWL_API_KEY` (`webtools.KeyOptional`):
+
+- Without `FIRECRAWL_API_KEY`, requests run keyless within Firecrawl's daily per-IP limits (matching Firecrawl Keyless MCP/API for Search, Scrape, and Parse).
+- Setting `FIRECRAWL_API_KEY` raises rate limits and unlocks data providers in [Firecrawl Alexandria](https://alexandria.firecrawl.dev/categories/developer).
+- Default selection stays unchanged (DeepSeek); setting `FIRECRAWL_API_KEY` alone never changes the selected backend.
+
 ## 5. 验证
 
 - Go：rule 选择是唯一入口（没选 / `none` / 子集，source 关着也能用，开着也不会多给）；

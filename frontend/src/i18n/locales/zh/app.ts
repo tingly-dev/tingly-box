@@ -1,6 +1,7 @@
 // App shell and shared copy: navigation, system settings, help, login, onboarding
 export default {
   "logViewer": {
+    "copyDetails": "复制完整日志",
     "views": "日志视图",
     "debugMode": "调试模式",
     "tabs": {
@@ -124,6 +125,7 @@ export default {
     }
   },
   "designWorkspace": {
+    "search": "搜索设计",
     "importArchive": "导入 ZIP 或 PowerPoint",
     "archive": "下载 ZIP",
     "archiveFull": "下载完整 ZIP",
@@ -139,8 +141,13 @@ export default {
     "enable": "启用",
     "enableOpen": "启用并打开",
     "description": "创建和编辑设计项目。关闭后仍可使用绘画，已有项目会保留。",
-    "title": "Design",
+    "subtitle": "共 {{count}} 个设计",
+    "trashHint": "已删除的设计可以在这里恢复。",
+    "title": "设计",
     "projects": "全部设计",
+    "noMatch": "没有匹配的设计。",
+    "showAll": "展开全部（{{count}}）",
+    "showLess": "收起",
     "error": "无法打开 Tingly-Design，请检查连接后重试。",
     "retry": "重试",
     "move": "移入回收站",
@@ -165,7 +172,7 @@ export default {
     "nav": {
       "home": "智能网关",
       "gatewayRail": "智能网关",
-      "railAgent": "Agent",
+      "railAgent": "智能应用",
       "workspaceGroup": "工作区",
       "settings": "设置",
       // Scenario names intentionally kept in English — do not translate.
@@ -289,6 +296,9 @@ export default {
     "mcp": "MCP",
     "sources": "来源",
     "credentials": "凭证",
+    "credentialsAiKeys": "AI 密钥",
+    "credentialsSystem": "系统",
+    "credentialsTools": "工具",
     "virtualModels": "虚拟模型",
     "virtualModelsNavLabel": "VModel",
     "virtualModelsTooltip": "内置的合成模型 Provider，用于上手演示与本地试跑——无需联网即在进程内返回响应。",
@@ -397,8 +407,10 @@ export default {
       "projects": "项目",
       "enableProjects": "在 Web 和 IM 聊天里使用 Claude Code：在你选择的目录里直接运行，或把工作交给项目，由协调者为每个任务开一个线程，各自在独立的 git worktree 里运行。",
       "projectsEnabledInfo": "现在，任何能登录这个 tingly-box、或能通过它的 bot 使用远程控制的人，都可以在这台机器上、在其选择的目录和仓库里运行 Claude Code，并批准它的工具调用。",
-      "remoteHosts": "远程主机",
+      "remoteHosts": "远程主机 · 项目",
       "enableRemoteHosts": "通过 SSH 浏览另一台机器上 tingly-box 的项目与线程。只读；回复与审批在那台机器上进行。",
+      "teamRemoteHosts": "远程主机 · 团队",
+      "enableTeamRemoteHosts": "通过 SSH 管理另一台机器上 tingly-box 的团队：在本机的 Team 中管理其规则与 Team 密钥。那台机器的提供商保持只读。",
       "title": "实验性功能",
       "description": "这些实验性功能适用于所有场景。各个场景可以覆盖这些设置。",
       "gearNote": "与左下角齿轮菜单（偏好设置 → 扩展）里的开关相同，在任一处切换，两处同步。",

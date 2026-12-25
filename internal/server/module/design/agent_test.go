@@ -8,12 +8,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
+	sdk "github.com/tingly-dev/tingly-design/go"
 )
 
 // fixture is a projects root with two Design projects and a scripted agent:
@@ -35,6 +37,12 @@ func agentFixture(t *testing.T, script func(*enginetest.Turn) error) (*Agent, *e
 		t.Fatal(err)
 	}
 	return a, fake, root
+}
+
+// bounded is run with the boundary the module sends.
+func bounded(run AgentRun) AgentRun {
+	run.PermissionMode, run.Tools = "default", []string{"Read", "Edit", "Write", "Glob", "Grep"}
+	return run
 }
 
 func drain(t *testing.T, turn AgentTurn) []map[string]any {
@@ -68,7 +76,7 @@ func TestAgentRunsInProjectFolderAndStreams(t *testing.T) {
 		return nil
 	})
 	session := "3f2c3c0e-6a4f-4d8e-9b1a-2f6c1d1e5a7b"
-	turn, err := a.Start(context.Background(), AgentRun{Dir: filepath.Join(root, "one"), Prompt: "Change the heading", SystemPrompt: "design rules", Resume: session, AllowedTools: []string{"Read", "Edit"}})
+	turn, err := a.Start(context.Background(), bounded(AgentRun{Dir: filepath.Join(root, "one"), Prompt: "Change the heading", SystemPrompt: "design rules", Resume: session, AllowedTools: []string{"Edit(//p/**)"}, DisallowedTools: []string{"Edit(//d/**)"}}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,9 +110,9 @@ func TestAgentRunsInProjectFolderAndStreams(t *testing.T) {
 		t.Fatalf("cwd %q, want %q", opts.ProjectPath, want)
 	case opts.SessionID != session || !opts.Resume:
 		t.Fatalf("did not continue the project's session: %q resume=%v", opts.SessionID, opts.Resume)
-	case opts.AppendSystemPrompt != "design rules" || strings.Join(opts.AllowedTools, ",") != "Read,Edit":
+	case opts.AppendSystemPrompt != "design rules" || strings.Join(opts.AllowedTools, ",") != "Edit(//p/**)" || strings.Join(opts.DisallowedTools, ",") != "Edit(//d/**)":
 		t.Fatal("system prompt not passed")
-	case opts.PermissionMode != "acceptEdits":
+	case opts.PermissionMode != "default" || strings.Join(opts.Tools, ",") != "Read,Edit,Write,Glob,Grep" || !slices.Contains(opts.Env, "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1") || opts.SettingSources == nil || *opts.SettingSources != "":
 		t.Fatalf("permission mode %q", opts.PermissionMode)
 	case opts.Model != "tb-model" || len(opts.Env) == 0 || opts.Env[0] != "ANTHROPIC_BASE_URL=http://gateway":
 		t.Fatal("not routed through the TB gateway")
@@ -113,7 +121,7 @@ func TestAgentRunsInProjectFolderAndStreams(t *testing.T) {
 
 func TestAgentStartsANewSessionWhenNoneIsKept(t *testing.T) {
 	a, fake, root := agentFixture(t, func(turn *enginetest.Turn) error { return nil })
-	turn, err := a.Start(context.Background(), AgentRun{Dir: filepath.Join(root, "two"), Prompt: "hi"})
+	turn, err := a.Start(context.Background(), bounded(AgentRun{Dir: filepath.Join(root, "two"), Prompt: "hi"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,14 +145,14 @@ func TestAgentRefusesFoldersOutsideTheProjects(t *testing.T) {
 		root, outside, filepath.Join(root, "linked"), filepath.Join(root, ".trash"), filepath.Join(root, ".trash", "old"),
 		filepath.Join(root, "missing"), filepath.Join(root, "file"), filepath.Join(root, "one", ".."), "one", "",
 	} {
-		if _, err := a.Start(context.Background(), AgentRun{Dir: dir, Prompt: "hi"}); !errors.Is(err, ErrAgentDir) {
+		if _, err := a.Start(context.Background(), bounded(AgentRun{Dir: dir, Prompt: "hi"})); !errors.Is(err, ErrAgentDir) {
 			t.Errorf("%q: got %v, want ErrAgentDir", dir, err)
 		}
 	}
-	if _, err := a.Start(context.Background(), AgentRun{Dir: filepath.Join(root, "one"), Prompt: "hi", Resume: "../../etc"}); err == nil {
+	if _, err := a.Start(context.Background(), bounded(AgentRun{Dir: filepath.Join(root, "one"), Prompt: "hi", Resume: "../../etc"})); err == nil {
 		t.Error("accepted a malformed session id")
 	}
-	if _, err := a.Start(context.Background(), AgentRun{Dir: filepath.Join(root, "one"), Prompt: "  "}); err == nil {
+	if _, err := a.Start(context.Background(), bounded(AgentRun{Dir: filepath.Join(root, "one"), Prompt: "  "})); err == nil {
 		t.Error("accepted an empty prompt")
 	}
 	if n := len(fake.Launches()); n != 0 {
@@ -163,11 +171,11 @@ func TestAgentStopEndsOnlyThatTurn(t *testing.T) {
 			return nil
 		}
 	})
-	first, err := a.Start(context.Background(), AgentRun{Dir: filepath.Join(root, "one"), Prompt: "slow"})
+	first, err := a.Start(context.Background(), bounded(AgentRun{Dir: filepath.Join(root, "one"), Prompt: "slow"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := a.Start(context.Background(), AgentRun{Dir: filepath.Join(root, "two"), Prompt: "slow"})
+	second, err := a.Start(context.Background(), bounded(AgentRun{Dir: filepath.Join(root, "two"), Prompt: "slow"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,37 +199,138 @@ func TestAgentStopEndsOnlyThatTurn(t *testing.T) {
 	first.Stop() // after the end: harmless
 }
 
-func TestAgentDeniesPromptsItCannotShow(t *testing.T) {
+// A tool it was not given and a question go to the module as neutral request
+// lines; the module's answers (Respond) reach Claude Code.
+func TestAgentHandsRequestsOnAndAnswersThem(t *testing.T) {
 	a, _, root := agentFixture(t, func(turn *enginetest.Turn) error {
-		r, err := turn.Approve("req-1", "Bash", map[string]any{"command": "rm -rf /"})
+		r, err := turn.Approve("req-1", "Bash", map[string]any{"command": "ls"})
 		if err != nil {
 			return err
 		}
-		if r.Approved {
-			return errors.New("approved without a person")
+		if !r.Approved {
+			return errors.New("the person's yes did not arrive")
 		}
 		ask, err := turn.Ask("req-2", "Which colour?")
 		if err != nil {
 			return err
 		}
-		if ask.Approved {
-			return errors.New("answered without a person")
+		if ask.Approved || ask.Reason != "The person declined this in the Design editor." {
+			return errors.New("the person's no did not arrive: " + ask.Reason)
 		}
 		return nil
 	})
-	turn, err := a.Start(context.Background(), AgentRun{Dir: filepath.Join(root, "one"), Prompt: "hi"})
+	run, err := a.Start(context.Background(), bounded(AgentRun{Dir: filepath.Join(root, "one"), Prompt: "hi"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	drain(t, turn)
-	if err := turn.Wait(); err != nil {
+	answer := run.(interface {
+		Respond(string, sdk.AgentDecision) error
+	})
+	var requests []map[string]any
+	for raw := range run.Messages() {
+		var m map[string]any
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatalf("event is not JSON: %s", raw)
+		}
+		if m["td"] != float64(1) || m["type"] != "request" {
+			continue
+		}
+		req := m["request"].(map[string]any)
+		requests = append(requests, req)
+		switch req["id"] {
+		case "req-1":
+			if req["kind"] != "approval" || req["tool"] != "Bash" || req["input"].(map[string]any)["command"] != "ls" {
+				t.Fatalf("approval line: %v", m)
+			}
+			if err := answer.Respond("req-1", sdk.AgentDecision{Allow: true, By: "person"}); err != nil {
+				t.Fatal(err)
+			}
+			if err := answer.Respond("req-1", sdk.AgentDecision{Allow: true}); !errors.Is(err, ErrNoRequest) {
+				t.Fatalf("a second answer: %v", err)
+			}
+		case "req-2":
+			if req["kind"] != "ask" || req["reason"] != "Which colour?" {
+				t.Fatalf("ask line: %v", m)
+			}
+			if err := answer.Respond("req-2", sdk.AgentDecision{By: "person"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := run.Wait(); err != nil {
 		t.Fatal(err)
+	}
+	if len(requests) != 2 {
+		t.Fatalf("requests: %v", requests)
+	}
+}
+
+// Through the module: a turn's request shows on the delegate event and the
+// person's answer over POST …/delegate/{id}/respond reaches Claude Code.
+func TestWorkspaceAgentRequestRoundTrip(t *testing.T) {
+	answered := make(chan agentboot.ApprovalResponse, 1)
+	a, _, root := agentFixture(t, func(turn *enginetest.Turn) error {
+		turn.Init("tb-model")
+		r, err := turn.Approve("req-9", "WebFetch", map[string]any{"url": "https://example.com"})
+		if err != nil {
+			return err
+		}
+		answered <- r
+		turn.Say("Fetched.", 1, 1)
+		return nil
+	})
+	w, err := New(root, func() string { return "admin" }, a, Render{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	cookie := w.mint(false)
+	call := func(method, path, body string) (int, string) {
+		t.Helper()
+		r := httptest.NewRequest(method, Prefix+path, strings.NewReader(body))
+		r.Header.Set("Sec-Fetch-Site", "same-origin")
+		r.AddCookie(cookie)
+		rec := httptest.NewRecorder()
+		w.ServeHTTP(rec, r)
+		return rec.Code, rec.Body.String()
+	}
+	if code, body := call("POST", "/api/projects", `{"name":"demo","kind":"design","title":"Demo"}`); code != 200 {
+		t.Fatalf("create: %d %s", code, body)
+	}
+	code, body := call("POST", "/api/projects/demo/delegate", `{"prompt":"fetch it","source":"editor"}`)
+	var started struct {
+		ID string `json:"id"`
+	}
+	json.Unmarshal([]byte(body), &started)
+	if code != 200 || started.ID == "" {
+		t.Fatalf("delegate: %d %s", code, body)
+	}
+	timeout := time.After(10 * time.Second)
+	// The request is open once the module takes an answer for it.
+	for {
+		code, body = call("POST", "/api/projects/demo/delegate/"+started.ID+"/respond", `{"requestId":"req-9","allow":true}`)
+		if code == 200 {
+			break
+		}
+		select {
+		case <-timeout:
+			t.Fatalf("respond: %d %s", code, body)
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	select {
+	case r := <-answered:
+		if !r.Approved {
+			t.Fatalf("answer: %+v", r)
+		}
+	case <-timeout:
+		t.Fatal("the answer did not reach the agent")
 	}
 }
 
 func TestAgentSendQueuesForTheNextTurn(t *testing.T) {
 	a, _, root := agentFixture(t, func(*enginetest.Turn) error { return nil })
-	turn, err := a.Start(context.Background(), AgentRun{Dir: filepath.Join(root, "one"), Prompt: "hi"})
+	turn, err := a.Start(context.Background(), bounded(AgentRun{Dir: filepath.Join(root, "one"), Prompt: "hi"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,15 +340,15 @@ func TestAgentSendQueuesForTheNextTurn(t *testing.T) {
 	drain(t, turn)
 }
 
-func TestAgentAddDirsAreReadableOnly(t *testing.T) {
+func TestAgentPassesAddDirsAndNeedsTheBoundary(t *testing.T) {
 	skills := t.TempDir()
-	var settings string
-	a, _, root := agentFixture(t, func(turn *enginetest.Turn) error {
-		b, err := os.ReadFile(turn.Opts.SettingsPath)
-		settings = string(b)
-		return err
+	var opts agentboot.ExecutionOptions
+	a, fake, root := agentFixture(t, func(turn *enginetest.Turn) error {
+		opts = turn.Opts
+		return nil
 	})
-	turn, err := a.Start(context.Background(), AgentRun{Dir: filepath.Join(root, "one"), Prompt: "hi", AddDirs: []string{skills}})
+	dir := filepath.Join(root, "one")
+	turn, err := a.Start(context.Background(), bounded(AgentRun{Dir: dir, Prompt: "hi", AddDirs: []string{skills}}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,11 +356,23 @@ func TestAgentAddDirsAreReadableOnly(t *testing.T) {
 	if err := turn.Wait(); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(settings, skills) {
-		t.Fatalf("extra directory not granted: %s", settings)
+	if len(opts.AddDirs) != 1 || opts.AddDirs[0] != skills || opts.SettingsPath != "" {
+		t.Fatalf("added directories: %+v", opts)
 	}
-	if _, err := a.Start(context.Background(), AgentRun{Dir: filepath.Join(root, "one"), Prompt: "hi", AddDirs: []string{"relative"}}); err == nil {
+	if _, err := a.Start(context.Background(), bounded(AgentRun{Dir: dir, Prompt: "hi", AddDirs: []string{"relative"}})); err == nil {
 		t.Fatal("accepted a relative directory")
+	}
+	wide := bounded(AgentRun{Dir: dir, Prompt: "hi"})
+	wide.PermissionMode = "acceptEdits"
+	loose := bounded(AgentRun{Dir: dir, Prompt: "hi"})
+	loose.SettingSources = "user"
+	for _, run := range []AgentRun{{Dir: dir, Prompt: "hi"}, wide, loose} {
+		if _, err := a.Start(context.Background(), run); !errors.Is(err, ErrAgentScope) {
+			t.Fatalf("started without the boundary: %v", err)
+		}
+	}
+	if got := len(fake.Launches()); got != 1 {
+		t.Fatalf("launches: %d", got)
 	}
 }
 
@@ -261,7 +382,7 @@ func TestAgentTurnEndsWithItsContext(t *testing.T) {
 		return turn.Ctx.Err()
 	})
 	ctx, cancel := context.WithCancel(context.Background())
-	turn, err := a.Start(ctx, AgentRun{Dir: filepath.Join(root, "one"), Prompt: "hi"})
+	turn, err := a.Start(ctx, bounded(AgentRun{Dir: filepath.Join(root, "one"), Prompt: "hi"}))
 	if err != nil {
 		t.Fatal(err)
 	}

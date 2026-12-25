@@ -6,10 +6,10 @@ version in `final/`).
 
 ## What shipped
 
-- **Table** (`components/bot/BotChatTable.tsx`, one per bot card, also with the Workspace off): chat · bound to
+- **Table** (`features/bots/BotChatTable.tsx`, one per bot card, also with the Workspace off): chat · bound to
   (Workspace on) · messages (what happens to a message, then who may use the chat) · the first closed gate's fix, or
   Move · Control · Notify. On phones the row wraps with actions below the chat. A stop that is the bot's (off, paused, Remote off) is one banner above the rows. No chat yet: the
-  `/pair` command and the group steps. The route is `components/bot/chatRoute.ts` (tested per gate).
+  `/pair` command and the group steps. The route is `features/bots/chatRoute.ts` (tested per gate).
 - **Inline chat alias**: the pencil beside each direct chat or group edits only its local alias, via the same
   bot UUID + target kind + internal ID endpoints as the dialog. Enter/check saves and reloads the table; Esc
   discards. Errors keep the draft. Clearing restores the platform name or ID; the external name never changes.

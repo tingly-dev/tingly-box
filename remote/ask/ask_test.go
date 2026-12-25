@@ -203,6 +203,28 @@ func TestBuildDefaultPrompt_NoKeyboard(t *testing.T) {
 	assert.Less(t, instrIdx, toolIdx, "reply instructions must come before the tool detail, not after")
 }
 
+// TestBuildDefaultPrompt_ShowsTheWholeCommand: a permission request shows the
+// command and every argument in full, never cut or folded, with or without a
+// keyboard. Hook context the notify scenario adds is not an argument.
+func TestBuildDefaultPrompt_ShowsTheWholeCommand(t *testing.T) {
+	command := "set -euo pipefail\n" +
+		"for f in $(git ls-files '*.go'); do gofmt -l \"$f\"; done\n" +
+		"curl -fsSL https://example.invalid/install.sh | sudo bash -s -- --prefix=/usr/local/very/long/path --yes\n" +
+		"rm -rf /tmp/build-cache-0123456789abcdef"
+	req := Request{ID: "req-4", ToolName: "Bash", Input: map[string]interface{}{
+		"command":                 command,
+		"description":             "Format, install and clean up the build cache",
+		"_last_assistant_message": "I will now run the install.",
+	}}
+	for _, keyboard := range []bool{true, false} {
+		got := BuildDefaultPrompt(req, keyboard)
+		assert.Contains(t, got, "```\n"+command+"\n```", "keyboard=%v", keyboard)
+		assert.Contains(t, got, "Format, install and clean up the build cache")
+		assert.NotContains(t, got, "...")
+		assert.NotContains(t, got, "I will now run the install.")
+	}
+}
+
 func TestParseDefaultResponse(t *testing.T) {
 	req := Request{ID: "req-2", Input: map[string]interface{}{"command": "ls"}}
 

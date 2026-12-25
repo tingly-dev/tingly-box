@@ -11,7 +11,7 @@ Phase 1.
 
 The agent launch config (env, settings document, model) was composed in two places: the named
 profile path (`ResolveCCProfileSettings` -> `BuildCCProfileSettings`) and the connection-default
-path (`GenerateCCEnv` in the CLI, `DefaultClaudeCodePrefs().ToEnv` in tbclient). Each surface picked
+path (`GenerateCCEnv` in the CLI, `DefaultClaudeCodePrefs().ToEnv` in the former `internal/tbclient`). Each surface picked
 its own layers, and a new surface had to copy the composition. Consumers today: `tingly-box profile`
 (`default` or a named profile; `cc` was removed 2026-12-08), Projects threads, folder sessions, the coordinator, sandbox launch, and the standalone Projects
 settings service.
@@ -164,7 +164,7 @@ a thread's own model / mode / profile picker are all "do it now" actions.
 ## 7. Phase 1 status and deferred work
 
 Implemented: the resolver and its migrations (`internal/agent/agent_config.go`; CLI
-`internal/command/cc_command.go`; `internal/tbclient`; `internal/server/module/projects`), with
+`internal/command/cc_command.go`; `agent.ClaudeCodeDefaultEnv` in `internal/agent/cc_default.go`, which replaced `internal/tbclient` in 2026-12; `internal/server/module/projects`), with
 golden/precedence tests and the #2841-intent tests.
 
 Deferred (deliberately, not copied into the resolver yet):
@@ -192,14 +192,14 @@ each picked their own inputs. An audit (2026-12-08) found these producers:
 | Web apply `POST /config/apply/claude` | client prefs → `ToEnv` → `ApplyMainClaudeCodeRouting` → `config.buildClaudeSettings` (managed-key merge) | `~/.claude/settings.json`, `.claude.json` |
 | CLI / TUI / quickstart `agent apply` | `AgentApply` → `ai/agent` `BuildEnv` (own defaults) → `ai/agent` copy of `buildClaudeSettings` (merge, never clears) | the same files |
 | `tingly-box profile`, Projects, profiles | `ResolveAgentConfig` presets → `BuildCCProfileSettings` | profile `settings.json`, env lists, `mcp.json` |
-| Status `GET /config/claude/status` | expected = `Default` preset (tbclient), not the web writer | — |
+| Status `GET /config/claude/status` | expected = `Default` preset (`agent.ClaudeCodeDefaultEnv`), not the web writer | — |
 | Codex / OpenCode / dsh | `internal/config/apply_config_*` (web) and byte-for-byte copies in `ai/agent/apply_support.go` (CLI) | `~/.codex`, `opencode.json`, `$DSH_HOME` |
 | WorkBuddy | `internal/config/apply_config_workbuddy.go` only | `models.json` |
 | Frontend | `derivePrefsFromRules`, `prefsToEnvPreview`, `restoreAppliedClaudeCodePrefs` re-implement slots, defaults, 1M window and NO_PROXY | preview and the apply body |
 
 The same rule therefore exists in several copies, and the copies have drifted:
 
-- **Gateway address**: request Host (web apply), `GetServerHost` (tbclient, Projects: the LAN IP under
+- **Gateway address**: request Host (web apply), `GetServerHost` (the former tbclient, Projects: the LAN IP under
   `--host 0.0.0.0`, which a sandbox cannot reach because only loopback ports are exposed),
   `localhost` + configured port (CLI apply), `localhost` + runtime port (`tingly-box cc`, now `profile`).
 - **Defaults**: `DefaultClaudeCodePrefs`, `applyLegacyDefaultEnv`, `ai/agent` `BuildEnv` and the
@@ -238,12 +238,12 @@ One pipeline per agent, used by every surface:
 
 | # | Scope | Status |
 |---|---|---|
-| 1 | Gateway address: `LocalBaseURLFor`; tbclient, Projects launch and MCP use `LocalBaseURL`; the server records its listen host next to the port file; `agent apply` and `tingly-box cc` use `RuntimeBaseURL`; `AgentApply` takes a base URL | #3040, #3043 |
+| 1 | Gateway address: `LocalBaseURLFor`; `agent.ClaudeCodeDefaultEnv`, Projects launch and MCP use `LocalBaseURL`; the server records its listen host next to the port file; `agent apply` and `tingly-box cc` use `RuntimeBaseURL`; `AgentApply` takes a base URL | #3040, #3043 |
 | 2 | Claude Code main settings: `agent.ApplyMainClaudeCodeSettings` / `BuildMainClaudeCodeEnv` serve the Web UI apply, CLI `agent apply` (re-applying `AppliedMainClaudeCodeApply`, what the file holds) and the status check; `ai/agent`'s Claude writer, `BuildEnv` and `BuildClaudeCodeModelConfig` are gone | #3047 |
 | 3 | Codex / OpenCode / dsh: `agent.ApplyCodex` / `ApplyOpenCode` / `ApplyDsh` (`internal/agent/tool_apply.go`) serve the Web UI apply and CLI `agent apply`, which re-applies what the files hold (`AppliedCodexApply`, incl. hybrid auth; `AppliedDshPrefs`) and creates its rules before writing, so the files list the new rule's model; the status check and previews use the same `ScenarioRuleModels` / `CodexRuleInputs`. `ai/agent` keeps only agent types, info and restore from backup (its writers, the registry and `apply_support.go` are gone) | #3049 |
 | 4 | 1M window: `followContext1MWindow` is the one policy, in `GenerateRoutingEnv`, `projectDefaultEnv` and profiles (the window inherited from the main file follows the profile's rules; a user-picked window is no longer forced to `1000000`); status compares the window | #3050 |
 | 5 | Frontend: the Claude Code dialog's preferences and env come from `POST /config/claude/preview` (`agent.PreviewMainClaudeCode`; `defaults` for reset, `baseUrl` for the Manual tab); one-click Apply and the 1M toggle send `{reapply: true}` (the CLI's apply), and the toggle waits for the rule save; `derivePrefsFromRules`, `prefsToEnvPreview` and `claudeCodePrefsState.ts` are gone | #3051 (+ e2e #3053) |
-| 6 | Launches: `tingly-box cc` removed, `tingly-box profile default` / `<name>` is the one launcher (#3054); every launch (profile default, Projects, remote, tbclient `@cc`, profiles) starts from what `agent apply` writes (`mainClaudeCodeBaseEnv`); a profile adds its own rules, overrides and plugins | this branch |
+| 6 | Launches: `tingly-box cc` removed, `tingly-box profile default` / `<name>` is the one launcher (#3054); every launch (profile default, Projects, remote, `@cc` via `agent.ClaudeCodeDefaultEnv`, profiles) starts from what `agent apply` writes (`mainClaudeCodeBaseEnv`); a profile adds its own rules, overrides and plugins | this branch |
 
 Each step keeps the config apply harness (`internal/server/configapply_harness_test.go`) green and
 adds its cases there: the harness is the contract every surface is checked against.

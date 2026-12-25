@@ -4,10 +4,10 @@ import { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation } from 'react-router-dom';
 import { MoreHoriz } from '@/components/icons';
+import { menuMemory } from '@/layout/menuMemory';
 import { resolveActiveActivity } from '@/layout/activeActivity';
 import { useActivityItems } from '@/layout/useActivityItems';
 import type { LayoutProps } from '@/layout/types';
-import { rememberAgentPath } from '@/features/scenario/lastAgent';
 import { syncUiPrefs } from '@/services/uiPrefs';
 import { PhoneShellContext } from '@tingly/ui/hooks/usePhoneShell';
 import { phoneShellStyles } from '@tingly/ui/theme/phone';
@@ -28,14 +28,13 @@ export default function MobileShell({ children }: LayoutProps) {
     const items = useActivityItems(pathname.startsWith('/dashboard/users') ? search : '', pathname);
 
     useEffect(() => { void syncUiPrefs(); }, []);
-    useEffect(() => { rememberAgentPath(pathname); }, [pathname]);
     usePhoneShellBody();
 
     const tabs = useMemo(
         () => buildTabs(items, { label: t('mobile.more.tab'), icon: <MoreHoriz sx={{ fontSize: 22 }} /> }),
         [items, t],
     );
-    const saved = sessionStorage.getItem('layout.activeActivity') || localStorage.getItem('layout.activeActivity');
+    const saved = menuMemory.activity();
     const active = activeTab(tabs, items, pathname, saved);
     // The desktop secondary sidebar has no room on a phone: an activity with several pages gets a switcher bar instead.
     const activity = pathname === '/more' ? undefined : items.find((item) => item.key === resolveActiveActivity(items, pathname, saved));
@@ -51,7 +50,7 @@ export default function MobileShell({ children }: LayoutProps) {
             {/* The shell fills the visible viewport; only the page under the
                 tab bar scrolls, never the document itself. */}
             <GlobalStyles styles={{ 'html, body': { overflow: 'hidden' } }} />
-            <Box sx={{ display: 'flex', flexDirection: 'column', ...fullViewportHeight, overflow: 'hidden', bgcolor: 'background.default' }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', ...fullViewportHeight, overflow: 'hidden' }}>
                 {!inSession && activity && hasSubPages(subPages) && <SubPageSwitcher title={activity.label} groups={subPages} editGroups={editGroups} />}
                 <Box
                     component="main"

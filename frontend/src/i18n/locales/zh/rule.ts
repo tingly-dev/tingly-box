@@ -380,6 +380,7 @@ export default {
     "noProviders": {
       "title": "尚未配置提供商",
       "description": "添加一个 API Key 提供商以开始路由请求",
+      "remote": "该主机还没有提供商，或未连接。提供商需在主机本身上添加。",
       "action": "开始使用"
     },
     "noRules": "还没有规则。点击「新建模型」添加。",

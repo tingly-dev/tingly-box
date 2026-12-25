@@ -11,6 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
 )
 
 // fetch is how a thread gets what others merged: the host fetches through the
@@ -86,7 +88,7 @@ func TestFetchDropsTheTrackingRefOfABranchGoneFromGitHub(t *testing.T) {
 	out, isErr := f.call(t, cs, "fetch", map[string]any{})
 	require.False(t, isErr, out)
 	assert.Contains(t, out, "tp/work is no longer on GitHub")
-	_, err := git(t.Context(), f.repo, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/tp/work")
+	_, err := gitcli.Run(t.Context(), f.repo, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/tp/work")
 	assert.Error(t, err, "the stale tracking ref is gone")
 	assert.Equal(t, "tp/work", run(t, f.repo, "git", "branch", "--show-current"), "the local branch stays")
 }
@@ -112,7 +114,7 @@ func TestFetchNamesAnotherBranch(t *testing.T) {
 
 func TestFetchWithoutGitHubSignInSaysSo(t *testing.T) {
 	f := newLinksFixture(t)
-	f.gh.tokenFail = ErrGitHubUnavailable
+	f.gh.tokenFail = github.ErrUnavailable
 	cs, _ := f.client(t, f.worker.ID)
 	out, isErr := f.call(t, cs, "fetch", map[string]any{})
 	require.True(t, isErr)
@@ -163,7 +165,7 @@ func TestFetchStopsAtTheTimeout(t *testing.T) {
 		}
 	})
 	f.gh.gitURL = "http://" + ln.Addr().String() + "/acme/widgets.git"
-	f.links.fetchTimeout = 500 * time.Millisecond
+	f.links.FetchTimeout = 500 * time.Millisecond
 
 	start := time.Now()
 	out, isErr := f.call(t, cs, "fetch", map[string]any{})
@@ -206,7 +208,7 @@ func TestFetchLockIsSharedByTheCheckoutsWorktrees(t *testing.T) {
 	other.Cwd, other.Branch = wt, "tp/other"
 
 	common := run(t, f.repo, "git", "rev-parse", "--path-format=absolute", "--git-common-dir")
-	unlock, err := lockRepo(t.Context(), common)
+	unlock, err := github.LockRepo(t.Context(), common)
 	require.NoError(t, err)
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()

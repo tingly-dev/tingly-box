@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -19,18 +20,33 @@ import (
 
 // Handler serves the Remote host API.
 type Handler struct {
-	cfg     *config.Config
-	mgr     *remotehost.Manager
-	enabled func() bool
+	cfg *config.Config
+	mgr *remotehost.Manager
+	// enabled is the Projects side's switch (remote_hosts), teamsEnabled the
+	// Team side's (team_remote_hosts); the host API is on while either is.
+	enabled      func() bool
+	teamsEnabled func() bool
 	// legacy remembers which hosts serve threads at the old paths.
 	legacy legacyHosts
+	// projects and teams are the gateway policies of Projects' and Team's routes (engine.go).
+	projects *gatewayAPI
+	teams    *gatewayAPI
 }
 
 // NewHandler builds the handler. mgr is nil during schema generation; enabled
 // is then false, so no handler runs.
 func NewHandler(cfg *config.Config, mgr *remotehost.Manager, enabled func() bool) *Handler {
-	return &Handler{cfg: cfg, mgr: mgr, enabled: enabled}
+	h := &Handler{cfg: cfg, mgr: mgr, enabled: enabled}
+	h.projects = h.projectsAPI()
+	h.teams = h.teamsAPI()
+	return h
 }
+
+// SetTeamsEnabled sets the Team side's switch (TeamGateway).
+func (h *Handler) SetTeamsEnabled(f func() bool) { h.teamsEnabled = f }
+
+func (h *Handler) projectsOn() bool { return h.enabled != nil && h.enabled() }
+func (h *Handler) teamsOn() bool    { return h.teamsEnabled != nil && h.teamsEnabled() }
 
 // HostListResponse is every configured host with its status.
 type HostListResponse struct {
@@ -52,6 +68,8 @@ type HostRequest struct {
 	Token         string              `json:"token"`
 	KeyPassphrase string              `json:"key_passphrase"`
 	Password      string              `json:"password"`
+	// TeamBaseURL is where Team members reach the host (optional).
+	TeamBaseURL string `json:"team_base_url"`
 }
 
 // TestHostRequest tests a host that has not been saved yet.
@@ -73,6 +91,12 @@ type TrustRequest struct {
 // projects appear in this Workspace. It is not a write to the remote.
 type ProjectsRequest struct {
 	Projects []remotehost.ProjectRef `json:"projects"`
+}
+
+// TeamsRequest is the local list of one host's Teams shown in this box's
+// Team section. It is not a write to the remote.
+type TeamsRequest struct {
+	Teams []remotehost.TeamRef `json:"teams"`
 }
 
 // OKResponse is an empty success.
@@ -97,7 +121,7 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 	group.POST("/remote-hosts", h.create,
 		swagger.WithTags("remote-hosts"),
 		swagger.WithRequestModel(HostRequest{}),
-		swagger.WithDescription("Add a remote host and start connecting"),
+		swagger.WithDescription("Save a remote host for on-demand access"),
 		swagger.WithResponseModel(RemoteHostStatusResponse{}))
 	group.POST("/remote-hosts/test", h.testNew,
 		swagger.WithTags("remote-hosts"),
@@ -107,7 +131,7 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 	group.PATCH("/remote-hosts/:id", h.update,
 		swagger.WithTags("remote-hosts"),
 		swagger.WithRequestModel(HostRequest{}),
-		swagger.WithDescription("Update a remote host and reconnect; empty secret fields keep the stored values"),
+		swagger.WithDescription("Update a remote host and disconnect it. Empty secret fields keep the stored values"),
 		swagger.WithResponseModel(RemoteHostStatusResponse{}))
 	group.DELETE("/remote-hosts/:id", h.remove,
 		swagger.WithTags("remote-hosts"),
@@ -138,6 +162,12 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 		swagger.WithTags("remote-hosts"),
 		swagger.WithDescription("Server-sent events: host connection state changes"),
 		swagger.WithResponseModel(remotehost.RemoteHostStatus{}))
+	group.PUT("/remote-hosts/:id/teams", h.setTeams,
+		swagger.WithTags("remote-hosts"),
+		swagger.WithDescription("Set which of the host's Teams appear in this box's Team section (local list; the remote is not written)"),
+		swagger.WithRequestModel(TeamsRequest{}),
+		swagger.WithResponseModel(RemoteHostStatusResponse{}),
+	)
 	group.PUT("/remote-hosts/:id/projects", h.setProjects,
 		swagger.WithTags("remote-hosts"),
 		swagger.WithRequestModel(ProjectsRequest{}),
@@ -146,12 +176,11 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 }
 
 func (h *Handler) gate(c *gin.Context) {
-	if h.enabled == nil || !h.enabled() || h.mgr == nil {
+	if !(h.projectsOn() || h.teamsOn()) || h.mgr == nil {
 		apierr.Message(c, http.StatusNotFound, "remote hosts is disabled")
 		c.Abort()
 		return
 	}
-	h.mgr.StartEnabled()
 	c.Next()
 }
 
@@ -330,6 +359,28 @@ func (h *Handler) setProjects(c *gin.Context) {
 	c.JSON(http.StatusOK, RemoteHostStatusResponse{Host: status})
 }
 
+func (h *Handler) setTeams(c *gin.Context) {
+	var req TeamsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		apierr.Message(c, http.StatusBadRequest, "invalid request body: "+err.Error())
+		return
+	}
+	if len(req.Teams) > remotehost.MaxTeamRefs {
+		apierr.Message(c, http.StatusBadRequest, "too many teams")
+		return
+	}
+	status, err := h.mgr.SetTeams(c.Param("id"), req.Teams)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	if err := h.persist(); err != nil {
+		apierr.Message(c, http.StatusInternalServerError, "save config: "+err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, RemoteHostStatusResponse{Host: status})
+}
+
 // sshConfig lists the local ~/.ssh/config aliases (an optional ?file= reads
 // another path). Hosts are added by alias and resolved at connect time.
 func (h *Handler) sshConfig(c *gin.Context) {
@@ -402,10 +453,11 @@ func (r HostRequest) hostConfig(id string, current *remotehost.RemoteHostStatus)
 	}
 	cfg := remotehost.HostConfig{
 		ID: id, Name: r.Name, Enabled: enabled,
-		SSH: r.SSH, Remote: r.Remote,
+		SSH: r.SSH, Remote: r.Remote, TeamBaseURL: strings.TrimSpace(r.TeamBaseURL),
 	}
 	if current != nil {
 		cfg.Projects = current.Projects
+		cfg.Teams = current.Teams
 	}
 	cfg.Normalize()
 	return cfg

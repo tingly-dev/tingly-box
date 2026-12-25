@@ -31,7 +31,7 @@ One flag, `projects`, turns the whole panel on.
   replaces the sidebar's rows, so a sidebar can list things instead of pages
   and still get the column, collapse, flyout and mobile drawer. `children`
   still decide which routes light the item up.
-- `pages/projects/ProjectsNav.tsx` (lazy, like the Projects pages) renders
+- `features/projects/ProjectsNav.tsx` (lazy, like the Projects pages) renders
   `ProjectsSidebar` inside the host provider; `projectsHost.ts` is the host
   config both it and `ProjectsRoute` use.
 

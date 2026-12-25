@@ -57,6 +57,10 @@ type AnthropicClient struct {
 	// request (the Claude Code fixed header). The send path gates the
 	// Claude-Code-only body extras on them; generic clients leave it empty.
 	pinnedBetas []string
+	// forwardsInboundBetas marks a client whose transport replays inbound
+	// anthropic-beta values (the generic api_key chain), so the send methods
+	// tell the body gate about them (withForwardedBetas).
+	forwardsInboundBetas bool
 }
 
 // NewAnthropicClient creates a new Anthropic client wrapper over the standard
@@ -87,7 +91,12 @@ func NewAnthropicClient(provider *typ.Provider, model string, sessionID typ.Sess
 		// proxy is explicitly configured for the provider.
 		transport = anthropicTransport(provider, model, sessionID)
 	}
-	return newAnthropicClientWithTransport(provider, provider.APIBase, transport, WireV1, extraOptions...)
+	c, err := newAnthropicClientWithTransport(provider, provider.APIBase, transport, WireV1, extraOptions...)
+	if err != nil {
+		return nil, err
+	}
+	c.forwardsInboundBetas = provider.IsAPIKey() // same gate as anthropicProviderTransportChain
+	return c, nil
 }
 
 // NewAnthropicClientV2 creates the new-API-version (2026-10-21) variant of the
@@ -110,7 +119,12 @@ func NewAnthropicClientV2(provider *typ.Provider, model string, sessionID typ.Se
 	} else {
 		transport = anthropicTransport(provider, model, sessionID)
 	}
-	return newAnthropicClientWithTransport(provider, provider.APIBase, transport, WireV2, extraOptions...)
+	c, err := newAnthropicClientWithTransport(provider, provider.APIBase, transport, WireV2, extraOptions...)
+	if err != nil {
+		return nil, err
+	}
+	c.forwardsInboundBetas = provider.IsAPIKey() // same gate as anthropicProviderTransportChain
+	return c, nil
 }
 
 // anthropicBaseURL normalizes a provider APIBase for the Anthropic SDK, which
@@ -192,7 +206,7 @@ func newAnthropicClientWithTransport(provider *typ.Provider, baseURL string, tra
 // vertexAnthropicOptions).
 func anthropicTransport(provider *typ.Provider, model string, sessionID typ.SessionID) http.RoundTripper {
 	base := GetGlobalTransportPool().GetTransport(provider.UUID, model, provider.ProxyURL, ai.Issuer(""), sessionID)
-	return providerTransportChain(base, provider)
+	return anthropicProviderTransportChain(base, provider)
 }
 
 // ProviderType returns the provider type
@@ -248,6 +262,7 @@ func context1MHeaderOpts(ctx context.Context) []anthropicOption.RequestOption {
 
 // MessagesNew creates a new message request
 func (c *AnthropicClient) MessagesNew(ctx context.Context, req *anthropic.MessageNewParams) (*anthropic.Message, error) {
+	ctx = c.withForwardedBetas(ctx)
 	c.stripSamplingExtrasV2(req)
 	c.gateClaudeCodeMessageExtras(ctx, req)
 	return c.client.Messages.New(ctx, *req, context1MHeaderOpts(ctx)...)
@@ -255,6 +270,7 @@ func (c *AnthropicClient) MessagesNew(ctx context.Context, req *anthropic.Messag
 
 // MessagesNewStreaming creates a new streaming message request
 func (c *AnthropicClient) MessagesNewStreaming(ctx context.Context, req *anthropic.MessageNewParams) *anthropicstream.Stream[anthropic.MessageStreamEventUnion] {
+	ctx = c.withForwardedBetas(ctx)
 	c.stripSamplingExtrasV2(req)
 	c.gateClaudeCodeMessageExtras(ctx, req)
 	return c.client.Messages.NewStreaming(ctx, *req, context1MHeaderOpts(ctx)...)
@@ -262,6 +278,7 @@ func (c *AnthropicClient) MessagesNewStreaming(ctx context.Context, req *anthrop
 
 // MessagesCountTokens counts tokens for a message request
 func (c *AnthropicClient) MessagesCountTokens(ctx context.Context, req *anthropic.MessageCountTokensParams) (*anthropic.MessageTokensCount, error) {
+	ctx = c.withForwardedBetas(ctx)
 	c.gateClaudeCodeMessageCountTokensExtras(ctx, req)
 	return c.client.Messages.CountTokens(ctx, *req, context1MHeaderOpts(ctx)...)
 }
@@ -274,6 +291,7 @@ func betaQuery() anthropicOption.RequestOption {
 }
 
 func (c *AnthropicClient) BetaMessagesCountTokens(ctx context.Context, req *anthropic.BetaMessageCountTokensParams) (*anthropic.BetaMessageTokensCount, error) {
+	ctx = c.withForwardedBetas(ctx)
 	req.Betas = withContext1MBeta(ctx, req.Betas)
 	c.gateClaudeCodeCountTokensExtras(ctx, req)
 	betaOpts := []anthropicOption.RequestOption{betaQuery()}
@@ -286,6 +304,7 @@ func (c *AnthropicClient) BetaMessagesCountTokens(ctx context.Context, req *anth
 
 // BetaMessagesNew creates a new beta message request
 func (c *AnthropicClient) BetaMessagesNew(ctx context.Context, req *anthropic.BetaMessageNewParams) (*anthropic.BetaMessage, error) {
+	ctx = c.withForwardedBetas(ctx)
 	req.Betas = withContext1MBeta(ctx, req.Betas)
 	betaOpts := []anthropicOption.RequestOption{betaQuery()}
 	if c.wire == WireV2 {
@@ -299,6 +318,7 @@ func (c *AnthropicClient) BetaMessagesNew(ctx context.Context, req *anthropic.Be
 
 // BetaMessagesNewStreaming creates a new beta streaming message request
 func (c *AnthropicClient) BetaMessagesNewStreaming(ctx context.Context, req *anthropic.BetaMessageNewParams) *anthropicstream.Stream[anthropic.BetaRawMessageStreamEventUnion] {
+	ctx = c.withForwardedBetas(ctx)
 	req.Betas = withContext1MBeta(ctx, req.Betas)
 	betaOpts := []anthropicOption.RequestOption{betaQuery()}
 	if c.wire == WireV2 {
@@ -308,6 +328,23 @@ func (c *AnthropicClient) BetaMessagesNewStreaming(ctx context.Context, req *ant
 	c.stripSamplingExtrasV2(req)
 	c.gateClaudeCodeBodyExtras(ctx, req)
 	return c.client.Beta.Messages.NewStreaming(ctx, *req, betaOpts...)
+}
+
+// withForwardedBetas records, for the body gate, the inbound betas the
+// transport will add to anthropic-beta at RoundTrip time: a field whose beta is
+// forwarded must survive the gate. No-op on clients that do not forward, and
+// when a rule's extra_headers replaces anthropic-beta (the inbound values never
+// reach the wire then).
+func (c *AnthropicClient) withForwardedBetas(ctx context.Context) context.Context {
+	if !c.forwardsInboundBetas {
+		return ctx
+	}
+	for name := range typ.GetRuleFlags(ctx).ExtraHeaders {
+		if strings.EqualFold(name, "anthropic-beta") {
+			return ctx
+		}
+	}
+	return typ.WithForwardedAnthropicBetas(ctx, allowlistedBetas(typ.GetAnthropicInboundHeaders(ctx).Betas))
 }
 
 // gateClaudeCodeBodyExtras strips the gateway-only and beta-gated body members

@@ -12,16 +12,21 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // Create makes a project with its main thread and directories, or opens the
-// folder a folder spec names (the folder's existing project when there is one).
+// folder a folder spec names (the group the path names when there is one;
+// with NewGroup, always a new group of that folder).
 func (s *Service) Create(ctx context.Context, spec NewProjectSpec) (*db.Project, error) {
 	if spec.Type == db.ProjectFolder {
 		path, err := CleanFolder(spec.Path)
 		if err != nil {
 			return nil, err
+		}
+		if spec.NewGroup {
+			return s.Store.NewFolderGroup(path, spec.Name)
 		}
 		return s.Store.OpenFolder(path, spec.Name)
 	}
@@ -127,7 +132,7 @@ func (s *Service) SaveSettings(p *db.Project, keep ...string) error {
 	if fields := configurationChanges(previous, &saved); len(fields) > 0 && p.Type == db.ProjectProject && p.MainThreadID != "" {
 		notice = &db.ThreadEvent{ThreadID: p.MainThreadID, Kind: db.EvSystem, Source: db.SourceSystem,
 			Content: "Project settings changed: " + strings.Join(fields, ", ") + ". Use the current project settings instead of older values in the conversation. Repository and worktree settings apply to new threads; existing threads keep their working directories.",
-			Payload: jsonString(map[string]bool{"settings_changed": true}),
+			Payload: utils.JSONString(map[string]bool{"settings_changed": true}),
 		}
 	}
 	if err := s.Store.SaveProjectWithEvent(p, notice, keep...); err != nil {
@@ -454,10 +459,22 @@ func (s *Service) SideQuestion(ctx context.Context, threadID, question string, s
 	if err != nil {
 		return SideAnswer{}, err
 	}
+	var ans SideAnswer
 	if t.Agent == db.AgentLLM {
-		return s.Coordinator.SideQuestion(ctx, t.ProjectID, question)
+		ans, err = s.Coordinator.SideQuestion(ctx, t.ProjectID, question)
+	} else {
+		ans, err = s.Threads.SideQuestion(ctx, threadID, question)
 	}
-	return s.Threads.SideQuestion(ctx, threadID, question)
+	if err != nil {
+		return SideAnswer{}, err
+	}
+	q := db.ThreadEvent{ThreadID: threadID, Content: question}
+	src.stamp(&q)
+	ans.QuestionID, ans.AnswerID, err = s.Store.RecordSideExchange(q, ans.Answer, ans.Synthetic)
+	if err != nil {
+		return SideAnswer{}, err
+	}
+	return ans, nil
 }
 
 // runCommand runs a slash command a person typed to thread t. Unsupported
@@ -465,7 +482,7 @@ func (s *Service) SideQuestion(ctx context.Context, threadID, question string, s
 func (s *Service) runCommand(ctx context.Context, t *db.Thread, cmd command, src Source, mode SendMode, cmds map[string]CustomCommand) (*db.Thread, error) {
 	if cmd.kind == cmdCustom {
 		// A project/config command: send its prompt as the message, with the
-		// typed arguments folded in (.design/custom-composer-commands.md).
+		// typed arguments folded in (repo root .design/custom-composer-commands.md).
 		cc, ok := cmds[cmd.name]
 		if !ok {
 			return nil, &ErrCommandUnsupported{Name: cmd.name}

@@ -1,3 +1,4 @@
+import { BookmarkButton } from './MessageBookmarks';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Box, Button, CircularProgress, IconButton, InputBase, ListItemText, Menu, MenuItem, Paper, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useTranslation } from 'react-i18next';
@@ -33,6 +34,8 @@ const BTW_RE = /^\/btw(?:\s+([\s\S]*))?$/i;
 
 /** What a side question answers. */
 export interface BtwAnswer {
+    question_id?: string;
+    answer_id?: string;
     answer: string;
     /** Set when the agent could not answer directly (it tried to call a tool, say). */
     synthetic?: boolean;
@@ -418,7 +421,7 @@ export function Composer({
         | { kind: 'idle' }
         | { kind: 'hint' }
         | { kind: 'loading'; question: string }
-        | { kind: 'answer'; question: string; answer: string; synthetic?: boolean }
+        | ({ kind: 'answer'; question: string } & BtwAnswer)
         | { kind: 'error'; question: string; message: string };
     const [btw, setBtw] = useState<BtwState>({ kind: 'idle' });
     const btwAbort = useRef<AbortController | null>(null);
@@ -443,7 +446,7 @@ export function Composer({
         onBtw(question, ac.signal).then(
             (answer) => {
                 if (!ac.signal.aborted && btwAbort.current === ac) {
-                    setBtw({ kind: 'answer', question, answer: answer.answer, synthetic: answer.synthetic });
+                    setBtw({ kind: 'answer', question, ...answer });
                 }
             },
             (e) => {
@@ -775,6 +778,7 @@ export function Composer({
                         {btw.question}
                     </Typography>
                 )}
+                {btw.kind === 'answer' && btw.question_id && <BookmarkButton target={btw.question_id} />}
                 <IconButton size="small" onClick={closeBtw} aria-label={t('composer.btwClose')} sx={{ p: 0.25, ml: 'auto' }}>
                     <Close sx={{ fontSize: 16 }} />
                 </IconButton>
@@ -792,6 +796,7 @@ export function Composer({
             {btw.kind === 'answer' && (
                 <>
                     <Typography variant="body2" sx={{ mt: 0.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{btw.answer}</Typography>
+                    {btw.answer_id && <BookmarkButton target={btw.answer_id} />}
                     {btw.synthetic && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('composer.btwSynthetic')}</Typography>}
                 </>
             )}

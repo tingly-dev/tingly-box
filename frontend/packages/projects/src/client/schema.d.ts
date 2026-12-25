@@ -150,10 +150,30 @@ export interface paths {
         get: operations["apiV1ProjectsGet"];
         put?: never;
         /**
-         * Create a project, or open a folder (type folder with its path; the folder's existing project is returned when there is one)
-         * @description Create a project, or open a folder (type folder with its path; the folder's existing project is returned when there is one)
+         * Create a project, or open a folder (type folder with its path; the folder's existing group is returned when there is one, unless new_group asks for another)
+         * @description Create a project, or open a folder (type folder with its path; the folder's existing group is returned when there is one, unless new_group asks for another)
          */
         post: operations["apiV1ProjectsPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/bookmarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Shared bookmarks of readable sessions, newest saved first
+         * @description Shared bookmarks of readable sessions, newest saved first
+         */
+        get: operations["apiV1ProjectsBookmarksGet"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -368,8 +388,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Server-sent events for every project, for the sidebar and lists: project, thread and coordinator frames only. Transcript entries (thread_event) and streamed coordinator text are not sent here; subscribe to /projects/{id}/events for those
-         * @description Server-sent events for every project, for the sidebar and lists: project, thread and coordinator frames only. Transcript entries (thread_event) and streamed coordinator text are not sent here; subscribe to /projects/{id}/events for those
+         * WebSocket for workspace and project events. Send {project, watch} to subscribe or unsubscribe. An empty project selects workspace notifications.
+         * @description WebSocket for workspace and project events. Send {project, watch} to subscribe or unsubscribe. An empty project selects workspace notifications.
          */
         get: operations["apiV1ProjectsEventsGet"];
         put?: never;
@@ -392,6 +412,66 @@ export interface paths {
          * @description Models the coordinator and threads can use
          */
         get: operations["apiV1ProjectsModelsGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The launch profiles a coordinator, thread or folder session can run with; empty when the host has none
+         * @description The launch profiles a coordinator, thread or folder session can run with; empty when the host has none
+         */
+        get: operations["apiV1ProjectsProfilesGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/profiles/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The model tiers a session can ask for under the host's default routing or a profile, each with where it is routed
+         * @description The model tiers a session can ask for under the host's default routing or a profile, each with where it is routed
+         */
+        get: operations["apiV1ProjectsProfilesModelsGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/profiles/route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where a session's next request goes under a profile and tier, and the quota it draws on
+         * @description Where a session's next request goes under a profile and tier, and the quota it draws on
+         */
+        get: operations["apiV1ProjectsProfilesRouteGet"];
         put?: never;
         post?: never;
         delete?: never;
@@ -584,6 +664,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/threads/{id}/bookmarks/{target}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Bookmark an existing message or side event by ID
+         * @description Bookmark an existing message or side event by ID
+         */
+        put: operations["apiV1ProjectsThreadsIdBookmarksTargetPut"];
+        post?: never;
+        /**
+         * Clear the shared star without deleting the event
+         * @description Clear the shared star without deleting the event
+         */
+        delete: operations["apiV1ProjectsThreadsIdBookmarksTargetDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/threads/{id}/btw": {
         parameters: {
             query?: never;
@@ -594,8 +698,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question
-         * @description Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question
+         * Ask a side question beside the conversation: one model call with the thread's context and prompt cache, stored as two side events outside the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question
+         * @description Ask a side question beside the conversation: one model call with the thread's context and prompt cache, stored as two side events outside the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question
          */
         post: operations["apiV1ProjectsThreadsIdBtwPost"];
         delete?: never;
@@ -808,6 +912,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/threads/{id}/fork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fork the thread into a new one in the same project whose Claude Code session is a fork of this one's, made by its first message (a new session id, cut at this session's last message; this session is only read). The fork's workspace follows the directory's configured mode: worktree gives it a new branch from this thread's branch, shared (and a folder) the same directory. Refused while a turn or background task runs
+         * @description Fork the thread into a new one in the same project whose Claude Code session is a fork of this one's, made by its first message (a new session id, cut at this session's last message; this session is only read). The fork's workspace follows the directory's configured mode: worktree gives it a new branch from this thread's branch, shared (and a folder) the same directory. Refused while a turn or background task runs
+         */
+        post: operations["apiV1ProjectsThreadsIdForkPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/threads/{id}/handoff": {
         parameters: {
             query?: never;
@@ -942,6 +1066,26 @@ export interface paths {
          */
         put: operations["apiV1ProjectsThreadsIdPermission-modePut"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pin the thread to the top of its Overview (newest pin first), stored on the backend so it follows the user across browsers; a metadata edit, so the thread keeps its place in recently updated. Idempotent
+         * @description Pin the thread to the top of its Overview (newest pin first), stored on the backend so it follows the user across browsers; a metadata edit, so the thread keeps its place in recently updated. Idempotent
+         */
+        post: operations["apiV1ProjectsThreadsIdPinPost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1348,6 +1492,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/threads/{id}/unpin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unpin the thread; idempotent
+         * @description Unpin the thread; idempotent
+         */
+        post: operations["apiV1ProjectsThreadsIdUnpinPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}": {
         parameters: {
             query?: never;
@@ -1580,26 +1744,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{id}/events": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Server-sent events for one project: message_delta (streamed coordinator text), thread, thread_event (a main thread's are the project conversation), project, coordinator
-         * @description Server-sent events for one project: message_delta (streamed coordinator text), thread, thread_event (a main thread's are the project conversation), project, coordinator
-         */
-        get: operations["apiV1ProjectsIdEventsGet"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/projects/{id}/files": {
         parameters: {
             query?: never;
@@ -1627,11 +1771,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * What forking the project could copy: the library's files and size, the memory files and the schedules
+         * @description What forking the project could copy: the library's files and size, the memory files and the schedules
+         */
+        get: operations["apiV1ProjectsIdForkGet"];
         put?: never;
         /**
-         * Fork a project into a new one: its settings, library files and memory are copied; its conversation, threads and usage are not (the fork starts like a new project). A folder cannot be forked
-         * @description Fork a project into a new one: its settings, library files and memory are copied; its conversation, threads and usage are not (the fork starts like a new project). A folder cannot be forked
+         * Fork a project into a new one. Its settings and composer skills are always copied, its grants (GitHub approvals, auto-start) and IM chats never; the library, memory and schedules as the request says. Its conversation, threads and usage are not (the fork starts like a new project). The library is copied in the background: follow it at GET /projects/{id}/library/copy. A folder cannot be forked
+         * @description Fork a project into a new one. Its settings and composer skills are always copied, its grants (GitHub approvals, auto-start) and IM chats never; the library, memory and schedules as the request says. Its conversation, threads and usage are not (the fork starts like a new project). The library is copied in the background: follow it at GET /projects/{id}/library/copy. A folder cannot be forked
          */
         post: operations["apiV1ProjectsIdForkPost"];
         delete?: never;
@@ -1696,6 +1844,26 @@ export interface paths {
          * @description Download a library folder as a zip (at most 200 files and 40 MB uncompressed; over that is 413 with the reason). Hidden entries — the scratch subtree excepted — and symlinks are left out.
          */
         get: operations["apiV1ProjectsIdLibraryArchiveGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/library/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How far a fork's library copy is; an empty state when no copy runs or ran since the server started
+         * @description How far a fork's library copy is; an empty state when no copy runs or ran since the server started
+         */
+        get: operations["apiV1ProjectsIdLibraryCopyGet"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1820,14 +1988,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Claude Code sessions in a folder
-         * @description List Claude Code sessions in a folder
+         * List the Claude Code sessions of a folder, or of one of a project's shared directories (?dir=, default its primary): each with whether it looks open in Claude Code and the thread it was imported as. Imports' copies are not listed. A worktree directory is refused with 400
+         * @description List the Claude Code sessions of a folder, or of one of a project's shared directories (?dir=, default its primary): each with whether it looks open in Claude Code and the thread it was imported as. Imports' copies are not listed. A worktree directory is refused with 400
          */
         get: operations["apiV1ProjectsIdLocal-sessionsGet"];
         put?: never;
         /**
-         * Load a Claude Code session in a folder
-         * @description Load a Claude Code session in a folder
+         * Import a copy of a Claude Code session of the folder or of a shared project directory as a thread that resumes the copy in that directory (the session itself is left as it was), or return the thread this project already imported it as. Refused with 409 when it looks open in Claude Code (unless force), and with 400 for a worktree directory
+         * @description Import a copy of a Claude Code session of the folder or of a shared project directory as a thread that resumes the copy in that directory (the session itself is left as it was), or return the thread this project already imported it as. Refused with 409 when it looks open in Claude Code (unless force), and with 400 for a worktree directory
          */
         post: operations["apiV1ProjectsIdLocal-sessionsPost"];
         delete?: never;
@@ -2056,6 +2224,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/thread-model-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview resetting worker profiles and models to follow this project.
+         * @description Preview resetting worker profiles and models to follow this project.
+         */
+        get: operations["apiV1ProjectsIdThread-model-resetGet"];
+        put?: never;
+        /**
+         * Confirm the preview and reset this project's workers without interrupting turns.
+         * @description Confirm the preview and reset this project's workers without interrupting turns.
+         */
+        post: operations["apiV1ProjectsIdThread-model-resetPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/threads": {
         parameters: {
             query?: never;
@@ -2215,6 +2407,51 @@ export interface components {
             /** @description Field bindings */
             bindings: components["schemas"]["ChannelBinding"][];
         };
+        Bookmark: {
+            /** @description Field copy_id */
+            copy_id?: string;
+            /**
+             * Format: date-time
+             * @description Field created_at
+             */
+            created_at: string;
+            /** @description Field excerpt */
+            excerpt: string;
+            /** @description Field files */
+            files: components["schemas"]["Attachment"][];
+            /** @description Field folder */
+            folder: boolean;
+            /** @description Field id */
+            id: string;
+            /** @description Field main */
+            main: boolean;
+            /** @description Field path */
+            path: string;
+            /** @description Field project_id */
+            project_id: string;
+            /** @description Field project_name */
+            project_name: string;
+            /**
+             * @description Field role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /**
+             * @description Field side
+             * @enum {string}
+             */
+            side?: "question" | "answer";
+            /** @description Field text */
+            text?: string;
+            /** @description Field thread_id */
+            thread_id: string;
+            /** @description Field thread_title */
+            thread_title: string;
+        };
+        BookmarksResponse: {
+            /** @description Field bookmarks */
+            bookmarks: components["schemas"]["Bookmark"][];
+        };
         BrowseDirectoriesRequest: {
             /** @description Field hidden */
             hidden?: boolean;
@@ -2240,6 +2477,10 @@ export interface components {
         BtwResponse: {
             /** @description Field answer */
             answer: string;
+            /** @description Field answer_id */
+            answer_id: string;
+            /** @description Field question_id */
+            question_id: string;
             /** @description Field synthetic */
             synthetic?: boolean;
         };
@@ -2444,6 +2685,8 @@ export interface components {
             goal?: string;
             /** @description Field name */
             name?: string;
+            /** @description Field new_group */
+            new_group?: boolean;
             /** @description Field path */
             path?: string;
             /** @description Field primary_repo_path */
@@ -2615,15 +2858,6 @@ export interface components {
              */
             effort: "" | "low" | "medium" | "high" | "max";
         };
-        Event: {
-            /** @description Field data */
-            data: unknown;
-            /** @description Field project_id */
-            project_id: string;
-            threads?: components["schemas"]["ThreadCounts"];
-            /** @description Field type */
-            type: string;
-        };
         EventsResponse: {
             /** @description Field events */
             events: components["schemas"]["ThreadEvent"][];
@@ -2645,9 +2879,41 @@ export interface components {
             /** @description Field too_large */
             too_large?: boolean;
         };
+        ForkPreview: {
+            /**
+             * Format: int64
+             * @description Field library_bytes
+             */
+            library_bytes: number;
+            /**
+             * Format: int64
+             * @description Field library_files
+             */
+            library_files: number;
+            /**
+             * Format: int64
+             * @description Field memory_files
+             */
+            memory_files: number;
+            /**
+             * Format: int64
+             * @description Field schedules
+             */
+            schedules: number;
+        };
         ForkProjectRequest: {
+            /** @description Field library */
+            library?: boolean;
+            /** @description Field memory */
+            memory?: boolean;
             /** @description Field name */
             name?: string;
+            /** @description Field schedules */
+            schedules?: boolean;
+        };
+        ForkProjectResponse: {
+            library_copy: components["schemas"]["LibraryCopyStatus"];
+            project: components["schemas"]["Project"];
         };
         HandoffResponse: {
             /** @description Field command */
@@ -2702,6 +2968,102 @@ export interface components {
             remote_url?: string;
             /** @description Field root */
             root?: string;
+        };
+        LaunchModelTier: {
+            /** @description Field alias */
+            alias: string;
+            /** @description Field model */
+            model: string;
+            /** @description Field provider_model */
+            provider_model?: string;
+            /** @description Field provider_name */
+            provider_name?: string;
+        };
+        LaunchModels: {
+            /** @description Field tiers */
+            tiers: components["schemas"]["LaunchModelTier"][];
+            /** @description Field unified */
+            unified: boolean;
+        };
+        LaunchProfile: {
+            /** @description Field id */
+            id: string;
+            /** @description Field name */
+            name: string;
+        };
+        LaunchProfilesResponse: {
+            /** @description Field profiles */
+            profiles: components["schemas"]["LaunchProfile"][];
+        };
+        LaunchQuota: {
+            /** @description Field balance */
+            balance: boolean;
+            /**
+             * Format: date-time
+             * @description Field fetched_at
+             */
+            fetched_at?: string;
+            /**
+             * @description Field freshness
+             * @example fresh
+             */
+            freshness?: string;
+            /** @description Field limit_reached */
+            limit_reached: boolean;
+            /**
+             * Format: date-time
+             * @description Field resets_at
+             */
+            resets_at?: string;
+            /** @description Field text */
+            text: string;
+            /** @description Field type */
+            type: string;
+            /**
+             * Format: double
+             * @description Field used_percent
+             */
+            used_percent: number;
+        };
+        LaunchRoute: {
+            /** @description Field provider_model */
+            provider_model?: string;
+            /** @description Field provider_name */
+            provider_name?: string;
+            /** @description Field quota */
+            quota: components["schemas"]["LaunchQuota"][];
+            /** @description Field requested_model */
+            requested_model?: string;
+            /** @description Field scenario */
+            scenario?: string;
+        };
+        LibraryCopyStatus: {
+            /**
+             * Format: int64
+             * @description Field bytes
+             */
+            bytes: number;
+            /**
+             * Format: int64
+             * @description Field bytes_total
+             */
+            bytes_total: number;
+            /** @description Field error */
+            error?: string;
+            /**
+             * Format: int64
+             * @description Field files
+             */
+            files: number;
+            /**
+             * Format: int64
+             * @description Field files_total
+             */
+            files_total: number;
+            /** @description Field source_project_id */
+            source_project_id?: string;
+            /** @description Field state */
+            state: string;
         };
         LibraryEntry: {
             /**
@@ -2834,12 +3196,45 @@ export interface components {
             task_type: string;
         };
         LoadLocalSessionRequest: {
+            /** @description Field dir */
+            dir?: string;
+            /** @description Field force */
+            force?: boolean;
             /** @description Field session_id */
             session_id: string;
         };
+        LocalSession: {
+            /** @description Field live */
+            live?: boolean;
+            /**
+             * Format: int64
+             * @description Field pid
+             */
+            pid?: number;
+            /** @description Field session_id */
+            session_id: string;
+            /**
+             * Format: date-time
+             * @description Field started_at
+             */
+            started_at: string;
+            /** @description Field thread_id */
+            thread_id?: string;
+            /** @description Field thread_project_id */
+            thread_project_id?: string;
+            /** @description Field title */
+            title: string;
+            /**
+             * Format: date-time
+             * @description Field updated_at
+             */
+            updated_at: string;
+        };
         LocalSessionsResponse: {
+            /** @description Field dir */
+            dir: string;
             /** @description Field sessions */
-            sessions: components["schemas"]["SessionMetadata"][];
+            sessions: components["schemas"]["LocalSession"][];
         };
         MemoryFile: {
             /** @description Field name */
@@ -3578,64 +3973,6 @@ export interface components {
             /** @description Field mode */
             mode?: string;
         };
-        SessionMetadata: {
-            /**
-             * Format: int64
-             * @description Field cache_read_tokens
-             */
-            cache_read_tokens?: number;
-            /**
-             * Format: int64
-             * @description Field duration_ms
-             */
-            duration_ms?: number;
-            /**
-             * Format: date-time
-             * @description Field end_time
-             */
-            end_time?: string;
-            /** @description Field error */
-            error?: string;
-            /** @description Field first_message */
-            first_message?: string;
-            /**
-             * Format: int64
-             * @description Field input_tokens
-             */
-            input_tokens?: number;
-            /** @description Field last_assistant_message */
-            last_assistant_message?: string;
-            /** @description Field last_result */
-            last_result?: string;
-            /** @description Field last_user_message */
-            last_user_message?: string;
-            /**
-             * Format: int64
-             * @description Field num_turns
-             */
-            num_turns?: number;
-            /**
-             * Format: int64
-             * @description Field output_tokens
-             */
-            output_tokens?: number;
-            /** @description Field project_path */
-            project_path: string;
-            /** @description Field session_id */
-            session_id: string;
-            /**
-             * Format: date-time
-             * @description Field start_time
-             */
-            start_time: string;
-            /** @description Field status */
-            status: string;
-            /**
-             * Format: double
-             * @description Field total_cost_usd
-             */
-            total_cost_usd?: number;
-        };
         SetCommandsRequest: {
             /** @description Field commands */
             commands: components["schemas"]["CustomCommand"][];
@@ -3843,6 +4180,8 @@ export interface components {
             head_branch?: string;
             /** @description Field id */
             id: string;
+            /** @description Field imported_from */
+            imported_from?: string;
             /**
              * Format: int64
              * @description Field input_tokens
@@ -3884,6 +4223,11 @@ export interface components {
             parent_id?: string;
             /** @description Field permission_mode */
             permission_mode?: string;
+            /**
+             * Format: date-time
+             * @description Field pinned_at
+             */
+            pinned_at?: string;
             /** @description Field profile */
             profile?: string;
             /** @description Field profile_override */
@@ -4101,6 +4445,17 @@ export interface components {
             title: string;
             /** @description Field url */
             url: string;
+        };
+        ThreadModelReset: {
+            /**
+             * Format: int64
+             * @description Field affected
+             */
+            affected: number;
+            /** @description Field model */
+            model: string;
+            /** @description Field profile */
+            profile: string;
         };
         ThreadQueue: {
             /**
@@ -4587,6 +4942,31 @@ export interface operations {
             };
         };
     };
+    apiV1ProjectsBookmarksGet: {
+        parameters: {
+            query?: {
+                /** @description Restrict access to this source project */
+                project?: string;
+                /** @description Restrict to this thread and include its saved side messages */
+                thread?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookmarksResponse"];
+                };
+            };
+        };
+    };
     "apiV1ProjectsChannel-bindingsGet": {
         parameters: {
             query?: {
@@ -4934,7 +5314,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Event"];
+                    "application/json": Record<string, never>;
                 };
             };
         };
@@ -4955,6 +5335,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectModelsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsProfilesGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaunchProfilesResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsProfilesModelsGet: {
+        parameters: {
+            query?: {
+                /** @description Launch profile id; empty is the host's default routing */
+                profile?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaunchModels"];
+                };
+            };
+            /** @description profile not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    apiV1ProjectsProfilesRouteGet: {
+        parameters: {
+            query?: {
+                /** @description Launch profile id; empty is the host's default routing */
+                profile?: string;
+                /** @description Model tier alias the session asks for; empty is the default tier */
+                tier?: string;
+                /** @description Model the latest turn asked for, used when the tier cannot be read */
+                model?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaunchRoute"];
+                };
+            };
+            /** @description profile not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
                 };
             };
         };
@@ -5196,6 +5664,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdBookmarksTargetPut: {
+        parameters: {
+            query?: {
+                /** @description Restrict access to this source project */
+                project?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Path parameter 'target' */
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OKResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdBookmarksTargetDelete: {
+        parameters: {
+            query?: {
+                /** @description Restrict access to this source project */
+                project?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Path parameter 'target' */
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OKResponse"];
                 };
             };
         };
@@ -5537,6 +6061,29 @@ export interface operations {
             };
         };
     };
+    apiV1ProjectsThreadsIdForkPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
     apiV1ProjectsThreadsIdHandoffPost: {
         parameters: {
             query?: never;
@@ -5711,6 +6258,29 @@ export interface operations {
                 "application/json": components["schemas"]["PermissionModeRequest"];
             };
         };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdPinPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful response */
             200: {
@@ -6263,6 +6833,29 @@ export interface operations {
             };
         };
     };
+    apiV1ProjectsThreadsIdUnpinPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
     apiV1ProjectsIdGet: {
         parameters: {
             query?: never;
@@ -6642,32 +7235,6 @@ export interface operations {
             };
         };
     };
-    apiV1ProjectsIdEventsGet: {
-        parameters: {
-            query?: {
-                /** @description Send transcript entries the way GET /projects/threads/{id}/events?clip=true reads them: long tool output and input cut and marked clipped */
-                clip?: boolean;
-            };
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Event"];
-                };
-            };
-        };
-    };
     apiV1ProjectsIdFilesGet: {
         parameters: {
             query?: never;
@@ -6687,6 +7254,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublishedFilesResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdForkGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForkPreview"];
                 };
             };
         };
@@ -6714,7 +7304,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Project"];
+                    "application/json": components["schemas"]["ForkProjectResponse"];
                 };
             };
         };
@@ -6810,6 +7400,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdLibraryCopyGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryCopyStatus"];
                 };
             };
         };
@@ -7006,7 +7619,10 @@ export interface operations {
     };
     "apiV1ProjectsIdLocal-sessionsGet": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description One of the project's directories (default its primary); ignored for a folder */
+                dir?: string;
+            };
             header?: never;
             path: {
                 /** @description Resource ID */
@@ -7433,6 +8049,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SkillSourcesResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsIdThread-model-resetGet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadModelReset"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsIdThread-model-resetPost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThreadModelReset"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadModelReset"];
                 };
             };
         };

@@ -96,6 +96,7 @@ export function threadTranscript(events: ThreadEvent[], running: boolean, author
                 const last = entries.at(-1);
                 if (last?.role === 'assistant' && !last.kind && withoutCites(last.content) === e.content.trim()) {
                     last.content = e.content;
+                    if (!e.parent && last.bookmarkable) (last.reportIds ??= []).push(e.id);
                     break;
                 }
                 entries.push({ role: 'assistant', content: e.content, timestamp });
@@ -152,6 +153,10 @@ export function threadTranscript(events: ThreadEvent[], running: boolean, author
                 entries.push({ kind: e.kind, content: e.content, payload: parse(e.payload), timestamp });
         }
         if (e.parent) for (let i = first; i < entries.length; i++) entries[i].parent = e.parent;
+        // A sent file (a coordinator's copy of a thread's is saved as the original, server-side) too.
+        if (!e.parent && (e.kind === 'assistant' || e.kind === 'report' || e.kind === 'file' || (e.kind === 'user' && (!e.source || e.source === 'im')))) {
+            for (let i = first; i < entries.length; i++) entries[i].bookmarkable = true;
+        }
         // The host event's id, so the host's own cards can act on their entry.
         for (let i = first; i < entries.length; i++) entries[i].id ??= e.id;
     }

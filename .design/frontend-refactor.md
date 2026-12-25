@@ -155,10 +155,135 @@ Stack (each PR is based on the previous one): #2644 → #2651 → #2654 → #265
 | 3b | #2658 | Colocate loose single-page files, page shells into folders (domain folders deliberately kept) | done |
 | 3c | #2659 | `src/features/{scenario,mcp,image}` + lint ban | done; `pages/image|mcp` → `pages/scenario/{components,hooks}` still open |
 | 3d | #2658 (part) | Page folders: Credential, Help, VirtualModels, UserUsage, Guardrails | done; `DashboardPage`, `HubPage`, `Login`, `ModelTestPage`, `QuotaHistoryPage`, `RetiredRecordingsPage` have no sibling folder, left |
-| 4 | — | Unused i18n keys | not done: needs a scanner that understands dynamic keys (`t(`foo.${x}`)`); parity across en/zh/ru must hold |
+| 4 | #3180 | Unused i18n keys | done: 164 retired key families removed with a usage audit; parity and t-key coverage tests guard it |
 | 5 | — | Package boundaries (§3.5) | **decided against for now**: `embed.ts` exports (`WorkspaceLayout`, `Composer`, `StatusGroups`, `timeAgo`, sidebar prop types) have no host consumer today but are the documented host surface (`.design/projects-panel.md`, `projects-desk-absorption.md`, `workspace-home.md`); the `@tingly/ui` palette constants are an intentional palette API. Trimming either is an owner call, not a refactor |
 
-## 5. Notes for whoever continues
+## 5. Pass 3 (2026-12): domain-first layout
+
+Goal (user, 2026-12-24): a rational architecture, a clear organisation, every module in the folder it belongs to, no duplication, accurate names and comments. Large files are fine when their contents belong together, so splitting is not a goal. The first assessment is in `.research/frontend-refactor-pass3-assessment.md`.
+
+### 5.1 Decision: organise by business domain, no `pages/` (user, 2026-12-25)
+
+Two layouts were compared:
+- **A**, `pages/` + `features/`: shared code moves out of pages, so a domain lives in two places.
+- **B**, domain-first: each domain owns its pages.
+
+The user chose B. `src/pages/` is retired, and every page moves into its domain.
+
+| Folder | Holds |
+|---|---|
+| `features/<domain>/` | Everything a business domain owns: its route entries (`*Page.tsx`), components, hooks, state and API wrappers. Subfolders are free inside a domain. |
+| `features/<domain>/index.ts` | The domain's public list: `export const publicModules = [...]` names the files other domains and shared layers may import, directly by path (`@/features/<domain>/<module>`). It is not a barrel, and nothing imports it. |
+| `components/` | UI that several domains share and that belongs to none: cards, code block, toggles, time range, error boundary, icons and brand logos. No business logic. |
+| `layout/`, `shell/`, `routes/`, `host/` | The app frame: desktop nav, mobile shell, route table and guards, desktop host bridge. |
+| `hooks/`, `utils/`, `services/`, `contexts/`, `types/`, `constants/` | Domain-agnostic infrastructure: the API client, read cache, storage and pagination hooks, auth, theme. Domain-specific entries move into their domain with it. |
+
+Rules (user-accepted):
+1. **A domain imports another only through its public modules.** These are the files listed in its `index.ts`, imported directly by path, never other internal files (user, 2026-12-25). The only exception is the route table in `src/routes/`, which lazy-imports `@/features/<domain>/<X>Page`. Test files and `src/mocks/` fixtures are exempt.
+2. **Shared UI that belongs to no domain goes in `components/`.** Business logic stays in its domain, and other domains use it through its public modules.
+3. **Moves land together.** The user dropped one-PR-per-domain (2026-12-25): the layout is one branch with a commit per domain, plus `scenario` stacked on top as the one large move.
+
+Two phases (user, 2026-12-25):
+1. **Layout first.** Each domain is a plain `git mv`, plus the import rewrites needed to build. Content stays as it is, so the diffs stay small and the PRs stay maintainable.
+2. **Then entries.** Each domain gets its `index.ts` list of public modules, and the check enforces it (done, see §5.4).
+
+Enforcement: `scripts/check-feature-boundaries.mjs` runs in `pnpm lint`.
+- Every domain must have an `index.ts` list. Code outside a domain may import only listed modules, by static or dynamic import, and nothing may import an `index.ts`.
+- Shared layers may not import a `*Page.tsx`.
+- `pages/` is gone, and with it the oxlint ban on `@/pages/*`.
+
+Mechanics:
+- Imports are relative (`./`, `../`) inside one area, meaning a `features/<domain>` or one shared folder (`components/`, `hooks/`, `layout/` …), and use `@/` across areas. Specifiers carry no `.ts`/`.tsx` extension and use single quotes. `scripts/check-import-paths.mjs` checks this in `pnpm lint`, and `--fix` rewrites violations (user, 2026-12-25, after the moves left three styles mixed). A path that starts with `@/features/` therefore always crosses a domain boundary.
+- The workspace packages (`packages/<name>/src`) follow the same style, with their own boundaries, checked by the same script (2026-12-25):
+  - Inside a package, imports are relative and never use the package's own name.
+  - Another package is imported by name, through a subpath its `package.json` `exports` lists, never by a relative path into it. A package never imports the host's `@/`.
+  - The host reaches Projects internals (`@projects/…`) only from tests. `services/projectsEvents.ts` now goes through the new `@tingly/projects/shared-events` export, which keeps the eager nav off the package root.
+- `scripts/move-modules.mjs` performs the moves: `git mv` plus rewriting every specifier, including `vi.mock` paths. A move that makes a file public adds it to its domain's list.
+- A move changes no behaviour. Typecheck, lint, test and build pass, and the `dist/index.html` modulepreload list is unchanged.
+- Names and header comments that a move shows to be wrong are fixed in the same branch. For example, `RuleLogDialog.tsx` exported `ScenarioLogDialog`, and the file now carries that name.
+
+### 5.2 Phase 1 result: where things went
+
+All of `pages/` and the domain code in `components/` moved with plain `git mv`, one commit per domain. Names are unchanged, including `scenario`; a rename to `agents` is open. Sizes are file counts, tests included.
+
+| Domain | From |
+|---|---|
+| `logs` (13) | log viewers in `components/`, `pages/LogsPage` |
+| `probe` (17) | `components/probe/`, `pages/ModelTestPage` |
+| `model-select` (18) | `components/model-select/`, `ModelSelectDialog`, `AuthTypeBadge`, `contexts/ModelSelectContext` |
+| `bench` (10) | `pages/bench/` |
+| `routing` (87) | `RuleCard`, `UnifiedRoutingGraph`, `RoutingGraphTypes`, `GraphSettingsMenu`, `ModelRequestHeader`, `PluginFeatures`, and `rule-card/`, `nodes/`, `tier/`, `limits/`, `flags/` as subfolders |
+| `provider` (28) | connect/edit/OAuth dialogs, `ImportModal`, and `provider-form-dialog/`, `oauth/`, `cloud/`, `paste-detect/` as subfolders |
+| `credential` (34) | `pages/credential/`, `components/credential/`, `ProviderQuotaPanel`, `ModelListDialog` |
+| `dashboard` (46+) | `components/dashboard/`, `DashboardPage`, `QuotaHistoryPage`, `userUsage/` |
+| `bots` (60) | `pages/bots/`, `components/bot/`, `GuideAction`, `GuideDrawer`, and `notify/`, `entity/` as subfolders |
+| `team` (9) | sharing keys, account permissions, `TeamGuideDialog`, `TeamKeyScopeAlert` |
+| `skills` (12) | `pages/prompt/` (the skills pages), `RetiredRecordingsPage` (the old `/prompt/user` route) |
+| `guardrails`, `help`, `system`, `virtualModels`, `remoteHosts`, `design`, `image`, `mcp` | `pages/<same name>/`, merged with any existing `features/<same name>/` |
+| `projects` (16) | `pages/projects/`, `components/claudeCode/` as a subfolder |
+| `hub`, `auth` | `HubPage`, `Login` |
+| `scenario` (107, stacked branch) | `pages/scenario/` |
+| `routes/`, `layout/` | `ProtectedRoute`; `VersionDisplay` and `FloatingStatusIndicators` |
+
+`components/` keeps the shared UI: cards, code block, toggles, time range, error boundary, icons and brand logos, plus the generic `ConfigRow` and `AdvancedSection` rows that `scenario`, `mcp` and `routing` use.
+
+### 5.3 Components and cleanup (2026-12-25)
+
+The rule (checked by `scripts/check-feature-boundaries.mjs`): shared layers (`components`, `hooks`, `utils`, `services`, `contexts`, `constants`, `types`) do not depend on a domain. A shared-layer file that imports a domain is domain code, so it moves into that domain. A domain file that several domains render, and that holds no business logic, moves to `components/`. Dead code is found with `scripts/find-unused.mjs`, which reads the TypeScript checker's import graph.
+
+What moved and what was removed:
+
+| What | Where |
+|---|---|
+| Graph primitives the routing and bot graphs share (`NodeContainer`, `ArrowNode`, `NodeTag`, `NodeTooltip`, graph styles) | `components/graph/` |
+| The bot graph's own nodes (`ApiEntryNode`, `ChatNode`, `ImBotNode`) | `features/bots/nodes/` |
+| `ExperimentalFeatureGate` (a route guard that knows the design and projects features) | `routes/` |
+| `ProviderConfigCard`, `CompactConfigCard`, `EnvironmentModeSwitcher` (they read the scenario page context and plugin row) | `features/scenario/components/` |
+| Single-domain hooks and services: the provider dialogs, model lists, quota, dashboard data, credentials and onboarding APIs, IDE sources, account permissions | their domains |
+| `scopeApi` (the Team/agent routing scope; seven areas use it, and it depends only on services) | `services/` |
+| Unused: `AgentNode`, `AccessNode`, `EntryNode`, `CCProfileNode`, `WorkdirCard`, deprecated node aliases, unused graph styles and types, nine Projects icons, the `SearchField` re-export | deleted |
+
+Follow-up (same day): the last shared-layer imports of a domain are gone, and the check's allowlist is empty.
+
+| What | Where |
+|---|---|
+| The power-up flag list (`FeatureFlagsContext` reads it) | `constants/powerUpFlags` |
+| The design project store (`AuthContext` clears it on logout, the nav lists it) | `services/designProjects` |
+| `isCloudAuthType` (used by the provider catalog and the dialogs) | `utils/cloudAuth` |
+| `formatNumber` and `formatNumberWithExact` from `dashboard/chartStyles` (used by quota cells and graph nodes) | `utils/formatNumber` |
+| `getQuotaTrackColor` | `theme/dataviz` |
+
+Duplicate UI (user chose to fold it in here). Each of the earlier survey's candidates was re-checked:
+- **Copy buttons.** Two hand-rolled ones now use `CopyIconButton`: the agent profile setup command and the Projects chat message. The other `ContentCopy` uses are menu items or labelled buttons, or they report clipboard errors with a toast that `CopyIconButton` would drop, so they stay as they are.
+- **Model pickers.** All host callers already share `ModelPickerDialog` and `ModelSelectDialog`, and only their data loading differs. The Projects composer pickers come in two families, each already sharing its styles: Button + `MenuChoiceItem` (model, effort) and Select + `composerPicker` (permission mode, auto-answer). Merging the families would change behaviour, and the user's no-new-components rule applies, so they stay.
+- **Pills.** The earlier count came from `radius.pill`, which is a theme token, not a duplicate. Nothing to merge.
+
+### 5.4 Phase 2: public modules, not barrels (2026-12-25)
+
+The first attempt made `index.ts` a barrel that re-exported what outside code used, and switched 186 imports to `@/features/<domain>`. Two things went wrong:
+- **The first-visit bundle doubled.** The nav and contexts import a few domains, and the bundler kept every module those barrels re-export: `index.js` grew from 431 KB to 910 KB and `vendor` from 708 KB to 1363 KB. A `moduleSideEffects` override in `vite.config.ts` fixed the size but made it depend on a build setting.
+- **18 test files broke.** Vitest does not tree-shake, so importing a barrel evaluates the whole domain (i18n setup included), and the tests' `vi.mock` stubs no longer matched. The dev server pays the same cost on every page.
+
+The user chose a public list instead. `index.ts` exports `publicModules`, and outside code imports those files directly. The encapsulation is the same, because an unlisted file cannot be imported from outside, but nothing is evaluated or bundled beyond what an importer uses. The existing barrels (`bots`, `dashboard`, `logs`, `model-select`, `probe`) became lists, and their imports were split into direct imports of the declaring modules. 15 domains list public modules today; 10 domains (pages only) have empty lists.
+
+### 5.5 One data layer for the control plane (2026-12-25)
+
+Three ways to call `/api/v1` lived side by side: the typed openapi-fetch client behind `controlApi` (an envelope, `{success, data, error}`), the untyped `fetchUIAPI` (throws, with `status` and `body` on the error), and per-module copies of the second (`teamFetch`, botApi's `botAccessCall`). Decision: one transport and two shapes on top of it, all in `services/openapi.ts`.
+- **`controlRequest(call)`** is the primitive: the typed client with the auth header; it returns the data or throws `ApiError` (`status`, `body`). New code and domain API modules (`services/quotaApi.ts`, `features/remoteHosts/api.ts`, botApi's access calls) use it and cast to the app's types once, at that module.
+- **`controlApi`** stays as the envelope for the `api.*` aggregate, whose callers branch on `success`. Not migrated: same client, same coalescing, and the churn would be all call sites for no behaviour change.
+- **`controlFetch(path)`** is the escape hatch for routes or parameters the spec does not declare (the design session, the GUI bridge, the gateway's `?host=`, `/api/v2/teams`). Same auth, coalescing and `ApiError`.
+- `fetchUIAPI` is gone. A POST that only reads passes `fetch: readOnlyFetch` (typed) or `{readOnly: true}` (`controlFetch`).
+- Separate transports on purpose: the model gateway (`modelApi`, model token), Projects (`projectsApi`), auth bootstrap (`authState`), the desktop host. `rawControlCall` keeps its callback contract for routes with no declared error (config apply, OAuth refresh).
+
+### 5.6 Mocks per domain, checked against the spec (2026-12-25)
+
+`src/mocks/handlers.ts` held 5,021 lines: 170 routes and every fixture. It is now the ordered list only. Each domain's routes are in their own `*Handlers.ts`, next to the fixtures only that domain uses. Data that two domains share lives in `providerFixtures` / `ruleFixtures` / `quotaFixtures`, and the newcomer switch lives in `newcomer.ts`.
+- **Mechanical split.** A script assigned each route to a domain by path and each fixture to its only user, or to a shared fixture file when it has several. The domains keep their order in the list, and a pairwise check found no route that a moved handler could now shadow. A line-by-line diff against the old file shows only the section headers gone.
+- **Order on load is kept.** The rules are validated against the populated provider catalog before the newcomer profile empties it, as before; both profiles load with no console errors.
+- **`routes.test.ts`** checks every mock route against `openapi.json`, which carries the Projects routes too. Allowances (the model-gateway image routes) need a reason and fail when unused. The first run found 12 `/api/remote-agents` mocks for an API that neither the server nor the UI has; they were removed.
+- Not done: checking response bodies against the schema types. The fixtures are loosely typed, so this would mean retyping each fixture.
+
+## 6. Notes for whoever continues
 
 - `pnpm typecheck` is only clean after `pnpm gen:api`; `tsconfig.json` includes `packages/*/src`, but running `tsc` *inside* `packages/projects` reports unrelated `process` type errors in `*.test.ts` (missing `@types/node` there) — not part of the repo's check.
 - Do the work in an isolated checkout with real per-entry `node_modules` symlinks (project memory `ui-preview-env`); the 16 "Denied ID" test files are environmental there.

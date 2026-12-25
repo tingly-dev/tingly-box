@@ -387,3 +387,20 @@ func encodeConfig(raw string, n Notifications, projectFiles bool) (string, error
 func isNull(raw json.RawMessage) bool {
 	return strings.TrimSpace(string(raw)) == "null"
 }
+
+// ConfigWithoutGrants is raw with the settings that are granted per project
+// switched off: project_files, which lets the project's directories be read
+// from the web. A fork and a project made from the defaults start without it
+// (like github_auto and auto-start); everything else, the notification
+// switches and keys this version does not know, is kept as it is.
+func ConfigWithoutGrants(raw string) string {
+	if !strings.Contains(raw, "project_files") {
+		return raw
+	}
+	off := false
+	out, err := ApplyConfig(raw, ConfigPatch{ProjectFiles: &off})
+	if err != nil {
+		return raw
+	}
+	return out
+}

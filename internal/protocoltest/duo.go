@@ -38,7 +38,6 @@ package protocoltest
 // memory regression tests.
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -67,6 +66,8 @@ type DuoRoute struct {
 	// Target is the provider protocol tb2 converts to: "chat", "responses",
 	// or "anthropic" (passthrough).
 	Target string
+	// Link is the client TB → mid TB protocol in trio routes.
+	Link string
 	// Slow selects the backpressure variant: tb1 answers with the slow/large
 	// duo stream vmodel instead of the tiny instant builtin.
 	Slow bool
@@ -85,7 +86,7 @@ func (r DuoRoute) SlowVariant() DuoRoute {
 	if r.Slow || r.Web {
 		return r
 	}
-	return DuoRoute{Name: r.Name + "-slow", Beta: r.Beta, Target: r.Target, Slow: true}
+	return DuoRoute{Name: r.Name + "-slow", Beta: r.Beta, Target: r.Target, Link: r.Link, Slow: true}
 }
 
 // AllDuoRoutes lists every fast anthropic-source route the production vmodel
@@ -327,11 +328,14 @@ func (c *DuoEnvConfig) withDefaults() {
 type DuoEnv struct {
 	TB1 *DuoInstance // upstream: serves /virtual vmodel endpoints
 	TB2 *DuoInstance // gateway under test: converts + proxies to tb1
+	TB3 *DuoInstance // optional client gateway in a trio: TB3 → TB2 → TB1
 
 	client    *http.Client
 	dirs      []string
 	instances []*DuoInstance // every spawned child, in boot order
 	web       *duoWebFixture
+	contentMu sync.Mutex
+	contents  map[string]string
 }
 
 // NewDuoEnv boots tb1 (vmodel upstream) and tb2 (gateway under test) as two
@@ -608,12 +612,16 @@ func (env *DuoEnv) post(route DuoRoute, body []byte) (*http.Response, error) {
 	if route.Beta {
 		path += "?beta=true"
 	}
-	req, err := http.NewRequest(http.MethodPost, env.TB2.BaseURL+path, bytes.NewReader(body))
+	gateway := env.TB2
+	if env.TB3 != nil {
+		gateway = env.TB3
+	}
+	req, err := http.NewRequest(http.MethodPost, gateway.BaseURL+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+env.TB2.ModelToken)
+	req.Header.Set("Authorization", "Bearer "+gateway.ModelToken)
 	return env.client.Do(req)
 }
 
@@ -641,6 +649,10 @@ func (s *slowReader) Read(p []byte) (int, error) {
 // drains the SSE body, returning the number of `event:` lines seen.
 // A non-zero readDelay reads the body slowly (see slowReader).
 func (env *DuoEnv) DrainStreaming(route DuoRoute, body []byte, readDelay time.Duration) (int, error) {
+	expected, err := env.expectedDuoContent(route, true)
+	if err != nil {
+		return 0, err
+	}
 	resp, err := env.post(route, body)
 	if err != nil {
 		return 0, err
@@ -654,16 +666,12 @@ func (env *DuoEnv) DrainStreaming(route DuoRoute, body []byte, readDelay time.Du
 	if readDelay > 0 {
 		r = &slowReader{r: resp.Body, delay: readDelay}
 	}
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	events := 0
-	for sc.Scan() {
-		if strings.HasPrefix(sc.Text(), "event:") {
-			events++
-		}
+	result, events, err := readDuoStream(r)
+	if err != nil {
+		return 0, err
 	}
-	if events == 0 {
-		return 0, fmt.Errorf("no SSE events received")
+	if err := validateDuoStream(result, expected); err != nil {
+		return events, err
 	}
-	return events, sc.Err()
+	return events, nil
 }

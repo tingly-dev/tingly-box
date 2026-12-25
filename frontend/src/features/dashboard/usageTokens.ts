@@ -1,7 +1,8 @@
 import api from '@/services/api';
 
 export interface UsageToken {
-    token_id: string;
+    key_id: string;
+    hint?: string;
     user_id: string;
     display_name: string;
     team_id?: string;
@@ -13,11 +14,14 @@ export interface UsageToken {
 
 export async function loadUsageTokens() {
     const tokens: UsageToken[] = [];
+    let read = 0;
     for (;;) {
-        const result = await api.listAPITokens({ limit: 500, offset: tokens.length });
+        // Team's key list (T6); a remote host's keys are not this box's usage.
+        const result = await api.listTeamKeys(undefined, { limit: 500, offset: read });
         if (!result?.success) throw new Error(result?.error || 'Unable to load registered users');
         const page = Array.isArray(result.data) ? result.data : result.data?.tokens || [];
-        tokens.push(...page);
-        if (!page.length || tokens.length >= (result.data?.total ?? 0)) return tokens;
+        read += page.length;
+        tokens.push(...page.filter((token: UsageToken & { origin?: unknown }) => !token.origin));
+        if (!page.length || read >= (result.data?.total ?? 0)) return tokens;
     }
 }

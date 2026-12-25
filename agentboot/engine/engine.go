@@ -43,6 +43,8 @@ type (
 	TaskEvent = transcript.TaskEvent
 	TaskUsage = transcript.TaskUsage
 	TaskRef   = transcript.TaskRef
+	// Image is a picture of a tool result; see [transcript.Image].
+	Image = transcript.Image
 )
 
 // Transcript entry kinds; see agentboot/transcript.
@@ -60,6 +62,7 @@ const (
 	KindSystem           = transcript.KindSystem
 	KindError            = transcript.KindError
 	KindPromptSuggestion = transcript.KindPromptSuggestion
+	KindInputRead        = transcript.KindInputRead
 )
 
 // Store is where a host keeps its sessions. The engine writes to it and

@@ -149,7 +149,7 @@ func TestForkKeepsTheOutputStyle(t *testing.T) {
 	f, svc := newServiceFixture(t, testHost{}, nil, nil)
 	src := f.project
 	require.NoError(t, svc.SetOutputStyle(src, OutputStyleCustom, "Answer in haiku.", OutputStyleScopeCoordinator))
-	fork, err := svc.Fork(src.ID, "Fork")
+	fork, err := svc.Fork(src.ID, ForkOptions{Name: "Fork"})
 	require.NoError(t, err)
 	got, err := svc.Store.GetProject(fork.ID)
 	require.NoError(t, err)

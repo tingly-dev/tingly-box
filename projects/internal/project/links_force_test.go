@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
 )
 
 // Pushing is open to every local branch of the thread's checkout and a rebased
@@ -244,7 +245,7 @@ func TestAThreadMayPushABranchItsOwnRecordsHold(t *testing.T) {
 func TestNobodyToAskIsAnErrorNotAPush(t *testing.T) {
 	f := newLinksFixture(t)
 	f.stackBranch(t, "feat/side", "main")
-	f.links.approve = nil
+	f.links.Approve = nil
 	cs, _ := f.client(t, f.worker.ID)
 	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "x", "head": "feat/side", "force": true})
 	require.True(t, isErr, out)
@@ -255,7 +256,7 @@ func TestNobodyToAskIsAnErrorNotAPush(t *testing.T) {
 func TestUpdateOfAPRTheThreadDidNotOpenAsksTheUserWithTheChange(t *testing.T) {
 	f := newLinksFixture(t)
 	cs, _ := f.client(t, f.worker.ID)
-	theirs := f.gh.add(db.LinkPR, "Theirs", func(it *GitHubItem) { it.Head, it.Base = "feat/x", "main" })
+	theirs := f.gh.add(db.LinkPR, "Theirs", func(it *github.Item) { it.Head, it.Base = "feat/x", "main" })
 
 	out, isErr := f.call(t, cs, "update", map[string]any{"number": theirs.Number, "title": "Better", "base": "tp/work"})
 	require.True(t, isErr, out)

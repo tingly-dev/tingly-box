@@ -3,14 +3,18 @@ import { Divider, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Toolti
 import { useTranslation } from 'react-i18next';
 import type { usePlacement } from '../../hooks/usePlacement';
 import { PlacementMenu } from '../workspace/PlacementMenu';
-import { ChevronRight, LayoutIcon, MoreHoriz, Refresh, SentFiles, Star, StarBorder } from '../icons';
+import { ChevronRight, LayoutIcon, MoreHoriz, Pause, PlayArrow, Refresh, Star, StarBorder, Terminal } from '../icons';
 
 /** Layout replaces More at the same anchor; the pane toggle stays in the header. */
-export function ProjectMoreMenu({ placement, starred, onFiles, onStar, onRestart, restarting }: {
+export function ProjectMoreMenu({ placement, starred, paused, onImport, onStar, onPause, onRestart, restarting }: {
     placement?: ReturnType<typeof usePlacement>;
     starred: boolean;
-    onFiles: () => void;
+    paused: boolean;
+    /** Opens the dialog that loads a local terminal session. */
+    onImport: () => void;
     onStar: () => void;
+    /** Pauses or resumes the project, the same switch as in settings. */
+    onPause: () => void;
     onRestart: () => void;
     restarting: boolean;
 }) {
@@ -37,15 +41,19 @@ export function ProjectMoreMenu({ placement, starred, onFiles, onStar, onRestart
                         <ChevronRight fontSize="small" color="action" />
                     </MenuItem>
                 )}
-                <MenuItem onClick={run(onFiles)}>
-                    <ListItemIcon><SentFiles fontSize="small" /></ListItemIcon>
-                    <ListItemText>{t('sentFiles.open')}</ListItemText>
+                <MenuItem onClick={run(onImport)}>
+                    <ListItemIcon><Terminal fontSize="small" /></ListItemIcon>
+                    <ListItemText>{t('session.loadLocal')}</ListItemText>
                 </MenuItem>
                 <MenuItem onClick={run(onStar)}>
                     <ListItemIcon>{starred ? <Star fontSize="small" color="primary" /> : <StarBorder fontSize="small" />}</ListItemIcon>
                     <ListItemText>{starred ? t('common.unstar') : t('common.star')}</ListItemText>
                 </MenuItem>
                 <Divider />
+                <MenuItem onClick={run(onPause)}>
+                    <ListItemIcon>{paused ? <PlayArrow fontSize="small" /> : <Pause fontSize="small" />}</ListItemIcon>
+                    <ListItemText>{paused ? t('projectSettings.resume') : t('projectSettings.pause')}</ListItemText>
+                </MenuItem>
                 <MenuItem onClick={run(onRestart)} disabled={restarting}>
                     <ListItemIcon><Refresh fontSize="small" /></ListItemIcon>
                     <ListItemText>{t('conversation.restart')}</ListItemText>

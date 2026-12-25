@@ -6,8 +6,8 @@ import { PreferencesMenu } from './PreferencesMenu';
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en', changeLanguage: vi.fn() } }),
 }));
-vi.mock('../contexts/ThemeContext', () => ({ useThemeMode: () => ({ mode: 'light', setTheme: vi.fn() }) }));
-vi.mock('../contexts/VersionContext', () => ({ useVersion: () => ({ currentVersion: '1.0.0' }) }));
+vi.mock('@/contexts/ThemeContext', () => ({ useThemeMode: () => ({ mode: 'light', setTheme: vi.fn() }) }));
+vi.mock('@/contexts/VersionContext', () => ({ useVersion: () => ({ currentVersion: '1.0.0' }) }));
 vi.mock('@/i18n', () => ({ SUPPORTED_LANGUAGES: [{ code: 'en', labelKey: 'lang.en' }], resolveLanguage: (l: string) => l }));
 vi.mock('./PowerUpsMenu', () => ({ PowerUpsMenu: () => null }));
 

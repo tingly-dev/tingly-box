@@ -34,7 +34,7 @@ text right away; typed text is read with **Fill in fields**.
   found, no command).
 - `${KEY}` env values become "inherit" entries, the form's existing convention.
 
-Pure frontend (`features/mcp/pasteImport.ts`, UI `pages/mcp/MCPPasteImport.tsx`).
+Pure frontend (`features/mcp/pasteImport.ts`, UI `features/mcp/MCPPasteImport.tsx`).
 The form value already holds every field these formats carry, so no API or
 stored-config change.
 

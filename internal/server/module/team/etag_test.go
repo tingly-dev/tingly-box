@@ -62,7 +62,7 @@ func TestHandler_ListRevalidates(t *testing.T) {
 	if got := changed.Header().Get("ETag"); got == tag {
 		t.Errorf("ETag did not change after creating a team: %q", got)
 	}
-	var body ListResponse
+	var body TeamListResponse
 	if err := json.Unmarshal(changed.Body.Bytes(), &body); err != nil {
 		t.Fatalf("changed body is not JSON: %v", err)
 	}

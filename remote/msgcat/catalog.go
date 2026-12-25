@@ -188,6 +188,19 @@ var catalog = map[Key]translation{
 		zh: "下载文件失败：%v",
 		ru: "Не удалось скачать файл: %v",
 	},
+	// KeyChatFileNotAttached goes with the message to the session, in place of
+	// a file the chat sent that could not be taken: the agent (and the web
+	// thread) see that a file is missing instead of it silently vanishing.
+	KeyChatFileNotAttached: {
+		en: "[Attachment %q was not received: %v]",
+		zh: "[附件 %q 未能接收：%v]",
+		ru: "[Вложение %q не получено: %v]",
+	},
+	KeyChatTooManyFiles: {
+		en: "at most %d files go with one message",
+		zh: "一条消息最多附带 %d 个文件",
+		ru: "к одному сообщению можно приложить не более %d файлов",
+	},
 	KeyChatDeliverFailed: {
 		en: "Could not send this to the project: %v",
 		zh: "无法发送到项目：%v",
@@ -222,6 +235,15 @@ var catalog = map[Key]translation{
 		en: "More than one project matches %q:\n%s\n/project <number> picks one.",
 		zh: "有多个项目匹配 %q：\n%s\n/project <编号> 选择一个。",
 		ru: "Несколько проектов соответствуют %q:\n%s\n/project <номер> выберет один.",
+	},
+	KeyChatProjectCurrent: {
+		en: "Current project: %s", zh: "当前项目：%s", ru: "Текущий проект: %s",
+	},
+	KeyChatProjectChoose: {
+		en: "Select a project", zh: "选择项目", ru: "Выберите проект",
+	},
+	KeyChatProjectStale: {
+		en: "This project list is out of date. Open Switch project again.", zh: "项目列表已失效，请重新打开「切换项目」。", ru: "Список проектов устарел. Откройте выбор проекта снова.",
 	},
 	KeyChatProjectListHeader: {
 		en: "Projects:\n",
@@ -741,6 +763,11 @@ var catalog = map[Key]translation{
 		zh: "%s：`%s`\n",
 		ru: "%s: `%s`\n",
 	},
+	KeyPromptArgBlock: {
+		en: "%s:\n%s\n",
+		zh: "%s：\n%s\n",
+		ru: "%s:\n%s\n",
+	},
 	KeyPromptReasonLine: {
 		en: "\nReason: %s\n",
 		zh: "\n原因：%s\n",
@@ -1064,6 +1091,11 @@ var catalog = map[Key]translation{
 		en: "Approve: %s",
 		zh: "批准：%s",
 		ru: "Одобрить: %s",
+	},
+	KeyRelayApproveCommand: {
+		en: "Approve: Run this command\n%s",
+		zh: "批准：运行以下命令\n%s",
+		ru: "Одобрить: запустить эту команду\n%s",
 	},
 	KeyRelayAskQuestionN: {
 		en: "%d) %s",

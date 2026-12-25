@@ -22,7 +22,7 @@ export function Layout() {
 
     const showExpand = mobile || collapsed;
     return (
-        <Box sx={{ display: 'flex', ...fullViewportHeight, bgcolor: 'background.default', overflow: 'hidden' }}>
+        <Box sx={{ display: 'flex', ...fullViewportHeight, overflow: 'hidden' }}>
             {/* The app is a fixed shell: pages scroll inside it (the sidebar,
                 the conversation), never the document. */}
             <GlobalStyles styles={{ 'html, body': { overflow: 'hidden' } }} />

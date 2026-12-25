@@ -5,9 +5,6 @@ import { resetPermissionModes } from '../components/workdir/PermissionModeSelect
 import { ProjectsHostProvider, type ProjectsHost } from '../host/ProjectsHost';
 import { armWorkspaceImHint } from '../utils/imHint';
 import WorkspaceHomePage from './WorkspaceHomePage';
-import { ThemeProvider } from '@mui/material/styles';
-import Box from '@mui/material/Box';
-import createAppTheme from '@tingly/ui/theme';
 
 type Frame = { type: string; data: unknown };
 const m = vi.hoisted(() => ({
@@ -135,25 +132,6 @@ describe('WorkspaceHomePage', () => {
         expect(tab('workspaceHome.tabLearn')).toBeInTheDocument();
     });
 
-    it.each(['light', 'dark'] as const)('sits on the paper surface, like the conversation pages, not the page background, in %s', async (mode) => {
-        render(
-            <ThemeProvider theme={createAppTheme(mode)}>
-                <Box data-testid="paper" sx={{ bgcolor: 'background.paper' }} />
-                <Box data-testid="page" sx={{ bgcolor: 'background.default' }} />
-                <MemoryRouter initialEntries={['/workspace']}>
-                    <ProjectsHostProvider host={host}><WorkspaceHomePage /></ProjectsHostProvider>
-                </MemoryRouter>
-            </ThemeProvider>,
-        );
-        await settle();
-        const paper = getComputedStyle(screen.getByTestId('paper')).backgroundColor;
-        // The nearest painted ancestor of the page content is the page's own surface.
-        let el: HTMLElement | null = screen.getByRole('tablist');
-        while (el && getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0)') el = el.parentElement;
-        expect(el && getComputedStyle(el).backgroundColor).toBe(paper);
-        expect(paper).not.toBe(getComputedStyle(screen.getByTestId('page')).backgroundColor);
-    });
-
     it('reads recent threads across every project in the statuses that are still open', async () => {
         show();
         await settle();
@@ -193,7 +171,7 @@ describe('WorkspaceHomePage', () => {
         show();
         await settle();
         fireEvent.click(within(recentRows()[0]).getByRole('button'));
-        expect(screen.getByTestId('where').textContent).toBe('/projects/folder?path=/home/me/app1&session=s1');
+        expect(screen.getByTestId('where').textContent).toBe('/projects/folder?path=/home/me/app1&group=f1&session=s1');
         cleanup();
         show();
         await settle();

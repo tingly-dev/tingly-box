@@ -65,6 +65,7 @@ const ClampedText = ({lines, children, bubble = false}: Props) => {
             {(overflows || open) && (
                 <ButtonBase
                     onClick={() => setOpen((value) => !value)}
+                    data-clamp
                     aria-expanded={open}
                     aria-controls={id}
                     sx={{

@@ -56,7 +56,7 @@ func TestLookupClaudeThinkingCaps(t *testing.T) {
 	})
 
 	t.Run("mandatory thinking is a catalog property", func(t *testing.T) {
-		for _, m := range []string{"claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5", "claude-fable-5-1", "claude-fable-5-2"} {
+		for _, m := range []string{"claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5", "claude-fable-5-1", "claude-fable-5-2"} {
 			caps, ok := LookupClaudeThinkingCaps(m)
 			require.True(t, ok, m)
 			assert.True(t, caps.ThinkingMandatory, m)
@@ -107,7 +107,7 @@ func TestLookupClaudeThinkingCaps(t *testing.T) {
 	})
 
 	t.Run("newest models are adaptive-only with effort", func(t *testing.T) {
-		for _, model := range []string{"claude-fable-5-1", "claude-opus-5-5"} {
+		for _, model := range []string{"claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-1", "claude-opus-5-5"} {
 			caps, ok := LookupClaudeThinkingCaps(model)
 			require.True(t, ok, model)
 			assert.False(t, caps.ThinkingEnabled, model)

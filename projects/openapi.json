@@ -371,8 +371,8 @@
         "tags": [
           "projects"
         ],
-        "summary": "Create a project, or open a folder (type folder with its path; the folder's existing project is returned when there is one)",
-        "description": "Create a project, or open a folder (type folder with its path; the folder's existing project is returned when there is one)",
+        "summary": "Create a project, or open a folder (type folder with its path; the folder's existing group is returned when there is one, unless new_group asks for another)",
+        "description": "Create a project, or open a folder (type folder with its path; the folder's existing group is returned when there is one, unless new_group asks for another)",
         "operationId": "apiV1ProjectsPost",
         "requestBody": {
           "description": "Request body",
@@ -392,6 +392,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/bookmarks": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Shared bookmarks of readable sessions, newest saved first",
+        "description": "Shared bookmarks of readable sessions, newest saved first",
+        "operationId": "apiV1ProjectsBookmarksGet",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "description": "Restrict access to this source project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "thread",
+            "in": "query",
+            "description": "Restrict to this thread and include its saved side messages",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookmarksResponse"
                 }
               }
             }
@@ -820,8 +862,8 @@
         "tags": [
           "projects"
         ],
-        "summary": "Server-sent events for every project, for the sidebar and lists: project, thread and coordinator frames only. Transcript entries (thread_event) and streamed coordinator text are not sent here; subscribe to /projects/{id}/events for those",
-        "description": "Server-sent events for every project, for the sidebar and lists: project, thread and coordinator frames only. Transcript entries (thread_event) and streamed coordinator text are not sent here; subscribe to /projects/{id}/events for those",
+        "summary": "WebSocket for workspace and project events. Send {project, watch} to subscribe or unsubscribe. An empty project selects workspace notifications.",
+        "description": "WebSocket for workspace and project events. Send {project, watch} to subscribe or unsubscribe. An empty project selects workspace notifications.",
         "operationId": "apiV1ProjectsEventsGet",
         "responses": {
           "200": {
@@ -829,7 +871,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Event"
+                  "type": "object"
                 }
               }
             }
@@ -852,6 +894,132 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProjectModelsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/profiles": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The launch profiles a coordinator, thread or folder session can run with; empty when the host has none",
+        "description": "The launch profiles a coordinator, thread or folder session can run with; empty when the host has none",
+        "operationId": "apiV1ProjectsProfilesGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchProfilesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/profiles/models": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The model tiers a session can ask for under the host's default routing or a profile, each with where it is routed",
+        "description": "The model tiers a session can ask for under the host's default routing or a profile, each with where it is routed",
+        "operationId": "apiV1ProjectsProfilesModelsGet",
+        "parameters": [
+          {
+            "name": "profile",
+            "in": "query",
+            "description": "Launch profile id; empty is the host's default routing",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchModels"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "profile not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/profiles/route": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Where a session's next request goes under a profile and tier, and the quota it draws on",
+        "description": "Where a session's next request goes under a profile and tier, and the quota it draws on",
+        "operationId": "apiV1ProjectsProfilesRouteGet",
+        "parameters": [
+          {
+            "name": "profile",
+            "in": "query",
+            "description": "Launch profile id; empty is the host's default routing",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tier",
+            "in": "query",
+            "description": "Model tier alias the session asks for; empty is the default tier",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Model the latest turn asked for, used when the tier cannot be read",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchRoute"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "profile not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
                 }
               }
             }
@@ -1205,13 +1373,113 @@
         }
       }
     },
+    "/api/v1/projects/threads/{id}/bookmarks/{target}": {
+      "put": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Bookmark an existing message or side event by ID",
+        "description": "Bookmark an existing message or side event by ID",
+        "operationId": "apiV1ProjectsThreadsIdBookmarksTargetPut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target",
+            "in": "path",
+            "description": "Path parameter 'target'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "description": "Restrict access to this source project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OKResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Clear the shared star without deleting the event",
+        "description": "Clear the shared star without deleting the event",
+        "operationId": "apiV1ProjectsThreadsIdBookmarksTargetDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target",
+            "in": "path",
+            "description": "Path parameter 'target'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "description": "Restrict access to this source project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OKResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/threads/{id}/btw": {
       "post": {
         "tags": [
           "threads"
         ],
-        "summary": "Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question",
-        "description": "Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question",
+        "summary": "Ask a side question beside the conversation: one model call with the thread's context and prompt cache, stored as two side events outside the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question",
+        "description": "Ask a side question beside the conversation: one model call with the thread's context and prompt cache, stored as two side events outside the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question",
         "operationId": "apiV1ProjectsThreadsIdBtwPost",
         "parameters": [
           {
@@ -1784,6 +2052,39 @@
         }
       }
     },
+    "/api/v1/projects/threads/{id}/fork": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Fork the thread into a new one in the same project whose Claude Code session is a fork of this one's, made by its first message (a new session id, cut at this session's last message; this session is only read). The fork's workspace follows the directory's configured mode: worktree gives it a new branch from this thread's branch, shared (and a folder) the same directory. Refused while a turn or background task runs",
+        "description": "Fork the thread into a new one in the same project whose Claude Code session is a fork of this one's, made by its first message (a new session id, cut at this session's last message; this session is only read). The fork's workspace follows the directory's configured mode: worktree gives it a new branch from this thread's branch, shared (and a folder) the same directory. Refused while a turn or background task runs",
+        "operationId": "apiV1ProjectsThreadsIdForkPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/threads/{id}/handoff": {
       "post": {
         "tags": [
@@ -2056,6 +2357,39 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/pin": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Pin the thread to the top of its Overview (newest pin first), stored on the backend so it follows the user across browsers; a metadata edit, so the thread keeps its place in recently updated. Idempotent",
+        "description": "Pin the thread to the top of its Overview (newest pin first), stored on the backend so it follows the user across browsers; a metadata edit, so the thread keeps its place in recently updated. Idempotent",
+        "operationId": "apiV1ProjectsThreadsIdPinPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response",
@@ -2916,6 +3250,39 @@
         }
       }
     },
+    "/api/v1/projects/threads/{id}/unpin": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Unpin the thread; idempotent",
+        "description": "Unpin the thread; idempotent",
+        "operationId": "apiV1ProjectsThreadsIdUnpinPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}": {
       "get": {
         "tags": [
@@ -3482,48 +3849,6 @@
         }
       }
     },
-    "/api/v1/projects/{id}/events": {
-      "get": {
-        "tags": [
-          "projects"
-        ],
-        "summary": "Server-sent events for one project: message_delta (streamed coordinator text), thread, thread_event (a main thread's are the project conversation), project, coordinator",
-        "description": "Server-sent events for one project: message_delta (streamed coordinator text), thread, thread_event (a main thread's are the project conversation), project, coordinator",
-        "operationId": "apiV1ProjectsIdEventsGet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "clip",
-            "in": "query",
-            "description": "Send transcript entries the way GET /projects/threads/{id}/events?clip=true reads them: long tool output and input cut and marked clipped",
-            "required": false,
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Event"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/projects/{id}/files": {
       "get": {
         "tags": [
@@ -3558,12 +3883,43 @@
       }
     },
     "/api/v1/projects/{id}/fork": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "What forking the project could copy: the library's files and size, the memory files and the schedules",
+        "description": "What forking the project could copy: the library's files and size, the memory files and the schedules",
+        "operationId": "apiV1ProjectsIdForkGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForkPreview"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "projects"
         ],
-        "summary": "Fork a project into a new one: its settings, library files and memory are copied; its conversation, threads and usage are not (the fork starts like a new project). A folder cannot be forked",
-        "description": "Fork a project into a new one: its settings, library files and memory are copied; its conversation, threads and usage are not (the fork starts like a new project). A folder cannot be forked",
+        "summary": "Fork a project into a new one. Its settings and composer skills are always copied, its grants (GitHub approvals, auto-start) and IM chats never; the library, memory and schedules as the request says. Its conversation, threads and usage are not (the fork starts like a new project). The library is copied in the background: follow it at GET /projects/{id}/library/copy. A folder cannot be forked",
+        "description": "Fork a project into a new one. Its settings and composer skills are always copied, its grants (GitHub approvals, auto-start) and IM chats never; the library, memory and schedules as the request says. Its conversation, threads and usage are not (the fork starts like a new project). The library is copied in the background: follow it at GET /projects/{id}/library/copy. A folder cannot be forked",
         "operationId": "apiV1ProjectsIdForkPost",
         "parameters": [
           {
@@ -3593,7 +3949,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Project"
+                  "$ref": "#/components/schemas/ForkProjectResponse"
                 }
               }
             }
@@ -3733,6 +4089,39 @@
               "application/json": {
                 "schema": {
                   "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/library/copy": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "How far a fork's library copy is; an empty state when no copy runs or ran since the server started",
+        "description": "How far a fork's library copy is; an empty state when no copy runs or ran since the server started",
+        "operationId": "apiV1ProjectsIdLibraryCopyGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryCopyStatus"
                 }
               }
             }
@@ -4064,8 +4453,8 @@
         "tags": [
           "threads"
         ],
-        "summary": "List Claude Code sessions in a folder",
-        "description": "List Claude Code sessions in a folder",
+        "summary": "List the Claude Code sessions of a folder, or of one of a project's shared directories (?dir=, default its primary): each with whether it looks open in Claude Code and the thread it was imported as. Imports' copies are not listed. A worktree directory is refused with 400",
+        "description": "List the Claude Code sessions of a folder, or of one of a project's shared directories (?dir=, default its primary): each with whether it looks open in Claude Code and the thread it was imported as. Imports' copies are not listed. A worktree directory is refused with 400",
         "operationId": "apiV1ProjectsIdLocal-sessionsGet",
         "parameters": [
           {
@@ -4073,6 +4462,15 @@
             "in": "path",
             "description": "Resource ID",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dir",
+            "in": "query",
+            "description": "One of the project's directories (default its primary); ignored for a folder",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -4095,8 +4493,8 @@
         "tags": [
           "threads"
         ],
-        "summary": "Load a Claude Code session in a folder",
-        "description": "Load a Claude Code session in a folder",
+        "summary": "Import a copy of a Claude Code session of the folder or of a shared project directory as a thread that resumes the copy in that directory (the session itself is left as it was), or return the thread this project already imported it as. Refused with 409 when it looks open in Claude Code (unless force), and with 400 for a worktree directory",
+        "description": "Import a copy of a Claude Code session of the folder or of a shared project directory as a thread that resumes the copy in that directory (the session itself is left as it was), or return the thread this project already imported it as. Refused with 409 when it looks open in Claude Code (unless force), and with 400 for a worktree directory",
         "operationId": "apiV1ProjectsIdLocal-sessionsPost",
         "parameters": [
           {
@@ -4728,6 +5126,81 @@
         }
       }
     },
+    "/api/v1/projects/{id}/thread-model-reset": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Preview resetting worker profiles and models to follow this project.",
+        "description": "Preview resetting worker profiles and models to follow this project.",
+        "operationId": "apiV1ProjectsIdThread-model-resetGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadModelReset"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Confirm the preview and reset this project's workers without interrupting turns.",
+        "description": "Confirm the preview and reset this project's workers without interrupting turns.",
+        "operationId": "apiV1ProjectsIdThread-model-resetPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThreadModelReset"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadModelReset"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/threads": {
       "get": {
         "tags": [
@@ -5083,6 +5556,112 @@
           "bindings"
         ]
       },
+      "Bookmark": {
+        "type": "object",
+        "properties": {
+          "copy_id": {
+            "type": "string",
+            "description": "Field copy_id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field created_at"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "Field excerpt"
+          },
+          "files": {
+            "type": "array",
+            "description": "Field files",
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            }
+          },
+          "folder": {
+            "type": "boolean",
+            "description": "Field folder"
+          },
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "main": {
+            "type": "boolean",
+            "description": "Field main"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "project_id": {
+            "type": "string",
+            "description": "Field project_id"
+          },
+          "project_name": {
+            "type": "string",
+            "description": "Field project_name"
+          },
+          "role": {
+            "type": "string",
+            "description": "Field role",
+            "enum": [
+              "user",
+              "assistant"
+            ]
+          },
+          "side": {
+            "type": "string",
+            "description": "Field side",
+            "enum": [
+              "question",
+              "answer"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "description": "Field text"
+          },
+          "thread_id": {
+            "type": "string",
+            "description": "Field thread_id"
+          },
+          "thread_title": {
+            "type": "string",
+            "description": "Field thread_title"
+          }
+        },
+        "required": [
+          "id",
+          "thread_id",
+          "project_id",
+          "project_name",
+          "thread_title",
+          "main",
+          "folder",
+          "path",
+          "role",
+          "excerpt",
+          "files",
+          "created_at"
+        ]
+      },
+      "BookmarksResponse": {
+        "type": "object",
+        "properties": {
+          "bookmarks": {
+            "type": "array",
+            "description": "Field bookmarks",
+            "items": {
+              "$ref": "#/components/schemas/Bookmark"
+            }
+          }
+        },
+        "required": [
+          "bookmarks"
+        ]
+      },
       "BrowseDirectoriesRequest": {
         "type": "object",
         "properties": {
@@ -5153,12 +5732,22 @@
             "type": "string",
             "description": "Field answer"
           },
+          "answer_id": {
+            "type": "string",
+            "description": "Field answer_id"
+          },
+          "question_id": {
+            "type": "string",
+            "description": "Field question_id"
+          },
           "synthetic": {
             "type": "boolean",
             "description": "Field synthetic"
           }
         },
         "required": [
+          "question_id",
+          "answer_id",
           "answer"
         ]
       },
@@ -5638,6 +6227,10 @@
             "type": "string",
             "description": "Field name"
           },
+          "new_group": {
+            "type": "boolean",
+            "description": "Field new_group"
+          },
           "path": {
             "type": "string",
             "description": "Field path"
@@ -6031,30 +6624,6 @@
           "effort"
         ]
       },
-      "Event": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Field data"
-          },
-          "project_id": {
-            "type": "string",
-            "description": "Field project_id"
-          },
-          "threads": {
-            "$ref": "#/components/schemas/ThreadCounts"
-          },
-          "type": {
-            "type": "string",
-            "description": "Field type"
-          }
-        },
-        "required": [
-          "type",
-          "project_id",
-          "data"
-        ]
-      },
       "EventsResponse": {
         "type": "object",
         "properties": {
@@ -6105,14 +6674,72 @@
           "patch"
         ]
       },
+      "ForkPreview": {
+        "type": "object",
+        "properties": {
+          "library_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field library_bytes"
+          },
+          "library_files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field library_files"
+          },
+          "memory_files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field memory_files"
+          },
+          "schedules": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field schedules"
+          }
+        },
+        "required": [
+          "library_files",
+          "library_bytes",
+          "memory_files",
+          "schedules"
+        ]
+      },
       "ForkProjectRequest": {
         "type": "object",
         "properties": {
+          "library": {
+            "type": "boolean",
+            "description": "Field library"
+          },
+          "memory": {
+            "type": "boolean",
+            "description": "Field memory"
+          },
           "name": {
             "type": "string",
             "description": "Field name"
+          },
+          "schedules": {
+            "type": "boolean",
+            "description": "Field schedules"
           }
         }
+      },
+      "ForkProjectResponse": {
+        "type": "object",
+        "properties": {
+          "library_copy": {
+            "$ref": "#/components/schemas/LibraryCopyStatus"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Project"
+          }
+        },
+        "required": [
+          "project",
+          "library_copy"
+        ]
       },
       "HandoffResponse": {
         "type": "object",
@@ -6241,6 +6868,206 @@
         },
         "required": [
           "ok"
+        ]
+      },
+      "LaunchModelTier": {
+        "type": "object",
+        "properties": {
+          "alias": {
+            "type": "string",
+            "description": "Field alias"
+          },
+          "model": {
+            "type": "string",
+            "description": "Field model"
+          },
+          "provider_model": {
+            "type": "string",
+            "description": "Field provider_model"
+          },
+          "provider_name": {
+            "type": "string",
+            "description": "Field provider_name"
+          }
+        },
+        "required": [
+          "alias",
+          "model"
+        ]
+      },
+      "LaunchModels": {
+        "type": "object",
+        "properties": {
+          "tiers": {
+            "type": "array",
+            "description": "Field tiers",
+            "items": {
+              "$ref": "#/components/schemas/LaunchModelTier"
+            }
+          },
+          "unified": {
+            "type": "boolean",
+            "description": "Field unified"
+          }
+        },
+        "required": [
+          "unified",
+          "tiers"
+        ]
+      },
+      "LaunchProfile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "LaunchProfilesResponse": {
+        "type": "object",
+        "properties": {
+          "profiles": {
+            "type": "array",
+            "description": "Field profiles",
+            "items": {
+              "$ref": "#/components/schemas/LaunchProfile"
+            }
+          }
+        },
+        "required": [
+          "profiles"
+        ]
+      },
+      "LaunchQuota": {
+        "type": "object",
+        "properties": {
+          "balance": {
+            "type": "boolean",
+            "description": "Field balance"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field fetched_at"
+          },
+          "freshness": {
+            "type": "string",
+            "description": "Field freshness",
+            "example": "fresh"
+          },
+          "limit_reached": {
+            "type": "boolean",
+            "description": "Field limit_reached"
+          },
+          "resets_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field resets_at"
+          },
+          "text": {
+            "type": "string",
+            "description": "Field text"
+          },
+          "type": {
+            "type": "string",
+            "description": "Field type"
+          },
+          "used_percent": {
+            "type": "number",
+            "format": "double",
+            "description": "Field used_percent"
+          }
+        },
+        "required": [
+          "type",
+          "balance",
+          "text",
+          "used_percent",
+          "limit_reached"
+        ]
+      },
+      "LaunchRoute": {
+        "type": "object",
+        "properties": {
+          "provider_model": {
+            "type": "string",
+            "description": "Field provider_model"
+          },
+          "provider_name": {
+            "type": "string",
+            "description": "Field provider_name"
+          },
+          "quota": {
+            "type": "array",
+            "description": "Field quota",
+            "items": {
+              "$ref": "#/components/schemas/LaunchQuota"
+            }
+          },
+          "requested_model": {
+            "type": "string",
+            "description": "Field requested_model"
+          },
+          "scenario": {
+            "type": "string",
+            "description": "Field scenario"
+          }
+        },
+        "required": [
+          "quota"
+        ]
+      },
+      "LibraryCopyStatus": {
+        "type": "object",
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field bytes"
+          },
+          "bytes_total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field bytes_total"
+          },
+          "error": {
+            "type": "string",
+            "description": "Field error"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field files"
+          },
+          "files_total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field files_total"
+          },
+          "source_project_id": {
+            "type": "string",
+            "description": "Field source_project_id"
+          },
+          "state": {
+            "type": "string",
+            "description": "Field state"
+          }
+        },
+        "required": [
+          "state",
+          "files",
+          "files_total",
+          "bytes",
+          "bytes_total"
         ]
       },
       "LibraryEntry": {
@@ -6519,6 +7346,14 @@
       "LoadLocalSessionRequest": {
         "type": "object",
         "properties": {
+          "dir": {
+            "type": "string",
+            "description": "Field dir"
+          },
+          "force": {
+            "type": "boolean",
+            "description": "Field force"
+          },
           "session_id": {
             "type": "string",
             "description": "Field session_id"
@@ -6528,18 +7363,69 @@
           "session_id"
         ]
       },
+      "LocalSession": {
+        "type": "object",
+        "properties": {
+          "live": {
+            "type": "boolean",
+            "description": "Field live"
+          },
+          "pid": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field pid"
+          },
+          "session_id": {
+            "type": "string",
+            "description": "Field session_id"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field started_at"
+          },
+          "thread_id": {
+            "type": "string",
+            "description": "Field thread_id"
+          },
+          "thread_project_id": {
+            "type": "string",
+            "description": "Field thread_project_id"
+          },
+          "title": {
+            "type": "string",
+            "description": "Field title"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field updated_at"
+          }
+        },
+        "required": [
+          "session_id",
+          "title",
+          "started_at",
+          "updated_at"
+        ]
+      },
       "LocalSessionsResponse": {
         "type": "object",
         "properties": {
+          "dir": {
+            "type": "string",
+            "description": "Field dir"
+          },
           "sessions": {
             "type": "array",
             "description": "Field sessions",
             "items": {
-              "$ref": "#/components/schemas/SessionMetadata"
+              "$ref": "#/components/schemas/LocalSession"
             }
           }
         },
         "required": [
+          "dir",
           "sessions"
         ]
       },
@@ -8155,89 +9041,6 @@
           "content"
         ]
       },
-      "SessionMetadata": {
-        "type": "object",
-        "properties": {
-          "cache_read_tokens": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Field cache_read_tokens"
-          },
-          "duration_ms": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Field duration_ms"
-          },
-          "end_time": {
-            "type": "string",
-            "format": "date-time",
-            "description": "Field end_time"
-          },
-          "error": {
-            "type": "string",
-            "description": "Field error"
-          },
-          "first_message": {
-            "type": "string",
-            "description": "Field first_message"
-          },
-          "input_tokens": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Field input_tokens"
-          },
-          "last_assistant_message": {
-            "type": "string",
-            "description": "Field last_assistant_message"
-          },
-          "last_result": {
-            "type": "string",
-            "description": "Field last_result"
-          },
-          "last_user_message": {
-            "type": "string",
-            "description": "Field last_user_message"
-          },
-          "num_turns": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Field num_turns"
-          },
-          "output_tokens": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Field output_tokens"
-          },
-          "project_path": {
-            "type": "string",
-            "description": "Field project_path"
-          },
-          "session_id": {
-            "type": "string",
-            "description": "Field session_id"
-          },
-          "start_time": {
-            "type": "string",
-            "format": "date-time",
-            "description": "Field start_time"
-          },
-          "status": {
-            "type": "string",
-            "description": "Field status"
-          },
-          "total_cost_usd": {
-            "type": "number",
-            "format": "double",
-            "description": "Field total_cost_usd"
-          }
-        },
-        "required": [
-          "session_id",
-          "project_path",
-          "status",
-          "start_time"
-        ]
-      },
       "SetCommandsRequest": {
         "type": "object",
         "properties": {
@@ -8649,6 +9452,10 @@
             "type": "string",
             "description": "Field id"
           },
+          "imported_from": {
+            "type": "string",
+            "description": "Field imported_from"
+          },
           "input_tokens": {
             "type": "integer",
             "format": "int64",
@@ -8708,6 +9515,11 @@
           "permission_mode": {
             "type": "string",
             "description": "Field permission_mode"
+          },
+          "pinned_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field pinned_at"
           },
           "profile": {
             "type": "string",
@@ -9110,6 +9922,29 @@
           "refreshed_at",
           "attempted_at",
           "created_at"
+        ]
+      },
+      "ThreadModelReset": {
+        "type": "object",
+        "properties": {
+          "affected": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field affected"
+          },
+          "model": {
+            "type": "string",
+            "description": "Field model"
+          },
+          "profile": {
+            "type": "string",
+            "description": "Field profile"
+          }
+        },
+        "required": [
+          "affected",
+          "profile",
+          "model"
         ]
       },
       "ThreadQueue": {

@@ -1,7 +1,7 @@
 import { Add } from '../icons';
 import { Box, Button, Stack, Typography } from '@mui/material';
 import { type ReactNode } from 'react';
-import { radius } from '@tingly/ui/theme/radius';
+import { radius } from '../theme/radius';
 
 interface EmptyStateAction {
     label: ReactNode;

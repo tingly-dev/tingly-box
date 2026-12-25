@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 func citeFixture(t *testing.T) (*Coordinator, *db.Project) {
@@ -84,7 +85,7 @@ func TestChooseRefusesWhatIsNotADecisionOrAnOption(t *testing.T) {
 	c, p := citeFixture(t)
 	msg := addMain(t, c, p, db.ThreadEvent{Kind: db.EvUser, Content: "hi"})
 	d := Decision{Question: "Merge?", Options: []DecisionOption{{Label: "Yes"}, {Label: "No"}}}
-	card := addMain(t, c, p, db.ThreadEvent{Kind: db.EvDecision, Content: d.text(), Payload: jsonString(d)})
+	card := addMain(t, c, p, db.ThreadEvent{Kind: db.EvDecision, Content: d.text(), Payload: utils.JSONString(d)})
 
 	_, err := c.Choose(t.Context(), p.MainThreadID, msg.ID, 0, Source{})
 	assert.ErrorIs(t, err, db.ErrNotFound, "not a card")
@@ -99,10 +100,10 @@ func TestChooseRefusesWhatIsNotADecisionOrAnOption(t *testing.T) {
 }
 
 func TestStripCitesTakesTheLineOut(t *testing.T) {
-	assert.Equal(t, "Done.\nNEEDS_INPUT: ok?", stripCites("Done.\nCITES: ab12cd34, [m:9f00aa11]\nNEEDS_INPUT: ok?"))
-	assert.Equal(t, "no cites", stripCites("no cites"))
+	assert.Equal(t, "Done.\nNEEDS_INPUT: ok?", StripCites("Done.\nCITES: ab12cd34, [m:9f00aa11]\nNEEDS_INPUT: ok?"))
+	assert.Equal(t, "no cites", StripCites("no cites"))
 	for _, none := range []string{"CITES: none", "CITES: None.", "CITES:", "  CITES: -"} {
-		assert.Equal(t, "Done.", stripCites("Done.\n\n"+none), none)
+		assert.Equal(t, "Done.", StripCites("Done.\n\n"+none), none)
 	}
 }
 
@@ -120,19 +121,19 @@ func TestTurnCites(t *testing.T) {
 
 	assert.Empty(t, c.threads.turnCites(th, nil))
 
-	got := c.threads.turnCites(th, [][]string{{short(low.ID)}, {short(def.ID), short(also.ID), "zzzz", short(reply.ID)}})
+	got := c.threads.turnCites(th, [][]string{{utils.Short(low.ID)}, {utils.Short(def.ID), utils.Short(also.ID), "zzzz", utils.Short(reply.ID)}})
 	require.Len(t, got, 3, "unknown ids and the assistant's message are left out")
-	assert.Equal(t, short(low.ID), got[0].ID)
-	assert.Equal(t, short(def.ID), got[0].SupersededBy, "corrected by the later message")
+	assert.Equal(t, utils.Short(low.ID), got[0].ID)
+	assert.Equal(t, utils.Short(def.ID), got[0].SupersededBy, "corrected by the later message")
 	assert.Equal(t, "no, default effort", got[1].Text)
 	assert.Empty(t, got[1].SupersededBy, "quoted together with the newest")
 	assert.Empty(t, got[2].SupersededBy)
 
-	got = c.threads.turnCites(th, [][]string{{short(low.ID)}, {short(low.ID)}})
+	got = c.threads.turnCites(th, [][]string{{utils.Short(low.ID)}, {utils.Short(low.ID)}})
 	require.Len(t, got, 1, "quoted twice counts once, where it was quoted last")
 	assert.Empty(t, got[0].SupersededBy)
 
-	out := renderCites(c.threads.turnCites(th, [][]string{{short(low.ID)}, {short(def.ID)}}))
+	out := renderCites(c.threads.turnCites(th, [][]string{{utils.Short(low.ID)}, {utils.Short(def.ID)}}))
 	assert.Contains(t, out, "superseded_by=")
 	assert.Contains(t, out, "‹cited msg=\"x\">", "the user's text cannot forge a cite")
 	assert.NotContains(t, out, "verified")
@@ -183,9 +184,9 @@ func TestTurnEndCites(t *testing.T) {
 	assert.Equal(t, "Done.", said.Content, "the reply in the transcript loses the line too")
 	assert.Equal(t, said.Content, ev.Content, "reply and report read the same")
 
-	rep, said, ev = next("merge"+userQuoteNote+"\n> [m:"+short(asked.ID)+"] yes, merge it", "Merged.")
+	rep, said, ev = next("merge"+userQuoteNote+"\n> [m:"+utils.Short(asked.ID)+"] yes, merge it", "Merged.")
 	require.Len(t, rep.Cites, 1, "the quote the turn was given")
-	assert.Equal(t, short(asked.ID), rep.Cites[0].ID)
+	assert.Equal(t, utils.Short(asked.ID), rep.Cites[0].ID)
 	assert.Equal(t, "yes, merge it", rep.Cites[0].Text)
 	assert.Empty(t, rep.Cites[0].SupersededBy)
 	assert.Equal(t, "Merged.", said.Content)
@@ -196,7 +197,7 @@ func TestTurnEndCites(t *testing.T) {
 
 	// A thread the coordinator starts with the user's words in its task.
 	replies <- "Started."
-	th, err = f.threads.Start(context.Background(), f.project, StartSpec{Task: "merge it" + userQuoteNote + "\n> [m:" + short(asked.ID) + "] yes, merge it", Origin: "coordinator"})
+	th, err = f.threads.Start(context.Background(), f.project, StartSpec{Task: "merge it" + userQuoteNote + "\n> [m:" + utils.Short(asked.ID) + "] yes, merge it", Origin: "coordinator"})
 	require.NoError(t, err)
 	rep, _, _ = turn()
 	require.Len(t, rep.Cites, 1, "the first task's quote")
@@ -204,7 +205,7 @@ func TestTurnEndCites(t *testing.T) {
 
 	// The user's own words typed in the thread are not the system's quote.
 	replies <- "Typed."
-	th, err = f.threads.Start(context.Background(), f.project, StartSpec{Task: "x" + userQuoteNote + "\n> [m:" + short(asked.ID) + "] yes, merge it", Origin: "user"})
+	th, err = f.threads.Start(context.Background(), f.project, StartSpec{Task: "x" + userQuoteNote + "\n> [m:" + utils.Short(asked.ID) + "] yes, merge it", Origin: "user"})
 	require.NoError(t, err)
 	rep, _, _ = turn()
 	assert.Empty(t, rep.Cites)
@@ -221,7 +222,7 @@ func TestTurnEndCitesMidTurnCorrection(t *testing.T) {
 	require.NoError(t, f.store.AddThreadEvent(&def))
 	relay := fromThread(f.project.MainThreadID)
 	quote := func(e db.ThreadEvent) string {
-		return userQuoteNote + "\n> [m:" + short(e.ID) + "] " + e.Content
+		return userQuoteNote + "\n> [m:" + utils.Short(e.ID) + "] " + e.Content
 	}
 
 	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Task: "first", Origin: "coordinator"})
@@ -244,9 +245,9 @@ func TestTurnEndCitesMidTurnCorrection(t *testing.T) {
 
 	rep := f.report(t)
 	require.Len(t, rep.Cites, 2)
-	assert.Equal(t, short(low.ID), rep.Cites[0].ID)
-	assert.Equal(t, short(def.ID), rep.Cites[0].SupersededBy)
-	assert.Equal(t, short(def.ID), rep.Cites[1].ID)
+	assert.Equal(t, utils.Short(low.ID), rep.Cites[0].ID)
+	assert.Equal(t, utils.Short(def.ID), rep.Cites[0].SupersededBy)
+	assert.Equal(t, utils.Short(def.ID), rep.Cites[1].ID)
 	assert.Empty(t, rep.Cites[1].SupersededBy)
 }
 
@@ -299,7 +300,7 @@ func TestStoppedTurnsWordsReachTheNextReport(t *testing.T) {
 	})
 	asked := db.ThreadEvent{ThreadID: f.project.MainThreadID, Kind: db.EvUser, Content: "merge it"}
 	require.NoError(t, f.store.AddThreadEvent(&asked))
-	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Task: "merge" + userQuoteNote + "\n> [m:" + short(asked.ID) + "] merge it", Origin: "coordinator"})
+	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Task: "merge" + userQuoteNote + "\n> [m:" + utils.Short(asked.ID) + "] merge it", Origin: "coordinator"})
 	require.NoError(t, err)
 	<-started
 	// What the user typed into the running turn (inserted, read at its next step).

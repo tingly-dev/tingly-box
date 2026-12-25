@@ -80,6 +80,9 @@ func BootForTest(t *testing.T, manager *imbot.Manager, setting bot.BotSetting, o
 	if opt.Router != nil {
 		handler.SetProjectRouter(opt.Router)
 	}
+	// Gather windows short enough that a test's message is delivered at once;
+	// the gathering tests set their own.
+	handler.SetInboundWindows(20*time.Millisecond, 50*time.Millisecond, 2*time.Second)
 
 	manager.OnMessage(handler.HandleMessage)
 

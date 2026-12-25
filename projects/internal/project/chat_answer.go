@@ -94,9 +94,27 @@ func requestText(e db.ThreadEvent, p requestPayload) string {
 }
 
 // approvalBody is what an approval asks for; with buttons it is the whole
-// prompt.
+// prompt. It is never shortened: the person approving sees the whole command
+// and every argument, since the summary (e.Content, describeTool) keeps only a
+// first line. A Bash command that its summary already shows whole keeps the
+// one-line form.
 func approvalBody(e db.ThreadEvent, p requestPayload) string {
-	body := msgcat.Text(msgcat.KeyRelayApprovePrefix, e.Content)
+	var body string
+	command, _ := p.Input["command"].(string)
+	command = strings.TrimSpace(command)
+	switch {
+	case p.Tool == "Bash" && command != "":
+		if e.Content == msgcat.Text(msgcat.KeyRelayToolRun, command) && !strings.Contains(command, "`") {
+			body = msgcat.Text(msgcat.KeyRelayApprovePrefix, e.Content)
+		} else {
+			body = msgcat.Text(msgcat.KeyRelayApproveCommand, interaction.CodeBlock(command))
+		}
+	default:
+		body = msgcat.Text(msgcat.KeyRelayApprovePrefix, e.Content)
+		if args := strings.TrimRight(interaction.ToolInputText(p.Input), "\n"); args != "" {
+			body += "\n" + args
+		}
+	}
 	if reason := strings.TrimSpace(p.Reason); reason != "" {
 		body += "\n" + reason
 	}

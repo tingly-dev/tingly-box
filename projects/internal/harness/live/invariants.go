@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // Invariants are read from the server after every step of a journey and at
@@ -116,7 +117,7 @@ func (v *invariants) check(ctx context.Context, p *projects, after string) {
 			continue
 		}
 		if strings.TrimSpace(e.Content) == "" {
-			v.fail(after, "report.not-empty", "the coordinator got an empty thread update (thread %s)", short(pl.ThreadID))
+			v.fail(after, "report.not-empty", "the coordinator got an empty thread update (thread %s)", utils.Short(pl.ThreadID))
 		}
 		if pl.ThreadID != "" {
 			updates[pl.ThreadID]++
@@ -129,14 +130,7 @@ func (v *invariants) check(ctx context.Context, p *projects, after string) {
 	sort.Strings(ids)
 	for _, id := range ids {
 		if n := updates[id]; n > reports[id] {
-			v.fail(after, "report.once", "the coordinator got %d updates about thread %s, which made %d reports", n, short(id), reports[id])
+			v.fail(after, "report.once", "the coordinator got %d updates about thread %s, which made %d reports", n, utils.Short(id), reports[id])
 		}
 	}
-}
-
-func short(id string) string {
-	if len(id) > 8 {
-		return id[:8]
-	}
-	return id
 }

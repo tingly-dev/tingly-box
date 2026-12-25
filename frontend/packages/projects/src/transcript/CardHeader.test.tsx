@@ -1,6 +1,6 @@
 import {cleanup, render, screen, within} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {PendingRequestCard, TranscriptHostProvider} from './index';
+import {PendingRequestCard, TranscriptHostProvider} from '.';
 import {cardTimeLabel} from './CardHeader';
 import type {TranscriptBlock} from './model';
 

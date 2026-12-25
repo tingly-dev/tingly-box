@@ -303,15 +303,17 @@ describe('working line', () => {
         expect(line).toHaveTextContent('1m 5s');
     });
 
-    it('keeps a line in concise mode for a live turn, a waiting request and background tasks', () => {
+    it('hides lifecycle lines in concise mode for live turns, waiting requests and background tasks', () => {
         renderEntries([msg({role: 'user', content: 'go', timestamp: '2026-10-04T00:00:00Z'})], {working: true, detail: 'concise'});
-        expect(document.querySelector('[data-working]')).not.toBeNull();
+        expect(document.querySelector('[data-working]')).toBeNull();
         cleanup();
         renderEntries([msg({kind: 'approval_request', content: 'Bash', request_id: 'r1', payload: {command: 'ls'}})], {pending: 'r1', working: true, detail: 'concise'});
-        expect(screen.getByRole('status')).toHaveTextContent('Waiting for your reply');
+        expect(document.querySelector('[data-working]')).toBeNull();
+        expect(screen.getByRole('button', {name: 'Allow'})).toBeInTheDocument();
         cleanup();
         render(<Transcript blocks={buildTranscript([msg({role: 'assistant', content: 'done'})])} working={false} backgroundTasks={2} detail="concise" onRespond={respondNever} drafts={drafts}/>);
-        expect(screen.getByRole('status')).toHaveTextContent('2 background tasks running');
+        expect(document.querySelector('[data-working]')).toBeNull();
+        expect(screen.getByText('done')).toBeInTheDocument();
     });
 
     it('gives way to the card a request waits on', () => {
@@ -540,6 +542,45 @@ describe('message detail', () => {
         view.rerender(<Transcript blocks={blocks} detail="detailed" expandAll working={false} onRespond={respondNever}/>);
         expect(screen.getByText('Bash')).toBeInTheDocument();
         expect(screen.getByText('tool-output')).toBeInTheDocument();
+    });
+
+    it('hides lifecycle notes and successful commands but preserves errors across mode switches', () => {
+        const blocks = buildTranscript([
+            msg({role: 'user', content: 'Continue please'}),
+            msg({kind: 'system', content: 'Stopped.'}),
+            msg({kind: 'thinking', content: 'Internal thought'}),
+            msg({kind: 'command', content: '', payload: {name: 'clear', state: 'ok'}}),
+            msg({kind: 'command', content: '', payload: {name: 'compact', state: 'failed', reason: 'compaction error'}}),
+            msg({kind: 'error', content: 'Connection failed'}),
+            msg({role: 'assistant', content: 'Please try again'}),
+        ]);
+        const original = JSON.stringify(blocks);
+        const view = render(<Transcript blocks={blocks} detail="concise" expandAll working onRespond={respondNever}/>);
+        expect(screen.getByText('Continue please')).toBeInTheDocument();
+        expect(screen.getByText('Please try again')).toBeInTheDocument();
+        expect(screen.getByText('Connection failed')).toBeInTheDocument();
+        expect(screen.getByText(/Could not compact/)).toBeInTheDocument();
+        expect(screen.queryByText('Stopped.')).toBeNull();
+        expect(screen.queryByText('Internal thought')).toBeNull();
+        expect(screen.queryByText('New session started')).toBeNull();
+        expect(document.querySelector('[data-working]')).toBeNull();
+        expect(JSON.stringify(blocks)).toBe(original);
+        view.rerender(<Transcript blocks={blocks} detail="detailed" expandAll working onRespond={respondNever}/>);
+        expect(screen.getByText('Stopped.')).toBeInTheDocument();
+        expect(screen.getByText('Internal thought')).toBeInTheDocument();
+        expect(screen.getByText('New session started')).toBeInTheDocument();
+        expect(document.querySelector('[data-working]')).not.toBeNull();
+    });
+
+    it('hides subagent background and lifecycle metadata while keeping its report', () => {
+        const blocks: TranscriptBlock[] = [{type: 'agent', call: {type: 'tool', id: 'agent', name: 'Agent', input: {description: 'Check files'}, isError: false}, children: [], task: {status: 'completed', background: true, summary: 'Files checked'}}];
+        const view = render(<Transcript blocks={blocks} detail="concise" expandAll working={false} onRespond={respondNever}/>);
+        expect(screen.getByText('Files checked')).toBeInTheDocument();
+        expect(screen.queryByText('background')).toBeNull();
+        expect(screen.queryByTitle('done')).toBeNull();
+        view.rerender(<Transcript blocks={blocks} detail="detailed" expandAll working={false} onRespond={respondNever}/>);
+        expect(screen.getByText('background')).toBeInTheDocument();
+        expect(screen.getByTitle('done')).toBeInTheDocument();
     });
 
     it('keeps permission decisions operable and prevents resubmission across detail switches', async () => {

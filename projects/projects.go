@@ -1,8 +1,8 @@
 // Package projects embeds Projects in another Go server, such as Tingly Box.
 //
 // The host builds an App with its own model access (Host), mounts the routes
-// on one of its swagger groups and starts the runtime. Everything under
-// /projects and /threads is served the same way the standalone tingly-project binary
+// on one of its swagger groups and starts the runtime. Every route under
+// /api/v1/projects is served the same way the standalone tingly-project binary
 // serves it, so the web UI talks to either one unchanged.
 //
 // The dependency runs one way: the host imports this package; this module
@@ -30,6 +30,12 @@ import (
 
 // DirectoryAuthenticatedKey may be set only after the host has authenticated the request.
 const DirectoryAuthenticatedKey = projectmod.DirectoryAuthenticatedKey
+
+const RemoteEventsKey = projectmod.RemoteEventsKey
+
+type RemoteEvents = projectmod.RemoteEvents
+type EventFrame = projectmod.EventFrame
+type EventWatch = projectmod.EventWatch
 
 // Host is what Projects needs from the server embedding it. The coordinator
 // and threads are Claude Code sessions; the host decides where they reach
@@ -66,11 +72,25 @@ type (
 	// ChannelFile is a file a chat sent with a message.
 	ChannelFile = project.ChannelFile
 	// CommandSource lets a host supply config-defined composer commands
-	// (custom slash commands); see .design/custom-composer-commands.md.
+	// (custom slash commands); see the repo root .design/custom-composer-commands.md.
 	CommandSource = project.CommandSource
 	// CustomCommand is one config-defined composer command.
 	CustomCommand = project.CustomCommand
+	// ProfileSource serves Projects' profile API (launch profiles, their
+	// model tiers, a session's route and quota); without it Projects offers
+	// no profiles.
+	ProfileSource = project.ProfileSource
+	// LaunchProfile, LaunchModels, LaunchModelTier, LaunchRoute and LaunchQuota
+	// are its answers.
+	LaunchProfile   = project.LaunchProfile
+	LaunchModels    = project.LaunchModels
+	LaunchModelTier = project.LaunchModelTier
+	LaunchRoute     = project.LaunchRoute
+	LaunchQuota     = project.LaunchQuota
 )
+
+// ErrProfileNotFound is a ProfileSource's answer for an unknown profile.
+var ErrProfileNotFound = project.ErrProfileNotFound
 
 // DefaultDataDir is where Projects keeps its data when the host does not say
 // otherwise: $TINGLY_PROJECT_HOME, else ~/.tingly-project. It is deliberately
@@ -140,8 +160,9 @@ func New(opts Options) (*App, error) {
 }
 
 // Register mounts every Projects route on api, the host's /api/v1 group
-// (behind whatever authentication the host applies to it). All paths start
-// with /projects or /threads.
+// (behind whatever authentication the host applies to it). Every path in the
+// spec starts with /projects; the old /threads paths are still mounted,
+// outside the spec, for one release.
 func (a *App) Register(api *swagger.RouteGroup) {
 	module.Mount(&module.Routes{API: api}, a.mods...)
 }

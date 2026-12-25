@@ -17,13 +17,16 @@ export interface ConfigTab {
     actions?: ReactNode;
 }
 
-interface ConfigRowProps {
+interface TabbedRowProps {
     /** Tabs configuration (single tab = single row, multiple tabs = | separated) */
     tabs: ConfigTab[];
     /** Currently active tab key */
     activeTab: TabKey;
     /** Callback when tab changes */
     onTabChange: (tabKey: TabKey) => void;
+}
+
+type ConfigRowProps = (Omit<ConfigTab, 'key'> | TabbedRowProps) & {
     /** Maximum width of the row (default: responsive - no fixed limit) */
     maxWidth?: number | 'responsive';
 }
@@ -35,7 +38,7 @@ interface ConfigRowProps {
 const TabButton: React.FC<{
     label: string;
     isActive: boolean;
-    onClick: () => void;
+    onClick?: () => void;
 }> = ({label, isActive, onClick}) => {
     const phone = usePhoneShell();
     return (
@@ -45,21 +48,17 @@ const TabButton: React.FC<{
                 px: 1.5,
                 py: 0.5,
                 fontSize: fontSizes.md,
-                // Keep fontWeight fixed so the label's rendered width never
-                // changes on selection — toggling font-weight here shifts every
-                // tab/separator to its right. Fake the bold via text-shadow
-                // instead, which affects stroke, not glyph metrics.
-                fontWeight: 500,
+                lineHeight: 1.5,
+                fontWeight: 600,
                 ...(phone && {whiteSpace: 'nowrap'}),
                 color: isActive ? 'text.primary' : 'text.secondary',
-                textShadow: isActive ? '0 0 0.4px currentColor, 0 0 0.4px currentColor' : 'none',
-                cursor: 'pointer',
-                userSelect: 'none',
-                transition: 'all 0.15s ease-in-out',
-                '&:hover': {
-                    backgroundColor: 'action.hover',
+                ...(onClick && {
+                    cursor: 'pointer',
+                    userSelect: 'none',
                     borderRadius: radius.chip,
-                },
+                    transition: 'background-color 0.15s ease-in-out',
+                    '&:hover': {backgroundColor: 'action.hover'},
+                }),
             }}
         >
             {label}
@@ -73,26 +72,13 @@ const TabButton: React.FC<{
 
 /**
  * Unified configuration row component.
- * All rows use tab mode - single tab shows just content, multiple tabs show | separator.
- *
- * Single tab example:
- * ┌──────────────────────────────────────────────────────┐
- * │ Label    Content (flex: 1)           Actions         │
- * └──────────────────────────────────────────────────────┘
- *
- * Multiple tabs example:
- * ┌─────────────────────────────────────────────────────────┐
- * │ Tab A | Tab B    Content (flex: 1)           Actions     │
- * └─────────────────────────────────────────────────────────┘
+ * Pass label, content and optional actions directly for a static row.
+ * Only rows with switchable views need tabs and a selection handler.
  */
-export const ConfigRow: React.FC<ConfigRowProps> = ({
-                                                        tabs,
-                                                        activeTab,
-                                                        onTabChange,
-                                                        maxWidth = 'responsive',
-                                                    }) => {
-    // Get current tab data
-    const currentTab = tabs.find(t => t.key === activeTab) || tabs[0];
+export const ConfigRow: React.FC<ConfigRowProps> = (props) => {
+    const { maxWidth = 'responsive' } = props;
+    const tabs = 'tabs' in props ? props.tabs : [{ key: 'single', ...props }];
+    const currentTab = 'tabs' in props ? tabs.find(t => t.key === props.activeTab) ?? tabs[0] : tabs[0];
     const phone = usePhoneShell();
 
     // Build left side: tabs with | separator
@@ -102,11 +88,11 @@ export const ConfigRow: React.FC<ConfigRowProps> = ({
                 <React.Fragment key={tab.key}>
                     <TabButton
                         label={tab.label}
-                        isActive={activeTab === tab.key}
-                        onClick={() => onTabChange(tab.key)}
+                        isActive={currentTab === tab}
+                        onClick={'tabs' in props && tabs.length > 1 ? () => props.onTabChange(tab.key) : undefined}
                     />
                     {index < tabs.length - 1 && (
-                        <Typography sx={{fontSize: '0.8125'}}>|</Typography>
+                        <Typography sx={{fontSize: fontSizes.md}}>|</Typography>
                     )}
                 </React.Fragment>
             ))}
@@ -125,7 +111,7 @@ export const ConfigRow: React.FC<ConfigRowProps> = ({
     // value gets the full width below, wrapped instead of cut to "http://l…".
     if (phone) {
         return (
-            <Box sx={{display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center', columnGap: 1, width: '100%'}}>
+            <Box className="config-row" sx={{display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center', columnGap: 1, width: '100%'}}>
                 <Box sx={{minWidth: 0}}>{leftContent}</Box>
                 {currentTab?.actions ? (
                     <Stack direction="row" spacing={0.5} sx={{justifySelf: 'end', alignItems: 'center'}}>
@@ -147,6 +133,7 @@ export const ConfigRow: React.FC<ConfigRowProps> = ({
 
     return (
         <Box
+            className="config-row"
             sx={{
                 display: 'grid',
                 alignItems: 'center',

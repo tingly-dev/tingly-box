@@ -1,7 +1,6 @@
 package server
 
 import (
-	"bufio"
 	"net/http"
 	"strings"
 	"testing"
@@ -115,38 +114,19 @@ func TestPausedFolderRefusesANewThread(t *testing.T) {
 // The sidebar's stream carries thread and project changes, not transcript
 // entries (tool results and payloads).
 func TestAllProjectsStreamOmitsThreadEvents(t *testing.T) {
-	store, c := newServer(t, quietAgents())
-	_ = store
-	resp, err := http.Get(c.base + "/projects/events")
-	require.NoError(t, err)
-	defer resp.Body.Close()
-	lines := make(chan string, 64)
-	go func() {
-		sc := bufio.NewScanner(resp.Body)
-		for sc.Scan() {
-			if strings.HasPrefix(sc.Text(), "data: ") {
-				lines <- sc.Text()
-			}
-		}
-		close(lines)
-	}()
+	_, c := newServer(t, quietAgents())
+	next := watchEvents(t, c.base, "")
 
 	var f db.Project
 	require.Equal(t, 200, c.do("POST", "/projects", map[string]any{"type": "folder", "path": t.TempDir()}, &f))
 	var th db.Thread
 	require.Equal(t, 201, c.do("POST", "/projects/"+f.ID+"/threads", map[string]any{"content": "hello"}, &th))
 
-	sawThread := false
-	deadline := time.After(5 * time.Second)
-	for !sawThread {
-		select {
-		case l := <-lines:
-			assert.NotContains(t, l, `"type":"thread_event"`)
-			if strings.Contains(l, `"type":"thread"`) {
-				sawThread = true
-			}
-		case <-deadline:
-			t.Fatal("no thread event on the all-projects stream")
+	for {
+		event := next()
+		assert.NotContains(t, event, `"type":"thread_event"`)
+		if strings.Contains(event, `"type":"thread"`) {
+			break
 		}
 	}
 	// Let the turn finish so its events (and writes) are done before cleanup.
@@ -157,13 +137,13 @@ func TestAllProjectsStreamOmitsThreadEvents(t *testing.T) {
 		c.do("GET", "/projects/threads/"+th.ID, nil, &d)
 		return d.Thread.Status == db.ThreadIdle
 	}, 5*time.Second, 20*time.Millisecond)
-drain:
+	// A rename marks the end of the events to inspect.
+	require.Equal(t, 200, c.do("PATCH", "/projects/"+f.ID, map[string]any{"name": "AfterTurn"}, nil))
 	for {
-		select {
-		case l := <-lines:
-			assert.NotContains(t, l, `"type":"thread_event"`)
-		case <-time.After(200 * time.Millisecond):
-			break drain
+		event := next()
+		assert.NotContains(t, event, `"type":"thread_event"`)
+		if strings.Contains(event, "AfterTurn") {
+			break
 		}
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -66,7 +67,7 @@ func TestHandler_CreateListAndMoveTeamToken(t *testing.T) {
 		t.Fatalf("team A list = %d %+v", listA.Code, listResponse)
 	}
 
-	moved := sharingRequest(router, http.MethodPut, "/tokens/"+createResponse.TokenID+"/team", `{"team_id":"`+teamB.ID+`"}`)
+	moved := sharingRequest(router, http.MethodPut, "/tokens/"+createResponse.Token+"/team", `{"team_id":"`+teamB.ID+`"}`)
 	if moved.Code != http.StatusOK {
 		t.Fatalf("move status = %d: %s", moved.Code, moved.Body.String())
 	}
@@ -89,7 +90,7 @@ func TestHandler_CreateListAndMoveTeamToken(t *testing.T) {
 	if err := manager.Team().SetEnabled(teamA.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	rejected := sharingRequest(router, http.MethodPut, "/tokens/"+createResponse.TokenID+"/team", `{"team_id":"`+teamA.ID+`"}`)
+	rejected := sharingRequest(router, http.MethodPut, "/tokens/"+createResponse.Token+"/team", `{"team_id":"`+teamA.ID+`"}`)
 	if rejected.Code != http.StatusConflict {
 		t.Fatalf("move to disabled team status = %d: %s", rejected.Code, rejected.Body.String())
 	}
@@ -121,7 +122,7 @@ func TestHandler_PermissionsArePerAccount(t *testing.T) {
 	first := create("First")
 	second := create("Second")
 
-	granted := sharingRequest(router, http.MethodPut, "/tokens/"+first.TokenID+"/permissions/quota.read", "")
+	granted := sharingRequest(router, http.MethodPut, "/tokens/"+first.Token+"/permissions/quota.read", "")
 	if granted.Code != http.StatusOK {
 		t.Fatalf("grant status = %d: %s", granted.Code, granted.Body.String())
 	}
@@ -137,18 +138,22 @@ func TestHandler_PermissionsArePerAccount(t *testing.T) {
 	if rec := sharingRequest(router, http.MethodGet, "/tokens", ""); rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &list) != nil {
 		t.Fatalf("list: %d %s", rec.Code, rec.Body.String())
 	}
+	// Lists name keys by key_id and show a hint, never the key string (.design/team.md §14).
+	if raw, _ := json.Marshal(list); strings.Contains(string(raw), first.Token) || strings.Contains(string(raw), "token_id") {
+		t.Fatalf("list carries a key string: %s", raw)
+	}
 	byID := map[string]APITokenInfo{}
 	for _, token := range list.Tokens {
-		byID[token.TokenID] = token
+		byID[token.KeyID] = token
 	}
-	if len(byID[first.TokenID].Permissions) != 1 {
-		t.Fatalf("granted account permissions = %v", byID[first.TokenID].Permissions)
+	if len(byID[first.KeyID].Permissions) != 1 {
+		t.Fatalf("granted account permissions = %v", byID[first.KeyID].Permissions)
 	}
-	if len(byID[second.TokenID].Permissions) != 0 {
-		t.Fatalf("permission leaked to the other account: %v", byID[second.TokenID].Permissions)
+	if len(byID[second.KeyID].Permissions) != 0 {
+		t.Fatalf("permission leaked to the other account: %v", byID[second.KeyID].Permissions)
 	}
 
-	revoked := sharingRequest(router, http.MethodDelete, "/tokens/"+first.TokenID+"/permissions/quota.read", "")
+	revoked := sharingRequest(router, http.MethodDelete, "/tokens/"+first.Token+"/permissions/quota.read", "")
 	if revoked.Code != http.StatusOK {
 		t.Fatalf("revoke status = %d: %s", revoked.Code, revoked.Body.String())
 	}
@@ -160,7 +165,7 @@ func TestHandler_PermissionsArePerAccount(t *testing.T) {
 		t.Fatalf("permissions after revoke = %v", afterRevoke.Permissions)
 	}
 
-	if got := sharingRequest(router, http.MethodPut, "/tokens/"+first.TokenID+"/permissions/not_a_permission", "").Code; got != http.StatusBadRequest {
+	if got := sharingRequest(router, http.MethodPut, "/tokens/"+first.Token+"/permissions/not_a_permission", "").Code; got != http.StatusBadRequest {
 		t.Fatalf("unknown permission status = %d, want 400", got)
 	}
 	if got := sharingRequest(router, http.MethodPut, "/tokens/missing/permissions/quota.read", "").Code; got != http.StatusNotFound {

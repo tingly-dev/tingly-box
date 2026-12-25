@@ -38,7 +38,9 @@ type Render struct {
 // (see Agent); nil leaves it off. render turns on linked pages.
 func New(root string, token func() string, agent sdk.AgentRunner, render Render) (*Workspace, error) {
 	h := &Workspace{key: rand.Text(), userToken: token}
-	opts := sdk.Options{ProjectsDir: root, BasePath: Prefix, Agent: agent}
+	// Git is what the editor's Commit and Stages run. The module decides
+	// which repository a project may use and keeps hooks off.
+	opts := sdk.Options{ProjectsDir: root, BasePath: Prefix, Agent: agent, Git: sdk.CommandGit()}
 	if render.Chrome != "" && render.Editor != "" {
 		opts.Pages = &Pages{chrome: render.Chrome, editor: render.Editor, w: h, slots: make(chan struct{}, 1)}
 	}

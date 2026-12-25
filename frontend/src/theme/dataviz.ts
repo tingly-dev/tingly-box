@@ -1,3 +1,5 @@
+import type { Theme } from '@mui/material/styles';
+
 // Sequential scales for activity heatmaps. These are data-encoding colours,
 // not UI chrome, so they stay theme-independent; they live here so
 // usage heatmaps (and their legends) read from one place.
@@ -14,3 +16,7 @@ export const chartCursorFill = 'rgba(0, 0, 0, 0.05)';
 
 // QR codes must stay black on white to scan, in every theme.
 export const qrColors = { background: '#ffffff', foreground: '#000000' } as const;
+
+// Quota bar colours: status tones come from theme/status (quotaTone/getStatusColor);
+// the unfilled track and "secondary" quota follow the palette too.
+export const getQuotaTrackColor = (theme: Theme) => theme.palette.action.hover;

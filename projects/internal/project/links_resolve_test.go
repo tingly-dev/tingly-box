@@ -12,6 +12,8 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/coordtest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 // With the setting off (the default) a conflict is the card's: recorded in
@@ -22,7 +24,7 @@ func TestConflictsStayOnTheCardWhenNotificationsAreOff(t *testing.T) {
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	f.setMerge(l.Number, "conflicts")
 
-	f.sweepAfter(linkInterval)
+	f.sweepAfter(links.LinkInterval)
 
 	notes := githubNotes(t, f, f.worker.ID)
 	require.Len(t, notes, 1)
@@ -37,7 +39,7 @@ func TestConflictsStayOnTheCardWhenNotificationsAreOff(t *testing.T) {
 
 	// Turned on later, a conflict that stays is not news: nothing is sent.
 	f.notifyConflicts(t, true)
-	f.sweepAfter(linkInterval)
+	f.sweepAfter(links.LinkInterval)
 	assert.Equal(t, 0, f.pending(t))
 }
 
@@ -54,23 +56,23 @@ func TestTheConflictCapSurvivesARestart(t *testing.T) {
 	f := eventsFixture(t)
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	f.setMerge(l.Number, "conflicts")
-	f.sweepAfter(linkInterval)
+	f.sweepAfter(links.LinkInterval)
 	require.Equal(t, 1, f.pending(t))
 	require.NotNil(t, f.link(t, l.Number).ConflictsToldAt)
 
 	f.setMerge(l.Number, "ready")
-	f.sweepAfter(linkInterval)
+	f.sweepAfter(links.LinkInterval)
 	f.restart()
 	f.setMerge(l.Number, "conflicts")
-	f.sweepAfter(linkInterval)
+	f.sweepAfter(links.LinkInterval)
 	assert.Equal(t, 1, f.pending(t), "within 30 minutes of the last event, across a restart")
 	assert.Len(t, githubNotes(t, f, f.worker.ID), 3, "entered, resolved, entered again: all recorded")
 
 	f.setMerge(l.Number, "ready")
-	f.sweepAfter(linkInterval)
-	f.advance(conflictWakeGap)
+	f.sweepAfter(links.LinkInterval)
+	f.advance(links.ConflictWakeGap)
 	f.setMerge(l.Number, "conflicts")
-	f.sweepAfter(linkInterval)
+	f.sweepAfter(links.LinkInterval)
 	assert.Equal(t, 2, f.pending(t), "a new entry after the gap is sent")
 }
 
@@ -79,11 +81,11 @@ func TestAToolRecordKeepsTheConflictStamp(t *testing.T) {
 	f := eventsFixture(t)
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	f.setMerge(l.Number, "conflicts")
-	f.sweepAfter(linkInterval)
+	f.sweepAfter(links.LinkInterval)
 	f.gh.mu.Lock()
 	it := f.gh.items[l.Number]
 	f.gh.mu.Unlock()
-	_, err := f.links.record(f.thread(t), GitHubRepo{Owner: "acme", Name: "widgets"}, db.LinkPR, db.LinkOpened, it)
+	_, err := f.links.Record(f.thread(t), github.Repo{Owner: "acme", Name: "widgets"}, db.LinkPR, db.LinkOpened, it)
 	require.NoError(t, err)
 	assert.NotNil(t, f.link(t, l.Number).ConflictsToldAt)
 }
@@ -101,7 +103,7 @@ func resolveFixture(t *testing.T, worker func(*enginetest.Turn) error) (*testFix
 	svc.SetGitHub(gh)
 	w := &db.Thread{ProjectID: f.project.ID, ParentID: f.project.MainThreadID, Agent: db.AgentClaudeCode, Title: "Fix export", Status: db.ThreadReady, Cwd: f.repo, SessionID: "fix-export"}
 	require.NoError(t, f.store.CreateThread(w))
-	it := gh.add(db.LinkPR, "Fix export", func(it *GitHubItem) { it.Head, it.Base, it.MergeState = "tp/x", "main", "conflicts" })
+	it := gh.add(db.LinkPR, "Fix export", func(it *github.Item) { it.Head, it.Base, it.MergeState = "tp/x", "main", "conflicts" })
 	k, err := f.store.UpsertThreadLink(w.ID, db.ThreadLink{Kind: db.LinkPR, Repo: "acme/widgets", Number: it.Number, Role: db.LinkOpened, State: db.LinkStateOpen, Head: "tp/x", Base: "main", MergeState: "conflicts"})
 	require.NoError(t, err)
 	return f, svc, gh, w, k
@@ -128,7 +130,7 @@ func TestResolveSendsTheUsersRequestAndTheReadingAfterTheTurnClearsIt(t *testing
 		mu.Lock()
 		prompt = turn.Prompt
 		mu.Unlock()
-		gh.set(number, func(it *GitHubItem) { it.MergeState = "ready" }) // the thread pushed
+		gh.set(number, func(it *github.Item) { it.MergeState = "ready" }) // the thread pushed
 		turn.Say("Merged main into tp/x, resolved, checks pass, pushed.", 1, 1)
 		return nil
 	})
@@ -142,12 +144,12 @@ func TestResolveSendsTheUsersRequestAndTheReadingAfterTheTurnClearsIt(t *testing
 	assert.Equal(t, "conflicts", got.MergeState, "still what GitHub last said: nothing read yet")
 
 	// The turn's end asked for a reading; it falls due a little later.
-	svc.Links.followUps(context.Background())
+	svc.Links.FollowUps(context.Background())
 	got, _ = f.store.FindThreadLink(w.ID, k.Repo, k.Number)
 	assert.Equal(t, "conflicts", got.MergeState, "not due yet")
-	clock := time.Now().Add(followUpAfter)
-	svc.Links.now = func() time.Time { return clock }
-	svc.Links.followUps(context.Background())
+	clock := time.Now().Add(links.FollowUpAfter)
+	svc.Links.Now = func() time.Time { return clock }
+	svc.Links.FollowUps(context.Background())
 	got, _ = f.store.FindThreadLink(w.ID, k.Repo, k.Number)
 	assert.Equal(t, "ready", got.MergeState, "the mark is gone with the conflict")
 
@@ -185,9 +187,9 @@ func TestResolveThatDidNotClearKeepsTheMarkAndCanBePressedAgain(t *testing.T) {
 	_, err := svc.ResolveConflicts(context.Background(), w.ID, k.Repo, k.Number)
 	require.NoError(t, err)
 	waitQuiet(t, f, svc, w.ID)
-	clock := time.Now().Add(followUpAfter)
-	svc.Links.now = func() time.Time { return clock }
-	svc.Links.followUps(context.Background())
+	clock := time.Now().Add(links.FollowUpAfter)
+	svc.Links.Now = func() time.Time { return clock }
+	svc.Links.FollowUps(context.Background())
 	got, err := f.store.FindThreadLink(w.ID, k.Repo, k.Number)
 	require.NoError(t, err)
 	assert.Equal(t, "conflicts", got.MergeState)
@@ -226,9 +228,9 @@ func TestAGitHubCallIsFollowedByAReadingOfTheUnsettledPRs(t *testing.T) {
 	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Add a"})
 	require.False(t, isErr, out)
 	f.setMerge(11, "conflicts")
-	f.links.followUps(context.Background())
-	f.advance(followUpAfter)
-	f.links.followUps(context.Background())
+	f.links.FollowUps(context.Background())
+	f.advance(links.FollowUpAfter)
+	f.links.FollowUps(context.Background())
 	require.Equal(t, "conflicts", f.link(t, 11).MergeState, "the reading after create_pr sees the conflict")
 
 	reads := func() int {
@@ -246,24 +248,24 @@ func TestAGitHubCallIsFollowedByAReadingOfTheUnsettledPRs(t *testing.T) {
 	out, isErr = f.call(t, cs, "create_pr", map[string]any{"title": "Add a"})
 	require.False(t, isErr, out)
 	assert.Equal(t, "conflicts", f.link(t, 11).MergeState, "unknown keeps the last answer")
-	due := f.links.followDue[f.worker.ID]
+	due := f.links.FollowUpsDue()[f.worker.ID]
 	// A call before the reading is due joins it.
 	f.advance(5 * time.Second)
 	out, isErr = f.call(t, cs, "view", map[string]any{"number": 11})
 	require.False(t, isErr, out)
-	assert.Equal(t, due, f.links.followDue[f.worker.ID], "one reading for both calls")
+	assert.Equal(t, due, f.links.FollowUpsDue()[f.worker.ID], "one reading for both calls")
 	f.setMerge(11, "ready")
 	before := reads()
-	f.advance(followUpAfter)
-	f.links.followUps(context.Background())
+	f.advance(links.FollowUpAfter)
+	f.links.FollowUps(context.Background())
 	assert.Equal(t, before+1, reads())
 	assert.Equal(t, "ready", f.link(t, 11).MergeState, "the mark is gone")
 
 	// A PR that merges cleanly is settled: a call costs no reading for it.
 	_, _ = f.call(t, cs, "comment", map[string]any{"number": 11, "body": "thanks"})
 	before = reads()
-	f.advance(followUpAfter)
-	f.links.followUps(context.Background())
+	f.advance(links.FollowUpAfter)
+	f.links.FollowUps(context.Background())
 	assert.Equal(t, before, reads())
 }
 
@@ -273,19 +275,19 @@ func TestATurnIsFollowedByAReadingOnlyWhenAPRIsUnsettled(t *testing.T) {
 	f := eventsFixture(t)
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	f.setMerge(l.Number, "ready")
-	f.sweepAfter(linkInterval)
-	f.links.afterTurn(Report{Thread: *f.thread(t), Kind: ReportFinished})
-	assert.Empty(t, f.links.followDue, "a PR that merges cleanly needs no reading")
+	f.sweepAfter(links.LinkInterval)
+	f.links.AfterTurn(f.thread(t).ID)
+	assert.Empty(t, f.links.FollowUpsDue(), "a PR that merges cleanly needs no reading")
 
 	f.setMerge(l.Number, "conflicts")
-	f.sweepAfter(linkInterval)
-	f.links.afterTurn(Report{Thread: *f.thread(t), Kind: ReportFinished})
-	assert.Contains(t, f.links.followDue, f.worker.ID)
+	f.sweepAfter(links.LinkInterval)
+	f.links.AfterTurn(f.thread(t).ID)
+	assert.Contains(t, f.links.FollowUpsDue(), f.worker.ID)
 
-	f.links.noteRate(GitHubRate{Remaining: rateFloor - 1, ResetAt: f.clock.Add(time.Hour)})
+	f.links.NoteRate(github.Rate{Remaining: links.RateFloor - 1, ResetAt: f.clock.Add(time.Hour)})
 	f.setMerge(l.Number, "ready")
-	f.advance(followUpAfter)
-	f.links.followUps(context.Background())
+	f.advance(links.FollowUpAfter)
+	f.links.FollowUps(context.Background())
 	assert.Equal(t, "conflicts", f.link(t, l.Number).MergeState, "nothing read while the budget is low")
-	assert.Empty(t, f.links.followDue, "and the reading is not kept for later: the sweep has it")
+	assert.Empty(t, f.links.FollowUpsDue(), "and the reading is not kept for later: the sweep has it")
 }

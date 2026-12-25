@@ -1,26 +1,26 @@
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { ActivityBar } from './ActivityBar';
 import { Sidebar } from './Sidebar';
-import { resolveActiveSection, sectionChildren, useRailOpen } from './railSections';
+import { resolveActiveSection, sectionChildren } from './railSections';
 import type { ActivityItem, RailSection } from './types';
 
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? key }),
 }));
-vi.mock('../contexts/VersionContext', () => ({ useVersion: () => ({ currentVersion: 'test' }) }));
-vi.mock('../contexts/HealthContext', () => ({ useHealth: () => ({ isHealthy: true, showDisconnectDialog: () => {} }) }));
+vi.mock('@/contexts/VersionContext', () => ({ useVersion: () => ({ currentVersion: 'test' }) }));
+vi.mock('@/contexts/HealthContext', () => ({ useHealth: () => ({ isHealthy: true, showDisconnectDialog: () => {} }) }));
 vi.mock('./useSidebarCollapsed', () => ({ useSidebarCollapsed: () => ({ collapsed: false, toggle: () => {} }) }));
 vi.mock('@/hooks/useOneTimeTip', () => ({ useOneTimeTip: () => ({ dismissed: true, dismiss: () => {} }) }));
 vi.mock('./PreferencesMenu', () => ({ PreferencesMenu: () => null }));
-vi.mock('./QuotaMenu', () => ({ QuotaMenu: () => null }));
+vi.mock('./QuotaMenu', () => ({ QuotaMenu: () => <button data-testid="quota">Quota</button> }));
 vi.mock('@/services/api', () => ({ api: {} }));
 vi.mock('@/contexts/ProfileContext', () => ({ useProfileContext: () => ({ refresh: () => {} }) }));
 vi.mock('@/contexts/TeamContext', () => ({ useTeamContext: () => ({ refresh: () => {} }) }));
 vi.mock('@/hooks/useNotify', () => ({ useNotify: () => ({ error: () => {} }) }));
 vi.mock('@/contexts/VersionContext', () => ({ useVersion: () => ({ currentVersion: 'test' }) }));
-vi.mock('@/components/VersionDisplay', () => ({ VersionDisplay: () => null }));
+vi.mock('./VersionDisplay', () => ({ VersionDisplay: () => null }));
 
 const sections: RailSection[] = [
     { key: 'agent', label: 'Agent', icon: null, defaultPath: '/agent', groups: ['Claude Code', 'Agents', 'API'], ungrouped: true },
@@ -81,25 +81,11 @@ describe('sectionChildren', () => {
     });
 });
 
-describe('useRailOpen', () => {
-    it('keeps every group open until folded, each on its own, across a reload', () => {
-        const { result } = renderHook(() => useRailOpen());
-        expect(result.current.isOpen('scenario')).toBe(true);
-        expect(result.current.isOpen('workspace')).toBe(true);
-        act(() => result.current.setOpen('scenario', false));
-        expect(result.current.isOpen('scenario')).toBe(false);
-        expect(result.current.isOpen('workspace')).toBe(true);
-        expect(localStorage.getItem('nav.group.rail.scenario')).toBe('folded');
-        expect(renderHook(() => useRailOpen()).result.current.isOpen('scenario')).toBe(false);
-    });
-});
-
 // The rail as Layout wires it: the URL picks the activity and the section.
 function Rail() {
     const { pathname } = useLocation();
     const navigate = useNavigate();
     const active = pathname.startsWith('/image') ? 'design' : 'scenario';
-    const rail = useRailOpen();
     return (
         <>
             <ActivityBar
@@ -108,8 +94,6 @@ function Rail() {
                 activeSection={resolveActiveSection(active === 'scenario' ? gateway : undefined, pathname)?.key}
                 onActivityClick={() => {}}
                 onSectionClick={() => {}}
-                isOpen={rail.isOpen}
-                setOpen={rail.setOpen}
             />
             <output data-testid="path">{pathname}</output>
             <button onClick={() => navigate(-1)}>back</button>
@@ -121,17 +105,25 @@ const renderRail = (path: string) => render(
         <Routes><Route path="*" element={<Rail />} /></Routes>
     </MemoryRouter>,
 );
-const parent = () => screen.getByRole('button', { name: /Gateway/ });
+const group = (name: RegExp) => screen.getByRole('group', { name });
 const link = (name: string) => screen.getByRole('link', { name });
 
 describe('ActivityBar sections', () => {
-    it('lists the sections under the Gateway, marking the URL\'s section as current', () => {
+    it('lists the sections as rail rows of the Gateway group, marking the URL\'s section as current', () => {
         renderRail('/mcp/tools');
-        expect(parent()).toHaveAttribute('aria-expanded', 'true');
+        const gw = group(/AI Gateway/);
+        expect(within(gw).getAllByRole('link').map(a => a.textContent)).toEqual(['Agent', 'Team', 'Tools']);
         expect(link('Tools')).toHaveAttribute('aria-current', 'page');
         expect(link('Agent')).not.toHaveAttribute('aria-current');
         expect(link('Agent')).toHaveAttribute('href', '/agent');
         expect(link('Team')).toHaveAttribute('href', '/agent/team');
+    });
+
+    it('has no group header and nothing to fold', () => {
+        renderRail('/agent/claude_code');
+        expect(screen.queryAllByRole('button', { expanded: true })).toHaveLength(0);
+        expect(screen.queryAllByRole('button', { expanded: false })).toHaveLength(0);
+        expect(screen.queryByText('Gateway')).toBeNull();
     });
 
     it('opens a section\'s page on click and follows back/forward', () => {
@@ -145,36 +137,17 @@ describe('ActivityBar sections', () => {
         expect(link('Agent')).toHaveAttribute('aria-current', 'page');
     });
 
-    it('folds in place without navigating, and stays folded on its own pages', async () => {
+    it('moves with Up, Down, Home and End across every row', () => {
         renderRail('/agent/claude_code');
-        fireEvent.click(parent());
-        expect(parent()).toHaveAttribute('aria-expanded', 'false');
-        await waitFor(() => expect(screen.queryByRole('link', { name: 'Tools' })).toBeNull());
-        expect(screen.getByTestId('path')).toHaveTextContent('/agent/claude_code');
-        fireEvent.click(screen.getByRole('link', { name: /Design/ }));
-        fireEvent.click(screen.getByText('back'));
-        expect(parent()).toHaveAttribute('aria-expanded', 'false');
-    });
-
-    it('moves with the arrow keys and folds with Left and Escape', () => {
-        renderRail('/agent/claude_code');
-        parent().focus();
-        fireEvent.keyDown(parent(), { key: 'ArrowRight' });
-        expect(link('Agent')).toHaveFocus();
+        link('Agent').focus();
         fireEvent.keyDown(link('Agent'), { key: 'ArrowDown' });
         expect(link('Team')).toHaveFocus();
-        fireEvent.keyDown(link('Team'), { key: 'ArrowLeft' });
-        expect(parent()).toHaveFocus();
-        fireEvent.keyDown(parent(), { key: 'ArrowLeft' });
-        expect(parent()).toHaveAttribute('aria-expanded', 'false');
-        fireEvent.keyDown(parent(), { key: 'ArrowRight' });
-        expect(parent()).toHaveAttribute('aria-expanded', 'true');
-        fireEvent.keyDown(parent(), { key: 'ArrowDown' });
-        fireEvent.keyDown(link('Agent'), { key: 'Escape' });
-        expect(parent()).toHaveFocus();
-        expect(parent()).toHaveAttribute('aria-expanded', 'false');
-        fireEvent.keyDown(parent(), { key: 'End' });
+        fireEvent.keyDown(link('Team'), { key: 'ArrowUp' });
+        expect(link('Agent')).toHaveFocus();
+        fireEvent.keyDown(link('Agent'), { key: 'End' });
         expect(screen.getByRole('link', { name: /Help|layout.helpShort/ })).toHaveFocus();
+        fireEvent.keyDown(screen.getByRole('link', { name: /Help|layout.helpShort/ }), { key: 'Home' });
+        expect(link('Agent')).toHaveFocus();
     });
 });
 
@@ -203,47 +176,43 @@ describe('the Workspace group', () => {
 
     function GroupRail() {
         const { pathname } = useLocation();
-        const rail = useRailOpen();
-        return <ActivityBar activityItems={items} activeActivity={activityOf(pathname)} onActivityClick={() => {}} isOpen={rail.isOpen} setOpen={rail.setOpen} />;
+        return <ActivityBar activityItems={items} activeActivity={activityOf(pathname)} onActivityClick={() => {}} />;
     }
     const renderGroup = (path: string) => render(
         <MemoryRouter initialEntries={[path]}>
             <Routes><Route path="*" element={<GroupRail />} /></Routes>
         </MemoryRouter>,
     );
-    const header = () => screen.getByRole('button', { name: /Workspace/ });
+    const hr = (el: Element | null) => expect(el).toHaveProperty('tagName', 'HR');
 
-    it('lists Design and Projects under the Workspace header, open beside the Gateway', () => {
+    it('lists Design and Projects in the Workspace group, each a page of its own', () => {
         renderGroup('/workspace');
-        expect(header()).toHaveAttribute('aria-expanded', 'true');
-        expect(parent()).toHaveAttribute('aria-expanded', 'true');
+        expect(within(group(/^Workspace$/)).getAllByRole('link').map(a => a.textContent)).toEqual(['Design', 'Projects']);
         expect(screen.getByRole('link', { name: /Projects/ })).toHaveAttribute('aria-current', 'page');
-    });
-
-    it('folds on its own and does not carry the Projects dot on its header', async () => {
-        renderGroup('/agent');
         expect(screen.getAllByLabelText('A thread waits on you')).toHaveLength(1);
-        fireEvent.click(header());
-        expect(header()).toHaveAttribute('aria-expanded', 'false');
-        expect(parent()).toHaveAttribute('aria-expanded', 'true');
-        await waitFor(() => expect(screen.queryByRole('link', { name: /Design/ })).toBeNull());
-        expect(screen.queryAllByLabelText('A thread waits on you')).toHaveLength(0);
-        expect(localStorage.getItem('nav.group.rail.workspace')).toBe('folded');
     });
 
-    it('steps into and out of the group with the arrow keys', () => {
-        renderGroup('/image/playground');
-        header().focus();
-        fireEvent.keyDown(header(), { key: 'ArrowRight' });
-        expect(screen.getByRole('link', { name: /Design/ })).toHaveFocus();
-        fireEvent.keyDown(screen.getByRole('link', { name: /Design/ }), { key: 'Escape' });
-        expect(header()).toHaveFocus();
-        expect(header()).toHaveAttribute('aria-expanded', 'false');
+    it('sets each group off with one divider between blocks, none doubled', () => {
+        renderGroup('/agent');
+        // The Gateway opens the list here, so no rule above it.
+        expect(group(/AI Gateway/).previousElementSibling).toBeNull();
+        hr(group(/^Workspace$/).previousElementSibling);
+        hr(group(/^Workspace$/).nextElementSibling);
+        const rules = Array.from(document.querySelectorAll('hr'));
+        rules.forEach(rule => expect(rule.nextElementSibling?.tagName).not.toBe('HR'));
     });
 
     it('sets Credentials off with a rule above it', () => {
         renderGroup('/credentials');
         const credentials = screen.getByRole('link', { name: /Credentials/ });
         expect(credentials.previousElementSibling).toHaveProperty('tagName', 'HR');
+    });
+
+    it('puts Quota right under Credentials, with the rule after Quota', () => {
+        renderGroup('/credentials');
+        const credentials = screen.getByRole('link', { name: /Credentials/ });
+        expect(credentials.nextElementSibling).toBe(screen.getByTestId('quota'));
+        expect(screen.getByTestId('quota').nextElementSibling?.tagName).toBe('HR');
+        expect(screen.getByTestId('quota').compareDocumentPosition(screen.getByRole('link', { name: /Help|layout.helpShort/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 });

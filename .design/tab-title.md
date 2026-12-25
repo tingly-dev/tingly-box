@@ -37,9 +37,17 @@ Both in-page and browser notifications open the thread (`?thread=<id>`, or the
 folder session) — also when it waits on an answer, since the thread view shows
 its approvals and questions. It used to deep-link to `?review=` which only
 highlighted the request card in the Overview and never selected the thread.
-A project the list has not loaded yet is assumed to be a project (not a
-folder) so the click still navigates. Once the list is loaded, a removed
-project or an observed thread archive invalidates the destination. Coordinator
-replies and decisions open the project conversation. The same target check
+The project list is not read again while the tab is hidden, which is exactly
+when browser notifications fire, so a project made meanwhile (a new folder
+session, a project an IM chat or the coordinator started, a host's newly chosen
+project) can be missing from it at the click: the click then reads the project
+(`GET /projects/{id}`) and opens its place; a project the server no longer has
+(or archived) opens nothing. Before the list's first read, an unreachable
+server falls back to taking the id for a project. An observed thread archive
+invalidates the destination. Coordinator replies and decisions open the
+project conversation. Notification links navigate with `OPEN_EXACT` router
+state: when the project page brings back a remembered split grid on arrival,
+the target pane shows the notification's place (the conversation included)
+rather than the thread the grid last had there. The same target check
 suppresses in-page reminders for the selected thread/session regardless of
 query parameter order, and decisions already shown in their related thread.

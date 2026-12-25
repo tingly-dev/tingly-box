@@ -11,7 +11,8 @@
 ## 1. Problem
 
 When a quota fetch fails (401/403, a key without quota scope, or any other
-failure), `GormStore.Save` keeps the last good reading. It only swaps in
+failure), the store keeps the last good reading (`quota.LatestAfterSave`,
+applied by `internal/db.QuotaStore.Save`). It only swaps in
 `LastError` / `LastErrorAt`, so people can still look at the old reading.
 `quota-backoff.md` §5 already said such a reading is *display only*.
 
@@ -89,12 +90,12 @@ with a number.
 | Session route `GET /scenario/:scenario/route` | `statusline.QuotaSegments` → `scenario/models.go` | annotated | segments carry `freshness` + `fetched_at`, and the UI labels them. `limit_reached` is set only on a fresh segment: "exhausted" is a claim about now |
 | Provider quota API, provider models API, Python SDK | `providerquota/handler.go`, `provider/handler.go` | annotated | windows as before, plus `freshness` / `freshness_reason` |
 | CLI `tingly-box quota` | `internal/command/quota.go` | annotated | prints `Not current: last known figures from <time> (<freshness>), not current quota` above the figures, and no `✅ Status: OK` |
-| UI: credentials table, quota menu (`QuotaCell`) | `frontend/src/components/credential/QuotaCell.tsx` | `freshness` | dimmed, with a "Last known, not current" line. The "use" button on a reward is hidden: a last-known reading may list a card already spent |
-| UI: routing graph (`ServiceNodeQuota`) | `frontend/src/components/nodes/ServiceNodeQuota.tsx` | `freshness` | ring dimmed, same tooltip line |
+| UI: credentials table, quota menu (`QuotaCell`) | `frontend/src/features/credential/QuotaCell.tsx` | `freshness` | dimmed, with a "Last known, not current" line. The "use" button on a reward is hidden: a last-known reading may list a card already spent |
+| UI: routing graph (`ServiceNodeQuota`) | `frontend/src/features/routing/nodes/ServiceNodeQuota.tsx` | `freshness` | ring dimmed, same tooltip line |
 | UI: Projects quota ring, rail card, route status line | `SessionQuotaRing.tsx`, `QuotaCard.tsx`, `RouteStatusLine.tsx` | segment `freshness` | dimmed, same label. A last-known "limit reached" does not trigger the "quota exhausted" warning |
 | UI: dashboard history | `QuotaHistoryView.tsx` | history rows | unchanged: it already skips error rows |
 
-**One frontend rule** lives in `frontend/src/components/credential/quotaFreshness.ts`
+**One frontend rule** lives in `frontend/src/features/credential/quotaFreshness.ts`
 (`isQuotaCurrent`, `NOT_CURRENT_OPACITY`):
 
 - The server's `freshness` decides when present.
@@ -159,8 +160,10 @@ a whole:
 
 - **`ai/quota/freshness_test.go`:**
   - the `FreshnessAt` table, including the 1-day edge and the refused wordings;
-  - real `Manager` + `GormStore`: one good fetch, then a 403. `GetQuota` keeps
-    the reading as `unauthorized`, and `CurrentQuota` refuses it;
+  - real `Manager` + `quota.MemoryStore` (same `LatestAfterSave` rule as the
+    SQLite store, whose own test is in `internal/db/quota_store_test.go`): one
+    good fetch, then a 403. `GetQuota` keeps the reading as `unauthorized`,
+    and `CurrentQuota` refuses it;
   - the relay keeps the error and freshness, the edge judges the relayed result
     `unauthorized`, and no upstream text leaks;
   - a fresh upstream is relayed alone beside non-fresh ones.

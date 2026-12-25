@@ -13,14 +13,20 @@ import { stripLinks } from './linkView';
 /** Overview groups, in the order the Overview shows them: what runs first,
  * then what needs the user, then what waits for review. */
 export const STATUS_ORDER = ['working', 'waiting', 'ready', 'failed', 'idle', 'resolved'] as const;
-export type ThreadStatus = (typeof STATUS_ORDER)[number];
-
 /** How a state reads: amber when it needs the user, red when it failed,
  * otherwise neutral, told apart by its mark and word. */
 export type StateTone = 'attention' | 'failed' | 'neutral';
 
 /** A thread that needs the user: it waits on an answer, or its turn failed and a message continues it. */
 export const needsUser = (status: string) => status === 'waiting' || status === 'failed';
+
+const updatedMs = (th: Pick<Thread, 'updated_at'>) => Date.parse(th.updated_at) || 0;
+
+/** The order inside a status group: the thread updated last comes first. It
+ * compares instants, not strings, since a time may carry an offset. Equal
+ * times keep the order they came in (the sort is stable), so a card moves only
+ * when its thread's update time does. */
+export const byRecentUpdate = (a: Pick<Thread, 'updated_at'>, b: Pick<Thread, 'updated_at'>) => updatedMs(b) - updatedMs(a);
 
 export function stateTone(status: string): StateTone {
     return status === 'waiting' ? 'attention' : status === 'failed' ? 'failed' : 'neutral';

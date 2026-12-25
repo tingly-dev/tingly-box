@@ -5,11 +5,12 @@ import (
 	"path/filepath"
 
 	"github.com/tingly-dev/tingly-box/agentskills"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // A project's composer skills are written to its own data directory as Agent
 // Skills: <project>/.agents/skills/<name>/SKILL.md
-// (.design/custom-composer-commands.md). That is the neutral standard layout,
+// (repo root .design/custom-composer-commands.md). That is the neutral standard layout,
 // so another agent tool can read them as-is. Claude Code's
 // .claude/commands/*.md and .claude/skills are still read for compatibility
 // (agentskills.Loader), but the editor never writes there.
@@ -33,7 +34,7 @@ func (l Layout) SaveProjectSkills(projectID string, list []agentskills.Skill) er
 		if err := os.MkdirAll(sub, 0o755); err != nil {
 			return err
 		}
-		if err := writeFileIfChanged(filepath.Join(sub, agentskills.SkillFile), []byte(s.Markdown()), 0o644); err != nil {
+		if err := utils.WriteFileIfChanged(filepath.Join(sub, agentskills.SkillFile), []byte(s.Markdown()), 0o644); err != nil {
 			return err
 		}
 	}

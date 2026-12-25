@@ -37,7 +37,15 @@ vi.stubGlobal('Notification', FakeNotification);
 // The conversation read a coordinator reply notification makes.
 let mainEvents: Partial<ThreadEvent>[] = [];
 const getEvents = vi.fn(async () => ({ data: { events: mainEvents, more: false }, response: { ok: true } as Response }));
-vi.mock('../client', async (orig) => ({ ...(await orig<typeof import('../client')>()), api: { GET: () => getEvents() } }));
+// The project read a click makes for a project the list does not have yet.
+let served: Record<string, Partial<ProjectSummary>> = {};
+const getProject = vi.fn(async (id: string) => served[id]
+    ? { data: { project: served[id], threads: [] }, response: { ok: true } as Response }
+    : { error: { error: 'not found' }, response: { ok: false, status: 404 } as Response });
+vi.mock('../client', async (orig) => ({
+    ...(await orig<typeof import('../client')>()),
+    api: { GET: (path: string, opts: { params: { path: { id: string } } }) => (path === '/api/v1/projects/{id}' ? getProject(opts.params.path.id) : getEvents()) },
+}));
 
 const navigate = vi.fn();
 const visible = (v: 'visible' | 'hidden') => Object.defineProperty(document, 'visibilityState', { value: v, configurable: true });
@@ -80,7 +88,7 @@ beforeEach(() => {
     setNotificationUi({
         t: (key) => key,
         navigate,
-        paths: { project: (id) => `/p/${id}`, folder: (p) => `/f?path=${p}` },
+        paths: { project: (id) => `/p/${id}`, folder: (p, host) => `/f?path=${p}${host ? `&host=${host}` : ''}` },
     });
     visible('visible');
     focused = true;
@@ -91,6 +99,8 @@ afterEach(() => {
     setNotificationsEnabled(false);
     navigate.mockClear();
     getEvents.mockClear();
+    getProject.mockClear();
+    served = {};
     mainEvents = [];
 });
 
@@ -197,7 +207,7 @@ describe('thread notifications', () => {
         visible('hidden');
         emit({ type: 'thread', project_id: 'f1', data: thread({ id: 's1', project_id: 'f1', status: 'waiting' }) });
         FakeNotification.instances[0].onclick?.();
-        expect(navigate).toHaveBeenCalledWith('/f?path=/tmp/w&session=s1');
+        expect(navigate).toHaveBeenCalledWith('/f?path=/tmp/w&group=f1&session=s1');
     });
 
     it('the main thread routes to the project page itself', () => {
@@ -206,6 +216,48 @@ describe('thread notifications', () => {
         emit({ type: 'thread', project_id: 'p1', data: thread({ id: 'm1', status: 'waiting', wait_reason: 'why' }) });
         FakeNotification.instances[0].onclick?.();
         expect(navigate).toHaveBeenCalledWith('/p/p1');
+    });
+
+    it('a remote host\'s thread and session open on that host', () => {
+        rows = [...rows, project('dev~p1', 'dev~m1'), folder('dev~f1', '/srv/w')];
+        emit({ type: 'thread', project_id: 'dev~p1', data: thread({ id: 'dev~t1', project_id: 'dev~p1' }) });
+        emit({ type: 'thread', project_id: 'dev~f1', data: thread({ id: 'dev~s1', project_id: 'dev~f1' }) });
+        visible('hidden');
+        emit({ type: 'thread', project_id: 'dev~p1', data: thread({ id: 'dev~t1', project_id: 'dev~p1', status: 'waiting' }) });
+        emit({ type: 'thread', project_id: 'dev~f1', data: thread({ id: 'dev~s1', project_id: 'dev~f1', status: 'failed' }) });
+        FakeNotification.instances[0].onclick?.();
+        expect(navigate).toHaveBeenLastCalledWith('/p/dev~p1?thread=dev~t1');
+        FakeNotification.instances[1].onclick?.();
+        expect(navigate).toHaveBeenLastCalledWith('/f?path=/srv/w&host=dev&group=dev~f1&session=dev~s1');
+    });
+
+    // The list is not read again while the tab is hidden, so a project made
+    // meanwhile (a new folder session, a project an IM chat or the coordinator
+    // started, a host's newly chosen project) is missing from it at the click.
+    it('a project the list does not have yet is read, and the click still opens its thread', async () => {
+        served = { p2: project('p2', 'm2'), f2: folder('f2', '/tmp/new') };
+        emit({ type: 'thread', project_id: 'p2', data: thread({ id: 't7', project_id: 'p2' }) });
+        emit({ type: 'thread', project_id: 'f2', data: thread({ id: 's7', project_id: 'f2' }) });
+        visible('hidden');
+        emit({ type: 'thread', project_id: 'p2', data: thread({ id: 't7', project_id: 'p2', status: 'waiting' }) });
+        emit({ type: 'thread', project_id: 'f2', data: thread({ id: 's7', project_id: 'f2', status: 'waiting' }) });
+        expect(FakeNotification.instances).toHaveLength(2);
+        FakeNotification.instances[0].onclick?.();
+        await flush();
+        expect(navigate).toHaveBeenLastCalledWith('/p/p2?thread=t7');
+        FakeNotification.instances[1].onclick?.();
+        await flush();
+        expect(navigate).toHaveBeenLastCalledWith('/f?path=/tmp/new&group=f2&session=s7');
+    });
+
+    it('a project gone from the server opens nothing', async () => {
+        emit({ type: 'thread', project_id: 'p9', data: thread({ id: 't9', project_id: 'p9' }) });
+        visible('hidden');
+        emit({ type: 'thread', project_id: 'p9', data: thread({ id: 't9', project_id: 'p9', status: 'failed' }) });
+        FakeNotification.instances[0].onclick?.();
+        await flush();
+        expect(getProject).toHaveBeenCalledWith('p9');
+        expect(navigate).not.toHaveBeenCalled();
     });
 
     it('a visible tab stays quiet but keeps baselining', () => {
@@ -454,7 +506,7 @@ describe('the default', () => {
     it('places a thread where its notification would open it', () => {
         expect(threadLocation(paths, project('p1', 'm1'), thread({ id: 't9' }))).toBe('/p/p1?thread=t9');
         expect(threadLocation(paths, project('p1', 'm1'), thread({ id: 'm1' }))).toBe('/p/p1');
-        expect(threadLocation(paths, folder('f1', '/tmp/w'), thread({ id: 's1' }))).toBe('/f?path=/tmp/w&session=s1');
+        expect(threadLocation(paths, folder('f1', '/tmp/w'), thread({ id: 's1' }))).toBe('/f?path=/tmp/w&group=f1&session=s1');
     });
 });
 
@@ -536,13 +588,14 @@ describe('in-page delivery', () => {
         expect(dismiss.mock.calls).toEqual([['tb-thread-a']]);
     });
 
-    it('does not navigate after archive or project removal', () => {
+    it('does not navigate after archive or project removal', async () => {
         send('working'); send('waiting');
         send('waiting', { archived_at: '2026-01-01' });
         show.mock.calls[0][2]?.navigation?.onClick();
         decision('{"question":"Merge?"}');
         rows = [];
         show.mock.calls[1][2]?.navigation?.onClick();
+        await flush();
         expect(navigate).not.toHaveBeenCalled();
     });
 

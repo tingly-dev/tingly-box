@@ -40,6 +40,7 @@
 | [usecase-layer.md](./usecase-layer.md) | internal/usecase | 设计说明；局部实施状态见正文 |
 | [agent-config-ssot.md](./agent-config-ssot.md) | Agent 配置单一来源：解析管线、优先级、生效时机与各 consumer 的迁移 | Phase 1（resolver + CLI/Projects 迁移）已实现；后续阶段为提案 |
 | [db.md](./db.md) | Database Layer (internal/db) | 设计说明；局部实施状态见正文 |
+| [sqlite-open.md](./sqlite-open.md) | SQLite 打开方式统一：标准 DSN（WAL/FK/busy_timeout/_txlock=immediate）、各模块 opener 归属、外部库（Codex）例外 | 已实现 |
 | [config-migration.md](./config-migration.md) | Config Migration Pipeline | 设计说明；局部实施状态见正文 |
 | [rule-storage.md](./rule-storage.md) | Rule 存储迁移：config.json → SQLite | 设计说明；局部实施状态见正文 |
 | [rule-uuid.md](./rule-uuid.md) | Rule UUID Conventions | 设计说明；局部实施状态见正文 |
@@ -125,6 +126,7 @@
 | [remote-into-projects.md](./remote-into-projects.md) | Remote 的聊天控制（`@cc`、`@tb`、`/cd` 等）逐项迁到 Projects 的文件夹或项目，Remote 只留接入层 | 已实施；`@tb`/`@cc` 已下线 |
 | [projects-sessions.md](./projects-sessions.md) | Projects 的统一模型：一切会话都是 Thread（项目对话、线程、文件夹会话、IM 聊天同构），Claude 调研、命名收拾、迁移与交付 | 已实施 |
 | [remote-hosts.md](./remote-hosts.md) | 远程主机：Workspace 通过 SSH 接入另一台机器上的 tingly-box，其项目在同一套 Projects 页面里像本机一样使用（D14：一个 Projects API，服务端按 `<host>~<id>` 分发）；配置、隧道、寻址、信任边界与 UI 摆放 | 后端 PR #3204，前端 PR #3228；V3 为提案 |
+| [team-remote-hosts.md](./team-remote-hosts.md) | 远程主机上的 Team：Team 页面用到的端点全部收拢到 `/api/v2/teams`（按 team id 寻址，委托原有 handler，无兼容层），再用 Projects 的网关引擎按 `<host>~<team_id>` 转发；provider 写操作不转发 | T1–T5、网关（G1–G9）与 UI 已实现；Q1–Q4 已决定；T6（Team 完整 API 域，v1 不再写 Team 数据）已决定 |
 | [custom-composer-commands.md](./custom-composer-commands.md) | 自定义 composer 斜杠命令，按 AAIF Agent Skills 标准：项目 `.agents/skills/<name>/SKILL.md` 为规范存储，`.claude/skills`、`.claude/commands` 只读兼容，`config.json` 的 `custom_commands` 为全局兜底；解析/发现/校验/监听在独立公共模块 `agentskills`（独立 go.mod、仅标准库），服务端展开、composer 管理对话框 | 已实施（v3：Agent Skills） |
 | [thread-cleanup.md](./thread-cleanup.md) | Projects 线程清理与 worktree 回收：Archive（释放 worktree、保留分支、可 Restore）、Delete、安全检查、批量清理与自动策略；含本机积压实测 | 提案，等待决定；未实施 |
 | [projects-ui.md](./projects-ui.md) | Projects 面板的 UI 对齐：对照 TB 页面和官方 Projects 的审查与分批计划 | 进行中 |
@@ -164,6 +166,7 @@
 | [test-infrastructure.md](./test-infrastructure.md) | Test Infrastructure | 设计说明；局部实施状态见正文 |
 | [harness-matrix.md](./harness-matrix.md) | Harness Matrix | 设计说明；局部实施状态见正文 |
 | [harness-duo.md](./harness-duo.md) | Harness Duo — two-process memory & protocol verification | 设计说明；局部实施状态见正文 |
+| [harness-trio.md](./harness-trio.md) | Harness Trio — client / mid / upstream 功能、性能与稳定性 | 已实现；覆盖范围与限制见正文 |
 | [harness-remote.md](./harness-remote.md) | Harness Remote — in-process IM chat e2e for remote/control/remoteagent | 设计说明；局部实施状态见正文 |
 | [harness-agent-testing.md](./harness-agent-testing.md) | Runbook — tingly-box 阶段验收基线 | 设计说明；局部实施状态见正文 |
 | [harness-npm.md](./harness-npm.md) | Harness npm — 用本地 registry 和虚拟版本号，从当前源码演练整条 npm 发布与安装链路 | 脚本 `build/npx/harness-npm.sh`；CI 里只有手动触发的 `harness-npm.yml`（Linux、macOS、Windows 三平台） |

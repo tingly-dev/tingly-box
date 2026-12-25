@@ -1,9 +1,7 @@
 package chat
 
 import (
-	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/sirupsen/logrus"
@@ -130,13 +128,15 @@ func stripAgentPrefix(text string) string {
 	return text
 }
 
-// routeToProject sends a chat's text to its session.
+// routeToProject sends a chat's text to its session, gathered with the
+// files sent close to it (inbound_batch.go).
 func (h *BotHandler) routeToProject(hCtx HandlerContext, text string) {
-	if text = stripAgentPrefix(text); text == "" {
+	if stripAgentPrefix(text) == "" {
+		h.reactReceived(hCtx)
 		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatJustSendMessage))
 		return
 	}
-	h.deliverToProject(hCtx, text, nil)
+	h.gatherInbound(hCtx, text, nil)
 }
 
 // deliverToProject hands a message to the chat's session and says why when
@@ -173,48 +173,20 @@ func (h *BotHandler) deliverToProject(hCtx HandlerContext, text string, files []
 }
 
 // routeMediaToProject sends a chat's files, with their caption, to its
-// session: each is downloaded (FileStore's types and sizes), handed over,
-// then removed. Projects copies each into the thread's uploads, as it does a
-// file attached on the web, so the session reads it at a local path. A bot
-// whose platform needs its API to fetch a file (a key, a token, a decrypt
-// key) downloads it itself (core.MediaDownloader). Nothing is sent when one
-// cannot be taken, and the chat is told why.
+// session, gathered with the texts and files sent close to them
+// (inbound_batch.go). Each is downloaded (FileStore's types and sizes) before
+// the message goes; Projects then copies each into the thread's uploads with
+// the same Layout.SaveAttachment the web composer's upload uses, so the
+// session reads it at a local path. A bot whose platform needs its API to
+// fetch a file (a key, a token, a decrypt key) downloads it itself
+// (core.MediaDownloader). A file that cannot be taken is noted in the message
+// and the chat is told why.
 func (h *BotHandler) routeMediaToProject(hCtx HandlerContext, mc *imbot.MediaContent) {
 	if mc == nil || len(mc.Media) == 0 {
 		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatNoFile))
 		return
 	}
-	if token := h.botSetting.Auth["token"]; token != "" && strings.HasPrefix(mc.Media[0].URL, "tgfile://") {
-		h.fileStore.SetTelegramToken(token)
-	}
-	var dl imbot.MediaDownloader
-	if hCtx.Bot != nil {
-		dl, _ = hCtx.Bot.(imbot.MediaDownloader)
-	}
-	dir, err := os.MkdirTemp("", "tb-chat-files-")
-	if err != nil {
-		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatSaveFilesFailed, err))
-		return
-	}
-	defer os.RemoveAll(dir)
-	files := make([]agent.File, 0, len(mc.Media))
-	for _, m := range mc.Media {
-		stored, err := h.fileStore.SaveAttachment(h.ctx, dir, m, dl)
-		var unsupported *UnsupportedTypeError
-		switch {
-		case errors.As(err, &unsupported):
-			h.SendText(hCtx, msgcat.Text(msgcat.KeyChatFileTypeUnsupported, unsupported.Kind))
-			return
-		case err != nil:
-			logrus.WithError(err).WithFields(logrus.Fields{"chat_id": hCtx.ChatID, "platform": string(hCtx.Platform), "type": m.Type}).
-				Warn("Failed to download a file a chat sent")
-			h.SendText(hCtx, msgcat.Text(msgcat.KeyChatDownloadFailed, err))
-			return
-		}
-		files = append(files, agent.File{Name: stored.Filename, Path: stored.Path})
-	}
-	h.reactReceived(hCtx)
-	h.deliverToProject(hCtx, strings.TrimSpace(mc.Caption), files)
+	h.gatherInbound(hCtx, strings.TrimSpace(mc.Caption), mc.Media)
 }
 
 // projectDirectory lists projects or switches to the coordinator shown in the
@@ -247,6 +219,9 @@ func (h *BotHandler) projectDirectory(hCtx HandlerContext, arg string) {
 		h.projectListsMu.Unlock()
 		if len(choices) == 0 {
 			h.SendText(hCtx, msgcat.Text(msgcat.KeyChatNoProjects))
+			return
+		}
+		if hCtx.Platform == imbot.PlatformFeishu && !hCtx.Group && h.sendProjectCard(hCtx, place, choices) {
 			return
 		}
 		out := projectListText(choices, current) + msgcat.Text(msgcat.KeyChatProjectListHint)
@@ -288,11 +263,14 @@ func (h *BotHandler) projectDirectory(hCtx HandlerContext, arg string) {
 }
 
 func (h *BotHandler) switchProject(hCtx HandlerContext, ref agent.ChatRef, chosen agent.ProjectChoice) {
+	h.SendText(hCtx, h.switchProjectReply(ref, chosen))
+}
+
+func (h *BotHandler) switchProjectReply(ref agent.ChatRef, chosen agent.ProjectChoice) string {
 	if err := h.projectRouter.ToProject(ref, chosen.ID); err != nil {
-		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatSwitchProjectFailed, err))
-		return
+		return msgcat.Text(msgcat.KeyChatSwitchProjectFailed, err)
 	}
-	h.SendText(hCtx, msgcat.Text(msgcat.KeyChatSwitchedProject, chosen.Name))
+	return msgcat.Text(msgcat.KeyChatSwitchedProject, chosen.Name)
 }
 
 // isMuteCommand reports whether the parsed command is /mute. /mute must not
@@ -352,14 +330,20 @@ func (h *BotHandler) muteChat(hCtx HandlerContext) {
 	h.SendText(hCtx, msgcat.Text(msgcat.KeyChatUnbound))
 }
 
-// projectListText numbers the projects, marking the one the chat is on.
+// projectListText numbers the projects, marking the ones the user starred and
+// the one the chat is on. A star never moves a project: the numbers follow the
+// list's own (creation) order, so /project N keeps meaning what the last list
+// said.
 func projectListText(choices []agent.ProjectChoice, current string) string {
 	var out strings.Builder
 	out.WriteString(msgcat.Text(msgcat.KeyChatProjectListHeader))
 	for i, p := range choices {
 		marker := ""
+		if p.Starred {
+			marker = " ⭐"
+		}
 		if p.ID == current {
-			marker = " ✓"
+			marker += " ✓"
 		}
 		fmt.Fprintf(&out, msgcat.Text(msgcat.KeyChatProjectListEntry), i+1, p.Name, marker)
 	}

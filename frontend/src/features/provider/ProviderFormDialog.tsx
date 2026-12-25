@@ -1,0 +1,720 @@
+import {
+    Alert,
+    Box,
+    Button,
+    Chip,
+    Stack,
+    Typography,
+} from '@mui/material';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useTranslation} from 'react-i18next';
+import {type UniqueProvider, useProviderCatalogs} from '@/services/serviceProviders';
+import {api} from '@/services/api';
+import ApiKeyField from './provider-form-dialog/ApiKeyField';
+import KeyNameField from './provider-form-dialog/KeyNameField';
+import ProtocolSlot, {type ProtocolSlotData, type ProtocolKind} from './provider-form-dialog/ProtocolSlot';
+import ProxyUrlField from './provider-form-dialog/ProxyUrlField';
+import VerificationResultPanel from './provider-form-dialog/VerificationResultPanel';
+import {type VerificationResult, runProviderProbe, beginProbeRun, type ProbeRun} from './provider-form-dialog/probe';
+import {PlayerStop} from '@/components/icons';
+import ProviderIcon from '@/components/ProviderIcon';
+import AccountLimitsSection from '@/features/routing/limits/AccountLimitsSection';
+import type {Limits} from '@/features/routing/limits/LimitsEditor';
+import {isHttpUrl} from './provider-form-dialog/validation';
+import ProviderExportButton from './ProviderExportButton';
+import ProviderFormLayout, {ProviderIdentityFields, ProviderFormSection} from './provider-form-dialog/ProviderFormLayout';
+import { radius } from '@tingly/ui/theme/radius';
+
+export interface EnhancedProviderFormData {
+    uuid?: string;
+    name: string;
+    apiBase: string;
+    apiStyle: 'openai' | 'anthropic' | undefined;
+    token: string;
+    noKeyRequired?: boolean;
+    enabled?: boolean;
+    proxyUrl?: string;
+    authType?: 'api_key' | 'oauth';
+    protocols?: ('openai' | 'anthropic')[];
+    providerBaseUrls?: { openai?: string; anthropic?: string };
+    apiBaseOpenAI?: string;
+    apiBaseAnthropic?: string;
+    createDualProvider?: boolean;
+    /** If set, prefer this exact provider ID when resolving the template.
+     *  Avoids mismatches when multiple providers share the same base URL. */
+    selectedProviderId?: string;
+    /** Account concurrency/usage limits (edit mode). undefined = leave unchanged. */
+    limits?: Limits;
+}
+
+interface PresetProviderFormDialogProps {
+    open: boolean;
+    onClose: () => void;
+    onSubmit: (e: React.FormEvent, resolved?: Partial<EnhancedProviderFormData>) => void | Promise<void>;
+    existingToken?: string;
+    onForceAdd?: () => void;
+    onBack?: () => void;
+    data: EnhancedProviderFormData;
+    onChange: (field: keyof EnhancedProviderFormData, value: any) => void;
+    mode: 'add' | 'edit';
+    title?: string;
+    submitText?: string;
+    isFirstProvider?: boolean;
+    /** Pass true for local providers: token field stays editable but is not required. */
+    optionalEditableToken?: boolean;
+    onNotification?: (message: string, severity: 'success' | 'error') => void;
+}
+
+/**
+ * Unified provider form — one layout for all API-key provider creation.
+ *
+ * Protocols are independent, additive slots (OpenAI / Anthropic). Users can
+ * add or remove protocol slots at any time. The "dual" concept is gone —
+ * a provider simply has 1 or 2 protocol URLs.
+ */
+const ProviderFormDialog = ({
+    open,
+    onClose,
+    onSubmit,
+    onBack,
+    data,
+    onChange,
+    mode,
+    title,
+    submitText,
+    isFirstProvider = false,
+    optionalEditableToken = false,
+    onNotification,
+    existingToken = '',
+}: PresetProviderFormDialogProps) => {
+    const {t} = useTranslation();
+    const defaultTitle = mode === 'add' ? t('providerDialog.addTitle') : t('providerDialog.editTitle');
+    const defaultSubmitText = mode === 'add' ? t('providerDialog.addButton') : t('common.saveChanges');
+
+    const formRef = useRef<HTMLFormElement>(null);
+    const [submitError, setSubmitError] = useState<string | null>(null);
+    // ── Local state ───────────────────────────────────────────────
+    const [verifying, setVerifying] = useState(false);
+    // In-flight "Test Connection" run; holds the AbortController the Stop
+    // button (and dialog close) uses to cancel it.
+    const verifyRunRef = useRef<ProbeRun | null>(null);
+    const [submitting, setSubmitting] = useState(false);
+    const [noApiKey, setNoApiKey] = useState(data.noKeyRequired || false);
+    const [verificationResult, setVerificationResult] = useState<VerificationResult | null>(null);
+    const [selectedProvider, setSelectedProvider] = useState<UniqueProvider | null>(null);
+    const [nameIsAutoFilled, setNameIsAutoFilled] = useState(true);
+    const [showNameField, setShowNameField] = useState(false);
+    const [useGlobalProxy, setUseGlobalProxy] = useState(false);
+    const [globalProxyUrl, setGlobalProxyUrl] = useState('');
+    const [baseUrlError, setBaseUrlError] = useState(false);
+
+    // ── Protocol slot state (independent from provider selection) ──
+    const [slotOpenAI, setSlotOpenAI] = useState<ProtocolSlotData>({url: '', enabled: true});
+    const [slotAnthropic, setSlotAnthropic] = useState<ProtocolSlotData>({url: '', enabled: false});
+
+    // The dialog stays mounted while closed; only load the (large) provider
+    // catalog once it is actually shown.
+    const allProviders = useProviderCatalogs(open);
+
+    // Stable onChange ref so effects/handlers don't depend on it.
+    const onChangeRef = useRef(onChange);
+    useEffect(() => { onChangeRef.current = onChange; });
+
+    // ── Fetch global proxy when first opened (mounted closed on the rule pages) ──
+    useEffect(() => {
+        if (!open) return;
+        api.getConfig().then((result) => {
+            setGlobalProxyUrl(result?.data?.http_transport?.global_proxy_url ?? '');
+        }).catch(() => { /* Quick proxy lookup is optional. */ });
+    }, [open]);
+
+    // ── URL → provider suggestions ──────────────────────────────────
+    const urlCandidates = useMemo(() => {
+        if (selectedProvider) return []; // already selected, no need to suggest
+        const activeUrl = slotOpenAI.url.trim() || slotAnthropic.url.trim();
+        if (!activeUrl) return [];
+        let hostname: string;
+        try { hostname = new URL(activeUrl).hostname; } catch { return []; }
+        if (!hostname) return [];
+        const deduped = new Map<string, UniqueProvider>();
+        allProviders.forEach(p => {
+            if (deduped.has(p.id)) return;
+            const ou = (p.baseUrlOpenAI || '').toLowerCase();
+            const au = (p.baseUrlAnthropic || '').toLowerCase();
+            try {
+                if (new URL(ou).hostname === hostname || new URL(au).hostname === hostname) {
+                    deduped.set(p.id, p);
+                }
+            } catch { /* skip malformed URLs */ }
+        });
+        return Array.from(deduped.values()).slice(0, 5);
+    }, [slotOpenAI.url, slotAnthropic.url, selectedProvider, allProviders]);
+
+    const handleSelectProvider = (provider: UniqueProvider) => {
+        setSelectedProvider(provider);
+        const nextOpenAI: ProtocolSlotData = {
+            url: provider.baseUrlOpenAI || '',
+            enabled: !!provider.baseUrlOpenAI,
+        };
+        const nextAnthropic: ProtocolSlotData = {
+            url: provider.baseUrlAnthropic || '',
+            enabled: !!provider.baseUrlAnthropic,
+        };
+        setSlotOpenAI(nextOpenAI);
+        setSlotAnthropic(nextAnthropic);
+        commitProtocolState(nextOpenAI, nextAnthropic);
+        onChangeRef.current('providerBaseUrls', {
+            openai: provider.baseUrlOpenAI,
+            anthropic: provider.baseUrlAnthropic,
+        });
+        onChangeRef.current('selectedProviderId', provider.id);
+        // In edit mode the provider name already belongs to the user — selecting a
+        // preset must never overwrite it. Auto-fill only applies in add mode.
+        if (mode === 'add' && (nameIsAutoFilled || !data.name)) {
+            onChangeRef.current('name', provider.alias || provider.name);
+            setNameIsAutoFilled(true);
+        }
+        setVerificationResult(null);
+    };
+
+    // ── Init/reset on open ────────────────────────────────────────
+    useEffect(() => {
+        if (!open) {
+            // Closing mid-test cancels the probe instead of leaving it running.
+            verifyRunRef.current?.cancel();
+            return;
+        }
+
+        setVerificationResult(null);
+        setBaseUrlError(false);
+        setShowNameField(mode === 'edit');
+        setNoApiKey(data.noKeyRequired || false);
+        setSubmitError(null);
+        setNameIsAutoFilled(mode === 'add');
+        setSelectedProvider(null);
+
+        const hasDualOpenAI = !!data.apiBaseOpenAI;
+        const hasDualAnthropic = !!data.apiBaseAnthropic;
+
+        // Seed protocol slots from data
+        const initOpenAI: ProtocolSlotData = {
+            url: data.apiBaseOpenAI || (data.apiStyle !== 'anthropic' ? data.apiBase : ''),
+            enabled: hasDualOpenAI || !!data.apiBaseOpenAI || data.apiStyle === 'openai' || (!data.apiStyle && !hasDualAnthropic),
+        };
+        const initAnthropic: ProtocolSlotData = {
+            url: data.apiBaseAnthropic || (data.apiStyle === 'anthropic' ? data.apiBase : ''),
+            enabled: hasDualAnthropic || data.apiStyle === 'anthropic',
+        };
+        setSlotOpenAI(initOpenAI);
+        setSlotAnthropic(initAnthropic);
+
+        if (mode === 'edit') {
+            // Find ALL presets matching the configured URL(s). When multiple
+            // URLs exist, require every URL to match — partial matches don't count.
+            const urlMatches = allProviders.filter(p => {
+                if (hasDualOpenAI && hasDualAnthropic) {
+                    // Both protocols configured — both URLs must match
+                    return p.baseUrlOpenAI === data.apiBaseOpenAI &&
+                           p.baseUrlAnthropic === data.apiBaseAnthropic;
+                }
+                if (hasDualOpenAI) {
+                    return p.baseUrlOpenAI === data.apiBaseOpenAI;
+                }
+                if (hasDualAnthropic) {
+                    return p.baseUrlAnthropic === data.apiBaseAnthropic;
+                }
+                // Legacy single apiBase
+                return p.baseUrlOpenAI === data.apiBase || p.baseUrlAnthropic === data.apiBase;
+            });
+            // When there's a selectedProviderId and it's among the urlMatches,
+            // treat it as unique (the user previously picked this exact preset).
+            const idMatch = data.selectedProviderId
+                ? urlMatches.find(p => p.id === data.selectedProviderId)
+                : null;
+            if (idMatch) {
+                setSelectedProvider(idMatch);
+            } else if (urlMatches.length === 1) {
+                setSelectedProvider(urlMatches[0]);
+            } else {
+                // Multiple matches (or none) — don't auto-select.
+                // urlCandidates shows them as clickable chips above the slots.
+                setSelectedProvider(null);
+            }
+        } else if (data.selectedProviderId) {
+            // Add mode with a preselected provider from screen 1 — strictly
+            // follow the clicked provider, don't recalculate from URLs.
+            const provider = allProviders.find(p => p.id === data.selectedProviderId);
+            if (provider) {
+                setSelectedProvider(provider);
+                const nextOpenAI: ProtocolSlotData = {
+                    url: provider.baseUrlOpenAI || '',
+                    enabled: !!provider.baseUrlOpenAI,
+                };
+                const nextAnthropic: ProtocolSlotData = {
+                    url: provider.baseUrlAnthropic || '',
+                    enabled: !!provider.baseUrlAnthropic,
+                };
+                setSlotOpenAI(nextOpenAI);
+                setSlotAnthropic(nextAnthropic);
+                commitProtocolState(nextOpenAI, nextAnthropic);
+            }
+        } else {
+            // Add mode without a preselected provider — try URL matching.
+            const matchingProvider = allProviders.find(
+                p => (data.providerBaseUrls?.openai && p.baseUrlOpenAI === data.providerBaseUrls.openai) ||
+                     (data.providerBaseUrls?.anthropic && p.baseUrlAnthropic === data.providerBaseUrls.anthropic) ||
+                     (data.apiBase && (p.baseUrlOpenAI === data.apiBase || p.baseUrlAnthropic === data.apiBase))
+            ) || null;
+            setSelectedProvider(matchingProvider);
+            if (matchingProvider) {
+                // Fill slots from template
+                if (matchingProvider.baseUrlOpenAI) {
+                    setSlotOpenAI({url: matchingProvider.baseUrlOpenAI, enabled: true});
+                }
+                if (matchingProvider.baseUrlAnthropic) {
+                    setSlotAnthropic({url: matchingProvider.baseUrlAnthropic, enabled: true});
+                }
+            }
+        }
+
+        // "Use global proxy" state (add mode only)
+        if (mode === 'add') {
+            const savedUseGlobal = localStorage.getItem('provider_use_global_proxy') === 'true';
+            setUseGlobalProxy(savedUseGlobal);
+            if (savedUseGlobal && globalProxyUrl && !data.proxyUrl) {
+                onChangeRef.current('proxyUrl', globalProxyUrl);
+            }
+        } else {
+            setUseGlobalProxy(false);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open]);
+
+    // Delegate to parent onChange + sync protocol fields (called by every
+    // slot mutation handler and by submit).
+    const commitProtocolState = useCallback((openAI: ProtocolSlotData, anthropic: ProtocolSlotData) => {
+        const cb = onChangeRef.current;
+        const protocols: ('openai' | 'anthropic')[] = [];
+        if (openAI.enabled) protocols.push('openai');
+        if (anthropic.enabled) protocols.push('anthropic');
+        cb('protocols', protocols);
+        cb('apiStyle', openAI.enabled ? 'openai' : anthropic.enabled ? 'anthropic' : undefined);
+        cb('apiBaseOpenAI', openAI.enabled ? openAI.url : '');
+        cb('apiBaseAnthropic', anthropic.enabled ? anthropic.url : '');
+        cb('apiBase', openAI.enabled ? openAI.url : anthropic.enabled ? anthropic.url : '');
+    }, []);
+
+    // ── Slot mutation handlers ────────────────────────────────────
+    const updateOpenAIUrl = (url: string) => {
+        const next = {...slotOpenAI, url};
+        setSlotOpenAI(next);
+        setVerificationResult(null);
+
+        if (selectedProvider && url !== selectedProvider.baseUrlOpenAI) {
+            setSelectedProvider(null);
+        }
+    };
+    const updateAnthropicUrl = (url: string) => {
+        const next = {...slotAnthropic, url};
+        setSlotAnthropic(next);
+        setVerificationResult(null);
+
+        if (selectedProvider && url !== selectedProvider.baseUrlAnthropic) {
+            setSelectedProvider(null);
+        }
+    };
+    // Commit-on-blur is the same for both slots — it always syncs the current
+    // state of both, so one handler serves either ProtocolSlot.
+    const commitSlots = () => commitProtocolState(slotOpenAI, slotAnthropic);
+
+    const toggleSlot = (kind: ProtocolKind) => {
+        if (kind === 'anthropic') {
+            const next = {...slotAnthropic, enabled: !slotAnthropic.enabled};
+            setSlotAnthropic(next);
+            commitProtocolState(slotOpenAI, next);
+        } else {
+            const next = {...slotOpenAI, enabled: !slotOpenAI.enabled};
+            setSlotOpenAI(next);
+            commitProtocolState(next, slotAnthropic);
+        }
+        setVerificationResult(null);
+    };
+
+    // ── Name helpers ──────────────────────────────────────────────
+    const computeAutoName = useCallback((): string => {
+        if (selectedProvider) return selectedProvider.alias || selectedProvider.name;
+        const raw = slotOpenAI.enabled ? slotOpenAI.url : slotAnthropic.url;
+        try {
+            const host = new URL(raw).hostname;
+            if (host) return host;
+        } catch { /* not a URL */ }
+        return t('providerDialog.keyName.fallback', {defaultValue: 'Custom Provider'});
+    }, [selectedProvider, slotOpenAI.enabled, slotOpenAI.url, slotAnthropic.url, t]);
+
+    const ensureName = (): string => {
+        if (data.name && data.name.trim()) return data.name.trim();
+        const auto = computeAutoName();
+        onChangeRef.current('name', auto);
+        return auto;
+    };
+
+    const validateEndpoints = () => {
+        const slots = [slotOpenAI, slotAnthropic];
+        const valid = slots.some(slot => slot.enabled) && slots.every(slot => !slot.enabled || isHttpUrl(slot.url));
+        setBaseUrlError(!valid);
+        if (!valid) setTimeout(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [role="alert"]')?.focus(), 0);
+        return valid;
+    };
+
+    // ── Verification ──────────────────────────────────────────────
+    const handleVerify = async () => {
+        setVerificationResult(null);
+
+        if (verifying || submitting || !validateEndpoints()) return false;
+        if (noApiKey && !optionalEditableToken) {
+            setVerificationResult({success: false, message: t('providerDialog.editUx.testNeedsKey')});
+            return false;
+        }
+
+        const probeMessages = {
+            failed: t('providerDialog.verification.failed'),
+            networkError: t('providerDialog.verification.networkError'),
+            cancelled: t('providerDialog.verification.cancelled'),
+            timedOut: t('providerDialog.verification.timedOut'),
+        };
+        const effectiveName = ensureName();
+        const token = data.token.trim() || existingToken;
+
+        if (!effectiveName || !token) {
+            setVerificationResult({success: false, message: t('providerDialog.verification.missingFields')});
+            return false;
+        }
+
+        // Collect enabled protocols to probe
+        const probes: Array<{style: 'openai' | 'anthropic'; url: string}> = [];
+        if (slotOpenAI.enabled) {
+            const u = slotOpenAI.url.trim();
+            if (!u) { setBaseUrlError(true); return false; }
+            probes.push({style: 'openai', url: u});
+        }
+        if (slotAnthropic.enabled) {
+            const u = slotAnthropic.url.trim();
+            if (!u) { setBaseUrlError(true); return false; }
+            probes.push({style: 'anthropic', url: u});
+        }
+        if (probes.length === 0) {
+            setVerificationResult({success: false, message: 'At least one protocol must be enabled'});
+            return false;
+        }
+
+        setVerifying(true);
+        const run = beginProbeRun();
+        verifyRunRef.current = run;
+
+        try {
+            if (probes.length === 1) {
+                const p = probes[0];
+                const result = await runProviderProbe(
+                    {name: effectiveName, apiStyle: p.style, apiBase: p.url, token, authType: data.authType},
+                    probeMessages,
+                    run,
+                );
+                setVerificationResult(result);
+                return result.success;
+            }
+
+            // Dual-protocol probe: run both, report per-side. One shared run
+            // signal cancels both requests together.
+            const results = await Promise.all(
+                probes.map(p => runProviderProbe(
+                    {name: effectiveName, apiStyle: p.style, apiBase: p.url, token, authType: data.authType},
+                    probeMessages,
+                    run,
+                ))
+            );
+            const success = results.every(r => r.success);
+            const sideLine = (label: string, r: VerificationResult) =>
+                `${r.success ? '✓' : '✗'} ${label}: ${r.message}`;
+            // Stopped/timed-out mid-run: report the cancellation rather than
+            // dressing it up as a failed endpoint verdict.
+            const cancelledSummary = results.find(r => r.cancelled);
+            setVerificationResult({
+                success,
+                cancelled: !!cancelledSummary,
+                message: cancelledSummary
+                    ? cancelledSummary.message
+                    : success
+                        ? 'Both endpoints verified'
+                        : results.every(r => !r.success)
+                            ? 'Both endpoints failed'
+                            : `${results[0].success ? 'Anthropic' : 'OpenAI'} endpoint failed`,
+                details: probes.map((p, i) => sideLine(p.style === 'openai' ? 'OpenAI' : 'Anthropic', results[i])).join(' • '),
+            });
+            return success;
+        } finally {
+            run.dispose();
+            if (verifyRunRef.current === run) verifyRunRef.current = null;
+            setVerifying(false);
+        }
+    };
+
+    const handleCancelVerify = () => {
+        verifyRunRef.current?.cancel();
+    };
+
+    const allowEmptyKey = optionalEditableToken || (!selectedProvider && !data.selectedProviderId);
+
+    // ── Submit ────────────────────────────────────────────────────
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+
+        if (verifying || submitting || !validateEndpoints()) return;
+        setSubmitError(null);
+        if (mode === 'add' && !allowEmptyKey && !noApiKey && !data.token.trim()) {
+            setSubmitError(t('providerDialog.editUx.keyRequired'));
+            return;
+        }
+        // Commit final protocol URLs to parent
+        commitProtocolState(slotOpenAI, slotAnthropic);
+
+        const resolved: Partial<EnhancedProviderFormData> = {
+            apiBaseOpenAI: slotOpenAI.enabled ? slotOpenAI.url.trim() : '',
+            apiBaseAnthropic: slotAnthropic.enabled ? slotAnthropic.url.trim() : '',
+            apiBase: slotOpenAI.enabled ? slotOpenAI.url.trim() : slotAnthropic.url.trim(),
+            token: noApiKey && !optionalEditableToken ? '' : data.token.trim(),
+            noKeyRequired: optionalEditableToken ? !data.token.trim() : noApiKey || (!data.token.trim() && !existingToken),
+            apiStyle: slotOpenAI.enabled ? 'openai' : 'anthropic',
+            name: ensureName(),
+            protocols: (() => {
+                const p: ('openai' | 'anthropic')[] = [];
+                if (slotOpenAI.enabled) p.push('openai');
+                if (slotAnthropic.enabled) p.push('anthropic');
+                return p;
+            })(),
+        };
+
+        setSubmitting(true);
+        try {
+            await onSubmit(e, resolved);
+        } catch (error) {
+            setSubmitError(error instanceof Error ? error.message : t('providerDialog.editUx.saveFailed'));
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const handleUseGlobalProxyChange = (checked: boolean) => {
+        setUseGlobalProxy(checked);
+        localStorage.setItem('provider_use_global_proxy', String(checked));
+        if (checked && globalProxyUrl) {
+            onChange('proxyUrl', globalProxyUrl);
+        } else if (!checked) {
+            onChange('proxyUrl', '');
+        }
+    };
+
+    // ── Derived ───────────────────────────────────────────────────
+
+
+    // Persistent /v1 suffix hint: shown on the OpenAI slot when the user is
+    // typing a free-form URL (no provider template) that doesn't already end
+    // with /v1. Mirrors the old CustomEndpointField's floating tooltip.
+    const persistentV1Hint =
+        !selectedProvider &&
+        slotOpenAI.enabled &&
+        isHttpUrl(slotOpenAI.url) &&
+        !(/\/v1\/?$/.test(slotOpenAI.url));
+    const handleApplyV1Suffix = () => {
+        if (!isHttpUrl(slotOpenAI.url)) return;
+        const url = new URL(slotOpenAI.url.trim());
+        url.pathname = `${url.pathname.replace(/\/+$/, '')}/v1`;
+        const newUrl = url.toString();
+        updateOpenAIUrl(newUrl);
+        commitProtocolState({...slotOpenAI, url: newUrl}, slotAnthropic);
+    };
+
+    return (
+        <ProviderFormLayout open={open} title={title || defaultTitle}
+            description={mode === 'edit' ? t('providerDialog.editUx.description') : undefined}
+            busy={verifying || submitting} saving={submitting} onClose={onClose} onSubmit={handleSubmit} formRef={formRef}
+            submitText={submitText || defaultSubmitText} showCancel={mode === 'edit'}
+            onBack={onBack ? () => {onClose(); onBack();} : undefined}
+            exportAction={mode === 'edit' && data.uuid ? <ProviderExportButton providerUuid={data.uuid} onNotification={onNotification}/> : undefined}
+            secondaryAction={verifying ? (
+                // While the test runs, the slot turns into an actionable Stop
+                // button — no spinning state the user has to wait out.
+                <Button type="button" variant="outlined" size="small" color="warning"
+                    startIcon={<PlayerStop fontSize="small"/>} onClick={handleCancelVerify}>
+                    {t('providerDialog.editUx.stopTest')}
+                </Button>
+            ) : (
+                <Button type="button" variant="outlined" size="small" disabled={submitting} onClick={handleVerify}>
+                    {t('providerDialog.editUx.testConnection')}
+                </Button>
+            )}
+        >
+            {isFirstProvider && mode === 'add' && (
+                <Alert severity="info" sx={{mb: 1}}>
+                    <Typography variant="body2">
+                        <strong>Getting Started</strong><br/>
+                        Add your first API key to enable AI services. You can add more keys later.
+                    </Typography>
+                </Alert>
+            )}
+
+            {mode === 'edit' ? (
+                <ProviderIdentityFields name={data.name} autoName={computeAutoName()} onNameChange={value => onChange('name', value)}
+                    enabled={data.enabled ?? true} onEnabledChange={value => onChange('enabled', value)}/>
+            ) : (
+                <KeyNameField
+                    showField={showNameField}
+                    onShowField={() => {
+                        if (!data.name) onChangeRef.current('name', computeAutoName());
+                        setShowNameField(true);
+                    }}
+                    name={data.name}
+                    autoName={computeAutoName()}
+                    onNameChange={(value) => {
+                        onChange('name', value);
+                        setNameIsAutoFilled(false);
+                    }}
+                />
+            )}
+            <ProviderFormSection title={t('providerDialog.editUx.authentication')}>
+                {/* ── API Key ─────────────────────────── */}
+                <ApiKeyField
+                    mode={mode}
+                    required={mode === 'add' && !allowEmptyKey && !noApiKey}
+                    token={data.token}
+                    onTokenChange={(value) => { onChange('token', value); setVerificationResult(null); }}
+                    noApiKey={noApiKey}
+                    optionalEditable={optionalEditableToken}
+                    onNoApiKeyChange={(checked) => {
+                        setNoApiKey(checked);
+                        onChange('noKeyRequired', checked);
+                        setVerificationResult(null);
+                        if (checked && !optionalEditableToken) onChange('token', '');
+                    }}
+                />
+            </ProviderFormSection>
+            {/* ── Provider bar: selected + URL-matched suggestions ── */}
+            {mode === 'add' && (selectedProvider || urlCandidates.length > 0) && (
+                <Box
+                    sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 0.75,
+                        px: 1.5,
+                        py: 1,
+                        borderRadius: radius.row,
+                        bgcolor: 'action.hover',
+                        flexWrap: 'wrap',
+                    }}
+                >
+                    {selectedProvider && (
+                        <Chip
+                            icon={<ProviderIcon identifier={selectedProvider.icon || selectedProvider.id} size={16}/>}
+                            label={selectedProvider.alias || selectedProvider.name}
+                            size="small"
+                            variant="outlined"
+                            onClick={() => handleSelectProvider(selectedProvider)}
+                            sx={{cursor: 'pointer'}}
+                        />
+                    )}
+                    {urlCandidates
+                        .filter(p => p.id !== selectedProvider?.id)
+                        .map(p => (
+                            <Chip
+                                key={p.id}
+                                icon={<ProviderIcon identifier={p.icon || p.id} size={14}/>}
+                                label={p.alias || p.name}
+                                size="small"
+                                variant="outlined"
+                                onClick={() => handleSelectProvider(p)}
+                                sx={{cursor: 'pointer'}}
+                            />
+                        ))}
+                </Box>
+            )}
+
+            {/* ── Protocol Slots ────────────────────── */}
+            <ProviderFormSection title={t('providerDialog.protocol.label')}>
+                <Stack spacing={2}>
+                    <ProtocolSlot
+                        kind="openai"
+                        slot={slotOpenAI}
+                        onToggle={() => toggleSlot('openai')}
+                        onUrlChange={updateOpenAIUrl}
+                        onUrlBlur={commitSlots}
+                        urlError={baseUrlError && !isHttpUrl(slotOpenAI.url)}
+                        v1Hint={{show: persistentV1Hint, onApply: handleApplyV1Suffix}}
+                        helperText={selectedProvider
+                            ? (slotOpenAI.enabled
+                                ? t('providerDialog.protocol.helperOpenAI', {defaultValue: 'Supports models from OpenAI, Google and many other OpenAI-compatible providers'})
+                                : undefined)
+                            : undefined}
+                    />
+                    <ProtocolSlot
+                        kind="anthropic"
+                        slot={slotAnthropic}
+                        onToggle={() => toggleSlot('anthropic')}
+                        onUrlChange={updateAnthropicUrl}
+                        onUrlBlur={commitSlots}
+                        urlError={baseUrlError && !isHttpUrl(slotAnthropic.url)}
+                        helperText={selectedProvider
+                            ? (slotAnthropic.enabled
+                                ? t('providerDialog.protocol.helperAnthropic', {defaultValue: 'For Anthropic-compatible AI providers, commonly used with Claude Code'})
+                                : undefined)
+                            : undefined}
+                    />
+                </Stack>
+            </ProviderFormSection>
+
+            {/* ── Verification result ─────────────── */}
+            {verificationResult && (
+                <VerificationResultPanel
+                    result={verificationResult}
+                    onClose={() => setVerificationResult(null)}
+                    v1Hint={{
+                        show: !verificationResult.success && !verificationResult.cancelled && slotOpenAI.enabled && !(/\/v1\/?$/.test(slotOpenAI.url)),
+                        onApply: () => {
+                            const base = slotOpenAI.url.replace(/\/+$/, '');
+                            const newUrl = `${base}/v1`;
+                            updateOpenAIUrl(newUrl);
+                            commitProtocolState({...slotOpenAI, url: newUrl}, slotAnthropic);
+                        },
+                    }}
+                />
+            )}
+
+            {baseUrlError && <Alert severity="error" tabIndex={-1}>{t('providerDialog.editUx.urlError')}</Alert>}
+            <ProviderFormSection title={t('providerDialog.editUx.proxySettings')}>
+                {/* ── Proxy URL ──────────────────────── */}
+                <ProxyUrlField
+                    mode={mode}
+                    proxyUrl={data.proxyUrl || ''}
+                    onProxyUrlChange={(value) => {
+                        onChange('proxyUrl', value);
+                        if (useGlobalProxy && value !== globalProxyUrl) {
+                            setUseGlobalProxy(false);
+                            localStorage.setItem('provider_use_global_proxy', 'false');
+                        }
+                    }}
+                    globalProxyUrl={globalProxyUrl}
+                    useGlobalProxy={useGlobalProxy}
+                    onUseGlobalProxyChange={handleUseGlobalProxyChange}
+                />
+            </ProviderFormSection>
+            {mode === 'edit' && data.uuid && (
+                <AccountLimitsSection
+                    providerUuid={data.uuid}
+                    value={data.limits}
+                    onChange={(next) => onChange('limits', next)}
+                />
+            )}
+            {submitError && <Alert severity="error" onClose={() => setSubmitError(null)}>{submitError}</Alert>}
+        </ProviderFormLayout>
+    );
+};
+
+export default ProviderFormDialog;

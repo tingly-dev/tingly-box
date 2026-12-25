@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Box, Button, Chip, IconButton, MenuItem, Select, Tooltip, Typography } from '@mui/material';
+import { Box, Button, Chip, IconButton, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { api, onHost, unwrap, type components, type Project } from '../../client';
 import { Branch, Close, OpenInNew, Warning } from '../icons';
@@ -7,6 +7,7 @@ import { DirectoryPicker } from '../common/DirectoryPicker';
 import { PathInput } from '../common/PathInput';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { WorkspaceModeSwitcher } from './WorkspaceModeSwitcher';
 
 export interface RepoEntry {
     root: string;
@@ -113,11 +114,8 @@ export function RepoField({ value, onChange, primary = value[0]?.root ?? '', onP
                             <Chip size="small" variant="outlined" color="warning" label={t('repo.noCommits')} sx={{ fontSize: fontSizes.sm }} />
                         </Tooltip>
                     )}
-                    <Select size="small" value={r.workspace_mode} disabled={r.kind !== 'git'} inputProps={{ 'aria-label': `${t('repo.mode')} ${r.root}` }} onChange={(e) => onChange(value.map((v, j) => j === i ? { ...v, workspace_mode: e.target.value as RepoEntry['workspace_mode'] } : v))}
-                        sx={{ width: { xs: 124, sm: 176 }, flexShrink: 0 }}>
-                        <MenuItem value="shared">{t('threadSettings.workspace.shared')}</MenuItem>
-                        {r.kind === 'git' && <MenuItem value="worktree">{t('threadSettings.workspace.worktree')}</MenuItem>}
-                    </Select>
+                    <WorkspaceModeSwitcher value={r.workspace_mode} disabled={r.kind !== 'git'} label={`${t('repo.mode')} ${r.root}`}
+                        onChange={(mode) => onChange(value.map((v, j) => j === i ? { ...v, workspace_mode: mode } : v))} />
                     {onPrimaryChange && <Button size="small" onClick={() => onPrimaryChange(r.root)} disabled={primary === r.root} sx={{ minWidth: { xs: 88, sm: 96 }, flexShrink: 0 }}>{t(primary === r.root ? 'repo.primary' : 'repo.makePrimary')}</Button>}
                     <IconButton size="small" onClick={() => { const remaining = value.filter((_, j) => j !== i); onChange(remaining); if (primary === r.root) onPrimaryChange?.(remaining[0]?.root ?? ''); }} aria-label={t('common.delete')} sx={{ flexShrink: 0 }}>
                         <Close fontSize="small" />

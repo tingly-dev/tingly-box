@@ -18,33 +18,41 @@ const (
 )
 
 var projectsRoutes = map[string]routeClass{
-	"GET /api/v1/conversations":                                         routeLocal,
-	"POST /api/v1/conversations":                                        routeLocal,
-	"DELETE /api/v1/conversations/{id}":                                 routeLocal,
-	"GET /api/v1/conversations/{id}":                                    routeLocal,
-	"PATCH /api/v1/conversations/{id}":                                  routeLocal,
-	"POST /api/v1/conversations/{id}/messages":                          routeLocal,
-	"POST /api/v1/conversations/{id}/regenerate":                        routeLocal,
-	"GET /api/v1/health":                                                routeLocal,
-	"GET /api/v1/models":                                                routeLocal,
-	"GET /api/v1/projects":                                              routeRewrite,
-	"POST /api/v1/projects":                                             routeRewrite,
-	"GET /api/v1/projects/channel-bindings":                             routeLocal,
-	"PUT /api/v1/projects/channel-bindings":                             routeLocal,
-	"DELETE /api/v1/projects/channel-bindings/{id}":                     routeLocal,
-	"DELETE /api/v1/projects/defaults":                                  routePlain,
-	"GET /api/v1/projects/defaults":                                     routePlain,
-	"PATCH /api/v1/projects/defaults":                                   routePlain,
-	"GET /api/v1/projects/defaults/coordinator-prompt":                  routePlain,
-	"PUT /api/v1/projects/defaults/coordinator-prompt":                  routePlain,
-	"GET /api/v1/projects/defaults/output-style":                        routePlain,
-	"PUT /api/v1/projects/defaults/output-style":                        routePlain,
-	"GET /api/v1/projects/deleted":                                      routeRewrite,
-	"POST /api/v1/projects/directories":                                 routePlain,
-	"POST /api/v1/projects/directories/create":                          routePlain,
-	"POST /api/v1/projects/directories/inspect":                         routePlain,
-	"GET /api/v1/projects/events":                                       routeRewrite,
-	"GET /api/v1/projects/models":                                       routePlain,
+	"GET /api/v1/projects/bookmarks":                          routeRewrite,
+	"PUT /api/v1/projects/threads/{id}/bookmarks/{target}":    routeRewrite,
+	"DELETE /api/v1/projects/threads/{id}/bookmarks/{target}": routeRewrite,
+	"GET /api/v1/conversations":                               routeLocal,
+	"POST /api/v1/conversations":                              routeLocal,
+	"DELETE /api/v1/conversations/{id}":                       routeLocal,
+	"GET /api/v1/conversations/{id}":                          routeLocal,
+	"PATCH /api/v1/conversations/{id}":                        routeLocal,
+	"POST /api/v1/conversations/{id}/messages":                routeLocal,
+	"POST /api/v1/conversations/{id}/regenerate":              routeLocal,
+	"GET /api/v1/health":                                      routeLocal,
+	"GET /api/v1/models":                                      routeLocal,
+	"GET /api/v1/projects":                                    routeRewrite,
+	"POST /api/v1/projects":                                   routeRewrite,
+	"GET /api/v1/projects/channel-bindings":                   routeLocal,
+	"PUT /api/v1/projects/channel-bindings":                   routeLocal,
+	"DELETE /api/v1/projects/channel-bindings/{id}":           routeLocal,
+	"DELETE /api/v1/projects/defaults":                        routePlain,
+	"GET /api/v1/projects/defaults":                           routePlain,
+	"PATCH /api/v1/projects/defaults":                         routePlain,
+	"GET /api/v1/projects/defaults/coordinator-prompt":        routePlain,
+	"PUT /api/v1/projects/defaults/coordinator-prompt":        routePlain,
+	"GET /api/v1/projects/defaults/output-style":              routePlain,
+	"PUT /api/v1/projects/defaults/output-style":              routePlain,
+	"GET /api/v1/projects/deleted":                            routeRewrite,
+	"POST /api/v1/projects/directories":                       routePlain,
+	"POST /api/v1/projects/directories/create":                routePlain,
+	"POST /api/v1/projects/directories/inspect":               routePlain,
+	"GET /api/v1/projects/events":                             routeLocal,
+	"GET /api/v1/projects/models":                             routePlain,
+	// A remote project's launch picker and quota views read that host's
+	// profiles (D15); profile ids are names on that machine, not entities.
+	"GET /api/v1/projects/profiles":                                     routePlain,
+	"GET /api/v1/projects/profiles/models":                              routePlain,
+	"GET /api/v1/projects/profiles/route":                               routePlain,
 	"POST /api/v1/projects/repos/inspect":                               routePlain,
 	"GET /api/v1/projects/runtime":                                      routePlain,
 	"GET /api/v1/projects/threads":                                      routeRewrite,
@@ -67,6 +75,7 @@ var projectsRoutes = map[string]routeClass{
 	"POST /api/v1/projects/threads/{id}/events/{eid}/choose":            routeRewrite,
 	"POST /api/v1/projects/threads/{id}/events/{eid}/start":             routeRewrite,
 	"GET /api/v1/projects/threads/{id}/files":                           routeRewrite,
+	"POST /api/v1/projects/threads/{id}/fork":                           routeRewrite,
 	"POST /api/v1/projects/threads/{id}/handoff":                        routeRewrite,
 	"POST /api/v1/projects/threads/{id}/links/refresh":                  routeRewrite,
 	"POST /api/v1/projects/threads/{id}/merge":                          routeRewrite,
@@ -74,6 +83,7 @@ var projectsRoutes = map[string]routeClass{
 	"POST /api/v1/projects/threads/{id}/messages":                       routeRewrite,
 	"PUT /api/v1/projects/threads/{id}/model":                           routeRewrite,
 	"PUT /api/v1/projects/threads/{id}/permission-mode":                 routeRewrite,
+	"POST /api/v1/projects/threads/{id}/pin":                            routeRewrite,
 	"PUT /api/v1/projects/threads/{id}/profile":                         routeRewrite,
 	"GET /api/v1/projects/threads/{id}/prs/{number}/diff":               routeRewrite,
 	"GET /api/v1/projects/threads/{id}/prs/{number}/diff/file":          routeRewrite,
@@ -94,6 +104,7 @@ var projectsRoutes = map[string]routeClass{
 	"GET /api/v1/projects/threads/{id}/tasks/{task_id}/output":          routeRewrite,
 	"POST /api/v1/projects/threads/{id}/tasks/{task_id}/stop":           routeRewrite,
 	"PUT /api/v1/projects/threads/{id}/title":                           routeRewrite,
+	"POST /api/v1/projects/threads/{id}/unpin":                          routeRewrite,
 	"DELETE /api/v1/projects/{id}":                                      routeRewrite,
 	"GET /api/v1/projects/{id}":                                         routeRewrite,
 	"PATCH /api/v1/projects/{id}":                                       routeRewrite,
@@ -108,15 +119,18 @@ var projectsRoutes = map[string]routeClass{
 	"POST /api/v1/projects/{id}/directories/remotes":                    routeRewrite,
 	"GET /api/v1/projects/{id}/dirs/file":                               routeRewrite,
 	"GET /api/v1/projects/{id}/dirs/tree":                               routeRewrite,
-	"GET /api/v1/projects/{id}/events":                                  routeRewrite,
 	"GET /api/v1/projects/{id}/files":                                   routeRewrite,
+	"GET /api/v1/projects/{id}/fork":                                    routeRewrite,
 	"POST /api/v1/projects/{id}/fork":                                   routeRewrite,
 	"GET /api/v1/projects/{id}/leftovers":                               routeRewrite,
 	"GET /api/v1/projects/{id}/library":                                 routeRewrite,
 	"POST /api/v1/projects/{id}/library":                                routeRewrite,
 	"GET /api/v1/projects/{id}/library/archive":                         routeRewrite,
+	"GET /api/v1/projects/{id}/library/copy":                            routeRewrite,
 	"DELETE /api/v1/projects/{id}/library/file":                         routeRewrite,
 	"GET /api/v1/projects/{id}/library/file":                            routeRewrite,
+	"DELETE /api/v1/projects/{id}/library/folder":                       routeRewrite,
+	"GET /api/v1/projects/{id}/library/folder":                          routeRewrite,
 	"GET /api/v1/projects/{id}/library/search":                          routeRewrite,
 	"GET /api/v1/projects/{id}/library/tree":                            routeRewrite,
 	"POST /api/v1/projects/{id}/links/refresh":                          routeRewrite,
@@ -137,6 +151,8 @@ var projectsRoutes = map[string]routeClass{
 	"PATCH /api/v1/projects/{id}/schedules/{scheduleId}":                routeRewrite,
 	"POST /api/v1/projects/{id}/schedules/{scheduleId}/run":             routeRewrite,
 	"GET /api/v1/projects/{id}/skill-sources":                           routeRewrite,
+	"GET /api/v1/projects/{id}/thread-model-reset":                      routePlain,
+	"POST /api/v1/projects/{id}/thread-model-reset":                     routePlain,
 	"GET /api/v1/projects/{id}/threads":                                 routeRewrite,
 	"POST /api/v1/projects/{id}/threads":                                routeRewrite,
 	"GET /api/v1/projects/{id}/usage":                                   routeRewrite,
@@ -144,4 +160,26 @@ var projectsRoutes = map[string]routeClass{
 	"PUT /api/v1/settings":                                              routeLocal,
 	"POST /api/v1/settings/models":                                      routeLocal,
 	"POST /api/v1/settings/test":                                        routeLocal,
+}
+
+// hostProjectsRoutes are the routes Tingly Box itself adds to Projects' group
+// (internal/server/module/projects), so they are in the root openapi.json but
+// not in Projects' own. TestHostRouteTableMatchesRootSpec fails when the host
+// adds one that is not classified here.
+var hostProjectsRoutes = map[string]routeClass{
+	// A signed link is good on the box that signed it only.
+	"POST /api/v1/projects/download-links": routeLocal,
+}
+
+// projectsGroupRoutes is every route of Projects' group, Projects' own and
+// the host's: the Projects policy's table.
+func projectsGroupRoutes() map[string]routeClass {
+	all := make(map[string]routeClass, len(projectsRoutes)+len(hostProjectsRoutes))
+	for k, c := range projectsRoutes {
+		all[k] = c
+	}
+	for k, c := range hostProjectsRoutes {
+		all[k] = c
+	}
+	return all
 }

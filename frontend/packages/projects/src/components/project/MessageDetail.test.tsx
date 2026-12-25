@@ -30,7 +30,7 @@ const worker = { id: 'worker', title: 'Worker title', status: 'running', branch:
 const props = () => ({
     projectId: 'project', threadId: 'main', messages, threads: new Map([['worker', worker]]), busy: false, disabled: false,
     onSend: vi.fn().mockResolvedValue(true), onOpenThread: vi.fn(), onCardAction: vi.fn().mockResolvedValue(undefined), onChooseDecision: vi.fn().mockResolvedValue(undefined),
-    onModelChange: vi.fn(), composerContext: <button>Switch control</button>,
+    onModelChange: vi.fn(),
 });
 const show = (p = props()) => render(<MemoryRouter><ConversationPane {...p} /></MemoryRouter>);
 
@@ -105,8 +105,6 @@ describe('manager message detail', () => {
         await act(async () => fireEvent.click(screen.getByRole('button', { name: 'conversation.start: Proposed task' })));
         expect(p.onCardAction).toHaveBeenCalledWith('suggest', 'start', [0]);
         expect(screen.getByRole('button', { name: 'evidence.png' })).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'projectSettings.threadDefaults' }));
-        expect(screen.getByRole('button', { name: 'Switch control' })).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Switch model' }));
         expect(p.onModelChange).toHaveBeenCalledWith('next-model');
         expect(readLocal('conversation.messageDetail')).toBe('concise');

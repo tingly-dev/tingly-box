@@ -12,7 +12,7 @@
     "build": "vite build --mode production && node scripts/precompress.mjs dist",
     "preview": "vite preview",
     "gen:api": "openapi-typescript ../openapi.json -o ./src/client/schema.d.ts",
-    "lint": "oxlint src packages && node scripts/check-style-literals.mjs && node scripts/check-api-arrays.mjs",
+    "lint": "oxlint src packages && node scripts/check-style-literals.mjs && node scripts/check-api-arrays.mjs && node scripts/check-feature-boundaries.mjs && node scripts/check-import-paths.mjs",
     "lint:fix": "oxlint src packages --fix",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -27,7 +27,7 @@
     "@lobehub/icons-static-svg": "^1.107.0",
     "@mui/material": "^9.6.0",
     "@tabler/icons-react": "^3.59.0",
-    "@tingly-dev/tingly-design": "0.261219.1158",
+    "@tingly-dev/tingly-design": "0.261224.1022",
     "@tingly/mannequin": "workspace:*",
     "@tingly/projects": "workspace:*",
     "@tingly/ui": "workspace:*",
@@ -63,14 +63,15 @@
     "rollup-plugin-visualizer": "^7.3.0",
     "typescript": "^5.9.3",
     "vite": "8.4.4",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "ws": "^8.21.1"
   },
   "overrides": {
     "d3-array": "^3.2.4",
     "d3-contour": "^4.0.2"
   },
   "optionalDependencies": {
-    "@wailsio/runtime": "3.0.0"
+    "@wailsio/runtime": "3.2.0"
   },
   "msw": {
     "workerDirectory": [

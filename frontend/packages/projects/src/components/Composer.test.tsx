@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MessageBookmarks } from './MessageBookmarks';
+import { api } from '../client';
 import { Composer } from './Composer';
 import { en } from '../i18n/en';
 import { zh } from '../i18n/zh';
@@ -397,6 +399,29 @@ describe('Composer slash menu', () => {
     });
 
     describe('/btw', () => {
+        it.each([false, true])('stars only the selected event by ID without submitting its text (mobile: %s)', async phone => {
+            mobile.value = phone;
+            const get = vi.spyOn(api, 'GET').mockResolvedValue({ data: { bookmarks: [] }, response: new Response() });
+            const put = vi.spyOn(api, 'PUT').mockResolvedValue({ data: { ok: true }, response: new Response() });
+            try {
+                const btw = vi.fn().mockResolvedValue({ answer: 'Roll back.', question_id: 'q', answer_id: 'a' });
+                render(<MessageBookmarks project="p" thread="t" ready scroller={{ current: null }} prepare={vi.fn()}>
+                    <Composer placeholder="Reply" onSend={vi.fn()} onBtw={btw} />
+                </MessageBookmarks>);
+                fireEvent.change(screen.getByPlaceholderText('Reply'), { target: { value: '/btw What now?' } });
+                fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+                const stars = await screen.findAllByRole('button', { name: 'bookmarks.add' });
+                expect(stars).toHaveLength(2);
+                fireEvent.click(stars[1]);
+                await waitFor(() => expect(put).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/bookmarks/{target}', {
+                    params: { path: { id: 't', target: 'a' }, query: { project: 'p' } },
+                }));
+            } finally {
+                get.mockRestore();
+                put.mockRestore();
+            }
+        });
+
         it('asks beside the conversation, never sends, and shows the answer in a card', async () => {
             const send = vi.fn();
             const btw = vi.fn().mockResolvedValue({ answer: 'because of Rayleigh scattering' });

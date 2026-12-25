@@ -2,16 +2,17 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import type { ReactNode } from 'react';
 import { api } from '@/services/api';
 import { useAuth } from './AuthContext';
-import { POWER_UP_FLAGS, allPowerUpFlags, type PowerUpFlag, type PowerUpFlagValues } from '@/features/powerUps/flags';
+import { POWER_UP_FLAGS, allPowerUpFlags, type PowerUpFlag, type PowerUpFlagValues } from '@/constants/powerUpFlags';
 
 interface FeatureFlagsContextType {
-    /** Every power-up flag (features/powerUps/flags.ts), read once and shared. */
+    /** Every power-up flag (constants/powerUpFlags.ts), read once and shared. */
     flags: PowerUpFlagValues;
     skillIde: boolean;
     enableGuardrails: boolean;
     enableProjects: boolean;
     enableDesign: boolean;
     enableRemoteHosts: boolean;
+    enableTeamRemoteHosts: boolean;
     loading: boolean;
     refresh: () => Promise<void>;
     /**
@@ -93,6 +94,7 @@ export const FeatureFlagsProvider: React.FC<FeatureFlagsProviderProps> = ({ chil
         enableProjects: flags.projects,
         enableDesign: flags.design,
         enableRemoteHosts: flags.remote_hosts,
+        enableTeamRemoteHosts: flags.team_remote_hosts,
         loading,
         refresh,
         setFlag,

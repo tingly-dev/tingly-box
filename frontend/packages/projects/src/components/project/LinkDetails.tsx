@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Box, Button, IconButton, Link, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { fontSizes } from '@tingly/ui/theme/fonts';
+import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import type { ThreadLink } from '../../client';
 import { CopyIconButton } from '@tingly/ui';
 import { mobile } from '@tingly/ui/theme/mobile';
@@ -31,7 +31,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * What a row cannot hold, and only what a person acts on: the full title, the
+ * What a row cannot hold, and only what a person acts on: the full title, the PR head, the
  * checks (the failing ones by name), the merge state and when GitHub was last
  * read. A field the record does not have yet is left out, never shown as
  * unknown. Its actions: Files changed and Resolve conflicts as labelled
@@ -61,6 +61,14 @@ export function LinkDetails({ link, busy, outcome, onRefresh, onFiles, onResolve
             </Box>
             <Typography sx={{ fontSize: fontSizes.base, fontWeight: 600, color: 'text.primary', overflowWrap: 'anywhere' }}>{link.title}</Typography>
             <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 1.5, rowGap: 0.5 }}>
+                {link.kind === 'pr' && link.head && (
+                    <Field label={t('links.branch')}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                            <Box component="code" sx={{ fontFamily: fontMono, minWidth: 0 }}>{link.head}</Box>
+                            <CopyIconButton value={link.head} label={t('links.copyBranch')} copiedLabel={t('links.copied')} iconSize={16} sx={iconSx} />
+                        </Box>
+                    </Field>
+                )}
                 {open && counts && counts.length > 0 && (
                     <Field label={t('links.checks')}>
                         <Box component="span" sx={{ display: 'inline-flex', flexWrap: 'wrap', columnGap: 1 }}>

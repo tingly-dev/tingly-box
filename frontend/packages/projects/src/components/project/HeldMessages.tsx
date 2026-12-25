@@ -1,11 +1,10 @@
 import { useState } from 'react';
-import { Button, CircularProgress, IconButton, Tooltip, Typography } from '@mui/material';
+import { CircularProgress, IconButton, Tooltip, Typography } from '@mui/material';
 import { Box } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { ThreadEvent } from '../../client';
-import { fontSizes } from '@tingly/ui/theme/fonts';
 import { ListRow } from '../ListRow';
-import { ArrowUpward, Close, Pencil, Stop } from '../icons';
+import { ArrowUpward, Close, Pencil, Schedule, Stop, Undo } from '../icons';
 import { ENABLE_INTERRUPT_SEND } from '../../features';
 
 /** A chip event's payload: its state, and whether it is a /compact (which runs only as its own turn). */
@@ -42,8 +41,9 @@ interface Props {
 }
 
 /**
- * Sits right above the message box: what waits for after this turn (Waiting),
- * each with Edit (back into the box) and Remove. A held message is nothing the
+ * Sits right above the message box: what waits for after this turn, one line
+ * each — a clock mark (Waiting), the message, and its actions as icons: Edit
+ * (back into the box) and Remove. A held message is nothing the
  * user has to act on. While a turn runs, a chip offers two different actions,
  * both a single click:
  *
@@ -54,8 +54,8 @@ interface Props {
  *   stopped the way the Stop button means it (what it already produced stays)
  *   and the message is answered in a new turn right away.
  *
- * Stopping the turn leaves them waiting: they run after it. Clear, in the
- * heading, takes them all back into the box instead.
+ * Stopping the turn leaves them waiting: they run after it. Clear, the last
+ * icon of the last line, takes them all back into the box instead.
  *
  * A failure stays visible on the chip, which can be tried again.
  */
@@ -91,23 +91,24 @@ export function HeldMessages({ held, canInsert = false, canInterrupt = false, on
         }
     };
 
+    // Clear takes every message back. With one message whose row already
+    // takes it back (Edit), it would repeat that; otherwise it ends the last row.
+    const showClear = onClear != null && (held.length > 1 || !onEdit);
+    const iconSx = { fontSize: 16 };
+
     return (
         <Box role="list" aria-label={t('queue.heading')} sx={{ mb: 1, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 0.5 }}>
-                <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', flex: 1 }}>{t('queue.heading')}</Typography>
-                {onClear && (
-                    <Tooltip title={t('queue.clearHint')}>
-                        <span>
-                            <Button size="small" color="inherit" onClick={() => void clear()} disabled={clearing || pending !== null} sx={{ color: 'text.secondary', minWidth: 0, py: 0, fontSize: fontSizes.sm }}>{t('queue.clear')}</Button>
-                        </span>
-                    </Tooltip>
-                )}
-            </Box>
-            {held.map((h) => (
+            {held.map((h, i) => (
                 <Box key={h.id} data-testid={`held-${h.id}`}>
+                    {/* One line: what waits, then its actions as icons; the preview gives way on a narrow screen. */}
                     <ListRow
                         outlined
                         role="listitem"
+                        mark={(
+                            <Tooltip title={t('queue.heading')}>
+                                <Schedule sx={iconSx} />
+                            </Tooltip>
+                        )}
                         title={<span title={h.content}>{h.content || t('queue.attachmentsOnly')}</span>}
                         end={(
                             <Box sx={{ display: 'flex', flexShrink: 0 }}>
@@ -116,7 +117,7 @@ export function HeldMessages({ held, canInsert = false, canInterrupt = false, on
                                         {/* A disabled child needs a span for the tooltip to still show. */}
                                         <span>
                                             <IconButton size="small" color="primary" onClick={() => void run('insert', h)} disabled={pending !== null} aria-label={t('queue.insertNow')}>
-                                                {pending?.id === h.id && pending.action === 'insert' ? <CircularProgress size={16} color="inherit" /> : <ArrowUpward sx={{ fontSize: 16 }} />}
+                                                {pending?.id === h.id && pending.action === 'insert' ? <CircularProgress size={16} color="inherit" /> : <ArrowUpward sx={iconSx} />}
                                             </IconButton>
                                         </span>
                                     </Tooltip>
@@ -125,19 +126,28 @@ export function HeldMessages({ held, canInsert = false, canInterrupt = false, on
                                     <Tooltip title={t('queue.interruptNowHint')}>
                                         <span>
                                             <IconButton size="small" color="error" onClick={() => void run('interrupt', h)} disabled={pending !== null} aria-label={t('queue.interruptNow')}>
-                                                {pending?.id === h.id && pending.action === 'interrupt' ? <CircularProgress size={16} color="inherit" /> : <Stop sx={{ fontSize: 16 }} />}
+                                                {pending?.id === h.id && pending.action === 'interrupt' ? <CircularProgress size={16} color="inherit" /> : <Stop sx={iconSx} />}
                                             </IconButton>
                                         </span>
                                     </Tooltip>
                                 )}
                                 {onEdit && (
                                     <Tooltip title={t('queue.edit')}>
-                                        <IconButton size="small" onClick={() => onEdit(h)} aria-label={t('queue.edit')}><Pencil sx={{ fontSize: 16 }} /></IconButton>
+                                        <IconButton size="small" onClick={() => onEdit(h)} aria-label={t('queue.edit')}><Pencil sx={iconSx} /></IconButton>
                                     </Tooltip>
                                 )}
                                 {onRemove && (
                                     <Tooltip title={t('queue.remove')}>
-                                        <IconButton size="small" onClick={() => onRemove(h)} aria-label={t('queue.remove')}><Close sx={{ fontSize: 16 }} /></IconButton>
+                                        <IconButton size="small" onClick={() => onRemove(h)} aria-label={t('queue.remove')}><Close sx={iconSx} /></IconButton>
+                                    </Tooltip>
+                                )}
+                                {showClear && i === held.length - 1 && (
+                                    <Tooltip title={t('queue.clearHint')}>
+                                        <span>
+                                            <IconButton size="small" onClick={() => void clear()} disabled={clearing || pending !== null} aria-label={t('queue.clear')}>
+                                                {clearing ? <CircularProgress size={16} color="inherit" /> : <Undo sx={iconSx} />}
+                                            </IconButton>
+                                        </span>
                                     </Tooltip>
                                 )}
                             </Box>

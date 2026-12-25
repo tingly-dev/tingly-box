@@ -1,10 +1,10 @@
 // Projects (frontend/packages/projects) talks to its own routes under
 // /api/v1/projects with a plain fetch. This is the fetch Tingly Box hands it:
 // the same base URL and Authorization header as the app's own control API
-// (services/openapi.ts), so the typed calls, the event stream and Library
+// (services/openapi.ts), so the typed calls and Library
 // downloads are all authenticated. Kept small and page-free: the nav (the
 // rail's waiting dot) uses it too, eagerly.
-import { coalescedFetch, forgetInflight, noteMutation } from './coalescedFetch';
+import { coalescedFetch, noteMutation } from './coalescedFetch';
 import { reportResponse } from './authState';
 import { getControlApiHeaders } from './openapi';
 import { getApiBaseUrl } from '@/utils/protocol';
@@ -40,34 +40,13 @@ function explicitContentType(headers: HeadersInit | undefined): boolean {
  * Whether a request is a JSON read that may share one network request with
  * identical reads in flight (coalescedFetch): a GET from the typed client
  * (which always passes a Request) or one that asks for JSON. Event streams
- * never are (each needs its own connection and abort), nor downloads, whose
- * bodies would be buffered twice.
+ * use a separate transport with per-subscriber abort. Downloads bypass
+ * coalescing to avoid buffering their bodies twice.
  */
 function sharedRead(input: RequestInfo | URL, req: Request): boolean {
     // A caller that asks for a part, or to bypass the cache, wants its own answer.
-    if (req.method !== 'GET' || isEventStream(req) || req.cache !== 'default' || req.headers.has('Range')) return false;
+    if (req.method !== 'GET' || req.cache !== 'default' || req.headers.has('Range')) return false;
     return input instanceof Request || (req.headers.get('Accept') ?? '').includes('application/json');
-}
-
-const isEventStream = (req: Request): boolean => req.method === 'GET' && (req.headers.get('Accept') ?? '').includes('text/event-stream');
-
-/**
- * An event stream whose opening and every chunk drop the shared reads in
- * flight. A page reads again because of an event (a thread changed, a
- * binding moved) or because the stream came back (anything may have changed
- * while it was down); a read that went out before may not show it, so the
- * new read must not join it and get the older answer.
- */
-function withNewsMarker(res: Response): Response {
-    forgetInflight();
-    if (!res.body) return res;
-    const body = res.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
-        transform(chunk, controller) {
-            forgetInflight();
-            controller.enqueue(chunk);
-        },
-    }));
-    return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
 }
 
 /**
@@ -79,7 +58,17 @@ function withNewsMarker(res: Response): Response {
  * one.
  */
 export async function projectsFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-    const req = new Request(input, init);
+    let req = new Request(input, init);
+    // Keep passive reads separate from foreground reads in coalescedFetch.
+    // A local query flag also avoids a custom CORS header on desktop.
+    if (req.method === 'GET' && (document.hidden || req.headers.has('X-Projects-Background'))) {
+        const url = new URL(req.url);
+        if (url.searchParams.has('host') || /\/[\w-]+(?:~|%7e)/i.test(url.pathname)) {
+            url.searchParams.set('_background', '1');
+            req = new Request(url, req);
+            req.headers.delete('X-Projects-Background');
+        }
+    }
     const [base, auth] = await Promise.all([getApiBaseUrl(), getControlApiHeaders()]);
     const headers = new Headers(req.headers);
     for (const [name, value] of Object.entries(auth)) {
@@ -90,7 +79,6 @@ export async function projectsFetch(input: RequestInfo | URL, init?: RequestInit
         const target = url.origin !== window.location.origin || base === window.location.origin ? req.url : `${base}${url.pathname}${url.search}`;
         return coalescedFetch(target, { method: 'GET', headers, signal: req.signal, credentials: req.credentials });
     }
-    if (isEventStream(req)) return withNewsMarker(await sendProjectsRequest(req, init, base, headers));
     if (req.method === 'GET' || req.method === 'HEAD') return sendProjectsRequest(req, init, base, headers);
     noteMutation();
     try {

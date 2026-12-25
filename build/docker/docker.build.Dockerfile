@@ -2,8 +2,9 @@
 # Stage 1: Build
 FROM golang:1.26-alpine AS builder
 
-# Install git, nodejs, npm, gcc (for CGO), and other build dependencies
-RUN apk add --no-cache git nodejs npm ca-certificates tzdata curl jq gcc musl-dev
+ARG CGO_ENABLED=0
+RUN apk add --no-cache git nodejs npm ca-certificates tzdata curl jq && \
+    if [ "$CGO_ENABLED" = 1 ]; then apk add --no-cache gcc musl-dev; fi
 
 # Install Task (task runner)
 RUN go install github.com/go-task/task/v3/cmd/task@latest
@@ -52,15 +53,8 @@ RUN cd frontend && \
     mkdir -p internal/web/dist && \
     cp -R frontend/dist/* internal/web/dist/
 
-# Build with static linking for SQLite (musl)
-RUN CGO_ENABLED=1 \
-    go build \
-    -tags 'sqlite_omit_load_extension' \
-    -ldflags '-linkmode external -extldflags "-static"' \
-    -o ./build/tingly-box ./cli/tingly-box
-
-# Rename binary to expected name
-RUN mv ./build/tingly-box ./tingly
+# The Alpine builder selects musl for the Alpine runtime.
+RUN ./build/cli-go.sh build -tags sqlite_omit_load_extension -o ./tingly ./cli/tingly-box
 
 # Stage 2: Runtime
 FROM alpine:latest

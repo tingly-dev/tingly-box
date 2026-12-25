@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 )
 
 func TestGitHubReposReadsTheSavedRemotePage(t *testing.T) {
@@ -32,7 +33,7 @@ func TestGitHubReposFollowsWebURL(t *testing.T) {
 		"https://x-access-token:ghp_SECRET@github.com/acme/widgets.git",
 		"https://github.com/acme/widgets",
 	} {
-		p := &db.Project{Repos: []db.Repo{{Path: "/w", RemoteURL: WebURL(remote)}}}
+		p := &db.Project{Repos: []db.Repo{{Path: "/w", RemoteURL: gitcli.WebURL(remote)}}}
 		assert.Equal(t, map[string]string{"/w": "acme/widgets"}, GitHubRepos(p), remote)
 	}
 }

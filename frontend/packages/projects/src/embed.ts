@@ -5,6 +5,11 @@
 // `@tingly/projects/locales/{en,zh,ru}` under that namespace before rendering.
 export { ProjectsHostProvider, type ImBot, type ImChat, type ImChatInfo, type ImHost, type ProjectsHost, type SessionLaunch, type SessionSlots } from './host/ProjectsHost';
 export type { DownloadHost } from './utils/download';
+// The machine a page works on, for a host's slots that read per-machine data
+// (Tingly Box's launch picker and quota ring read that host's profiles).
+export { MachineProvider, useMachine } from './host/machine';
+// Projects' profile API, for a host's launch picker and quota views.
+export { launchProfiles, type LaunchProfile, type LaunchModels, type LaunchModelTier, type LaunchRoute } from './client/profiles';
 export type { Thread, ThreadEvent } from './client';
 export { default as ProjectsPage } from './pages/ProjectsPage';
 export { default as ProjectPage } from './pages/ProjectPage';
@@ -27,9 +32,10 @@ export {
 export { WorkspaceLayout, useWorkspacePane, type WorkspacePane } from './components/workspace/WorkspaceLayout';
 export { Composer, type ComposerProps } from './components/Composer';
 export { ControlTooltip } from './components/ControlTooltip';
-export { composerPickerLabelSx, composerPickerMenuProps, composerPickerSx } from './components/composerPicker';
+export { composerPickerLabelSx, composerPickerMenuProps } from './components/composerPicker';
 export { TailText, keepTailChars } from './components/TailText';
 export { StatusGroups, StatusHeading, type StatusGroup, type StatusRow } from './components/workspace/StatusGroups';
 export { timeAgo } from './utils/format';
+export { groupHref, pickGroup } from './utils/folderGroups';
 // For the cards a host adds to the thread rail (`SessionSlots.railCards`).
 export { Fact, RailCard } from './components/project/infoRail';

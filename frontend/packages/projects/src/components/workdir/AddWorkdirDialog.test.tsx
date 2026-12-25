@@ -89,3 +89,35 @@ it('opens the folder on a remote host: its folders, its project (?host=, D14)', 
     expect(seen).toEqual(['http://tb.test/api/v1/projects?host=dev']);
     vi.unstubAllGlobals();
 });
+
+// A folder that already has a workdir group can get another one
+// (.design/workdir-groups.md): the dialog names the group it has, offers
+// "<folder> (2)", and can still open the existing group instead.
+it('adds another group for a folder that has one, under the suggested name', async () => {
+    m.unwrap.mockResolvedValue({ id: 'g2', path: '/work/repo' });
+    const added = vi.fn();
+    const folders = [{ id: 'g1', path: '/work/repo', name: 'repo' }];
+    render(<AddWorkdirDialog onClose={vi.fn()} onAdded={added} folders={folders} />);
+    fireEvent.click(screen.getByText('directory.browse'));
+    fireEvent.click(screen.getByText('pick'));
+    // Picking a folder that has a group does not add it straight away.
+    expect(m.post).not.toHaveBeenCalled();
+    expect(screen.getByText('workdir.existing')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'workdir.groupName' })).toHaveAttribute('placeholder', 'repo (2)');
+    fireEvent.click(screen.getByRole('button', { name: 'workdir.addGroup' }));
+    await waitFor(() => expect(added).toHaveBeenCalled());
+    expect(m.post).toHaveBeenCalledWith('/api/v1/projects', { body: { type: 'folder', path: '/work/repo', new_group: true, name: 'repo (2)' } });
+});
+
+it('names the new group as typed, or opens the existing group', async () => {
+    m.unwrap.mockResolvedValue({ id: 'g1', path: '/work/repo' });
+    const folders = [{ id: 'g1', path: '/work/repo/', name: 'repo' }];
+    render(<AddWorkdirDialog onClose={vi.fn()} onAdded={vi.fn()} folders={folders} />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'session.folder' }), { target: { value: '/work/repo' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'workdir.groupName' }), { target: { value: ' review ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'workdir.addGroup' }));
+    await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/projects', { body: { type: 'folder', path: '/work/repo', new_group: true, name: 'review' } }));
+    m.post.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'workdir.openExisting' }));
+    await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/projects', { body: { type: 'folder', path: '/work/repo' } }));
+});

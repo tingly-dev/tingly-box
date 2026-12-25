@@ -8,6 +8,12 @@
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "@projects/*": [
+        "./packages/projects/src/*"
+      ],
+      "@catalog/*": [
+        "../internal/catalog/*"
       ]
     },
 

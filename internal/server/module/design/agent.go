@@ -31,11 +31,19 @@ type (
 	AgentTurn = sdk.AgentTurn
 )
 
-var _ sdk.AgentRunner = (*Agent)(nil)
+var (
+	_ sdk.AgentRunner       = (*Agent)(nil)
+	_ sdk.AgentTurnRequests = (*turn)(nil)
+)
+
+// ErrNoRequest answers a request the turn is not waiting on (already answered, or never asked).
+var ErrNoRequest = errors.New("design agent: no such request")
 
 var (
 	// ErrAgentDir is a working directory that is not a Design project.
 	ErrAgentDir = errors.New("design agent: not a project folder")
+	// ErrAgentScope is a run without the module's file boundary.
+	ErrAgentScope = errors.New("design agent: the run has no file boundary")
 	// ErrAgentNotInjectable: the turn takes no input once started; the caller
 	// queues the message for the next turn.
 	ErrAgentNotInjectable = errors.New("design agent: the running turn takes no messages")
@@ -98,6 +106,12 @@ func (a *Agent) Start(ctx context.Context, run AgentRun) (AgentTurn, error) {
 	if !resume {
 		session = uuid.NewString()
 	}
+	// The module's file boundary (tingly-design .design/agent-scope.md) is
+	// passed on as given. A run that lacks it, or would widen it, does not
+	// start.
+	if run.SettingSources != "" || run.PermissionMode != "default" || len(run.Tools) == 0 {
+		return nil, ErrAgentScope
+	}
 	for _, d := range run.AddDirs {
 		if !filepath.IsAbs(d) || filepath.Clean(d) != d {
 			return nil, fmt.Errorf("design agent: bad directory %q", d)
@@ -107,56 +121,46 @@ func (a *Agent) Start(ctx context.Context, run AgentRun) (AgentTurn, error) {
 		SessionID: session, Resume: resume,
 		OutputFormat:       agentboot.OutputFormatStreamJSON,
 		AppendSystemPrompt: run.SystemPrompt,
-		// What the standalone app runs with: edits in the project without
-		// asking, other tools only when allowed. Prompts are denied below.
-		PermissionMode: "acceptEdits",
-		AllowedTools:   run.AllowedTools,
-	}
-	// Extra readable directories go in a settings file for this turn only.
-	var settings string
-	if len(run.AddDirs) > 0 {
-		b, err := a.svc.RenderSessionConfig(agentboot.AgentTypeClaude, agentboot.SessionConfig{Readable: run.AddDirs})
-		if err != nil {
-			return nil, err
-		}
-		f, err := os.CreateTemp("", "tb-design-agent-*.json")
-		if err != nil {
-			return nil, err
-		}
-		settings = f.Name()
-		_, werr := f.Write(b)
-		if err := errors.Join(werr, f.Close()); err != nil {
-			os.Remove(settings)
-			return nil, err
-		}
-		opts.SettingsPath = settings
+		// Anything outside these is asked of the person through the editor's
+		// request card (Respond below); the module refuses what reaches
+		// outside the project before anyone is asked.
+		PermissionMode:  run.PermissionMode,
+		Tools:           run.Tools,
+		AllowedTools:    run.AllowedTools,
+		DisallowedTools: run.DisallowedTools,
+		AddDirs:         run.AddDirs,
+		// No user or project settings file: their allow rules and hooks would
+		// widen the boundary. This also leaves out their MCP servers, memory
+		// files, skills and agents. The gateway and model are set below.
+		SettingSources: &run.SettingSources,
 	}
 	if a.env != nil {
 		opts.Env, opts.Model = a.env(ctx)
 	}
+	// Auto memory is not a setting source: it would still load, and it is a
+	// folder outside the project that the agent writes to.
+	opts.Env = append(opts.Env, "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1")
 	// ctx is the handler's: closing it ends the turn.
 	turnCtx, cancel := context.WithCancel(ctx)
 	h, err := a.svc.Execute(turnCtx, agentboot.AgentTypeClaude, dir, run.Prompt, opts)
 	if err != nil {
 		cancel()
-		if settings != "" {
-			os.Remove(settings)
-		}
 		return nil, err
 	}
-	t := &turn{h: h, cancel: cancel, settings: settings, events: make(chan json.RawMessage, 64), done: make(chan struct{})}
+	t := &turn{h: h, cancel: cancel, events: make(chan json.RawMessage, 64), done: make(chan struct{}), asked: map[string]string{}}
 	go t.pump()
 	return t, nil
 }
 
 type turn struct {
-	h        agentboot.ExecutionHandle
-	cancel   context.CancelFunc
-	settings string
-	events   chan json.RawMessage
-	done     chan struct{}
-	once     sync.Once
-	err      error
+	h      agentboot.ExecutionHandle
+	cancel context.CancelFunc
+	events chan json.RawMessage
+	done   chan struct{}
+	once   sync.Once
+	err    error
+	mu     sync.Mutex
+	asked  map[string]string // request id -> "approval" | "ask", until answered
 }
 
 func (t *turn) pump() {
@@ -167,19 +171,21 @@ func (t *turn) pump() {
 			if b, err := streamLine(e.Raw); err == nil {
 				t.events <- b
 			}
-		// The Design panel has no place to answer a prompt: deny it, as
-		// `claude -p` does for a tool it was not allowed, so the turn goes on.
+		// A tool it was not given, or a question: the module's session shows
+		// it on the editor's request card (or refuses it when no one can
+		// answer, after a wait) and answers through Respond.
 		case agentboot.ApprovalRequestEvent:
-			_ = t.h.Respond(e.ID, agentboot.ApprovalResponse{Reason: "not allowed in the Design agent"})
+			t.ask(e.ID, "approval", e.ToolName, e.Input, e.Reason)
 		case agentboot.AskRequestEvent:
-			_ = t.h.Respond(e.ID, agentboot.AskResponse{Reason: "no one can answer in the Design agent"})
+			reason := e.Message
+			if reason == "" {
+				reason = e.Reason
+			}
+			t.ask(e.ID, "ask", e.ToolName, e.Input, reason)
 		}
 	}
 	_, t.err = t.h.Wait()
 	t.cancel()
-	if t.settings != "" {
-		os.Remove(t.settings)
-	}
 	close(t.events)
 }
 
@@ -206,6 +212,60 @@ func streamLine(msg any) ([]byte, error) {
 }
 
 func (t *turn) Messages() <-chan json.RawMessage { return t.events }
+
+// ask hands a request on as the module's neutral line ({"td":1,"type":"request",…}).
+func (t *turn) ask(id, kind, tool string, input map[string]any, reason string) {
+	req := map[string]any{"id": id, "kind": kind}
+	if tool != "" {
+		req["tool"] = tool
+	}
+	if input != nil {
+		req["input"] = input
+	}
+	if reason != "" {
+		req["reason"] = reason
+	}
+	b, err := json.Marshal(map[string]any{"td": 1, "type": "request", "request": req})
+	if err != nil {
+		// Nothing the editor could show: refuse it so the turn goes on.
+		t.answer(id, kind, sdk.AgentDecision{Message: "the request could not be shown"})
+		return
+	}
+	t.mu.Lock()
+	t.asked[id] = kind
+	t.mu.Unlock()
+	t.events <- b
+}
+
+// Respond answers a request the turn handed on (sdk.AgentTurnRequests).
+func (t *turn) Respond(requestID string, d sdk.AgentDecision) error {
+	t.mu.Lock()
+	kind, ok := t.asked[requestID]
+	delete(t.asked, requestID)
+	t.mu.Unlock()
+	if !ok {
+		return ErrNoRequest
+	}
+	return t.answer(requestID, kind, d)
+}
+
+func (t *turn) answer(id, kind string, d sdk.AgentDecision) error {
+	reason := d.Message
+	if !d.Allow && reason == "" {
+		switch d.By {
+		case "person":
+			reason = "The person declined this in the Design editor."
+		case "auto":
+			reason = "No one answered in the Design editor, so it was declined."
+		default:
+			reason = "Not allowed in the Design agent."
+		}
+	}
+	if kind == "ask" {
+		return t.h.Respond(id, agentboot.AskResponse{Approved: d.Allow, Response: d.Answer, Reason: reason})
+	}
+	return t.h.Respond(id, agentboot.ApprovalResponse{Approved: d.Allow, Reason: reason})
+}
 
 // Send: a one-shot turn reads no input once started; the TD module queues the
 // message for the next turn.

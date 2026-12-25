@@ -134,7 +134,10 @@ func (c *Channel) Send(ctx context.Context, target channel.Target, msg interacti
 		}
 	}
 	sessionID, _ := msg.Meta["session_id"].(string)
-	_, err := c.sender.SendMessage(ctx, target.ChatID, &imbot.SendMessageOptions{
+	// A body over the platform's limit (a permission request answered by
+	// replying, on a platform without buttons) goes as several messages
+	// rather than being refused.
+	_, err := sendSplit(ctx, c.sender, c.platform, target.ChatID, &imbot.SendMessageOptions{
 		Text:      text,
 		ParseMode: imbot.ParseModeMarkdown,
 		SessionID: sessionID,

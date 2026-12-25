@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useDocumentTitle } from '@tingly/ui';
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel, IconButton, Link, MenuItem, Popover, Radio, RadioGroup, Select, Skeleton, Stack, Tooltip, Typography } from '@mui/material';
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel, IconButton, Link, Popover, Radio, RadioGroup, Skeleton, Tooltip, Typography } from '@mui/material';
 import { Link as RouterLink, Navigate, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api, isFolder, type BackgroundTask, type components, unwrap, type Project, type ProjectDetail, type PublishedFile, type Thread, type ThreadEvent } from '../client';
@@ -10,9 +10,8 @@ import { needsYouCount } from '../components/project/NeedsYouView';
 import { ProjectMoreMenu } from '../components/project/ProjectMoreMenu';
 import { ThreadActivityPopover } from '../components/project/ThreadActivityPopover';
 import { StatusThreadsPopover } from '../components/project/StatusThreadsPopover';
-import { ModelPicker } from '../components/ModelPicker';
 import { EffortPicker } from '../components/EffortPicker';
-import { loadPermissionModes, PermissionModeSelect } from '../components/workdir/PermissionModeSelect';
+import { loadPermissionModes } from '../components/workdir/PermissionModeSelect';
 import { ThreadSettingsPickers } from '../components/ThreadSettingsPickers';
 import { mergeThreadSettings, useThreadSettings } from '../hooks/useThreadSettings';
 import { ProjectSettingsDialog, type SettingsTab } from '../components/project/ProjectSettingsDialog';
@@ -28,10 +27,10 @@ import { decisionMessages, mergeDecisions, upsertDecisionAbout, upsertOpenDecisi
 import { FloatingWindow } from '../components/workspace/FloatingWindow';
 import { OverviewBand } from '../components/workspace/OverviewBand';
 import { WorkspaceLayout, useWorkspacePane } from '../components/workspace/WorkspaceLayout';
-import { Close, ExpandMore, FloatWindow, Folder, Pause, Settings } from '../components/icons';
+import { Close, Pause, Settings } from '../components/icons';
+import { LocalSessionsDialog } from '../components/workdir/LocalSessionsDialog';
 import { SplitWorkspace } from '../components/workspace/SplitWorkspace';
 import { usePaneRoute } from '../components/workspace/paneScope';
-import { ProjectFilesDialog } from '../components/project/PublishedFiles';
 import { useNotify } from '../hooks/useNotify';
 import { useProjectEvents, type ProjectEvent } from '../hooks/useProjectEvents';
 import { ThreadRequestsProvider, useThreadRequestsStore } from '../hooks/threadRequests';
@@ -41,10 +40,8 @@ import { useHostName, useProjectsHost } from '../host/ProjectsHost';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { readLocal, writeLocal } from '../utils/storage';
 import { hostOf } from '../utils/hosts';
-import { MachineProvider } from '../host/machine';
-import { needsUser } from '../components/project/threadStatus';
-import { ControlTooltip } from '../components/ControlTooltip';
-import { composerPickerLabelSx, composerPickerMenuProps, composerPickerSx } from '../components/composerPicker';
+import { MachineProvider, useRemoteResume } from '../host/machine';
+import { byRecentUpdate, needsUser } from '../components/project/threadStatus';
 import { preloadMarkdown } from '../components/Markdown';
 import { useProjectReferences } from '../components/project/useProjectReferences';
 import { ReferenceProvider } from '../transcript/ReferenceLink';
@@ -54,9 +51,6 @@ import { LoadingPill, useShowAfter } from '../components/common/LoadingPill';
 // the page, next to its data, rather than when the first reply renders.
 void preloadMarkdown();
 
-// The permission modes a project can give its threads (the server refuses others).
-type ThreadMode = NonNullable<components['schemas']['UpdateProjectRequest']['thread_permission_mode']>;
-const THREAD_MODES = ['default', 'acceptEdits', 'auto', 'bypassPermissions'];
 // The thinking-effort levels beside each model choice (the server refuses others).
 type EffortLevel = NonNullable<components['schemas']['UpdateProjectRequest']['coordinator_effort']>;
 
@@ -155,7 +149,6 @@ function ProjectPaneBody() {
     const [nextPrompts, setNextPrompts] = useState<Record<string, string>>({});
     // Whether a message sent now joins the coordinator's running turn.
     const [insertable, setInsertable] = useState(true);
-    const [worktreeMenuOpen, setWorktreeMenuOpen] = useState(false);
     const [liveTasks, setLiveTasks] = useState<BackgroundTask[]>([]);
     const openThreadId = useRef(threadId);
     // The coordinator's own status, for the Overview's Status tab.
@@ -208,6 +201,7 @@ function ProjectPaneBody() {
         reply?.(choice);
     };
     const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
+    const [importing, setImporting] = useState(false);
     // A project card's gear lands here with ?settings=<tab>: open the settings on it.
     useEffect(() => {
         const tab = params.get('settings');
@@ -245,6 +239,14 @@ function ProjectPaneBody() {
             const m = byId.get(id);
             return m && m.kind === 'user' ? [m] : [];
         });
+    }, [messages, queuedIds]);
+    // A message waiting behind the running turn shows as a chip above the box
+    // only; it joins the conversation where its own turn starts, after the
+    // replies it waited for (the server moves it there).
+    const shownMessages = useMemo(() => {
+        if (!messages || queuedIds.length === 0) return messages;
+        const waiting = new Set(queuedIds);
+        return messages.filter((m) => !waiting.has(m.id));
     }, [messages, queuedIds]);
     const openFeed = useRef<OpenThreadFeed | null>(null);
     // The coordinator's cards still waiting, read whole rather than from the
@@ -301,6 +303,8 @@ function ProjectPaneBody() {
         }
     }, [id, show, refreshDecisions]);
 
+    useRemoteResume(() => void load());
+
     const loadThread = useCallback(async (tid: string) => {
         try {
             const d = await unwrap(api.GET('/api/v1/projects/threads/{id}', { params: { path: { id: tid } } }));
@@ -340,6 +344,14 @@ function ProjectPaneBody() {
                 editMain((list) => list.map((m) => (m.id === d.id ? { ...m, content: m.content + d.text } : m)));
                 break;
             }
+            case 'thread_models_reset':
+                // Only the two worker choices changed. Reloading the project also
+                // replaces the directories backing an open settings draft.
+                keptDetails.delete(id);
+                // The API sends null for a nil profile despite the generated string type.
+                setThreads((list) => list.map((th) => th.id === mainThreadId ? th :
+                    { ...th, profile_override: null as string | null, model_override: '' } as Thread));
+                break;
             case 'thread': {
                 const th = ev.data as Thread;
                 // The main thread is the conversation, not a row of the Overview.
@@ -408,7 +420,7 @@ function ProjectPaneBody() {
                 break;
             }
         }
-    }, [threadId, mainThreadId, observeRequest, applyMain, editMain, load, loadThread]);
+    }, [id, threadId, mainThreadId, observeRequest, applyMain, editMain, load, loadThread]);
 
     const resolveRecovery = async () => {
         if (!recovery || !recoveryAction) return;
@@ -515,6 +527,7 @@ function ProjectPaneBody() {
     const openThread = (tid: string, drill?: { focus?: string; task?: string }) => {
         // A drill-in names the one subagent (focus) or background task (task) to open with the thread.
         setParams((p) => {
+            p.delete('bookmark');
             p.set('thread', tid);
             if (drill?.focus) p.set('focus', drill.focus); else p.delete('focus');
             if (drill?.task) p.set('task', drill.task); else p.delete('task');
@@ -533,7 +546,7 @@ function ProjectPaneBody() {
     const openStatusList = (label: string, list: Thread[], anchor: HTMLElement) => setStatusList({ label, threads: list, anchor });
     const closeStatusList = () => setStatusList(null);
     const openStatusThreads = (status: string, anchor: HTMLElement) =>
-        openStatusList(t(`overview.group.${status}`), threads.filter((th) => th.status === status), anchor);
+        openStatusList(t(`overview.group.${status}`), threads.filter((th) => th.status === status).sort(byRecentUpdate), anchor);
     const clearDrill = () => setParams((p) => {
         p.delete('focus');
         p.delete('task');
@@ -548,6 +561,7 @@ function ProjectPaneBody() {
         placement.setThread('main');
     };
     const closeThread = () => setParams((p) => {
+        p.delete('bookmark');
         p.delete('thread');
         return p;
     });
@@ -560,10 +574,9 @@ function ProjectPaneBody() {
         if (threadAt === 'main') closeThread();
     };
     const focusDone = useCallback(() => setFocusEvent(null), []);
-    // The project's Files (top bar): every file its threads sent. "Show in
+    // The project's Files (a settings page): every file its threads sent. "Show in
     // conversation" opens the message that carried one: the coordinator's in
     // the conversation, a thread's in that thread.
-    const [filesOpen, setFilesOpen] = useState(false);
     const [mainReveal, setMainReveal] = useState<string | null>(null);
     const [threadReveal, setThreadReveal] = useState<{ threadId: string; path: string } | null>(null);
     const showSentFile = (f: PublishedFile) => {
@@ -665,10 +678,12 @@ function ProjectPaneBody() {
 
     const canPlace = !pane.narrow;
     // What the open worker launches with: its rail cards and its quota ring read the same route.
-    const workerLaunch = selected && { profile: selected.profile_override ?? project?.thread_profile ?? '', model: selected.model_override || '' };
+    const workerModel = selected?.model_override || (selected?.profile_override === null ? project?.thread_model : '') || '';
+    const workerLaunch = selected && { profile: selected.profile_override ?? project?.thread_profile ?? '', model: workerModel };
     const threadEl = threadId ? (
         <ReferenceProvider value={threadReferences}>
             <OpenThreadPanel
+                bookmark={params.get('bookmark') ?? undefined}
                 // Per thread: its draft and menus start fresh.
                 key={threadId}
                 feed={openFeed}
@@ -682,10 +697,10 @@ function ProjectPaneBody() {
                 canSend={settings.canSend}
                 railExtra={selected && workerLaunch && session?.railCards?.({ thread: selected, launch: workerLaunch })}
                 quotaRing={selected && workerLaunch && session?.quotaRing ? (events) => session.quotaRing!({ session: { ...selected, ...workerLaunch }, events }) : undefined}
-                configuredModel={selected?.model_override || t('threadSettings.defaultModel')}
+                configuredModel={workerModel || t('threadSettings.defaultModel')}
                 permissionLabel={selected?.permission_mode ? t(`session.mode.${selected.permission_mode}`, { defaultValue: selected.permission_mode }) : `${t('threadSettings.projectDefault')} · ${t(`session.mode.${project?.thread_permission_mode || 'auto'}`)}`}
                 modelControl={selected && (
-                    session?.workerLaunchPickers ? session.workerLaunchPickers({ profileOverride: selected.profile_override ?? null, projectProfile: project?.thread_profile ?? '', model: selected.model_override || '', disabled: blocked || selected.status === 'resolved' || settings.saving, onChange: (profile, model) => void settings.setWorkerLaunch(profile, model) }) : <ThreadSettingsPickers show="model" value={{ profile: '', model: selected.model_override ?? '' }} permissionMode={selected.permission_mode ?? ''}
+                    session?.workerLaunchPickers ? session.workerLaunchPickers({ profileOverride: selected.profile_override ?? null, projectProfile: project?.thread_profile ?? '', model: workerModel, disabled: blocked || selected.status === 'resolved' || settings.saving, onChange: (profile, model) => void settings.setWorkerLaunch(profile, model) }) : <ThreadSettingsPickers show="model" value={{ profile: '', model: workerModel }} permissionMode={selected.permission_mode ?? ''}
                         modes={modes} disabled={blocked || selected.status === 'resolved' || settings.saving}
                         followsProject={false} defaultPermissionMode={project?.thread_permission_mode || 'auto'}
                         onLaunchChange={(next) => void settings.setLaunch(next)} onPermissionChange={(mode) => void settings.setPermission(mode)} />
@@ -703,12 +718,13 @@ function ProjectPaneBody() {
                         onChange={(value) => void settings.setEffort(value as components['schemas']['EffortRequest']['effort'])} />
                 )}
                 composerContext={selected && (
-                    <ThreadSettingsPickers show="permission" value={{ profile: '', model: selected.model_override ?? '' }} permissionMode={selected.permission_mode ?? ''}
+                    <ThreadSettingsPickers show="permission" value={{ profile: '', model: workerModel }} permissionMode={selected.permission_mode ?? ''}
                         modes={modes} disabled={blocked || selected.status === 'resolved' || settings.saving}
                         followsProject={false} defaultPermissionMode={project?.thread_permission_mode || 'auto'}
                         onLaunchChange={(next) => void settings.setLaunch(next)} onPermissionChange={(mode) => void settings.setPermission(mode)} />
                 )}
                 onBack={closeThread}
+                onForked={(fork) => openThread(fork.id)}
                 backLabel={threadAt === 'side' && overviewAt === 'side' ? t('project.overview') : t('thread.backCoordinator')}
                 hideTitle={threadAt === 'float'}
                 initialFocus={params.get('focus') ?? undefined}
@@ -723,13 +739,7 @@ function ProjectPaneBody() {
                 decisionAuto={decisionAuto}
                 revealFile={threadReveal?.threadId === threadId ? threadReveal.path : undefined}
                 onFileRevealed={threadRevealDone}
-                actions={canPlace && overviewAt !== 'top' && threadAt !== 'float' && (
-                    <Tooltip title={t('window.float')}>
-                        <IconButton size="small" onClick={() => placement.setThread('float')} aria-label={t('window.float')}>
-                            <FloatWindow fontSize="small" />
-                        </IconButton>
-                    </Tooltip>
-                )}
+                onPopOut={canPlace && overviewAt !== 'top' && threadAt !== 'float' ? () => placement.setThread('float') : undefined}
             />
         </ReferenceProvider>
     ) : null;
@@ -745,6 +755,11 @@ function ProjectPaneBody() {
     const docked = !pane.narrow && overviewAt === 'side';
     const overviewEl = (initialTab?: OverviewOpen, libraryFocus?: { path: string; n: number } | null) => (
         <OverviewPane docked={docked} key={initialTab} projectId={id} threads={threads} coordinator={coordinator} onOpen={openFromOverview} onTasks={openTasksList} libraryKey={libraryKey} libraryFocus={libraryFocus} selectedId={threadId} initialTab={initialTab}
+            onBookmark={() => {
+                setBandWindow(null);
+                if (pane.narrow) pane.setDrawerOpen(false);
+                if (overviewAt === 'window') setWindowOpen(false);
+            }}
             projectFiles={!!project?.config?.project_files}
             needs={project ? { project, decisions, proposals, threadMap, onCardAction: cardAction, onChooseDecision: chooseDecision, onDismissDecisions: dismissDecisions, onShowDecision: showCoordinatorReply, disabled: blocked || savingDefaults } : undefined} />
     );
@@ -774,11 +789,10 @@ function ProjectPaneBody() {
                     <>
                         {/* Wide screens keep the bound chats in the header; narrow ones get their own row below it. */}
                         {!docked && im && <Box sx={{ display: { xs: 'none', md: 'flex' }, minWidth: 0, flexShrink: 1 }}><ProjectImTags im={im} /></Box>}
-                        <ProjectFilesDialog projectId={project.id} open={filesOpen} onClose={() => setFilesOpen(false)} onJump={showSentFile} />
                         <Tooltip title={t('projectSettings.title')}>
                             <IconButton size="small" onClick={() => setSettingsTab('basic')} aria-label={t('projectSettings.title')}><Settings fontSize="small" /></IconButton>
                         </Tooltip>
-                        <ProjectMoreMenu placement={canPlace ? placement : undefined} starred={!!project.starred} onFiles={() => setFilesOpen(true)} onStar={() => void patch({ starred: !project.starred })} onRestart={askRestart} restarting={restarting} />
+                        <ProjectMoreMenu placement={canPlace ? placement : undefined} starred={!!project.starred} paused={!!project.paused} onImport={() => setImporting(true)} onStar={() => void patch({ starred: !project.starred })} onPause={() => void patch({ paused: !project.paused })} onRestart={askRestart} restarting={restarting} />
                         {/* Two projects show: this one can go, the other stays, alone. */}
                         {scope?.onClose && (
                             <Tooltip title={t('split.close')}>
@@ -800,7 +814,6 @@ function ProjectPaneBody() {
                 ) : undefined}
                 main={<Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                     <Box sx={{ flex: 1, minHeight: 0, display: threadId && threadAt === 'main' ? 'none' : 'flex', flexDirection: 'column' }}>
-                    {project && <CoordinatorStatus project={project} coordinator={coordinator} queued={queued} />}
                     {messages === null ? (
                     <Box sx={{ flex: 1, p: 3, display: 'flex', flexDirection: 'column' }}>
                         <Skeleton variant="rounded" height={80} />
@@ -808,9 +821,11 @@ function ProjectPaneBody() {
                     </Box>
                 ) : (
                     <ConversationPane
+                        bookmark={!threadId ? params.get('bookmark') ?? undefined : undefined}
+                        locateMessage={conversation.locateMessage}
                         projectId={id}
                         nextPrompt={nextPrompts[mainThreadId]}
-                        messages={messages}
+                        messages={shownMessages ?? []}
                         more={conversation.more}
                         loading={conversation.loading}
                         onLoadEarlier={conversation.loadEarlier}
@@ -867,48 +882,10 @@ function ProjectPaneBody() {
                                 onChange={(m) => void patch({ coordinator_auto_answer: m })}
                             />
                         )}
-                        composerContext={project && (
-                            // Defaults stay project-scoped; the selected worker's overrides are in its own panel.
-                            <>
-                                {primary?.kind === 'git' && <ControlTooltip title={t('repo.primaryModeHelp', { path: primary.root })} suppressed={worktreeMenuOpen}>
-                                    <Select
-                                        size="small" variant="standard" disableUnderline IconComponent={ExpandMore}
-                                        value={primary.workspace_mode}
-                                        inputProps={{ 'aria-label': t('threadSettings.worktreeMode') }}
-                                        disabled={blocked || savingDefaults}
-                                        onChange={(e) => void patch(withPrimaryMode(project, e.target.value as 'shared' | 'worktree'))}
-                                        renderValue={(value) => <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}><Folder /><Typography noWrap sx={composerPickerLabelSx}>{t(`threadSettings.workspace.${value}`)}</Typography></Stack>}
-                                        sx={composerPickerSx}
-                                        MenuProps={composerPickerMenuProps}
-                                        open={worktreeMenuOpen}
-                                        onOpen={() => setWorktreeMenuOpen(true)}
-                                        onClose={() => setWorktreeMenuOpen(false)}
-                                    >
-                                        <MenuItem value="worktree">{t('threadSettings.workspace.worktree')}</MenuItem>
-                                        <MenuItem value="shared">{t('threadSettings.workspace.shared')}</MenuItem>
-                                    </Select>
-                                </ControlTooltip>}
-                                <PermissionModeSelect
-                                    value={project.thread_permission_mode || 'auto'}
-                                    modes={THREAD_MODES}
-                                    allowInherit={false}
-                                    label={t('threadSettings.defaultPermissions')}
-                                    disabled={blocked || savingDefaults}
-                                    onChange={(m) => void patch({ thread_permission_mode: m as ThreadMode })}
-                                />
-                                {session?.launchPickers ? session.launchPickers({ value: { profile: project.thread_profile || '', model: project.thread_model || '' }, disabled: blocked || savingDefaults, onChange: (next) => void patch({ thread_profile: next.profile, thread_model: next.model }) }) : <ModelPicker
-                                    source="projects"
-                                    value={project.thread_model}
-                                    disabled={blocked || savingDefaults}
-                                    onChange={(m) => void patch({ thread_model: m })}
-                                />}
-                                <EffortPicker
-                                    value={project.thread_effort || ''}
-                                    disabled={blocked || savingDefaults}
-                                    onChange={(e) => void patch({ thread_effort: e as EffortLevel })}
-                                />
-                            </>
-                        )}
+                        strip={project ? (trailing) => (
+                            <CoordinatorStatus key={project.id} project={project} coordinator={coordinator} queued={queued} trailing={trailing}
+                                onFiles={() => setSettingsTab('files')} onSchedules={() => setSettingsTab('schedule')} onSettings={() => setSettingsTab('basic')} />
+                        ) : undefined}
                         onOpenThread={openThread}
                         onOpenTasks={openTasksList}
                         onSend={async (text, attachments, mode) => {
@@ -943,7 +920,7 @@ function ProjectPaneBody() {
                         }}
                         onBtw={async (question, signal) => {
                             const r = await unwrap(api.POST('/api/v1/projects/threads/{id}/btw', { params: { path: { id: mainThreadId } }, body: { question }, signal }));
-                            return { answer: r.answer, synthetic: r.synthetic };
+                            return r;
                         }}
                         onChooseDecision={chooseDecision}
                         onDismissDecision={dismissDecision}
@@ -1028,6 +1005,10 @@ function ProjectPaneBody() {
                 )}
             </Popover>
 
+            {project && (
+                <LocalSessionsDialog open={importing} onClose={() => setImporting(false)} projectId={project.id}
+                    dirs={project.repos ?? []} primary={project.primary_repo_path} onOpen={(th) => openThread(th.id)} />
+            )}
             {project && settingsTab && (
                 <ProjectSettingsDialog
                     project={project}
@@ -1041,6 +1022,7 @@ function ProjectPaneBody() {
                         if (!p.archived_at && project.archived_at && !scope?.prefix) navigate(routes.project(p.id));
                     }}
                     memoryKey={memoryKey}
+                    onShowFile={showSentFile}
                 />
             )}
         </ReferenceProvider></ThreadRequestsProvider>

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Box, Button, Dialog, DialogContent, DialogTitle, IconButton, List, ListItemButton, ListItemText, Menu, MenuItem, Skeleton, Tooltip, Typography } from '@mui/material';
+import { Alert, Box, Button, Divider, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Skeleton, Tooltip, Typography } from '@mui/material';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { GuideButton, StepGuide, useDocumentTitle, useStepGuide } from '@tingly/ui';
+import { StepGuide, useDocumentTitle, useStepGuide } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { api, onHost, unwrap, type Attachment, type BackgroundTask, type Project, type Thread, type ThreadEvent } from '../client';
 import { AddWorkdirDialog } from '../components/workdir/AddWorkdirDialog';
+import { LocalSessionsDialog } from '../components/workdir/LocalSessionsDialog';
 import { NewSessionView } from '../components/workdir/NewSessionView';
 import { loadPermissionModes } from '../components/workdir/PermissionModeSelect';
 import { ThreadSettingsPickers } from '../components/ThreadSettingsPickers';
@@ -20,18 +21,20 @@ import type { StatusGroup } from '../components/workspace/StatusGroups';
 import { ThreadsView } from '../components/workspace/ThreadsView';
 import { WorkspaceLayout, useWorkspacePane } from '../components/workspace/WorkspaceLayout';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
-import { MoreVert } from '../components/icons';
+import { Add, FolderOff, HelpOutline, MoreHoriz, Pencil, Terminal } from '../components/icons';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useNotify } from '../hooks/useNotify';
 import { useProjectEvents, type ProjectEvent } from '../hooks/useProjectEvents';
 import { useProjectList } from '../hooks/useProjectList';
 import { hostOf } from '../utils/hosts';
-import { MachineProvider } from '../host/machine';
+import { MachineProvider, useRemoteResume } from '../host/machine';
 import { useTranscript } from '../hooks/useTranscript';
 import { useProjectsHost, type SessionLaunch } from '../host/ProjectsHost';
 import { useProjectReferences } from '../components/project/useProjectReferences';
 import { ReferenceProvider } from '../transcript/ReferenceLink';
 import { folderName } from '../utils/format';
+import { groupHref, groupName, pickGroup, samePath } from '../utils/folderGroups';
+import { RenameDialog } from '../components/RenameDialog';
 import { needsUser } from '../components/project/threadStatus';
 import { preloadMarkdown } from '../components/Markdown';
 
@@ -77,6 +80,9 @@ function WorkdirPageBody() {
     const [params, setParams] = useSearchParams();
     const phone = usePhoneShell();
     const scope = params.get('path') ?? '';
+    // Which group of the folder (.design/workdir-groups.md); without one, the
+    // folder's first group, the one the server picks for a path alone.
+    const groupId = params.get('group') ?? '';
     const sessionId = params.get('session') ?? '';
     // A remote host's folders (Tingly Box, .design/remote-hosts.md D14): the
     // same page, over the folders the server lists for that host. A path
@@ -92,7 +98,8 @@ function WorkdirPageBody() {
     const onThreadEvent = useRef<(ev: ProjectEvent) => void>(() => undefined);
     const { folders: everyFolder, reload: reloadList } = useProjectList(true, (ev) => onEvent.current(ev), () => onOpen.current());
     const folders = useMemo(() => everyFolder?.filter((f) => hostOf(f.id) === host), [everyFolder, host]);
-    const folder = scope ? folders?.find((f) => f.path === scope) : undefined;
+    const folder = scope ? pickGroup(folders, scope, groupId) : undefined;
+    const labels = useMemo(() => new Map(folders?.map((f) => [f.id, groupName(f)])), [folders]);
     // A newcomer (no working folder yet) gets the guide open above the prompt; anyone else can unfold it.
     const guide = useStepGuide(folders ? folders.length === 0 : null);
     // Which folders' threads this page lists, including folders with only archived sessions.
@@ -114,27 +121,9 @@ function WorkdirPageBody() {
     const adding = params.get('add') === '1';
     const [error, setError] = useState<string | null>(null);
     const [localOpen, setLocalOpen] = useState(false);
-    const [localLoading, setLocalLoading] = useState(false);
-    const [localError, setLocalError] = useState('');
-    const [localSessions, setLocalSessions] = useState<{session_id: string; first_message?: string; start_time: string}[]>([]);
-    const showLocal = async () => {
-        if (!folder) return;
-        setLocalOpen(true); setLocalLoading(true); setLocalError('');
-        try {
-            const result = await unwrap(api.GET('/api/v1/projects/{id}/local-sessions', {params: {path: {id: folder.id}}}));
-            setLocalSessions((result.sessions ?? []).filter((s) => !!s.session_id));
-        } catch (e) { setLocalError((e as Error).message); }
-        finally { setLocalLoading(false); }
-    };
-    const loadLocal = async (id: string) => {
-        if (!folder) return;
-        setLocalLoading(true); setLocalError('');
-        try {
-            const thread = await unwrap(api.POST('/api/v1/projects/{id}/local-sessions', {params: {path: {id: folder.id}}, body: {session_id: id}}));
-            setSessions((list) => upsert(list ?? [], thread));
-            setLocalOpen(false); openSession(thread.id); refresh(); reloadList();
-        } catch (e) { setLocalError((e as Error).message); }
-        finally { setLocalLoading(false); }
+    const openLocal = (thread: Thread | { id: string }) => {
+        if ('session_id' in thread) setSessions((list) => upsert(list ?? [], thread));
+        openSession(thread.id); refresh(); reloadList();
     };
 
     useEffect(() => {
@@ -170,7 +159,7 @@ function WorkdirPageBody() {
             setTurnRunning(d.running);
             setSessions((list) => upsert(list ?? [], d.thread));
         } catch (e) {
-            if (n !== sessionReq.current) return;
+            if (n !== sessionReq.current || (hostOf(sid) && document.hidden)) return;
             notify((e as Error).message, 'error');
             // Gone or unreadable: back to the folder's new-session prompt
             // rather than a panel that never loads.
@@ -185,7 +174,7 @@ function WorkdirPageBody() {
     // Another folder starts from an empty list; the same folder (or all of them) keeps what it shows while it refreshes.
     useEffect(() => {
         setSessions(null);
-    }, [scope]);
+    }, [scope, groupId, folder?.id, host]);
 
     useEffect(() => {
         void loadSessions();
@@ -228,8 +217,10 @@ function WorkdirPageBody() {
         };
     });
 
+    useRemoteResume(() => onOpen.current());
+
     const selected = sessions?.find((s) => s.id === sessionId);
-    useDocumentTitle([scope ? folderName(scope) : t('workdir.title')]);
+    useDocumentTitle([folder ? groupName(folder) : scope ? folderName(scope) : t('workdir.title')]);
     const selectedFolder = folders?.find((f) => f.id === selected?.project_id);
     const settings = useThreadSettings(selected, true, (saved) => setSessions((list) => list?.map((th) => th.id === saved.id ? mergeThreadSettings(th, saved, true) : th) ?? null));
     const threadBlocked = !!selected?.archived_at || (!!selectedFolder && (selectedFolder.paused || !!selectedFolder.archived_at));
@@ -248,11 +239,14 @@ function WorkdirPageBody() {
         || (selected?.status === 'waiting' && !!events?.some((e) => (e.kind === 'approval' || e.kind === 'ask') && e.payload?.includes('"state":"pending"')));
 
     // Bind an open session directly, or the folder when no session is selected.
-    const im = useProjectIm(selected ? { threadId: selected.id, name: selected.title } : folder ? { projectId: folder.id, name: folderName(folder.path ?? ''), folder: true } : null);
+    const im = useProjectIm(selected ? { threadId: selected.id, name: selected.title } : folder ? { projectId: folder.id, name: groupName(folder), folder: true } : null);
 
     const go = (next: Record<string, string>) => setParams(host ? { ...next, host } : next);
+    // The open folder's place in the URL: its path, and its group when one is open.
+    const activeId = groupId || folder?.id;
+    const here = (): Record<string, string> => (scope ? { path: scope, ...(activeId && { group: activeId }) } : {});
     const openSession = (id: string) => {
-        go({ ...(scope && { path: scope }), session: id });
+        go({ ...here(), session: id });
         pane.setDrawerOpen(false);
     };
     // A session's messages name the other sessions of its folder (transcript/references.ts).
@@ -262,11 +256,11 @@ function WorkdirPageBody() {
         focus: selected,
         openThread: openSession,
         threadHref: (id) => {
-            const to = paths.folder(scope || undefined, host);
+            const to = groupHref(paths.folder(scope || undefined, host), scope ? activeId : undefined);
             return `${to}${to.includes('?') ? '&' : '?'}session=${encodeURIComponent(id)}`;
         },
     });
-    const openNew = (folder = scope) => go(folder ? { path: folder, new: '1' } : { new: '1' });
+    const openNew = () => go({ ...here(), new: '1' });
     const setAdding = (open: boolean) => setParams((p) => {
         const next = new URLSearchParams(p);
         if (open) next.set('add', '1');
@@ -276,8 +270,20 @@ function WorkdirPageBody() {
     // A folder in the list can be taken off the sidebar; its threads stay (archive, not delete).
     const removable = !!folder;
 
-    // The folder's project, opened first if it is new (the server returns the existing one otherwise).
-    const openFolder = (path: string): Promise<Project> => unwrap(api.POST('/api/v1/projects', { body: { type: 'folder', path }, ...onHost(host) }));
+    // The folder's project: the open group when the path is its folder, else
+    // the path's group, opened first if it is new (the server returns the
+    // existing one otherwise).
+    const openFolder = async (path: string): Promise<Pick<Project, 'id' | 'path'>> => {
+        if (scope && samePath(scope, path)) {
+            if (folder) return folder;
+            // A freshly created group may not be listed yet. Never post to a sibling.
+            if (groupId) {
+                if (hostOf(groupId) === host && !folders?.some((f) => f.id === groupId)) return { id: groupId, path: scope };
+                throw new Error(t('workdir.unavailable'));
+            }
+        }
+        return unwrap(api.POST('/api/v1/projects', { body: { type: 'folder', path }, ...onHost(host) }));
+    };
 
     // Uploads need a folder project to hang the files on (the server keeps a
     // draft area per folder), so attaching opens the folder first. Side effect,
@@ -298,12 +304,12 @@ function WorkdirPageBody() {
                 params: { path: { id: f.id } },
                 body: { content, attachments: attachments.map((a) => a.path), permission_mode: permission_mode || undefined, profile: launch.profile || undefined, model: launch.model || undefined, effort: effort || undefined },
             }));
-            // Picked another folder than the one open: go to that folder.
-            if (scope && s.cwd !== scope) {
-                go({ path: s.cwd, session: s.id });
+            // Picked another folder than the one open: go to that folder's group.
+            if (scope && f.id !== folder?.id) {
+                go({ path: f.path ?? s.cwd, group: f.id, session: s.id });
             } else {
                 setSessions((list) => upsert(list ?? [], s));
-                go({ ...(scope && { path: scope }), session: s.id });
+                go({ ...here(), session: s.id });
             }
             refresh();
             reloadList();
@@ -318,6 +324,19 @@ function WorkdirPageBody() {
     const stopCount = folder ? folder.threads.working + folder.threads.waiting : 0;
     const [confirmRemove, setConfirmRemove] = useState(false);
     const [folderMenu, setFolderMenu] = useState<HTMLElement | null>(null);
+    const [renaming, setRenaming] = useState(false);
+    // A group's name tells it from the other groups of its folder (the same PATCH a project's rename uses).
+    const renameFolder = async (name: string) => {
+        if (!folder) return;
+        try {
+            await unwrap(api.PATCH('/api/v1/projects/{id}', { params: { path: { id: folder.id } }, body: { name } }));
+            refresh();
+            reloadList();
+        } catch (e) {
+            notify((e as Error).message, 'error');
+            throw e;
+        }
+    };
 
     const removeFolder = async () => {
         try {
@@ -336,8 +355,9 @@ function WorkdirPageBody() {
     const groups: StatusGroup[] = GROUPS.map((g) => ({ key: g.key, label: t(`session.group.${g.key}`), collapsed: g.collapsed }));
     const waitingHere = (sessions ?? []).some((s) => !s.archived_at && needsUser(s.status));
     const sessionGroup = (s: Thread) => (s.archived_at ? 'archived' : s.status === 'ready' ? 'idle' : s.status);
+    // In the all-folders list a session names its group (two groups can share a folder).
     const sessionSubtitle = (s: Thread) =>
-        [scope ? '' : folderName(s.cwd), !s.archived_at && needsUser(s.status) ? s.wait_reason : ''].filter(Boolean).join(' · ') || undefined;
+        [scope ? '' : labels.get(s.project_id) ?? folderName(s.cwd), !s.archived_at && needsUser(s.status) ? s.wait_reason : ''].filter(Boolean).join(' · ') || undefined;
     // The same threads view a project's Overview draws; the list stays in the side pane whether or not a session is open.
     const sessionList = sessions === null
         ? <Box sx={{ p: 2 }}><Skeleton height={36} /><Skeleton height={36} /></Box>
@@ -347,18 +367,7 @@ function WorkdirPageBody() {
 
     return (
         <ReferenceProvider value={references}>
-            <Dialog open={localOpen} onClose={() => setLocalOpen(false)} fullWidth maxWidth="sm">
-                <DialogTitle>{t('session.loadLocal')}</DialogTitle>
-                <DialogContent>
-                    <Typography color="text.secondary" variant="body2">{t('session.localHint')}</Typography>
-                    {localError && <Alert severity="error">{localError}</Alert>}
-                    {localLoading && <Skeleton height={48} />}
-                    {!localLoading && !localError && localSessions.length === 0 && <Typography color="text.secondary">{t('session.noLocal')}</Typography>}
-                    <List>{localSessions.map((s) => <ListItemButton key={s.session_id} disabled={localLoading} onClick={() => void loadLocal(s.session_id)}>
-                        <ListItemText primary={s.first_message || s.session_id} secondary={`${s.start_time ? new Date(s.start_time).toLocaleString() : ''} · ${s.session_id}`} />
-                    </ListItemButton>)}</List>
-                </DialogContent>
-            </Dialog>
+            {folder && <LocalSessionsDialog key={folder.id} open={localOpen} onClose={() => setLocalOpen(false)} projectId={folder.id} onOpen={openLocal} />}
             <WorkspaceLayout
                 pane={pane}
                 hideHeader={phone && !!sessionId}
@@ -367,19 +376,44 @@ function WorkdirPageBody() {
                 paneAttention={waitingHere}
                 title={scope ? (
                     <>
-                        <Typography variant="h5" noWrap>{folderName(scope)}</Typography>
+                        <Typography variant="h5" noWrap>{folder ? groupName(folder) : folderName(scope)}</Typography>
                         <Typography variant="caption" color="text.secondary" noWrap component="div" sx={{ fontFamily: fontMono }}>{scope}</Typography>
                     </>
                 ) : <Typography variant="h5" noWrap>{t('workdir.title')}</Typography>}
                 actions={(
                     <>
                         {im && <Box sx={{ display: { xs: 'none', md: 'flex' }, minWidth: 0, flexShrink: 1 }}><ProjectImTags im={im} /></Box>}
-                        {guide.offer && !sessionId && <GuideButton open={guide.asked} onToggle={guide.toggle} label={t('workspace.howItWorks')} hideLabel={t('workspace.hideGuide')} />}
-                        <Tooltip title={t('workdir.actions')}><IconButton size="small" aria-label={t('workdir.actions')} aria-haspopup="menu" onClick={(e) => setFolderMenu(e.currentTarget)}><MoreVert fontSize="small" /></IconButton></Tooltip>
-                        <Menu anchorEl={folderMenu} open={!!folderMenu} onClose={() => setFolderMenu(null)}>
-                            <MenuItem onClick={() => { setFolderMenu(null); openNew(); }}>{t('session.new')}</MenuItem>
-                            {folder && <MenuItem onClick={() => { setFolderMenu(null); void showLocal(); }}>{t('session.loadLocal')}</MenuItem>}
-                            {removable && <MenuItem onClick={() => { setFolderMenu(null); if (stopCount > 0) setConfirmRemove(true); else void removeFolder(); }}>{t('workdir.remove')}</MenuItem>}
+                        <Tooltip title={t('workdir.actions')}><IconButton size="small" aria-label={t('workdir.actions')} aria-haspopup="menu" onClick={(e) => setFolderMenu(e.currentTarget)}><MoreHoriz fontSize="small" /></IconButton></Tooltip>
+                        <Menu anchorEl={folderMenu} open={!!folderMenu} onClose={() => setFolderMenu(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}>
+                            <MenuItem onClick={() => { setFolderMenu(null); openNew(); }}>
+                                <ListItemIcon><Add fontSize="small" /></ListItemIcon>
+                                <ListItemText>{t('session.new')}</ListItemText>
+                            </MenuItem>
+                            {folder && (
+                                <MenuItem onClick={() => { setFolderMenu(null); setLocalOpen(true); }}>
+                                <ListItemIcon><Terminal fontSize="small" /></ListItemIcon>
+                                <ListItemText>{t('session.loadLocal')}</ListItemText>
+                            </MenuItem>
+                            )}
+                            {folder && (
+                                <MenuItem onClick={() => { setFolderMenu(null); setRenaming(true); }}>
+                                <ListItemIcon><Pencil fontSize="small" /></ListItemIcon>
+                                <ListItemText>{t('common.rename')}</ListItemText>
+                            </MenuItem>
+                            )}
+                            {guide.offer && !sessionId && (
+                                <MenuItem onClick={() => { setFolderMenu(null); guide.toggle(); }}>
+                                <ListItemIcon><HelpOutline fontSize="small" /></ListItemIcon>
+                                <ListItemText>{t(guide.asked ? 'workspace.hideGuide' : 'workspace.howItWorks')}</ListItemText>
+                            </MenuItem>
+                            )}
+                            {removable && <Divider />}
+                            {removable && (
+                                <MenuItem onClick={() => { setFolderMenu(null); if (stopCount > 0) setConfirmRemove(true); else void removeFolder(); }}>
+                                <ListItemIcon><FolderOff fontSize="small" /></ListItemIcon>
+                                <ListItemText>{t('workdir.remove')}</ListItemText>
+                            </MenuItem>
+                            )}
                         </Menu>
                     </>
                 )}
@@ -413,6 +447,7 @@ function WorkdirPageBody() {
                         key={sessionId}
                         projectId={selected?.project_id ?? folder?.id ?? ''}
                         folder
+                        pinScope={folder?.id ?? 'folders'}
                         threadId={sessionId}
                         thread={selected}
                         events={events}
@@ -422,9 +457,12 @@ function WorkdirPageBody() {
                         canSend={settings.canSend}
                         permissionLabel={selected?.permission_mode ? t(`session.mode.${selected.permission_mode}`, { defaultValue: selected.permission_mode }) : `${t('threadSettings.defaultPermissions')} · ${t(`session.mode.${selectedFolder?.thread_permission_mode || 'auto'}`)}`}
                         onBack={() => openNew()}
+                        onForked={(fork) => openSession(fork.id)}
                         backLabel={t('session.new')}
                         liveTasks={liveTasks}
                         railExtra={selected && slots?.railCards?.({ thread: selected, launch: { profile: selected.profile ?? '', model: selected.model ?? '' } })}
+                        bookmark={params.get('bookmark') ?? undefined}
+                        locateMessage={transcript.locateMessage}
                         more={transcript.more}
                         loading={transcript.loading}
                         onLoadEarlier={transcript.loadEarlier}
@@ -458,9 +496,9 @@ function WorkdirPageBody() {
                 ) : (
                     <NewSessionView
                         // Remount per folder so the form starts from that folder.
-                        key={scope}
-                        initialFolder={scope || undefined}
-                        folders={(folders ?? []).map((f) => f.path ?? '')}
+                        key={`${host ?? ''}:${scope}:${groupId}`}
+                        initialFolder={folder?.path || scope || undefined}
+                        folders={[...new Set((folders ?? []).map((f) => f.path ?? ''))]}
                         permissionModes={modes}
                         onCreate={create}
                         onAddFolder={() => setAdding(true)}
@@ -473,20 +511,23 @@ function WorkdirPageBody() {
             <ConfirmDialog
                 open={confirmRemove}
                 title={t('workdir.removeTitle')}
-                message={t('workdir.removeRunning', { count: stopCount, name: folder ? folderName(folder.path ?? '') : '' })}
+                message={t('workdir.removeRunning', { count: stopCount, name: folder ? groupName(folder) : '' })}
                 confirmLabel={t('workdir.removeConfirm')}
                 danger
                 onClose={() => setConfirmRemove(false)}
                 onConfirm={() => void removeFolder()}
             />
+            <RenameDialog open={renaming} title={t('workdir.renameTitle')} label={t('workdir.groupName')} initial={folder ? groupName(folder) : ''}
+                onClose={() => setRenaming(false)} onSave={renameFolder} />
             {adding && (
                 <AddWorkdirDialog
                     host={host}
+                    folders={folders}
                     onClose={() => setAdding(false)}
                     onAdded={(w) => {
                         refresh();
                         reloadList();
-                        go({ path: w.path ?? '', new: '1' });
+                        go({ path: w.path ?? '', group: w.id, new: '1' });
                     }}
                 />
             )}

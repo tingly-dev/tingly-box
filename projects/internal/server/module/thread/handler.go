@@ -18,9 +18,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tingly-dev/tingly-box/agentboot"
-	"github.com/tingly-dev/tingly-box/agentboot/history"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	rt "github.com/tingly-dev/tingly-box/projects/internal/project"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module/apierr"
 	"github.com/tingly-dev/tingly-box/swagger"
@@ -51,12 +52,23 @@ type CreateThreadRequest struct {
 	Profile string `json:"profile,omitempty"`
 }
 
-// LocalSessionsResponse lists Claude histories in the folder.
+// LocalSessionsResponse lists the Claude Code sessions of one of the
+// project's directories, most recently written first.
 type LocalSessionsResponse struct {
-	Sessions []history.SessionMetadata `json:"sessions"`
+	// Dir is the directory read: the folder, or the project directory asked
+	// for (its primary when none was).
+	Dir      string            `json:"dir"`
+	Sessions []rt.LocalSession `json:"sessions"`
 }
+
+// LoadLocalSessionRequest imports a Claude Code session as a thread.
 type LoadLocalSessionRequest struct {
 	SessionID string `json:"session_id" binding:"required"`
+	// Dir is the session's directory: one of the project's shared
+	// directories (empty for the primary); ignored for a folder.
+	Dir string `json:"dir,omitempty"`
+	// Force imports a session that looks open in Claude Code.
+	Force bool `json:"force,omitempty"`
 }
 
 // ThreadDetailResponse is a thread as it is now.
@@ -132,7 +144,9 @@ type BtwRequest struct {
 // BtwResponse is the side question's answer. It is not part of the thread's
 // transcript.
 type BtwResponse struct {
-	Answer string `json:"answer"`
+	QuestionID string `json:"question_id"`
+	AnswerID   string `json:"answer_id"`
+	Answer     string `json:"answer"`
 	// Synthetic is set when the agent could not answer directly (it tried to
 	// call a tool, say).
 	Synthetic bool `json:"synthetic,omitempty"`
@@ -306,7 +320,9 @@ type Handler struct {
 }
 
 // NewHandler builds the module.
-func NewHandler(svc *rt.Service) *Handler { return &Handler{svc: svc} }
+func NewHandler(svc *rt.Service) *Handler {
+	return &Handler{svc: svc}
+}
 
 var _ module.Module = (*Handler)(nil)
 
@@ -316,6 +332,17 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api := r.API
 	th := threadRoutes{api}
 	tag := swagger.WithTags("threads")
+	projectScope := swagger.WithQuery("project", "string", "Restrict access to this source project")
+	api.GET("/projects/bookmarks", h.bookmarks, tag, projectScope,
+		swagger.WithDescription("Shared bookmarks of readable sessions, newest saved first"),
+		swagger.WithQuery("thread", "string", "Restrict to this thread and include its saved side messages"),
+		swagger.WithResponseModel(BookmarksResponse{}))
+	api.PUT("/projects/threads/:id/bookmarks/:target", h.changeBookmark, tag, projectScope,
+		swagger.WithDescription("Bookmark an existing message or side event by ID"),
+		swagger.WithResponseModel(OKResponse{}))
+	api.DELETE("/projects/threads/:id/bookmarks/:target", h.changeBookmark, tag, projectScope,
+		swagger.WithDescription("Clear the shared star without deleting the event"),
+		swagger.WithResponseModel(OKResponse{}))
 	api.GET("/projects/:id/threads", h.list, tag,
 		swagger.WithDescription("A project's threads, most recently updated first (not its main thread)"),
 		swagger.WithResponseModel(ThreadsResponse{}))
@@ -331,8 +358,13 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Start a thread in a folder project"),
 		swagger.WithRequestModel(CreateThreadRequest{}),
 		swagger.WithResponseModel(db.Thread{}))
-	api.GET("/projects/:id/local-sessions", h.localSessions, tag, swagger.WithDescription("List Claude Code sessions in a folder"), swagger.WithResponseModel(LocalSessionsResponse{}))
-	api.POST("/projects/:id/local-sessions", h.loadLocalSession, tag, swagger.WithDescription("Load a Claude Code session in a folder"), swagger.WithRequestModel(LoadLocalSessionRequest{}), swagger.WithResponseModel(db.Thread{}))
+	api.GET("/projects/:id/local-sessions", h.localSessions, tag,
+		swagger.WithDescription("List the Claude Code sessions of a folder, or of one of a project's shared directories (?dir=, default its primary): each with whether it looks open in Claude Code and the thread it was imported as. Imports' copies are not listed. A worktree directory is refused with 400"),
+		swagger.WithQuery("dir", "string", "One of the project's directories (default its primary); ignored for a folder"),
+		swagger.WithResponseModel(LocalSessionsResponse{}))
+	api.POST("/projects/:id/local-sessions", h.loadLocalSession, tag,
+		swagger.WithDescription("Import a copy of a Claude Code session of the folder or of a shared project directory as a thread that resumes the copy in that directory (the session itself is left as it was), or return the thread this project already imported it as. Refused with 409 when it looks open in Claude Code (unless force), and with 400 for a worktree directory"),
+		swagger.WithRequestModel(LoadLocalSessionRequest{}), swagger.WithResponseModel(db.Thread{}))
 	th.GET("/threads/permission-modes", h.permissionModes, tag,
 		swagger.WithDescription("The Claude Code permission modes a thread can run in"),
 		swagger.WithResponseModel(PermissionModesResponse{}))
@@ -370,7 +402,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithRequestModel(SendRequest{}),
 		swagger.WithResponseModel(db.Thread{}))
 	th.POST("/threads/:id/btw", h.btw, tag,
-		swagger.WithDescription("Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question"),
+		swagger.WithDescription("Ask a side question beside the conversation: one model call with the thread's context and prompt cache, stored as two side events outside the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question"),
 		swagger.WithRequestModel(BtwRequest{}),
 		swagger.WithResponseModel(BtwResponse{}))
 	th.GET("/threads/:id/commands", h.commands, tag,
@@ -428,6 +460,12 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	th.POST("/threads/:id/restore", h.restoreSession, tag,
 		swagger.WithDescription("Restore an archived thread: it returns to the list and its worktree is rebuilt from the branch at the same path"),
 		swagger.WithResponseModel(db.Thread{}))
+	th.POST("/threads/:id/pin", h.pinThread, tag,
+		swagger.WithDescription("Pin the thread to the top of its Overview (newest pin first), stored on the backend so it follows the user across browsers; a metadata edit, so the thread keeps its place in recently updated. Idempotent"),
+		swagger.WithResponseModel(db.Thread{}))
+	th.POST("/threads/:id/unpin", h.unpinThread, tag,
+		swagger.WithDescription("Unpin the thread; idempotent"),
+		swagger.WithResponseModel(db.Thread{}))
 	th.GET("/threads/:id/cleanup", h.cleanup, tag,
 		swagger.WithDescription("What archiving (or deleting, once archived) would free right now: sizes, blockers, warnings and what is kept"),
 		swagger.WithResponseModel(CleanupResponse{}))
@@ -462,6 +500,9 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Rename the thread"),
 		swagger.WithRequestModel(TitleRequest{}),
 		swagger.WithResponseModel(db.Thread{}))
+	th.POST("/threads/:id/fork", h.fork, tag,
+		swagger.WithDescription("Fork the thread into a new one in the same project whose Claude Code session is a fork of this one's, made by its first message (a new session id, cut at this session's last message; this session is only read). The fork's workspace follows the directory's configured mode: worktree gives it a new branch from this thread's branch, shared (and a folder) the same directory. Refused while a turn or background task runs"),
+		swagger.WithResponseModel(db.Thread{}))
 	th.POST("/threads/:id/handoff", h.handoff, tag,
 		swagger.WithDescription("Release the thread to a terminal: closes its process and returns the command that resumes it"),
 		swagger.WithResponseModel(HandoffResponse{}))
@@ -483,14 +524,14 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithQuery("path", "string", "Path returned by the upload"))
 	th.GET("/threads/:id/prs/:number/diff", h.prDiff, tag,
 		swagger.WithDescription("The changes of one of the thread's open PRs, head against its base: read from this checkout's refs, or from GitHub when they are not here (`source` says which)"),
-		swagger.WithResponseModel(rt.Diff{}))
+		swagger.WithResponseModel(gitcli.Diff{}))
 	th.GET("/threads/:id/merge/draft", h.mergeDraft, tag,
 		swagger.WithDescription("The title and description a merge starts from: the open PR's own, or the branch's commits as `gh pr create --fill` takes them"),
 		swagger.WithResponseModel(rt.MergeDraft{}))
 	th.POST("/threads/:id/links/refresh", h.refreshLinks, tag,
 		swagger.WithDescription("Read the thread's issues and PRs from GitHub again now (the one named in the body, or all). Finished ones are read too. An item read under 30 seconds ago, or being read, answers recent without asking GitHub; while GitHub's request budget is nearly used up nothing is asked and the answer is limited. The readings arrive on the thread's event, as the background refresh's do; the answer only says what happened to each item. 404 when the thread has no such link."),
 		swagger.WithRequestModel(RefreshLinksRequest{}),
-		swagger.WithResponseModel(rt.RefreshLinksResponse{}))
+		swagger.WithResponseModel(links.RefreshLinksResponse{}))
 	th.POST("/threads/:id/prs/:number/resolve-conflicts", h.resolveConflicts, tag,
 		swagger.WithDescription("The user's Resolve on a PR's conflict mark: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force. Nothing else is recorded: the mark stays while GitHub says the PR conflicts, and the readings after the thread's turn and GitHub calls take it away. 404 when the thread has no such link; 409 when it is not the thread's own open PR that GitHub last said conflicts, or the thread cannot take a message"),
 		swagger.WithRequestModel(ResolveConflictsRequest{}),
@@ -500,7 +541,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("One file of a PR's changes: its patch, left out when it is binary or too large"),
 		swagger.WithQuery("path", "string", "File path as listed by the diff"),
 		swagger.WithQuery("old_path", "string", "Where a renamed file came from"),
-		swagger.WithResponseModel(rt.FileDiff{}))
+		swagger.WithResponseModel(gitcli.FileDiff{}))
 	th.POST("/threads/:id/merge", h.merge, tag,
 		swagger.WithDescription("Merge the thread's branch on GitHub: push it and open its PR (or find the open one), then squash-merge that PR, or leave it open as a merge request. The PR is recorded among the thread's links. Nothing changes in the local checkout."),
 		swagger.WithRequestModel(MergeRequest{}),
@@ -549,13 +590,13 @@ func (h *Handler) refreshLinks(c *gin.Context) {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
-	var only *rt.LinkRef
+	var only *links.LinkRef
 	if req.Repo != "" || req.Number != 0 {
 		if req.Repo == "" || req.Number <= 0 {
 			apierr.BadRequest(c, "repo and number go together")
 			return
 		}
-		only = &rt.LinkRef{Repo: req.Repo, Kind: req.Kind, Number: req.Number}
+		only = &links.LinkRef{Repo: req.Repo, Kind: req.Kind, Number: req.Number}
 	}
 	results, err := h.svc.Links.RefreshThread(c.Request.Context(), t.ID, only)
 	if err != nil {
@@ -566,7 +607,7 @@ func (h *Handler) refreshLinks(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, rt.RefreshLinksResponse{Results: results})
+	c.JSON(http.StatusOK, links.RefreshLinksResponse{Results: results})
 }
 
 func fail(c *gin.Context, err error) {
@@ -576,7 +617,8 @@ func fail(c *gin.Context, err error) {
 	case errors.Is(err, rt.ErrPaused), errors.Is(err, rt.ErrArchived), errors.Is(err, rt.ErrThreadArchived), errors.Is(err, rt.ErrResolved), errors.Is(err, rt.ErrNoPrompt), errors.Is(err, rt.ErrRestarting),
 		errors.Is(err, rt.ErrTaskNotRunning), errors.Is(err, rt.ErrBusy), errors.Is(err, rt.ErrNoFailedTurn),
 		errors.Is(err, rt.ErrNotQueued), errors.Is(err, rt.ErrNotInsertable),
-		errors.Is(err, rt.ErrBtwNoSession), errors.Is(err, rt.ErrBtwUnsupported):
+		errors.Is(err, rt.ErrBtwNoSession), errors.Is(err, rt.ErrBtwUnsupported), errors.Is(err, rt.ErrNothingToFork), errors.Is(err, rt.ErrForkPending),
+		errors.Is(err, rt.ErrSessionLive):
 		apierr.Message(c, http.StatusConflict, err.Error())
 	case errors.Is(err, rt.ErrTaskOutputUnset), errors.Is(err, os.ErrNotExist):
 		// The output file may be gone; never echo its path.
@@ -588,7 +630,15 @@ func fail(c *gin.Context, err error) {
 
 // thread loads the thread named in the path.
 func (h *Handler) thread(c *gin.Context) (*db.Thread, bool) {
-	t, err := h.svc.Store.GetThread(c.Param("id"))
+	t, ok := h.visibleThread(c, c.Param("id"))
+	if ok {
+		h.svc.Threads.AnnotateOne(t)
+	}
+	return t, ok
+}
+
+func (h *Handler) visibleThread(c *gin.Context, id string) (*db.Thread, bool) {
+	t, err := h.svc.Store.GetThread(id)
 	if err == nil {
 		// A deleted project's threads are gone from the app with it.
 		_, err = h.svc.Store.GetProject(t.ProjectID)
@@ -597,7 +647,6 @@ func (h *Handler) thread(c *gin.Context) (*db.Thread, bool) {
 		fail(c, err)
 		return nil, false
 	}
-	h.svc.Threads.AnnotateOne(t)
 	return t, true
 }
 
@@ -696,22 +745,19 @@ func (h *Handler) create(c *gin.Context) {
 }
 
 func (h *Handler) localSessions(c *gin.Context) {
-	sessions, err := h.svc.Threads.LocalSessions(c.Request.Context(), c.Param("id"))
+	dir, sessions, err := h.svc.Threads.LocalSessions(c.Request.Context(), c.Param("id"), c.Query("dir"))
 	if err != nil {
 		fail(c, err)
 		return
 	}
-	if sessions == nil {
-		sessions = []history.SessionMetadata{}
-	}
-	c.JSON(http.StatusOK, LocalSessionsResponse{Sessions: sessions})
+	c.JSON(http.StatusOK, LocalSessionsResponse{Dir: dir, Sessions: sessions})
 }
 func (h *Handler) loadLocalSession(c *gin.Context) {
 	var req LoadLocalSessionRequest
 	if !apierr.Bind(c, &req) {
 		return
 	}
-	t, err := h.svc.Threads.LoadLocalSession(c.Request.Context(), c.Param("id"), req.SessionID)
+	t, err := h.svc.Threads.LoadLocalSession(c.Request.Context(), c.Param("id"), rt.LocalImport{SessionID: req.SessionID, Dir: req.Dir, Force: req.Force})
 	if err != nil {
 		fail(c, err)
 		return
@@ -901,8 +947,8 @@ func (h *Handler) send(c *gin.Context) {
 	c.JSON(http.StatusOK, t)
 }
 
-// btw answers a side question beside the conversation. It writes nothing to
-// the thread: the answer is returned to this caller only. Canceling the HTTP
+// btw answers a side question beside the conversation. The pair is stored
+// outside the main transcript. Canceling the HTTP
 // request withdraws the question from the agent.
 func (h *Handler) btw(c *gin.Context) {
 	var req BtwRequest
@@ -922,7 +968,8 @@ func (h *Handler) btw(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, BtwResponse{Answer: ans.Answer, Synthetic: ans.Synthetic})
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, BtwResponse{QuestionID: ans.QuestionID, AnswerID: ans.AnswerID, Answer: ans.Answer, Synthetic: ans.Synthetic})
 }
 
 // commands lists the composer skills for the thread's composer: the project's
@@ -1209,6 +1256,29 @@ func (h *Handler) restoreSession(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
+func (h *Handler) pinThread(c *gin.Context) { h.setPinned(c, true) }
+
+func (h *Handler) unpinThread(c *gin.Context) { h.setPinned(c, false) }
+
+// setPinned pins or unpins the thread, returning it as stored.
+func (h *Handler) setPinned(c *gin.Context, pinned bool) {
+	t, ok := h.worker(c)
+	if !ok {
+		return
+	}
+	var at *time.Time
+	if pinned {
+		now := time.Now()
+		at = &now
+	}
+	out, err := h.svc.Threads.Pin(t.ID, at)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, out)
+}
+
 // CleanupResponse is what archive (or delete) would free right now.
 type CleanupResponse struct {
 	Report rt.CleanupReport `json:"report"`
@@ -1434,6 +1504,20 @@ func (h *Handler) setTitle(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, out)
+}
+
+func (h *Handler) fork(c *gin.Context) {
+	t, ok := h.worker(c)
+	if !ok {
+		return
+	}
+	fork, err := h.svc.Threads.ForkThread(c.Request.Context(), t.ID)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	h.svc.Threads.AnnotateOne(fork)
+	c.JSON(http.StatusOK, fork)
 }
 
 func (h *Handler) handoff(c *gin.Context) {

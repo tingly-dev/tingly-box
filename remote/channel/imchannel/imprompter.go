@@ -169,7 +169,9 @@ func (p *IMPrompter) Prompt(ctx context.Context, req ask.Request) (ask.Result, e
 	if supportsKeyboard {
 		opts.Actions = keyboard.ToActionSet()
 	}
-	msg, err := bot.SendMessage(context.Background(), chatID, opts)
+	// A prompt over the platform's limit goes as several messages, buttons on
+	// the last, so the whole command is read before it is approved (split.go).
+	msg, err := sendSplit(context.Background(), bot, string(platform), chatID, opts)
 	if err != nil {
 		p.cleanup(req.ID)
 		logrus.WithError(err).WithField("id", req.ID).Error("Failed to send prompt")
@@ -516,9 +518,9 @@ func (p *IMPrompter) editPromptToResult(bot imbot.Bot, chatID, messageID string,
 	// that cannot restate get a fresh message instead, so the user always sees
 	// the result either way.
 	ref := imbot.MessageRef{ChatID: chatID, MessageID: messageID}
-	opts := imbot.RestateOptions{Text: resultText, ParseMode: imbot.ParseModeMarkdown}
+	opts := imbot.RestateOptions{Text: restateText(req.Platform, resultText), ParseMode: imbot.ParseModeMarkdown}
 	if !imbot.RestateOrIgnore(context.Background(), bot, ref, opts) {
-		_, _ = bot.SendMessage(context.Background(), chatID, &imbot.SendMessageOptions{
+		_, _ = sendSplit(context.Background(), bot, req.Platform, chatID, &imbot.SendMessageOptions{
 			Text:      resultText,
 			ParseMode: imbot.ParseModeMarkdown,
 			SessionID: req.SessionID,
@@ -533,7 +535,7 @@ func (p *IMPrompter) editPromptToTimeout(bot imbot.Bot, chatID, messageID string
 
 	ref := imbot.MessageRef{ChatID: chatID, MessageID: messageID}
 	_ = imbot.RestateOrIgnore(context.Background(), bot, ref,
-		imbot.RestateOptions{Text: resultText, ParseMode: imbot.ParseModeMarkdown})
+		imbot.RestateOptions{Text: restateText(req.Platform, resultText), ParseMode: imbot.ParseModeMarkdown})
 }
 
 // cleanup removes a pending request and its response channel

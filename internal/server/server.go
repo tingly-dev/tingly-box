@@ -40,6 +40,7 @@ import (
 	imbotmodule "github.com/tingly-dev/tingly-box/internal/server/module/imbot"
 	oauthmodule "github.com/tingly-dev/tingly-box/internal/server/module/oauth"
 	providerQuotaModule "github.com/tingly-dev/tingly-box/internal/server/module/providerquota"
+	scenariomodule "github.com/tingly-dev/tingly-box/internal/server/module/scenario"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 	"github.com/tingly-dev/tingly-box/internal/worker/tokenrefresh"
 	"github.com/tingly-dev/tingly-box/pkg/auth"
@@ -162,6 +163,11 @@ type Server struct {
 
 	// quota manager for provider quota tracking
 	quotaManager providerQuotaModule.Manager
+
+	// scenario serves the scenario routes and, through the same tier
+	// listing and route resolution, Projects' profile API (scenarioHandler).
+	scenarioOnce sync.Once
+	scenarioH    *scenariomodule.Handler
 
 	// stops the hourly quota-window request loop
 	quotaWindowStop context.CancelFunc
@@ -664,9 +670,9 @@ func (s *Server) setupConfigWatcher() {
 
 // initQuotaManager initializes the provider quota manager
 func initQuotaManager(cfg *config.Config) (*quota.Manager, error) {
-	// Create the quota store over the StoreManager's shared connection to
-	// tingly.db, rather than opening (and leaking — nothing closed it) a
-	// second connection pool against the same file.
+	// The quota store is the StoreManager's (db.QuotaStore over the shared
+	// connection to tingly.db), rather than a second connection pool against
+	// the same file.
 	//
 	// There is no fallback on purpose: every Server is built from a
 	// config.NewConfig, which fails outright if the StoreManager cannot be
@@ -675,13 +681,10 @@ func initQuotaManager(cfg *config.Config) (*quota.Manager, error) {
 	// resolve a relative path against the process CWD — a stray second
 	// database, which is the failure this is meant to prevent.
 	sm := cfg.StoreManager()
-	if sm == nil || sm.DB() == nil {
+	if sm == nil || sm.Quota() == nil {
 		return nil, errors.New("quota manager requires an initialized store manager")
 	}
-	store, err := quota.NewGormStoreOverDB(sm.DB(), logrus.StandardLogger())
-	if err != nil {
-		return nil, err
-	}
+	store := sm.Quota()
 
 	// Create quota manager with default config
 	qConfig := quota.DefaultConfig()

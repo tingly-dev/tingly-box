@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/sirupsen/logrus"
+	"github.com/tingly-dev/tingly-box/internal/obs"
 	"github.com/tingly-dev/tingly-box/internal/remotehost"
 	"github.com/tingly-dev/tingly-box/internal/server/module"
 	"github.com/tingly-dev/tingly-box/internal/server/module/codeximport"
@@ -175,7 +176,7 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 	// resolution (PreviewRoute never reads quota, so the quota manager stays
 	// out), letting the composer show the real model behind an alias.
 	projectsRoutes := statusline.NewHandler(s.config, s.loadBalancer, statusline.NewCache(), nil)
-	if app := newProjectsApp(s.config, s.projectsDir, schema, chatBridge, projectsRoutes); app != nil {
+	if app := newProjectsApp(s.config, s.projectsDir, schema, chatBridge, projectsRoutes, s.scenarioHandler()); app != nil {
 		start := func() { app.Start(ctx) }
 		var chatDisabled func(string) bool
 		if sm != nil && sm.RemoteChats() != nil {
@@ -199,8 +200,34 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 		// Schema generation only references these handlers, so no live token
 		// store is required. At runtime they are mounted by
 		// UseTokenManagementEndpoints, which does not depend on the UI.
-		mods = append(mods, sharing.NewHandler(nil), team.NewHandler(nil, nil))
+		mods = append(mods, sharing.NewHandler(nil))
 	}
+
+	// Team's own API (/api/v2/teams, .design/team-remote-hosts.md): mounted
+	// after the modules whose handlers its routes run, which it finds in the
+	// engine's route list on first use.
+	teamDeps := team.APIDeps{
+		Config:             s.config,
+		Router:             s.engine,
+		RequestListModel:   ModelRequestsResponse{},
+		RequestDetailModel: ModelRequestDetail{},
+		TraceModel:         TraceDetailResponse{},
+	}
+	if !schema && sm != nil {
+		teamDeps.Teams, teamDeps.Tokens = sm.Team(), sm.APIToken()
+	}
+	if s.multiLogger != nil {
+		action := s.multiLogger.WithSource(obs.LogSourceAction)
+		teamDeps.Audit = func(name string, details map[string]any, success bool, message string) {
+			action.LogAction(name, details, success, message)
+		}
+	}
+	teamAPI := team.NewAPI(teamDeps)
+	mods = append(mods, teamAPI)
+
+	// Credentials → System / Tools (.design/credentials-section.md): reads
+	// every secret's metadata; values only through the audited reveal.
+	mods = append(mods, s.credentialsModule(schema))
 
 	// Remote hosts (.design/remote-hosts.md): schema generation registers the
 	// routes with a nil manager (the gate keeps them unreachable); runtime
@@ -216,15 +243,16 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 		} else {
 			s.remoteHosts = mgr
 			rh := remotehostsmodule.NewHandler(s.config, mgr, s.remoteHostsEnabled)
+			rh.SetTeamsEnabled(s.teamRemoteHostsEnabled)
 			mods = append(mods, rh)
 			// One Projects API for every machine: a remote host's ids reach it
 			// through the gateway (D14).
 			if projectsHandler != nil {
 				projectsHandler.SetGateway(rh.Gateway)
 			}
-			if s.remoteHostsEnabled() {
-				mgr.StartEnabled()
-			}
+			// Team too: a remote host's Team is `<host>~<team_id>`
+			// (.design/team-remote-hosts.md §3).
+			teamAPI.SetGateway(rh.TeamGateway)
 		}
 	}
 	return mods

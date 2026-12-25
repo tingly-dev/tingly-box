@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { JointKey, PoseFigure } from './index';
+import type { JointKey, PoseFigure } from '.';
 import {
     applyPreset,
     figureTurn,
@@ -46,7 +46,7 @@ import {
     swingJoint,
     transformFigures,
     translateFigure,
-} from './index';
+} from '.';
 
 const DIMS = { width: 1024, height: 1024 };
 

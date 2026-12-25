@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 )
 
 func TestLegacyRepoPathsAcceptRelativeAndEmpty(t *testing.T) {
@@ -111,7 +112,7 @@ func TestDirectoryOverlapAndExistingBranchAreSafe(t *testing.T) {
 
 	f := newFixture(t, func(*enginetest.Turn) error { return nil })
 	run(t, f.repo, "git", "branch", "tp/existing")
-	err := AddWorktree(context.Background(), f.repo, filepath.Join(t.TempDir(), "worktree"), "tp/existing", "main")
+	err := gitcli.AddWorktree(context.Background(), f.repo, filepath.Join(t.TempDir(), "worktree"), "tp/existing", "main")
 	require.Error(t, err)
 	assert.Contains(t, run(t, f.repo, "git", "branch", "--list", "tp/existing"), "tp/existing")
 }

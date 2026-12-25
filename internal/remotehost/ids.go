@@ -36,14 +36,14 @@ func SplitID(s string) (host, id string, ok bool) {
 // by a remote id. They are never prefixed. idfields_test.go checks that every
 // id-named field of the Projects API is either rewritten or listed here.
 var keepIDFields = map[string]bool{
-	"session_id":     true, // Claude Code's session (resume command, local sessions)
-	"chat_id":        true, // IM, this box's
-	"source_chat_id": true,
-	"bot_uuid":       true,
-	"task_id":        true, // a background task, addressed under its thread
-	"request_id":     true, // an approval, answered under its thread
-	"input_id":       true, // a coordinator input, under its project
-	"tool_use_id":    true,
+	"session_id":      true, // Claude Code's session (resume command, local sessions)
+	"chat_id":         true, // IM, this box's
+	"source_chat_id":  true,
+	"bot_uuid":        true,
+	"task_id":         true, // a background task, addressed under its thread
+	"request_id":      true, // an approval, answered under its thread
+	"input_id":        true, // a coordinator input, under its project
+	"tool_use_id":     true,
 	"conversation_id": true, // Chats are this box's (not proxied)
 }
 
@@ -163,4 +163,42 @@ func stripValue(host string, v any) any {
 		}
 	}
 	return v
+}
+
+// PrefixFields returns body with the values of the named fields prefixed with
+// the host, at any depth; nothing else changes. It is the Team API's rule
+// (.design/team-remote-hosts.md G2): only Team ids carry the host, because
+// every route naming a rule, key or provider also names its Team.
+func PrefixFields(host string, body []byte, fields map[string]bool) []byte {
+	var v any
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	if err := dec.Decode(&v); err != nil {
+		return body
+	}
+	var walk func(any) any
+	walk = func(v any) any {
+		switch t := v.(type) {
+		case map[string]any:
+			for k, child := range t {
+				if fields[k] {
+					if s, ok := child.(string); ok && s != "" && !strings.Contains(s, IDSep) {
+						t[k] = RemoteID(host, s)
+						continue
+					}
+				}
+				t[k] = walk(child)
+			}
+		case []any:
+			for i, child := range t {
+				t[i] = walk(child)
+			}
+		}
+		return v
+	}
+	out, err := json.Marshal(walk(v))
+	if err != nil {
+		return body
+	}
+	return out
 }

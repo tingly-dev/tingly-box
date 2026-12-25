@@ -161,4 +161,5 @@ const (
 	ContentBlockTypeTextEditorExecutionToolResult = "text_editor_code_execution_tool_result"
 	ContentBlockTypeToolSearchToolResult          = "tool_search_tool_result"
 	ContentBlockTypeContainerUpload               = "container_upload"
+	ContentBlockTypeImage                         = "image"
 )

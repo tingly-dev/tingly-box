@@ -75,7 +75,7 @@ like `imbot`), never a bare `remote` package. UI: the section is **Remote**
  └──────────────────────────────────────────────────────┼────┘
                                                         │ SSH (one multiplexed
                                                         │ connection per host,
-                                                        │ keepalive + reconnect)
+                                                        │ on-demand access)
                                                         ▼
  ┌──────────────────────────────────────────────────────────┐
  │ remote machine                                            │
@@ -195,28 +195,18 @@ credential or an SSH password to it would widen its exposure. A separate file
 also makes it obvious what to back up or rotate, and keeps key material and
 passwords out of the config the browser edits.
 
-### D6 — Lifecycle: one connection per enabled host, keepalive, bounded reconnect
+### D6 — On-demand connections and idle expiry
 
-State machine per host:
-
-```
-disabled ─▶ idle ─▶ connecting ─▶ online
-                     │              │
-                     ├─▶ needs_trust (first connect: fingerprint shown)
-                     ├─▶ auth_failed / host_key_changed  (fatal; needs the user)
-                     └─▶ reconnecting ──▶ online        (network/keepalive loss)
-```
-
-- Connect at boot when `enabled`, concurrently, without blocking server start;
-  also on first use. tingly-ssh bounds a connect at 30 s and lets `Disconnect`
-  cancel it.
-- Keepalive is tingly-ssh's: `keepalive@openssh.com` every 15 s with a 10 s
-  reply timeout. A failed keepalive or the server closing the connection calls
-  `ConnectionListener.OnConnectionLost`, which puts the host in `reconnecting`.
-- Reconnect is tb's loop over tingly-ssh's client: exponential backoff 1 s →
-  60 s with jitter, each attempt a fresh `Connect`. Auth, token and host-key
-  errors (`ErrAuthFailed`, `ErrKeyInvalid`, a host-key mismatch) are **fatal**
-  and stop retrying until the config is edited.
+- Enabled hosts start idle. Opening a remote project or folder connects
+  only its host. Concurrent requests share one connection attempt. Connect
+  and Trust also start a connection explicitly.
+- The last foreground request to finish starts a 15-minute idle timer.
+  A new request holds the tunnel open until it finishes. Status polling,
+  merged lists, sidebar refreshes and SSE retries use existing connections
+  without starting or extending them.
+- Expiry, manual disconnect and SSH loss return the host to idle. The next
+  foreground access can reconnect. Authentication and host-key errors
+  require user action. Editing a host closes the old connection.
 - On connect, `GET /api/v1/info/health` (public) confirms it is a tingly-box and
   records its version; `GET /api/v1/projects` with the token distinguishes
   "token rejected" (`401`) from "Projects is off" (`404`).
@@ -244,11 +234,11 @@ In `pkg/sshclient` v0.1.0, `parseKnownHosts` was a stub that ignored
 
 - Workspace sidebar, after Projects and Workdirs: **Remote** (远程主机), whose
   header carries **Add remote**. Inside it, each host is a **group header of
-  the same line as the local "Projects" header** — title `Remote · dev-box`
-  linking to the host page, a status dot and `N projects` at its right, and a
-  **+** for the picker. Expanding the host (remembered per browser, open by
-  default) lists **only the projects the user chose** (D12); a host with none
-  shows an **Add projects** row instead. Depth stops at host → projects: a
+  the same line as the local "Projects" header** — status dot first, host name
+  linking to the host page, fold button last. Add or remove projects and
+  Workdirs only on the host page, including when none are chosen. Expanding
+  the host (remembered per browser, open by default) lists **only the
+  projects the user chose** (D12). Depth stops at host → projects: a
   project row opens its page, which lists the threads; the sidebar does not
   expand to threads (that would mean a remote read per project on every load).
 - Why a separate section rather than putting host headers inside the local
@@ -282,7 +272,7 @@ state).
 - `internal/remotehost/` (root module): config types, `Manager`, `Host`, the
   proxy client and status. SSH comes from
   `github.com/tingly-dev/tingly-ssh/pkg/sshclient`; tb adds only the host-key
-  store and trust prompt, the reconnect loop and the HTTP/SSE dialer. It needs
+  store and trust prompt, idle expiry and the HTTP/SSE dialer. It needs
   the root config and never imports `projects/`. `go.mod` pins tingly-ssh at
   the pseudo-version of the integration branch (D11); tb does not import
   `golang.org/x/crypto/ssh` directly.
@@ -293,7 +283,7 @@ state).
   ([power-ups.md](./power-ups.md)).
 - `projects/` and `remote/` are unchanged. The remote tb needs no new code.
 - Frontend: the host list, host page and dialogs in Tingly Box's app
-  (`frontend/src/pages/remoteHosts/`); a remote project or folder is the
+  (`frontend/src/features/remoteHosts/`); a remote project or folder is the
   `@tingly/projects` page itself, reached by its `<host>~<id>` (D14). The Workspace
   sidebar gets a **Remote** section whose hosts are group headers
   (`ProjectsSidebar`'s `sections[].groups`).
@@ -679,11 +669,61 @@ sidebar group and the remote projects in the Projects pages.
 `/remote-hosts/:id/projects…`, per-backend caches) is gone: the pages use the
 gateway's ids, and the proxy route is removed (#3204).
 
+### D15 — Profiles and model tiers are Projects API: a host capability (decided)
+
+**Problem.** The launch picker (the one menu for profile and model in the
+coordinator composer, its thread defaults, the settings fields, thread and
+folder sessions), the quota ring and the rail's quota card are Tingly Box's
+slots in the Projects pages. They read `GET /api/v1/scenario/claude_code/profiles`,
+`…/models?profile=` and `…/route?profile=&tier=&model=`. Those are not
+Projects routes, so the gateway never sees them: on a remote project the
+picker offered this machine's profiles, and the thread then launched on the
+remote with a profile id that means something else, or nothing, there.
+
+**Decision (user, 2026-12-23).** Every call the Projects pages make goes to
+the Projects API, which is also what isolates the API Projects needs: one
+surface, served the same way standalone and embedded, and forwarded by the
+gateway like every other Projects route.
+
+| Route (Projects' spec) | Tingly Box answers from |
+|---|---|
+| `GET /api/v1/projects/profiles` | its claude_code profiles |
+| `GET /api/v1/projects/profiles/models?profile=` | the service behind `GET /scenario/claude_code/models` |
+| `GET /api/v1/projects/profiles/route?profile=&tier=&model=` | the service behind `GET /scenario/claude_code/route` |
+
+- **Projects owns the API; the host serves it.** The routes and their types
+  (`LaunchProfile`, `LaunchModels`, `LaunchRoute`, …) are in
+  `projects/openapi.json`, answered by an optional host capability,
+  `ProfileSource` (beside `Launcher`). A host without it, the standalone
+  binary, answers empty lists and no route, and a named profile is a `404`.
+- **Tingly Box: thin, no copied logic.** Its Projects host
+  (`internal/server/module/projects/profiles.go`) maps the scenario module's
+  `ClaudeCodeModels` / `ClaudeCodeRoute` (extracted from the handlers; the
+  server builds one scenario module for both) to the Projects types. The
+  scenario routes stay for the rest of Tingly Box.
+- **The frontend calls the Projects client.** `launchProfiles` in
+  `@tingly/projects` (`client/profiles.ts`) asks the page's machine
+  (`useMachine()`, sent as `?host=`); Tingly Box's picker and quota views use
+  it. `projectsApiBoundary.test.tsx` fails if a Projects UI file names a
+  profile/model route outside `/api/v1/projects` or imports Tingly Box's
+  profile services.
+- **Gateway: `routePlain`.** Profile ids are names on that machine, not
+  entities, so the answer is not prefixed. Routes Tingly Box itself adds to
+  Projects' group (only `POST /projects/download-links`, `routeLocal`) are in
+  `hostProjectsRoutes`, checked against the root spec minus Projects'
+  (`TestHostRouteTableMatchesRootSpec`).
+- **Older remotes.** A remote from before D15 answers `404`, and the picker
+  shows "Models unavailable" until it is upgraded. No legacy mapping: the
+  gateway forwards Projects routes only.
+
 ### Decided
 
 - **One Projects API** (D14): a remote entity is `<host>~<id>`; the server
   gateway dispatches by id, merges lists and the event stream; the UI sees
   only Projects.
+- **Profiles and model tiers are Projects API** (D15), served by the host
+  (`ProfileSource`): one surface standalone and embedded, and a remote
+  project's picker reads that host's profiles.
 - **Remote projects work like local ones** (D13): the same pages, writes
   included, through a Projects-API proxy. (V1 was read-only; superseded.)
 - **A separate Remote section** in Workspace, not merged into the local
@@ -848,7 +888,7 @@ mock mode, not mockups). Each state is reachable in the mock fixtures:
 
 | State | Host header | Host page |
 |---|---|---|
-| `online` | green dot, `N projects`, chosen rows under it | chosen projects, picker |
+| `online` | green dot, chosen rows under it | chosen projects, picker |
 | `connecting` / `reconnecting` | amber dot, "Reconnecting…", Retry | last data dimmed, banner "Reconnecting to dev-box…" |
 | `needs_trust` | amber dot, "Host key not trusted" | add/edit dialog shows the fingerprint and Trust |
 | `auth_failed` | red dot, "Authentication failed" | edit dialog; the token, password or key-passphrase field for `auth` |
@@ -908,7 +948,10 @@ The earlier project and thread shots above show V1's read-only view.
   orchestration).
 - Copying or syncing repositories/worktrees between machines.
 - Merging remote projects into the local Projects database.
-- Configuring the remote gateway, providers, models or rules from here.
+- Configuring the remote gateway, providers, models or rules from here. The
+  one exception is a remote host's Team rules and Sharing Keys, managed
+  through the Team gateway ([team-remote-hosts.md](./team-remote-hosts.md));
+  its providers stay read-only.
 - Exposing the remote tb to the LAN, or acting as a general SSH client/terminal.
 - Non-tingly-box SSH targets.
 - Remote IM bot bindings shown in the local Workspace.

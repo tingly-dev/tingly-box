@@ -2,7 +2,7 @@ import {Box, Tooltip, useTheme} from '@mui/material';
 import {alpha, decomposeColor} from '@mui/material/styles';
 import type {SxProps, Theme} from '@mui/material';
 import { EMPTY_SX } from '@/constants/defaults';
-import { AnthropicStyleMark, GoogleStyleMark, OpenAIStyleMark } from '@/components/icons';
+import { AnthropicStyleMark, GoogleStyleMark, OpenAIStyleMark } from './icons';
 import { apiStyleTints } from '@/theme/brand';
 import { cssRgb } from '@tingly/ui/theme/overlay';
 

@@ -3,6 +3,27 @@
 Design notes for `internal/db`'s stores — SQLite via gorm, one shared
 `*gorm.DB` owned by `StoreManager`. Performance is the first topic below;
 other sections (schema, migrations, ...) can be added here as they come up.
+How the file is opened (DSN options, which module owns which opener) is in
+[sqlite-open.md](./sqlite-open.md).
+
+## Who owns a database
+
+**Libraries in `ai/` define interfaces and don't own databases.** A domain
+package such as `ai/quota` keeps its model, its `Store` interface and the
+rules a store must apply (for quota: `LatestAfterSave`, `DailyExtremeIDs`,
+`HistoryRetention`, `MaxHistoryLimit`, and the optional `HistoryStore` /
+`HistoryCompactor` capabilities). It does not import gorm or a SQLite driver,
+open files, or define tables. The tables, migrations, row mapping and
+deletion live here in `internal/db` (for quota: `QuotaStore` on tingly.db),
+the store is owned by `StoreManager` (`sm.Quota()`), and callers, server and
+CLI alike, get it from there. Tests in `ai/` use an in-process
+implementation (`quota.MemoryStore`). The `ai` module's go.mod therefore
+carries no database dependencies.
+
+Why: a library that opens its own database copies the connection settings
+(and drifted from them once: see the `_txlock=immediate` history), opens a
+second pool on a file `StoreManager` already holds, and makes the domain
+module depend on a storage engine its other users may not want.
 
 ## Performance
 

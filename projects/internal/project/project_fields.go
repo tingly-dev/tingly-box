@@ -73,22 +73,15 @@ var projectFields = map[string]FieldKind{
 	"Paused":                     FieldState,
 	"Starred":                    FieldState,
 	"ArchivedAt":                 FieldState,
-	// The wide config (notification preferences and later settings) belongs to
-	// the project it is set on. Whether a fork copies it, or the project
-	// defaults carry it, is a later decision (.design/notification-settings.md);
-	// until then it is neither copied nor a default.
-	"ConfigJSON": FieldState,
+	// The wide config (notification preferences and later settings) is a plain
+	// setting: a fork copies it and the project defaults hold it
+	// (.design/notification-settings.md). Config is its API view, derived from
+	// ConfigJSON on the way out.
+	"ConfigJSON": FieldSetting,
 	"Config":     FieldState,
 	"DeletedAt":  FieldState,
 	"CreatedAt":  FieldState,
 	"UpdatedAt":  FieldState,
-}
-
-// ProjectFieldKind returns the kind of the db.Project field with Go name
-// name, and false for a name that is not classified.
-func ProjectFieldKind(name string) (FieldKind, bool) {
-	k, ok := projectFields[name]
-	return k, ok
 }
 
 // copyFields copies src's fields of the given kinds onto dst. Slices are

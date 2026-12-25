@@ -13,7 +13,7 @@
 // the thread view (transcript, composer, markdown, code highlighting).
 // See .research/first-visit-bundle.md.
 
-export const projectsShell = () => import('@/pages/projects/ProjectsRoute');
+export const projectsShell = () => import('@/features/projects/ProjectsRoute');
 
 export const projectsPages = {
     home: () => import('@tingly/projects/pages/WorkspaceHomePage'),
@@ -22,7 +22,7 @@ export const projectsPages = {
     folder: () => import('@tingly/projects/pages/WorkdirPage'),
 };
 
-export const dashboardPage = () => import('@/pages/DashboardPage');
+export const dashboardPage = () => import('@/features/dashboard/DashboardPage');
 
 // The loaders a path's page needs; [] when it is not one of the pages above.
 export const loadersForPath = (pathname: string): Array<() => Promise<unknown>> => {

@@ -1,0 +1,74 @@
+// Credentials → System / Tools (.design/credentials-section.md). The list is
+// metadata only; a value reaches the browser only through reveal or rotate,
+// which the server audits.
+import type {components} from '@/client/schema';
+import {controlApi} from '@/services/openapi';
+import {tokenApi} from '@/services/tokenApi';
+
+export type Credential = components['schemas']['Credential'];
+export type CredentialKind = 'system' | 'tools';
+
+type Result<T> = {success: boolean; data?: T; error?: string};
+type SecretResult = {success: boolean; value?: string; error?: string};
+
+// Team keys are Team's (.design/team-remote-hosts.md T6): the System list
+// takes them from Team's key list, and reveal / rotate go through Team's
+// routes. Lists carry a key_id and a hint, never the key (team.md §14).
+const TEAM_KEY = 'sharing:';
+type TeamKey = {key_id: string; hint: string; user_id: string; team_id: string; display_name: string; enabled: boolean; last_used_at?: string; origin?: unknown};
+const teamKeys = new Map<string, TeamKey>();
+
+async function loadTeamKeyRows(): Promise<Result<Credential[]>> {
+    const keys: TeamKey[] = [];
+    let read = 0;
+    for (;;) {
+        const res = await tokenApi.listTeamKeys(undefined, {limit: 500, offset: read});
+        if (!res?.success) return {success: false, error: res?.error?.message || res?.error};
+        const page: TeamKey[] = res.data?.tokens ?? [];
+        read += page.length;
+        keys.push(...page.filter(k => !k.origin)); // a remote host's keys are not this box's
+        if (!page.length || read >= (res.data?.total ?? 0)) break;
+    }
+    teamKeys.clear();
+    return {success: true, data: keys.map((k) => {
+        const id = `${TEAM_KEY}${k.team_id}:${k.key_id}`;
+        teamKeys.set(id, k);
+        return {
+            id, group: 'sharing', key: 'sharing_key', label: k.display_name, ref: k.team_id,
+            storage: 'tingly.db · api_tokens', status: k.enabled ? 'set' : 'invalid', hint: k.hint,
+            last_used_at: k.last_used_at, revealable: true, rotatable: true,
+        };
+    })};
+}
+
+export const listCredentials = async (kind: CredentialKind): Promise<Result<Credential[]>> => {
+    const [res, keys] = await Promise.all([
+        controlApi((client, headers) => client.GET('/api/v1/credentials', {params: {query: {kind}}, headers})) as Promise<Result<Credential[]>>,
+        kind === 'system' ? loadTeamKeyRows() : Promise.resolve({success: true, data: []} as Result<Credential[]>),
+    ]);
+    if (!res?.success) return res;
+    if (!keys.success) return keys;
+    return {...res, data: [...(res.data ?? []), ...(keys.data ?? [])]};
+};
+
+export const revealCredential = async (id: string): Promise<SecretResult> => {
+    if (id.startsWith(TEAM_KEY)) {
+        const key = teamKeys.get(id);
+        if (!key) return {success: false, error: 'not found'};
+        const res = await tokenApi.revealTeamKey(key.team_id, key.key_id);
+        return res?.success && res.data?.token ? {success: true, value: res.data.token} : {success: false, error: res?.error?.message || res?.error};
+    }
+    return controlApi((client, headers) => client.POST('/api/v1/credentials/reveal', {body: {id}, headers}));
+};
+
+// A rotated user token is this browser's login: the caller passes it to
+// useAuth().login, the one place that stores it.
+export const rotateCredential = async (id: string): Promise<SecretResult> => {
+    if (id.startsWith(TEAM_KEY)) {
+        const key = teamKeys.get(id);
+        if (!key) return {success: false, error: 'not found'};
+        const res = await tokenApi.regenerateTeamKey(key.team_id, key.key_id);
+        return res?.success && res.data?.token ? {success: true, value: res.data.token} : {success: false, error: res?.error?.message || res?.error};
+    }
+    return controlApi((client, headers) => client.POST('/api/v1/credentials/rotate', {body: {id}, headers}));
+};

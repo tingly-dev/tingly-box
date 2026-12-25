@@ -11,8 +11,13 @@ const render = (ui: React.ReactElement) => renderWithHost(ui, {
 });
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }));
-const m = vi.hoisted(() => ({ ops: undefined as Record<string, ReturnType<typeof vi.fn>> | undefined }));
+const m = vi.hoisted(() => ({ ops: undefined as Record<string, ReturnType<typeof vi.fn>> | undefined, post: vi.fn() }));
 vi.mock('./threadOps', () => ({ threadOps: () => (m.ops!) }));
+// The header star is the thread's pin, saved on the backend; the toggle POSTs.
+vi.mock('../../client', async (actual) => {
+    const real = await actual<typeof import('../../client')>();
+    return { ...real, api: { ...real.api, POST: m.post } };
+});
 vi.mock('../ThreadComposer', () => ({ ThreadComposer: () => <div>Composer</div> }));
 vi.mock('./DiffDialog', () => ({ DiffDialog: () => null }));
 vi.mock('./ComposerStrip', () => ({ ComposerStrip: () => null }));
@@ -20,6 +25,7 @@ vi.mock('../Markdown', () => ({ Markdown: ({ text }: { text: string }) => <div>{
 
 beforeEach(() => {
     localStorage.clear();
+    m.post.mockReset().mockResolvedValue({ data: {}, response: new Response() });
     m.ops = {
         respond: vi.fn(), stop: vi.fn(), retry: vi.fn(), finish: vi.fn(), reopen: vi.fn(),
         archiveSession: vi.fn().mockResolvedValue({}), restoreSession: vi.fn().mockResolvedValue({}),
@@ -119,16 +125,16 @@ describe('the thread menu', () => {
 describe('thread header actions', () => {
     const resolveButton = () => screen.queryByRole('button', { name: 'thread.resolveQuick' });
 
-    it('orders Resolve, Details, placement and More, and resolves in one click', async () => {
-        render(<ThreadPanel {...props(th({ seq: 3 }))} actions={<button>float</button>} />);
+    it('orders Resolve, star, Details and More, and resolves in one click', async () => {
+        render(<ThreadPanel {...props(th({ seq: 3 }))} />);
         const resolve = resolveButton()!;
         expect(resolve).toBeEnabled();
+        const star = screen.getByRole('button', { name: 'overview.pin' });
         const details = screen.getByRole('button', { name: /^rail\./ });
-        const float = screen.getByRole('button', { name: 'float' });
         const more = screen.getByRole('button', { name: 'thread.actions' });
-        expect(resolve.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(details.compareDocumentPosition(float) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(float.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(resolve.compareDocumentPosition(star) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(star.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(details.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         fireEvent.click(resolve);
         expect(m.ops!.finish).toHaveBeenCalledTimes(1);
         // More keeps its readable Resolve item too.
@@ -161,5 +167,69 @@ describe('thread header actions', () => {
         cleanup();
         render(<ThreadPanel {...props(th({ seq: 3, archived_at: '2026-11-01T00:00:00Z' }))} />);
         expect(resolveButton()).not.toBeInTheDocument();
+    });
+});
+
+describe('forking from the thread menu', () => {
+    it('offers Fork with the session actions once the thread has a turn, and opens the fork', async () => {
+        const fork = th({ id: 'f', title: 'Work (fork)', turns: 2 });
+        m.ops!.fork = vi.fn().mockResolvedValue(fork);
+        const onForked = vi.fn();
+        render(<ThreadPanel {...props(th({ seq: 3, turns: 2 }), { onForked })} />);
+        const rows = await menuRows();
+        expect(rows.slice(rows.indexOf('session.restart'))).toEqual(['session.restart', 'thread.fork', 'thread.archive']);
+        fireEvent.click(screen.getByRole('menuitem', { name: 'thread.fork' }));
+        await vi.waitFor(() => expect(onForked).toHaveBeenCalledWith(fork));
+        expect(m.ops!.fork).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for the running turn, and has nothing to fork before the first turn', async () => {
+        render(<ThreadPanel {...props(th({ seq: 3, turns: 2, status: 'working' }), { onForked: vi.fn(), running: true })} />);
+        expect(await menuRows()).toContain('thread.forkBusy');
+        expect(screen.getByRole('menuitem', { name: 'thread.forkBusy' })).toHaveAttribute('aria-disabled', 'true');
+        cleanup();
+        render(<ThreadPanel {...props(th({ seq: 3, turns: 0 }), { onForked: vi.fn() })} />);
+        expect(await menuRows()).not.toContain('thread.fork');
+    });
+
+    it('forks a resolved thread too', async () => {
+        render(<ThreadPanel {...props(th({ seq: 3, turns: 1, status: 'resolved' }), { onForked: vi.fn() })} />);
+        expect(await menuRows()).toContain('thread.fork');
+    });
+});
+
+describe('the menu icons', () => {
+    it('gives every item one', async () => {
+        render(<ThreadPanel {...props(th({ seq: 3, turns: 1 }), { subagents, onPopOut: vi.fn(), onForked: vi.fn() })} />);
+        await menuRows();
+        for (const item of screen.getAllByRole('menuitem')) expect(item.querySelector('svg')).not.toBeNull();
+    });
+});
+
+describe('popping the thread out', () => {
+    it('is a menu item right under Resolve, not a header button', async () => {
+        const onPopOut = vi.fn();
+        render(<ThreadPanel {...props(th({}), { onPopOut })} />);
+        expect(screen.queryByRole('button', { name: 'window.float' })).not.toBeInTheDocument();
+        expect((await menuRows()).slice(0, 3)).toEqual(['thread.resolve', 'window.float', '—']);
+        fireEvent.click(screen.getByRole('menuitem', { name: 'window.float' }));
+        expect(onPopOut).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('the header star', () => {
+    it('pins and unpins the thread on the backend', () => {
+        render(<ThreadPanel {...props(th({}))} />);
+        fireEvent.click(screen.getByRole('button', { name: 'overview.pin' }));
+        expect(m.post).toHaveBeenLastCalledWith('/api/v1/projects/threads/{id}/pin', { params: { path: { id: 't' } } });
+        // The star lights at once, before the thread row comes back.
+        fireEvent.click(screen.getByRole('button', { name: 'overview.unpin' }));
+        expect(m.post).toHaveBeenLastCalledWith('/api/v1/projects/threads/{id}/unpin', { params: { path: { id: 't' } } });
+    });
+
+    it('shows the pin the row carries, so a pin made in another browser or the list is lit here', () => {
+        render(<ThreadPanel {...props(th({ pinned_at: '2026-12-20T00:00:00Z' }))} />);
+        expect(screen.getByRole('button', { name: 'overview.unpin' })).toBeInTheDocument();
+        expect(m.post).not.toHaveBeenCalled();
     });
 });
