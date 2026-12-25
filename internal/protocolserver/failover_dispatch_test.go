@@ -1,12 +1,14 @@
 package protocolserver
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/openai/openai-go/v4"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -234,7 +236,7 @@ func TestIsRetryableStatus(t *testing.T) {
 		{201, false},
 		{400, false}, // 4xx (not auth/rate-limit) → client error, don't retry
 		{401, true},  // upstream credential problem → try another service
-		{403, true},
+		{403, false},
 		{404, false},
 		{422, false},
 		{429, true}, // rate limit
@@ -425,6 +427,27 @@ func TestSelectFallbackService_TierVsRandomTactic(t *testing.T) {
 		tierService = tierTactic.SelectService(tierRule)
 		if tierService.Tier != 0 {
 			t.Errorf("TierTactic iteration %d: picked tier %d instead of 0", i, tierService.Tier)
+		}
+	}
+}
+
+func TestAllowFailover(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		err    error
+		want   bool
+	}{
+		{403, &openai.Error{StatusCode: 403, Code: "cyber_policy"}, false},
+		{500, fmt.Errorf("wrapped: %w", &openai.Error{StatusCode: 500, Code: "bio_policy"}), false},
+		{429, &openai.Error{StatusCode: 429, Code: "misalignment_policy_violation"}, false},
+		{500, fmt.Errorf("unknown"), false},
+		{500, &openai.Error{StatusCode: 400}, false},
+		{500, &openai.Error{StatusCode: 500}, true},
+		{429, &openai.Error{StatusCode: 429}, true},
+		{400, &openai.Error{StatusCode: 400, Type: "workbuddy_channel_refused"}, true},
+	} {
+		if got, _ := allowFailover(tc.status, []*gin.Error{{Err: tc.err}}); got != tc.want {
+			t.Errorf("status=%d err=%v retry=%t", tc.status, tc.err, got)
 		}
 	}
 }
