@@ -238,6 +238,8 @@ export default {
     }
   },
   "credentialPage": {
+    "quotaLabel": "Квота",
+    "modelsLabel": "Модели",
     "sortBy": "Сортировка",
     "sortName": "По имени",
     "sortProvider": "По провайдеру",
