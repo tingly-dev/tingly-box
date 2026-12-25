@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tingly-dev/tingly-box/projects/internal/sqlite"
+	"github.com/tingly-dev/puresqlite/gorm/sqlite"
 	"gorm.io/gorm"
 )
 

@@ -70,7 +70,8 @@ require (
 	github.com/tidwall/gjson v1.20.7
 	github.com/tidwall/sjson v1.2.7
 	github.com/tiktoken-go/tokenizer v0.8.0
-	github.com/tingly-dev/puresqlite v0.2.0
+	github.com/tingly-dev/puresqlite v0.3.0
+	github.com/tingly-dev/puresqlite/gorm/sqlite v0.3.0
 	github.com/tingly-dev/spii v0.0.0-20261217074100-553e2e395fa6
 	github.com/tingly-dev/tingly-ssh v0.1.1-0.20261216061619-02e9b5a593ab
 	github.com/tingly-dev/weixin/v2 v2.4.14
@@ -93,7 +94,6 @@ require (
 	google.golang.org/protobuf v1.36.11
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1
 	gopkg.in/yaml.v3 v3.0.1
-	gorm.io/driver/sqlite v1.6.0
 	gorm.io/gorm v1.31.2
 )
 
@@ -227,6 +227,7 @@ require (
 	google.golang.org/genproto/googleapis/api v0.0.0-20260526163538-3dc84a4a5aaa // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260526163538-3dc84a4a5aaa // indirect
 	google.golang.org/grpc v1.82.1 // indirect
+	gorm.io/driver/sqlite v1.6.0 // indirect
 	gvisor.dev/gvisor v0.0.0-20260413194555-9680d69bf798 // indirect
 	rsc.io/qr v0.2.0 // indirect
 )

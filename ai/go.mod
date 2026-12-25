@@ -7,9 +7,8 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/openai/openai-go/v4 v4.13.0
 	github.com/sirupsen/logrus v1.10.2
-	github.com/tingly-dev/puresqlite v0.2.0
+	github.com/tingly-dev/puresqlite/gorm/sqlite v0.3.0
 	golang.org/x/net v0.65.0
-	gorm.io/driver/sqlite v1.6.0
 	gorm.io/gorm v1.31.2
 )
 
@@ -22,7 +21,9 @@ require (
 	github.com/tidwall/match v1.2.0 // indirect
 	github.com/tidwall/pretty v1.3.0 // indirect
 	github.com/tidwall/sjson v1.2.7 // indirect
+	github.com/tingly-dev/puresqlite v0.3.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
+	gorm.io/driver/sqlite v1.6.0 // indirect
 )
