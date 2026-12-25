@@ -180,7 +180,7 @@ func ApplyMainClaudeCodeSettings(cfg *serverconfig.Config, baseURL string, req M
 			return nil, fmt.Errorf("install status line script: %w", err)
 		}
 		result.StatusLinePath = path
-		opts = append(opts, WithExtra("statusLine", map[string]any{"type": "command", "command": "~/.claude/tingly-statusline.sh"}))
+		opts = append(opts, withClaudeStatusLine("~/.claude/tingly-statusline.sh"))
 	}
 
 	settings, err := ApplyClaudeSettingsFromEnv(env, opts...)
@@ -191,7 +191,7 @@ func ApplyMainClaudeCodeSettings(cfg *serverconfig.Config, baseURL string, req M
 	if !settings.Success {
 		return result, nil
 	}
-	onboarding, err := ApplyClaudeOnboarding(map[string]interface{}{"hasCompletedOnboarding": true})
+	onboarding, err := ApplyClaudeOnboarding(ClaudeOnboarding{HasCompletedOnboarding: true})
 	if err != nil {
 		return nil, err
 	}

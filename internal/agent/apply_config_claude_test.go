@@ -249,9 +249,7 @@ func TestApplyClaudeOnboarding_NewFile(t *testing.T) {
 	os.Setenv("HOME", tempDir)
 	defer os.Setenv("HOME", originalHome)
 
-	payload := map[string]interface{}{
-		"hasCompletedOnboarding": true,
-	}
+	payload := ClaudeOnboarding{HasCompletedOnboarding: true}
 
 	result, err := ApplyClaudeOnboarding(payload)
 	if err != nil {
@@ -289,9 +287,7 @@ func TestApplyClaudeOnboarding_ExistingFile(t *testing.T) {
 		t.Fatalf("Failed to create existing file: %v", err)
 	}
 
-	payload := map[string]interface{}{
-		"hasCompletedOnboarding": true,
-	}
+	payload := ClaudeOnboarding{HasCompletedOnboarding: true}
 
 	result, err := ApplyClaudeOnboarding(payload)
 	if err != nil {
@@ -617,4 +613,29 @@ func TestBuildClaudeSettings_CoAuthoredBy(t *testing.T) {
 			t.Fatalf("attribution should be omitted, got %v", settings["attribution"])
 		}
 	})
+}
+
+func TestOptionalClaudeHooksPreserveUserSettings(t *testing.T) {
+	home := useHome(t)
+	writeMainSettings(t, home, `{"userKey":42,"hooks":{"Stop":[{"matcher":"","hooks":[{"type":"command","command":"user-command"}]}]}}`)
+	for _, apply := range []func() (*ApplyResult, error){ApplyNotifyHooks, ApplyImHooks, ApplyNotifyHooks, ApplyImHooks} {
+		result, err := apply()
+		if err != nil || !result.Success {
+			t.Fatalf("apply: %+v, %v", result, err)
+		}
+	}
+	data, err := os.ReadFile(filepath.Join(home, ".claude", "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		UserKey int
+		Hooks   map[string][]ClaudeHookEntry
+	}
+	if err = json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.UserKey != 42 || len(got.Hooks["Stop"]) != 2 || len(got.Hooks["Notification"]) != 2 || len(got.Hooks["PreToolUse"]) != 1 || got.Hooks["Stop"][0].Hooks[0].Command != "user-command" {
+		t.Fatalf("unexpected settings: %s", data)
+	}
 }

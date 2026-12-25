@@ -45,7 +45,7 @@ func writeClaudeFilesTwice(t *testing.T, first, second string) {
 	if _, err := ApplyClaudeSettingsFromEnv(doc.Env); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ApplyClaudeOnboarding(map[string]interface{}{"hasCompletedOnboarding": true}); err != nil {
+	if _, err := ApplyClaudeOnboarding(ClaudeOnboarding{HasCompletedOnboarding: true}); err != nil {
 		t.Fatal(err)
 	}
 }

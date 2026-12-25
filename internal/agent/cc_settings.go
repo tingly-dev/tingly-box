@@ -494,11 +494,7 @@ func BuildCCProfileSettings(profileID, scenarioPath, profileName string, env map
 		return "", fmt.Errorf("failed to create status line wrapper: %w", err)
 	}
 
-	statusLine := map[string]any{
-		"type":    "command",
-		"command": wrapperPath,
-	}
-	applyOpts := []ApplyOption{WithBackup(false), WithExtra("statusLine", statusLine)}
+	applyOpts := []ApplyOption{WithBackup(false), withClaudeStatusLine(wrapperPath)}
 	applyOpts = append(applyOpts, opts...)
 	output, err := BuildClaudeSettings(baseSettings, env, applyOpts...)
 	if err != nil {
