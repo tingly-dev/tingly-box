@@ -13,10 +13,6 @@ export interface TierNodeProps {
 }
 
 export const TIER_NODE_WIDTH = 52;
-
-/** @deprecated Use TIER_NODE_WIDTH */
-export const PRIORITY_TIER_NODE_WIDTH = TIER_NODE_WIDTH;
-
 export const TierNode: React.FC<TierNodeProps> = ({
     priority,
     active,
@@ -99,8 +95,4 @@ export const TierNode: React.FC<TierNodeProps> = ({
         </NodeTooltip>
     );
 };
-
-/** @deprecated Use TierNode */
-export const PriorityTierNode = TierNode;
-
 export default TierNode;

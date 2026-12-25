@@ -47,9 +47,7 @@ const SETTINGS_TABS = [
     { id: 'usage', label: 'tabUsage', group: 'runtime', defaults: false },
 ] as const;
 const SETTINGS_GROUPS = ['project', 'agents', 'work', 'runtime'] as const;
-export type SettingsTab = (typeof SETTINGS_TABS)[number]['id'] | 'notifications'; // legacy deep link: now part of Automation
-export const DEFAULTS_TABS: SettingsTab[] = SETTINGS_TABS.filter((item) => item.defaults).map((item) => item.id);
-
+export type SettingsTab = (typeof SETTINGS_TABS)[number]['id'] | 'notifications';
 // The dialog edits the project defaults rather than one project: the tabs
 // leave out what belongs to one project (name, directories, sources).
 const DefaultsMode = createContext(false);
@@ -178,7 +176,6 @@ function NumericField({ label, hint, value, onChange, inputMode, disabled, error
         </Box>
     );
 }
-
 
 // The runtime threads run in: the ones this server ships, from
 // /projects/runtime. Its level on each axis is shown under it, so what a

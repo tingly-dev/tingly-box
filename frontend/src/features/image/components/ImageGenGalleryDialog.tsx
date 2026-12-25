@@ -19,7 +19,7 @@ import { useTranslation } from 'react-i18next';
 import { Close, DeleteSweep, Edit, ErrorOutline, Photo, Refresh, RestartAlt, ZoomIn } from '@/components/icons';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
 import EmptyState from '@tingly/ui/components/EmptyState';
-import SearchField from '@/components/SearchField';
+import SearchField from '@tingly/ui/components/SearchField';
 import type { GenerationRun, ImportedImage } from '@/features/image/ImageGenPlayground.types';
 import { buildGalleryTiles, filterGalleryTiles, formatBytes } from './imageGenSession';
 import { THUMB_EDGE_BADGE, THUMB_EDGE_TILE } from '@/features/image/imageThumbnails';

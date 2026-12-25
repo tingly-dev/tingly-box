@@ -103,10 +103,6 @@ export interface ServiceNodeProps {
     ruleUuid?: string;
     forceShowActions?: boolean;
 }
-
-/** @deprecated Use ServiceNodeProps */
-export type ProviderNodeComponentProps = ServiceNodeProps;
-
 interface TierBadgeProps {
     priority: number;
     onChange: (priority: number) => void;
@@ -479,8 +475,4 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
         </ServiceNodeWrapper>
     );
 };
-
-/** @deprecated Use ServiceNode */
-export const ProviderNode = ServiceNode;
-
 export default ServiceNode;

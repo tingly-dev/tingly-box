@@ -11,16 +11,6 @@ export const routeGraphActiveBg = routeGraphColors.activeBg;
 
 export const getRouteGraphActiveColor = (theme: Theme) =>
     theme.palette.mode === 'dark' ? routeGraphColors.activeDark : routeGraphActive;
-
-export const getRouteGraphControlFill = (theme: Theme) =>
-    theme.palette.mode === 'dark' ? routeGraphColors.controlFillDark : routeGraphActive;
-
-export const getRouteGraphControlFillHover = (theme: Theme) =>
-    theme.palette.mode === 'dark' ? routeGraphColors.controlFillHoverDark : routeGraphActive;
-
-export const getRouteGraphActiveBg = (theme: Theme) =>
-    theme.palette.mode === 'dark' ? alpha(routeGraphActive, 0.18) : routeGraphActiveBg;
-
 export const getRouteGraphBorderColor = (theme: Theme) =>
     alpha(getRouteGraphActiveColor(theme), theme.palette.mode === 'dark' ? 0.48 : 0.50);
 
@@ -71,14 +61,6 @@ export const BOT_NODE_STYLES = {
     height: 76,
     padding: 5,
 } as const;
-
-// AgentConfigNode — a deliberately smaller supplementary node.
-export const AGENT_CONFIG_NODE_STYLES = {
-    width: 180,
-    height: 60,
-    padding: 8,
-} as const;
-
 // Common styled components
 export const NodeContainer = styled(Box)(() => ({
     display: 'flex',
@@ -86,15 +68,6 @@ export const NodeContainer = styled(Box)(() => ({
     alignItems: 'center',
     gap: 8,
 }));
-
-export const ConnectionLine = styled(Box)(() => ({
-    display: 'flex',
-    alignItems: 'center',
-    color: 'text.secondary',
-    fontSize: fontSizes.display,
-    '& svg': { fontSize: 32 },
-}));
-
 export const graphNodeHoverStyles = (theme: Theme) => {
     const isDark = theme.palette.mode === 'dark';
     const emphasisColor = getRouteGraphActiveColor(theme);
@@ -314,11 +287,6 @@ const baseSmartNodeStyles = ({ active, theme }: { active: boolean; theme: Theme 
 export const StyledSmartNodePrimary = styled(Box, { shouldForwardProp: (prop) => prop !== 'active' })<{
     active?: boolean;
 }>(({ active = false, theme }) => baseSmartNodeStyles({ active, theme }));
-
-export const StyledSmartNodeWarning = styled(Box, { shouldForwardProp: (prop) => prop !== 'active' })<{
-    active?: boolean;
-}>(({ active = false, theme }) => baseSmartNodeStyles({ active, theme }));
-
 // Shared node layer styles for two-layer layout
 export const NODE_LAYER_STYLES = {
     topLayer: {

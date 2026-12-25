@@ -19,7 +19,7 @@ import type { ProviderQuota, ProviderUsage } from '@/types/quota';
 import { QuotaBarItem } from '@/features/credential/QuotaBarItem';
 import { useQuotaBars } from '@/features/credential/useQuotaBars';
 import { QuotaRawResponseButton } from '@/features/credential/QuotaRawResponseButton';
-import SearchField from '@/components/SearchField';
+import SearchField from '@tingly/ui/components/SearchField';
 import { getModelTypeInfo } from './modelUtils';
 import { useCustomModels } from './useCustomModels';
 import { useProviderModels } from './useProviderModels';

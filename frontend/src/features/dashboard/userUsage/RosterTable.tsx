@@ -18,7 +18,7 @@ import {
     useTheme,
 } from '@mui/material';
 import { ArrowForward } from '@/components/icons';
-import SearchField from '@/components/SearchField';
+import SearchField from '@tingly/ui/components/SearchField';
 import { UsageMetricValueCells, getTotalTokens } from '@/features/dashboard';
 import type { AggregatedStat, MetricRow, RosterAxisState } from '@/features/dashboard';
 import { formatDateTime, getModelKey, getProviderKey, accountKey } from './userUsageModel';

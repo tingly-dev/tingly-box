@@ -465,5 +465,3 @@ export const ReferenceImagesRow: React.FC<ReferenceImagesRowProps> = ({
         </Box>
     );
 };
-
-export default ReferenceThumb;

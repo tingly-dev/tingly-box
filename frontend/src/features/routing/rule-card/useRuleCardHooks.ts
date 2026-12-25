@@ -48,12 +48,6 @@ export interface SmartRoutingHandlersProps {
     onModelSelectOpen: (ruleUuid: string, configRecord: ConfigRecord, mode: 'edit' | 'add', providerUuid?: string, addTier?: number) => void;
     showNotification: (message: string, severity: 'success' | 'info' | 'warning' | 'error') => void;
 }
-
-export interface SmartRoutingDialogState {
-    open: boolean;
-    editingRule: SmartRouting | null;
-}
-
 // ============================================================================
 // Hooks
 // ============================================================================

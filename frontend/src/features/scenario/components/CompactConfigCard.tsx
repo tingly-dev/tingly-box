@@ -11,8 +11,6 @@ import { maskToken, transformUrlByMode } from '@/utils/tokenUtils';
 // Types
 // ============================================================================
 
-export type ConfigTabType = 'baseUrl' | 'apiKey';
-
 interface CompactConfigCardProps {
     /** Base URL path (e.g., "/tingly/anthropic") */
     baseUrlPath: string;
