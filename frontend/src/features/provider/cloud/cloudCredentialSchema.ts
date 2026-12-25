@@ -21,13 +21,6 @@ export interface CloudField {
     helper?: string;
 }
 
-/** Auth types that use multi-field cloud credentials. */
-export const CLOUD_AUTH_TYPES = ['aws_sigv4', 'gcp_sa', 'azure_key'] as const;
-
-export function isCloudAuthType(authType?: string | null): boolean {
-    return !!authType && (CLOUD_AUTH_TYPES as readonly string[]).includes(authType);
-}
-
 /**
  * Credential field schema per cloud auth type (mirror of ai.CredentialSchema).
  * AWS access key / secret / bearer are intentionally NOT flagged required: the

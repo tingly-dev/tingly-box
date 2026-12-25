@@ -15,7 +15,7 @@ import { useLocation, useSearchParams } from 'react-router-dom';
 import { getProjectKindInfo } from '@tingly-dev/tingly-design/kinds';
 import { useTheme } from '@mui/material/styles';
 import { useTranslation } from 'react-i18next';
-import { kinds, type Kind, type Project } from './projects';
+import { kinds, type Kind, type Project } from '@/services/designProjects';
 
 const projectIcon = (kind: Kind, size: number) => <ProjectIcon kind={kind} size={size} />;
 

@@ -21,11 +21,7 @@ const src = path.join(root, 'src');
 const features = path.join(src, 'features');
 const SHARED = ['components', 'hooks', 'utils', 'services', 'contexts', 'constants', 'types', 'styles', 'layout', 'shell', 'host', 'theme', 'i18n'];
 const SHARED_NO_DOMAIN = ['components', 'hooks', 'utils', 'services', 'contexts', 'constants', 'types', 'styles', 'theme'];
-const DOMAIN_IMPORT_ALLOWED = new Set([
-    'src/contexts/AuthContext.tsx', // ends the design session on logout
-    'src/contexts/FeatureFlagsContext.tsx', // powerUps flag registry
-    'src/services/serviceProviders.ts', // provider cloud credential schema
-]);
+const DOMAIN_IMPORT_ALLOWED = new Set([]); // add 'src/…' paths here only with a reason
 
 const walk = (dir, out = []) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

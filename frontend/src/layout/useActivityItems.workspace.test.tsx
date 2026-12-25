@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { kinds, setDesignProjects, type Project } from '@/features/design/projects';
+import { kinds, setDesignProjects, type Project } from '@/services/designProjects';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { resolveActiveActivity } from './activeActivity';

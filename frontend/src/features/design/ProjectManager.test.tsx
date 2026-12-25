@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { createDesignClient } from '@tingly-dev/tingly-design/client';
 import type { DesignCreateProjectDialogProps } from '@tingly-dev/tingly-design/react/create';
 import { ProjectManager } from './ProjectManager';
-import type { Project } from './projects';
+import type { Project } from '@/services/designProjects';
 
 const language = vi.hoisted(() => ({ current: 'en' }));
 const warning = vi.hoisted(() => vi.fn());

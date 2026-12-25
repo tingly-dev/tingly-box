@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { formatCacheBreakdown, formatNumber, formatNumberWithExact, getCacheHitRate } from './chartStyles';
+import { formatCacheBreakdown, getCacheHitRate } from './chartStyles';
+import { formatNumber, formatNumberWithExact } from '@/utils/formatNumber';
 
 const fmt = (n: number) => n.toLocaleString();
 

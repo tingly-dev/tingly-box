@@ -16,7 +16,8 @@ import {
 import { ArrowForward, Refresh } from '@/components/icons';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { visuallyHidden } from '../visuallyHidden';
-import { formatNumber, getCacheHitRateColor, formatCacheBreakdown, hasCacheWrites, getErrorRateColor } from '../chartStyles';
+import { getCacheHitRateColor, formatCacheBreakdown, hasCacheWrites, getErrorRateColor } from '../chartStyles';
+import { formatNumber } from '@/utils/formatNumber';
 import StatCard from '../StatCard';
 import { getUsageMetricColumns } from '../usageMetricColumns';
 import { computeUsageSummary, useRosterAxis } from '../RosterAxis';

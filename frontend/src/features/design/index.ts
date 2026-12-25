@@ -6,5 +6,4 @@ export const publicModules = [
     'EnableDesign',
     'ProjectIcon',
     'client',
-    'projects',
 ] as const;

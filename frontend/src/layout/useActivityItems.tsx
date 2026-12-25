@@ -42,7 +42,7 @@ import { useProfileContext } from '@/contexts/ProfileContext';
 import { useMCPProfiles } from '@/features/mcp/profileStore';
 import { MCP_DEFAULT_PROFILE_ID } from '@/features/mcp/types';
 import { DEFAULT_DRAWING_ID } from '@/features/image/imageProfileTypes';
-import { setDesignProjects, useDesignProjects } from '@/features/design/projects';
+import { setDesignProjects, useDesignProjects } from '@/services/designProjects';
 import { useImageProfiles } from '@/features/image/imageProfileStore';
 import { useTeamContext } from '@/contexts/TeamContext';
 import { localTeams, orderTeams, teamPath } from '@/utils/team';

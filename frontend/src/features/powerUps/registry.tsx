@@ -15,7 +15,7 @@ import {
     Shield as IconShield,
 } from '@/components/icons';
 import { armWorkspaceImHint } from '@tingly/projects/workspace-im-hint';
-import type { PowerUpFlag } from './flags';
+import type { PowerUpFlag } from '@/constants/powerUpFlags';
 
 export interface PowerUpDef {
     key: PowerUpFlag;

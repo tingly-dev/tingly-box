@@ -13,7 +13,7 @@ import {
 } from '@/types/quota';
 import { useTheme } from '@mui/material/styles';
 import { getStatusColor } from '@tingly/ui/theme/status';
-import { formatNumber } from '@/features/dashboard/chartStyles';
+import { formatNumber } from '@/utils/formatNumber';
 import { QuotaRing, formatQuotaDuration, quotaRingColor, quotaRingSpinSx } from './QuotaRing';
 import { QuotaRawResponseDialog } from './LazyQuotaRawResponseDialog';
 import { useQuotaBars } from './useQuotaBars';
