@@ -471,7 +471,7 @@ Loading states use skeletons rather than briefly rendering empty-state copy. Reg
 
 ## Mock data and verification
 
-Mock usage endpoints live in `frontend/src/mocks/handlers.ts`. They must include:
+Mock usage endpoints live in `frontend/src/mocks/usageHandlers.ts`. They must include:
 
 - multiple registered identities, including disabled and unused users;
 - model groups from more than one provider;

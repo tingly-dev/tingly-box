@@ -271,6 +271,14 @@ Three ways to call `/api/v1` lived side by side: the typed openapi-fetch client 
 - `fetchUIAPI` is gone. A POST that only reads passes `fetch: readOnlyFetch` (typed) or `{readOnly: true}` (`controlFetch`).
 - Separate transports on purpose: the model gateway (`modelApi`, model token), Projects (`projectsApi`), auth bootstrap (`authState`), the desktop host. `rawControlCall` keeps its callback contract for routes with no declared error (config apply, OAuth refresh).
 
+### 5.6 Mocks per domain, checked against the spec (2026-12-25)
+
+`src/mocks/handlers.ts` held 5,021 lines: 170 routes and every fixture. It is now the ordered list only. Each domain's routes are in their own `*Handlers.ts`, next to the fixtures only that domain uses. Data that two domains share lives in `providerFixtures` / `ruleFixtures` / `quotaFixtures`, and the newcomer switch lives in `newcomer.ts`.
+- **Mechanical split.** A script assigned each route to a domain by path and each fixture to its only user, or to a shared fixture file when it has several. The domains keep their order in the list, and a pairwise check found no route that a moved handler could now shadow. A line-by-line diff against the old file shows only the section headers gone.
+- **Order on load is kept.** The rules are validated against the populated provider catalog before the newcomer profile empties it, as before; both profiles load with no console errors.
+- **`routes.test.ts`** checks every mock route against `openapi.json`, which carries the Projects routes too. Allowances (the model-gateway image routes) need a reason and fail when unused. The first run found 12 `/api/remote-agents` mocks for an API that neither the server nor the UI has; they were removed.
+- Not done: checking response bodies against the schema types. The fixtures are loosely typed, so this would mean retyping each fixture.
+
 ## 6. Notes for whoever continues
 
 - `pnpm typecheck` is only clean after `pnpm gen:api`; `tsconfig.json` includes `packages/*/src`, but running `tsc` *inside* `packages/projects` reports unrelated `process` type errors in `*.test.ts` (missing `@types/node` there) — not part of the repo's check.

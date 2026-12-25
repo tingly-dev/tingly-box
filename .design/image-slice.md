@@ -425,7 +425,7 @@ prompt 往往不是在这个框里写出来的:它是一个反复打磨的 `.md`
 | `frontend/packages/vision/src/imageSlice.ts` | 等分网格几何、图片加载(`fetchBlob`)、MIME→扩展名(`extensionForMime`)、切片渲染 |
 | `frontend/src/features/image/components/ImageSliceDialog.tsx` | 切分工作面 |
 | `frontend/src/features/image/components/ImageGenPlaygroundCard.tsx` | lightbox 的下载 / 切分入口,以及参考图缩略图的打开入口(生成侧未改) |
-| `frontend/src/mocks/handlers.ts` | mock 侧识别 prompt 里的 `NxM grid`,以及 `checkerboard` / `green screen`,返回相应的网格图 |
+| `frontend/src/mocks/imageHandlers.ts` | mock 侧识别 prompt 里的 `NxM grid`,以及 `checkerboard` / `green screen`,返回相应的网格图 |
 
 `utils/download.ts` 是独立模块而不是 slicing 的一部分:存盘和 slicing 无关,
 且这段 anchor 舞蹈在仓库里本已被手写过两遍(`rule-card/utils.ts` 的
