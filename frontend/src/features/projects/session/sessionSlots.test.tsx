@@ -22,7 +22,7 @@ vi.mock('@projects/components/project/conversation/ConversationPane', () => ({
     ),
 }));
 vi.mock('@projects/components/project/OverviewPane', () => ({ OverviewPane: () => null }));
-vi.mock('@projects/components/panes/WorkspaceLayout', () => ({ useWorkspacePane: () => ({ narrow: false, reveal: vi.fn() }), WorkspaceLayout: ({ main }: { main: React.ReactNode }) => <>{main}</> }));
+vi.mock('@projects/components/panes/PaneLayout', () => ({ useSidePane: () => ({ narrow: false, reveal: vi.fn() }), PaneLayout: ({ main }: { main: React.ReactNode }) => <>{main}</> }));
 vi.mock('./QuotaCard', () => ({ default: () => null }));
 vi.mock('./SessionQuotaRing', () => ({ default: () => null }));
 vi.mock('@tingly/projects', async (actual) => ({

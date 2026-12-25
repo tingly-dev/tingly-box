@@ -417,7 +417,7 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
 
 const EMPTY_SECTIONS: NonNullable<ProjectsSidebarProps['sections']> = [];
 
-/** The IM block at the sidebar's top; the Workspace home's enablement hint anchors here. */
+/** The IM block at the sidebar's top; the Projects home's enablement hint anchors here. */
 export const IM_SIDEBAR_ANCHOR_ID = 'projects-sidebar-im';
 
 /**

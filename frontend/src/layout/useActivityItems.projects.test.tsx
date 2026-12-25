@@ -23,23 +23,23 @@ vi.mock('@/contexts/TeamContext', () => ({ useTeamContext: () => ({ teams: [] })
 describe('Team remote tree (.design/team-remote-hosts.md §4, G9)', () => {
     const teamSection = () => renderHook(() => useActivityItems()).result.current
         .find((i) => i.key === 'scenario')!.sections!.find((s) => s.key === 'team')!;
-    const workspaceMatch = () => {
+    const projectsMatch = () => {
         const item = renderHook(() => useActivityItems()).result.current.find((i) => i.key === 'projects')!;
         return (item.children!.find((c) => c.type !== 'divider') as { match: (p: string) => boolean }).match;
     };
 
     // The switches turn features on; the hosts are managed in one place, so
-    // a host's page stays Workspace's whichever switch is on.
+    // a host's page stays under Projects whichever switch is on.
     for (const flags of [
         { enableRemoteHosts: true, enableTeamRemoteHosts: false },
         { enableRemoteHosts: true, enableTeamRemoteHosts: true },
         { enableRemoteHosts: false, enableTeamRemoteHosts: true },
     ]) {
-        it(`tree only with Team remote on, host page under Workspace (${JSON.stringify(flags)})`, () => {
+        it(`tree only with Team remote on, host page under Projects (${JSON.stringify(flags)})`, () => {
             remote = flags;
             expect(typeof teamSection().footer).toBe(flags.enableTeamRemoteHosts ? 'function' : 'undefined');
             expect(teamSection().claims!('/remote-hosts/h1')).toBe(false);
-            expect(workspaceMatch()('/remote-hosts/h1')).toBe(true);
+            expect(projectsMatch()('/remote-hosts/h1')).toBe(true);
             const items = renderHook(() => useActivityItems()).result.current;
             expect(resolveActiveActivity(items, '/remote-hosts/h1', null)).toBe('projects');
             remote = { enableRemoteHosts: false, enableTeamRemoteHosts: false };
@@ -47,15 +47,15 @@ describe('Team remote tree (.design/team-remote-hosts.md §4, G9)', () => {
     }
 });
 
-describe('Workspace rail item', () => {
-    const workspace = () => renderHook(() => useActivityItems()).result.current.find((i) => i.key === 'projects')!;
+describe('Projects rail item', () => {
+    const projectsItem = () => renderHook(() => useActivityItems()).result.current.find((i) => i.key === 'projects')!;
 
-    it('opens the Workspace home, not the Projects list', () => {
-        expect(workspace().defaultPath).toBe('/workspace');
+    it('opens the Projects home, not the Projects list', () => {
+        expect(projectsItem().defaultPath).toBe('/workspace');
     });
 
     it('stays lit on the home and on every page under it', () => {
-        const child = workspace().children!.find((c) => c.type !== 'divider')!;
+        const child = projectsItem().children!.find((c) => c.type !== 'divider')!;
         const match = (child as { match: (p: string) => boolean }).match;
         for (const path of ['/workspace', '/projects', '/projects/p1', '/projects/folder', '/projects/im', '/bots/overview']) {
             expect(match(path), path).toBe(true);

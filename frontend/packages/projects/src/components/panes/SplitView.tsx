@@ -162,7 +162,7 @@ function DropOverlay({ dragged, grid, rects, columns, onDrop }: {
  * dividers between them, and the drop preview while a project is dragged.
  * `Pane` is the page itself; it reads its project from the pane scope.
  */
-export function SplitWorkspace({ Pane }: { Pane: ComponentType }) {
+export function SplitView({ Pane }: { Pane: ComponentType }) {
     const { id = '' } = useParams();
     const [params] = useSearchParams();
     // A notification's link names its exact place: a remembered grid must not swap it for the pane's last thread.

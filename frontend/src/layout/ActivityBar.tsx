@@ -28,7 +28,7 @@ import { PreferencesMenu } from './PreferencesMenu';
 import { QuotaMenu } from './QuotaMenu';
 import { CoachMark } from '@tingly/ui';
 import { useOneTimeTip } from '@/hooks/useOneTimeTip';
-import { POWER_UPS_TIP_KEY, WORKSPACE_TIP_KEY } from '@/utils/onboardingFlags';
+import { POWER_UPS_TIP_KEY, PROJECTS_TIP_KEY } from '@/utils/onboardingFlags';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 
 // Mock data profile switch: on the dev server in mock mode only. Loaded
@@ -93,9 +93,9 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
     const showDisconnected = !isHealthy;
     const isHelpActive = location.pathname === '/help';
     const { dismissed: powerUpsTipDismissed, dismiss: dismissPowerUpsTip } = useOneTimeTip(POWER_UPS_TIP_KEY);
-    const { dismissed: workspaceTipDismissed, dismiss: dismissWorkspaceTip } = useOneTimeTip(WORKSPACE_TIP_KEY);
-    const [workspaceEl, setWorkspaceEl] = useState<HTMLElement | null>(null);
-    const workspaceRef = useCallback((el: HTMLElement | null) => { if (el && el.offsetParent !== null) setWorkspaceEl(el); }, []);
+    const { dismissed: projectsTipDismissed, dismiss: dismissProjectsTip } = useOneTimeTip(PROJECTS_TIP_KEY);
+    const [projectsEl, setProjectsEl] = useState<HTMLElement | null>(null);
+    const projectsRef = useCallback((el: HTMLElement | null) => { if (el && el.offsetParent !== null) setProjectsEl(el); }, []);
     const [userButtonEl, setUserButtonEl] = useState<HTMLElement | null>(null);
     const userButtonRef = useCallback((el: HTMLElement | null) => {
         if (el && el.offsetParent !== null) setUserButtonEl(el);
@@ -125,11 +125,11 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
             <ListItemButton
                 key={item.key}
                 data-rail-item
-                ref={item.key === 'projects' ? workspaceRef : undefined}
+                ref={item.key === 'projects' ? projectsRef : undefined}
                 component={targetPath ? RouterLink : 'div'}
                 to={targetPath}
                 aria-current={isActiveItem ? 'page' : undefined}
-                onClick={() => { if (item.key === 'projects') dismissWorkspaceTip(); onActivityClick(item); }}
+                onClick={() => { if (item.key === 'projects') dismissProjectsTip(); onActivityClick(item); }}
                 sx={activityItemSx({
                     ...railFocusSx,
                     '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
@@ -232,7 +232,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                 <QuotaMenu onNavigate={onStandaloneNavigate} />
                 <Divider sx={{ mx: 2, my: 0.75 }} />
 
-                <CoachMark open={!workspaceTipDismissed && powerUpsTipDismissed && !tipsBlocked && !!workspaceEl?.isConnected} anchorEl={workspaceEl} title={t('layout.workspaceTip.title', { defaultValue: 'Meet Projects' })} text={t('layout.workspaceTip.text', { defaultValue: 'Organize projects, work in directories and connect IM chats in one place.' })} gotItLabel={t('layout.coachMarks.gotIt')} onDismiss={dismissWorkspaceTip} />
+                <CoachMark open={!projectsTipDismissed && powerUpsTipDismissed && !tipsBlocked && !!projectsEl?.isConnected} anchorEl={projectsEl} title={t('layout.workspaceTip.title', { defaultValue: 'Meet Projects' })} text={t('layout.workspaceTip.text', { defaultValue: 'Organize projects, work in directories and connect IM chats in one place.' })} gotItLabel={t('layout.coachMarks.gotIt')} onDismiss={dismissProjectsTip} />
 
                 {/* Help — the onboarding front door now (replaces the old
                     standalone "Quick Add Provider" wand in this exact slot).

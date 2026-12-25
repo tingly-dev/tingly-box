@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '@/services/api';
 import type { ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { armWorkspaceImHint } from '@tingly/projects/workspace-im-hint';
+import { armProjectsImHint } from '@tingly/projects/im-hint';
 
 export type ExperimentalFeature = 'skill_ide' | 'guardrails' | 'projects' | 'design';
 
@@ -65,8 +65,8 @@ const ExperimentalFeatureGate = ({ feature, children }: ExperimentalFeatureGateP
             try {
                 const result = await api.setScenarioFlag('_global', 'projects', true);
                 if (!result.success) throw new Error('Feature update rejected');
-                // First enablement: the Workspace home's IM hint pops once, there.
-                armWorkspaceImHint();
+                // First enablement: the Projects home's IM hint pops once, there.
+                armProjectsImHint();
                 await flags.refresh();
             } catch { setError(true); } finally { setBusy(false); }
         };
@@ -87,7 +87,7 @@ const ExperimentalFeatureGate = ({ feature, children }: ExperimentalFeatureGateP
 /**
  * A remote host's page is one page for both remote switches
  * (.design/team-remote-hosts.md G9): with Team's on it opens even while the
- * Projects power-up is off; otherwise it is gated with Workspace.
+ * Projects power-up is off; otherwise it is gated with Projects.
  */
 export const RemoteHostGate = ({ children }: { children: ReactNode }) => {
     const flags = useFeatureFlags();

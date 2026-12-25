@@ -4,25 +4,18 @@
 // API. Strings (projects.transcript.*) ship in ./locales; the host merges them
 // into its i18n bundle (import @tingly/projects/transcript/locales/<lang>).
 
-export type {
-    ActivityStep, ApprovalSubject, AskOption, AskQuestion, RequestBlock, RequestOutcome, TaskEvent, TaskState, ThinkingStep, Todo, TodoGroup, ToolStep, TranscriptAttachment, TranscriptBlock, TranscriptEntry, WorkingVerb,
-} from './model';
+export type { TaskEvent, TaskState, TranscriptEntry } from './model';
 export {
-    agentReport, agentStatus, approvalSubject, askQuestions, blockAttachments, blockTime, buildTranscript, firstNewBlock, foldTasks, formatTokens, isAgentTool, latestTodos, todoGroups, pendingRequestId, requestOutcome, toolSummary, workingState,
+    approvalSubject, askQuestions, blockAttachments, buildTranscript, foldTasks,
+    formatTokens, todoGroups, toolSummary,
 } from './model';
-
-export type {TrajectoryAnchor, TrajectoryFilter, TrajectoryKind, TrajectoryRow, TrajectorySummary} from './trajectoryRows';
-export {matchesFilter, plainLine, trajectoryRows, trajectorySummary} from './trajectoryRows';
-
-export type {AgentSteps, AttachmentsComponent, CodeBlockComponent, DraftStorage, SubagentSteps} from './context';
-export {createMemoryDraftStorage} from './context';
-
-export {default as Transcript, PendingRequestCard, SubagentFocus, ChecklistCard} from './Transcript';
-export {TranscriptHostProvider} from './context';
-export {CardHeader, CardTime} from './CardHeader';
-export type {Respond} from './Transcript';
-export {default as Trajectory} from './Trajectory';
-export {default as Markdown} from './Markdown';
-export {breaksConfig} from './breaks';
-export {splitQuote} from './citedQuote';
-export {CitedQuotes, MessageQuote, QuoteList} from './CitedQuotes';
+export type { TrajectoryAnchor } from './trajectoryRows';
+export type { AttachmentsComponent, SubagentSteps } from './context';
+export { TranscriptHostProvider } from './context';
+export { default as Transcript, PendingRequestCard, SubagentFocus, ChecklistCard } from './Transcript';
+export type { Respond } from './Transcript';
+export { CardHeader, CardTime } from './CardHeader';
+export { default as Trajectory } from './Trajectory';
+export { breaksConfig } from './breaks';
+export { splitQuote } from './citedQuote';
+export { MessageQuote, QuoteList } from './CitedQuotes';

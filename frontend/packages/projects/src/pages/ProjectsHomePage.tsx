@@ -26,7 +26,7 @@ import { useProjectsHost, type SessionLaunch } from '../host/ProjectsHost';
 import { threadLocation } from '../notifications/engine';
 import { NotificationControl } from '../notifications/NotificationControl';
 import { readLocal, readSession, writeLocal, writeSession } from '../utils/storage';
-import { disarmWorkspaceImHint, dismissWorkspaceImHint, imHintArmed, imHintDismissed } from '../utils/imHint';
+import { disarmProjectsImHint, dismissProjectsImHint, imHintArmed, imHintDismissed } from '../utils/imHint';
 
 type HomeTab = 'recent' | 'learn';
 
@@ -45,13 +45,13 @@ const started = (c: { working: number; waiting: number; failed: number; ready: n
     c.working + c.waiting + c.failed + c.ready + c.idle + c.resolved > 0;
 
 /**
- * Where Workspace opens: the start box (a task in a folder, the same prompt
+ * Where Projects opens: the start box (a task in a folder, the same prompt
  * as the Workdirs page), starred projects if any, then two tabs. Recent is every open thread,
  * the ones waiting on the user first; Learn is the getting-started steps, a
  * few suggestions; the notifications bell ends the tab row. A new user has nothing
  * recent and so lands on Learn (.design/workspace-onboarding.md).
  */
-export default function WorkspaceHomePage() {
+export default function ProjectsHomePage() {
     const { t } = useTranslation('projects');
     useDocumentTitle([t('workspace.title')]);
     const navigate = useNavigate();
@@ -146,7 +146,7 @@ export default function WorkspaceHomePage() {
         ...(hasIm ? [{ key: 'workspaceHome.step4', done: (bindings ?? []).length > 0, action: t('workspaceHome.bindChat'), onAction: () => navigate(paths.im!) }] : []),
     ];
 
-    // The IM entry sits in the sidebar; when the Workspace power-up is turned
+    // The IM entry sits in the sidebar; when the Projects power-up is turned
     // on, the first render of this page points a coach mark at it. The enable
     // action arms the hint; dismissed is remembered for good; while it is up
     // but not dismissed, the rest of this visit stays quiet (a refresh
@@ -159,7 +159,7 @@ export default function WorkspaceHomePage() {
         const show = (anchor: HTMLElement | null) => {
             // Marked only once actually shown, so a strict double render still shows it.
             writeSession(IM_HINT_THIS_VISIT, '1');
-            disarmWorkspaceImHint();
+            disarmProjectsImHint();
             setImHintAnchor(anchor);
         };
         const look = (tries: number) => {
@@ -183,7 +183,7 @@ export default function WorkspaceHomePage() {
     }, [hasIm]);
     const closeImHint = () => {
         setImHintAnchor(null);
-        dismissWorkspaceImHint();
+        dismissProjectsImHint();
     };
 
     return (

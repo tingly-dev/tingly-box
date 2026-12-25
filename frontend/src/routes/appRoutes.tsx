@@ -84,7 +84,7 @@ const projectsRoute = <P extends object>(load: () => Promise<{ default: Componen
     const [{ default: Shell }, { default: Page }] = await Promise.all([projectsShell(), load()]);
     return { default: () => <Shell><Page {...props} /></Shell> };
 });
-const WorkspaceHome = projectsRoute(projectsPages.home, {});
+const ProjectsHome = projectsRoute(projectsPages.home, {});
 const ProjectsList = projectsRoute(projectsPages.list, {});
 const ProjectsFolder = projectsRoute(projectsPages.folder, {});
 const ProjectsProject = projectsRoute(projectsPages.project, {});
@@ -220,7 +220,7 @@ export const appRoutes: RouteObject[] = createRoutesFromElements(
             <Route path="/notify" element={<Navigate to="/bots/overview" replace />} />
             {/* Projects — a coordinator running Claude Code threads; its own
                 rail item (useActivityItems). */}
-            <Route path="/workspace" element={<ExperimentalFeatureGate feature="projects"><WorkspaceHome /></ExperimentalFeatureGate>} />
+            <Route path="/workspace" element={<ExperimentalFeatureGate feature="projects"><ProjectsHome /></ExperimentalFeatureGate>} />
             <Route path="/projects" element={<ExperimentalFeatureGate feature="projects"><ProjectsList /></ExperimentalFeatureGate>} />
             <Route path="/projects/folder" handle={{ restoreParams: ['path', 'group', 'session'], requiredParam: 'path' }} element={<ExperimentalFeatureGate feature="projects"><ProjectsFolder /></ExperimentalFeatureGate>} />
             {/* Bind moved onto the bot page: each bot lists its chats and binds them there. */}

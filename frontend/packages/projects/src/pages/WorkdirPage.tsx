@@ -19,7 +19,7 @@ import { IM_BINDINGS_CHANGED } from '../components/im/useImBindings';
 import { ThreadPanel } from '../components/project/threads/ThreadPanel';
 import type { StatusGroup } from '../components/project/threads/StatusGroups';
 import { ThreadsView } from '../components/project/threads/ThreadsView';
-import { WorkspaceLayout, useWorkspacePane } from '../components/panes/WorkspaceLayout';
+import { PaneLayout, useSidePane } from '../components/panes/PaneLayout';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { Add, FolderOff, HelpOutline, MoreHoriz, Pencil, Terminal } from '../components/icons';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -88,7 +88,7 @@ function WorkdirPageBody() {
     // same page, over the folders the server lists for that host. A path
     // names a folder on one machine only.
     const host = params.get('host') || undefined;
-    const pane = useWorkspacePane('folder.');
+    const pane = useSidePane('folder.');
     // The folders are the folder-typed projects of the one project list (the
     // sidebar's too); its all-projects stream carries thread / project frames
     // only. Transcript entries (thread_event) come on the open thread's own
@@ -368,7 +368,7 @@ function WorkdirPageBody() {
     return (
         <ReferenceProvider value={references}>
             {folder && <LocalSessionsDialog key={folder.id} open={localOpen} onClose={() => setLocalOpen(false)} projectId={folder.id} onOpen={openLocal} />}
-            <WorkspaceLayout
+            <PaneLayout
                 pane={pane}
                 hideHeader={phone && !!sessionId}
                 headerInsetXs={embedded ? 2 : 6}

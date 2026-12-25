@@ -3,7 +3,7 @@ import { memo } from 'react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { ProjectsHostProvider } from '../../host/ProjectsHost';
-import { SplitWorkspace, pickDrop } from './SplitWorkspace';
+import { SplitView, pickDrop } from './SplitView';
 import { usePaneRoute } from './paneScope';
 import { endProjectDrag, startProjectDrag } from '../project/projectDrag';
 import { OPEN_EXACT, parseGrid } from '../../utils/splitView';
@@ -52,7 +52,7 @@ function Where() {
 function renderAt(url: string) {
     return render(
         <MemoryRouter initialEntries={[url]}><ProjectsHostProvider host={host}>
-            <Routes><Route path="/projects/:id" element={<><SplitWorkspace Pane={Pane} /><Where /></>} /></Routes>
+            <Routes><Route path="/projects/:id" element={<><SplitView Pane={Pane} /><Where /></>} /></Routes>
         </ProjectsHostProvider></MemoryRouter>,
     );
 }

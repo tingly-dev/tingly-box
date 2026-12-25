@@ -40,6 +40,20 @@ the code they cover.
 | `diff/` | Diff viewer and rendering helpers |
 | `settings/` | Project creation, defaults, configuration, scheduling, forks and deletion |
 
+### Projects entry points
+
+- `ProjectsHomePage` is the embedded landing page at `/workspace`. The standalone
+  app uses `HomePage` to start a chat. Existing bookmarks, storage keys and
+  translation keys keep their original spelling.
+- Load the four embedded pages through the explicit `@tingly/projects/pages/`
+  entries listed in `packages/projects/package.json`. Keep the root entry
+  focused on bindings used by the host.
+- Inside Projects, use `PaneLayout`, `useSidePane` and `SidePane` for side panes,
+  and `SplitView` for two projects.
+- Import the enablement hint from `@tingly/projects/im-hint`.
+- The Workspace navigation group covers both Design and Projects.
+  `workspace_mode` selects a shared directory or a Git worktree.
+
 ## Verification
 
 Run `pnpm lint`, `pnpm typecheck` and `pnpm test` from this directory to check

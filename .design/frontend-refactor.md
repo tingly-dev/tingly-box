@@ -129,7 +129,7 @@ Files whose **only** importer area is a single page — colocate them with it (o
 - Direction is clean: no file in `packages/*` imports `@/…` or the host `src`; `src` imports `@tingly/ui` (238 sites) and only the documented entry points of `@tingly/projects`.
 - `packages/ui/src/index.ts` is the package entry but hosts import both the barrel and deep paths (`@tingly/ui/components/…`, `/theme/…`, `/hooks/…`) — pick one style (deep for tree-shake-friendly `sideEffects:false`, barrel for the few primitives) and document it in `packages/ui`.
 - `packages/ui/src/theme/palettes/{claude,dark,ds}.ts` export constants (`claudePrimary*`, `darkBg*`, `darkInput*`, `dsSecondary*`) used only inside their own files — un-export.
-- `packages/projects/src/embed.ts` re-exports `Composer`, `StatusGroups`/`StatusHeading`, `WorkspaceLayout`/`useWorkspacePane`, `timeAgo` that no host file appears to import (checked by grep of `from '@tingly/projects'` sites, not by the graph tool — re-verify before trimming); trim to what the host uses, or document them as the public API.
+- `packages/projects/src/embed.ts` re-exports the bindings the host imports by name. The four embedded pages have individual package entry points for lazy loading.
 - Projects' own `ConfirmDialog` adapter (D2), `Sidebar`/`Layout` (host vs standalone, different by design) stay.
 - `@mui/icons-material` is a devDependency used for one type (`SvgIconComponent`, `ui/src/icons/tablerMui.tsx:4`, `icons/index.tsx:178`) — fine, but make it a type-only dependency comment so nobody imports icons from it.
 
@@ -156,7 +156,7 @@ Stack (each PR is based on the previous one): #2644 → #2651 → #2654 → #265
 | 3c | #2659 | `src/features/{scenario,mcp,image}` + lint ban | done; `pages/image|mcp` → `pages/scenario/{components,hooks}` still open |
 | 3d | #2658 (part) | Page folders: Credential, Help, VirtualModels, UserUsage, Guardrails | done; `DashboardPage`, `HubPage`, `Login`, `ModelTestPage`, `QuotaHistoryPage`, `RetiredRecordingsPage` have no sibling folder, left |
 | 4 | #3180 | Unused i18n keys | done: 164 retired key families removed with a usage audit; parity and t-key coverage tests guard it |
-| 5 | — | Package boundaries (§3.5) | **decided against for now**: `embed.ts` exports (`WorkspaceLayout`, `Composer`, `StatusGroups`, `timeAgo`, sidebar prop types) have no host consumer today but are the documented host surface (`.design/projects-panel.md`, `projects-desk-absorption.md`, `workspace-home.md`); the `@tingly/ui` palette constants are an intentional palette API. Trimming either is an owner call, not a refactor |
+| 5 | — | Package boundaries (§3.5) | Projects root and transcript re-exports audited against host and package imports. Removed unused re-exports and obsolete Workspace aliases. The `@tingly/ui` palette is unchanged. |
 
 ## 5. Pass 3 (2026-12): domain-first layout
 

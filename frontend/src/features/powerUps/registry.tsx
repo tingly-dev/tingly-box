@@ -14,7 +14,7 @@ import {
     Palette,
     Shield as IconShield,
 } from '@/components/icons';
-import { armWorkspaceImHint } from '@tingly/projects/workspace-im-hint';
+import { armProjectsImHint } from '@tingly/projects/im-hint';
 import type { PowerUpFlag } from '@/constants/powerUpFlags';
 
 export interface PowerUpDef {
@@ -48,7 +48,7 @@ export const POWER_UPS: readonly PowerUpDef[] = [
         enabledNotice: { key: 'system.experimentalFeatures.projectsEnabledInfo', severity: 'warning' },
         leavesPageWhenOff: true,
         // First enablement of Projects: its home's IM hint pops once, there.
-        onEnabled: armWorkspaceImHint,
+        onEnabled: armProjectsImHint,
     },
     {
         // Remote hosts live in the Projects sidebar, so the row opens Projects (/workspace).
