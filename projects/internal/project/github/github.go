@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // Repo names a repository on github.com: where a thread's issues and PRs
@@ -185,7 +186,7 @@ func (g CLI) api(ctx context.Context, r Repo, method, path string, body any, out
 		if msg == "" {
 			msg = err.Error()
 		}
-		return fmt.Errorf("GitHub %s %s: %s", method, path, clipMessage(msg, 600))
+		return fmt.Errorf("GitHub %s %s: %s", method, path, utils.Clip(msg, 600))
 	}
 	if out == nil {
 		return nil
@@ -359,7 +360,7 @@ func (g CLI) MergePR(ctx context.Context, r Repo, number int, method, sha, title
 		return err
 	}
 	if !out.Merged {
-		return fmt.Errorf("GitHub did not merge PR #%d: %s", number, clipMessage(out.Message, 300))
+		return fmt.Errorf("GitHub did not merge PR #%d: %s", number, utils.Clip(out.Message, 300))
 	}
 	return nil
 }
@@ -592,13 +593,4 @@ type File struct {
 	// Patch is the file's hunks; GitHub leaves it out for a binary file and for
 	// one that is too large.
 	Patch string
-}
-
-// clipMessage cuts what GitHub said to n runes for an error message.
-func clipMessage(s string, n int) string {
-	r := []rune(strings.TrimSpace(s))
-	if len(r) <= n {
-		return string(r)
-	}
-	return string(r[:n]) + "…"
 }

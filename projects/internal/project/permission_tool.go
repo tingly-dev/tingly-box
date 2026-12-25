@@ -354,7 +354,7 @@ func (m *Threads) noteGrantedRun(t *db.Thread, g db.ThreadGrant, toolUseID, errT
 		}
 	}
 	fact := map[string]any{"granted_run": map[string]any{"request_id": g.ID, "command": g.Command, "tool_use_id": toolUseID, "failed": failed}}
-	m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: fmt.Sprintf("Ran with the user's grant (request %s): %s; %s.", shortID(g.ID), g.Command, outcome), Payload: utils.JSONString(fact)})
+	m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: fmt.Sprintf("Ran with the user's grant (request %s): %s; %s.", utils.Short(g.ID), g.Command, outcome), Payload: utils.JSONString(fact)})
 }
 
 // endTurnGrants drops thread t's grants for this turn when a turn ends, and
@@ -378,9 +378,6 @@ func (m *Threads) endTurnGrants(t *db.Thread, called map[string]bool) {
 		return
 	}
 	for _, g := range unused {
-		m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: fmt.Sprintf("The grant for %s (request %s) ended with the turn; the command was not run.", g.Command, shortID(g.ID))})
+		m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: fmt.Sprintf("The grant for %s (request %s) ended with the turn; the command was not run.", g.Command, utils.Short(g.ID))})
 	}
 }
-
-// shortID is the part of a request id the thread's notes quote.
-func shortID(id string) string { return id[:min(8, len(id))] }
