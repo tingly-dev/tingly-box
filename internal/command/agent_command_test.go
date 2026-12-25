@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/tingly-dev/tingly-box/internal/config"
+	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
 // withNonTTYStdin temporarily replaces os.Stdin with the read end of a pipe,
@@ -162,7 +163,11 @@ func TestAgentApplyPreviewUsesRenamedRuleWithoutWriting(t *testing.T) {
 	if err := cfg.UpdateRule(rule.UUID, *rule); err != nil {
 		t.Fatal(err)
 	}
-	cmd := AgentApplyFlagCmdKong{AgentType: "cc", Provider: "example", Model: "test", Preview: true, Yes: true}
+	provider := &typ.Provider{UUID: config.GenerateUUID(), Name: "preview", APIBase: "https://api.example.com", APIStyle: "anthropic", AuthType: typ.AuthTypeAPIKey, Token: "test", Enabled: true}
+	if err := cfg.AddProvider(provider); err != nil {
+		t.Fatal(err)
+	}
+	cmd := AgentApplyFlagCmdKong{AgentType: "cc", Provider: provider.UUID, Model: "test", Preview: true, Yes: true}
 	var err error
 	output := captureStdout(t, func() { err = cmd.Run(am) })
 	if err != nil {
@@ -173,5 +178,18 @@ func TestAgentApplyPreviewUsesRenamedRuleWithoutWriting(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, ".claude", "settings.json")); !os.IsNotExist(err) {
 		t.Fatalf("preview should leave settings.json absent, stat error: %v", err)
+	}
+}
+
+func TestAgentApplyPreviewMissingProviderSkipsRule(t *testing.T) {
+	am := newTestAppManager(t)
+	cmd := AgentApplyFlagCmdKong{AgentType: "cc", Provider: "missing", Model: "test", Preview: true}
+	var err error
+	output := captureStdout(t, func() { err = cmd.Run(am) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output, "provider missing not found") || strings.Contains(output, "Routing rule:") {
+		t.Fatalf("unexpected preview: %s", output)
 	}
 }

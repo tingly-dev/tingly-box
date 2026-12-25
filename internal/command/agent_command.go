@@ -298,14 +298,14 @@ func showPreview(appManager *app.AppManager, req *internalagent.ApplyAgentReques
 
 	fmt.Println("\nConfiguration preview:")
 	fmt.Printf("  Agent:  %s\n", info.Name)
-	if req.Provider == "" || req.Model == "" {
+	updateRouting := req.Provider != "" && req.Model != ""
+	if !updateRouting {
 		fmt.Println("  Routing:  (no service configured — config files only, no routing rules)")
+	} else if provider, err := appManager.GetGlobalConfig().GetProviderByUUID(req.Provider); err != nil || provider == nil {
+		fmt.Printf("  Warning: provider %s not found; skipping routing rule update\n", req.Provider)
+		updateRouting = false
 	} else {
-		providerName := req.Provider
-		if provider, err := appManager.GetGlobalConfig().GetProviderByUUID(req.Provider); err == nil && provider != nil {
-			providerName = provider.Name
-		}
-		fmt.Printf("  Provider:  %s\n", providerName)
+		fmt.Printf("  Provider:  %s\n", provider.Name)
 		fmt.Printf("  Model:  %s\n", req.Model)
 	}
 
@@ -314,7 +314,7 @@ func showPreview(appManager *app.AppManager, req *internalagent.ApplyAgentReques
 		fmt.Printf("  - %s\n", f)
 	}
 
-	if req.Provider != "" && req.Model != "" {
+	if updateRouting {
 		fmt.Println("\nRouting rule:")
 		fmt.Printf("  Scenario:  %s\n", routing.Scenario)
 		fmt.Printf("  Request Model:  %s\n", routing.RequestModel)
