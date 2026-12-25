@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/tingly-dev/tingly-box/ai/agent"
+	internalagent "github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/app"
 	"github.com/tingly-dev/tingly-box/internal/usecase"
 )
@@ -33,54 +34,55 @@ func (a *AgentListFlagCmdKong) Run(appManager *app.AppManager) error {
 
 // AgentApplyFlagCmdKong applies agent configuration via flags
 type AgentApplyFlagCmdKong struct {
-	AgentType  string `kong:"arg,optional,help='Agent type (cc/claude-code, oc/opencode, codex)'"`
+	AgentType  string `kong:"arg,optional,help='Agent type (cc/claude-code, oc/opencode, codex, dsh)'"`
 	Provider   string `kong:"flag,name='provider',help='Provider UUID (optional, uses routing rule if not specified)'"`
 	Model      string `kong:"flag,name='model',help='Model name (optional, uses routing rule if not specified)'"`
-	Unified    bool   `kong:"flag,name='unified',default='true',hidden,help='Deprecated and ignored: Claude Code has no modes, use slots'"`
 	StatusLine bool   `kong:"flag,name='status-line',help='Install status line integration (claude-code only)'"`
 	Yes        bool   `kong:"flag,name='yes',short='y',help='Skip the confirmation prompt'"`
 	Preview    bool   `kong:"flag,name='preview',help='Preview without applying'"`
 }
 
 func (a *AgentApplyFlagCmdKong) Run(appManager *app.AppManager) error {
-	var req agent.ApplyAgentRequest
+	var req internalagent.ApplyAgentRequest
 	req.InstallStatusLine = a.StatusLine
-	req.Yes = a.Yes
-	req.Preview = a.Preview
 
 	// apply is a one-shot "apply the defaults" command, not a wizard — it
 	// never prompts to choose an agent type. Picking interactively is a
 	// TUI job (`tingly-box tui`).
 	if a.AgentType == "" {
-		return fmt.Errorf("agent type required: cc (claude-code), oc (opencode), or codex, e.g. 'tingly-box agent apply claude-code'; run 'tingly-box tui' to pick interactively")
+		return fmt.Errorf("agent type required: cc (claude-code), oc (opencode), codex, or dsh, e.g. 'tingly-box agent apply claude-code'; run 'tingly-box tui' to pick interactively")
 	}
 	// Parse agent type with alias support (cc, claude-code, etc.)
 	parsedType, err := agent.ParseAgentType(a.AgentType)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Available agent types:")
-		fmt.Fprintln(os.Stderr, "  cc, claude-code - Claude Code CLI agent (@cc)")
-		fmt.Fprintln(os.Stderr, "  oc, opencode    - OpenCode editor agent (@oc)")
-		fmt.Fprintln(os.Stderr, "  codex           - OpenAI Codex CLI")
+		for _, info := range agent.ListAgentInfo() {
+			fmt.Fprintf(os.Stderr, "  %s - %s\n", info.Type, info.Description)
+		}
 		return err
 	}
 	req.AgentType = parsedType
 	req.Provider = a.Provider
 	req.Model = a.Model
 
-	// Resolve provider and model from routing rules if not explicitly specified
-	if req.Provider == "" || req.Model == "" {
-		if err := resolveAgentConfigFromRules(appManager, &req); err != nil {
+	// Preview also needs the actual request model, which may have been renamed.
+	needDefaults := req.Provider == "" || req.Model == ""
+	if a.Preview || needDefaults {
+		uc := usecase.NewAgentUseCase(appManager.GetGlobalConfig(), appManager.RuntimeBaseURL())
+		routing, err := uc.ResolveRouting(usecase.ResolveRoutingRequest{AgentType: req.AgentType})
+		if err != nil {
 			return err
+		}
+		if needDefaults {
+			applyRoutingDefaults(&req, routing)
+		}
+		if a.Preview {
+			return showPreview(appManager, &req, routing)
 		}
 	}
 
-	// Show preview if requested
-	if req.Preview {
-		return showPreview(appManager, &req)
-	}
-
 	// Confirm unless -y/--yes was passed
-	if !req.Yes {
+	if !a.Yes {
 		if err := requireTTY("re-run with -y/--yes to apply without prompting"); err != nil {
 			return err
 		}
@@ -128,8 +130,7 @@ type AgentRestoreFlagCmdKong struct {
 }
 
 func (a *AgentRestoreFlagCmdKong) Run(appManager *app.AppManager) error {
-	var req agent.RestoreAgentRequest
-	req.Yes = a.Yes
+	var req internalagent.RestoreAgentRequest
 
 	// Handle agent type: empty vs invalid vs valid (with alias support)
 	if a.AgentType == "" {
@@ -156,7 +157,7 @@ func (a *AgentRestoreFlagCmdKong) Run(appManager *app.AppManager) error {
 		return fmt.Errorf("no info registered for agent type: %s", req.AgentType)
 	}
 
-	if !req.Yes {
+	if !a.Yes {
 		if err := requireTTY("re-run with -y/--yes to restore without prompting"); err != nil {
 			return err
 		}
@@ -181,7 +182,7 @@ func (a *AgentRestoreFlagCmdKong) Run(appManager *app.AppManager) error {
 // ============== Business Logic Functions ==============
 
 // executeAgentRestore performs the agent restore and prints the result.
-func executeAgentRestore(appManager *app.AppManager, req *agent.RestoreAgentRequest) error {
+func executeAgentRestore(appManager *app.AppManager, req *internalagent.RestoreAgentRequest) error {
 	result, err := usecase.NewAgentUseCase(appManager.GetGlobalConfig(), appManager.RuntimeBaseURL()).Restore(req)
 	if err != nil {
 		return fmt.Errorf("failed to restore configuration: %w", err)
@@ -238,20 +239,8 @@ func promptForAgentTypeChoice(reader *bufio.Reader) (agent.AgentType, error) {
 	}
 }
 
-// resolveAgentConfigFromRules resolves provider and model from the existing
-// routing rule for req.AgentType's scenario — the smart default apply is
-// built around: whatever's already configured (via quickstart or the TUI),
-// applied as-is, no picker. Choosing a provider/model is TUI/Web UI work;
-// apply is a one-shot "apply the defaults" command, not a wizard.
-func resolveAgentConfigFromRules(appManager *app.AppManager, req *agent.ApplyAgentRequest) error {
-	globalConfig := appManager.GetGlobalConfig()
-	agentUC := usecase.NewAgentUseCase(globalConfig, appManager.RuntimeBaseURL())
-
-	routing, err := agentUC.ResolveRouting(usecase.ResolveRoutingRequest{AgentType: req.AgentType})
-	if err != nil {
-		return err
-	}
-
+// applyRoutingDefaults fills only the values omitted on the command line.
+func applyRoutingDefaults(req *internalagent.ApplyAgentRequest, routing usecase.ResolveRoutingResult) {
 	// If the rule exists with a usable provider, use it.
 	if routing.ServiceUsable {
 		if req.Provider == "" {
@@ -262,7 +251,7 @@ func resolveAgentConfigFromRules(appManager *app.AppManager, req *agent.ApplyAge
 		}
 		fmt.Printf("Using existing routing rule '%s' with provider '%s' and model '%s'\n",
 			routing.RequestModel, routing.ProviderName, routing.Model)
-		return nil
+		return
 	}
 
 	// No rule or no usable service is configured yet. Not fatal: apply
@@ -274,14 +263,13 @@ func resolveAgentConfigFromRules(appManager *app.AppManager, req *agent.ApplyAge
 		routing.RequestModel, routing.Scenario)
 	fmt.Fprintln(os.Stderr,
 		"Config files will still be applied. Run 'tingly-box tui' / 'tb tui' to set up routing rules.")
-	return nil
 }
 
 // confirmApply prompts user to confirm the configuration
-func confirmApply(reader *bufio.Reader, req *agent.ApplyAgentRequest) error {
+func confirmApply(reader *bufio.Reader, req *internalagent.ApplyAgentRequest) error {
 	fmt.Println("\nConfiguration preview:")
 	fmt.Printf("  Agent:  %s\n", req.AgentType)
-	if req.Provider == "" && req.Model == "" {
+	if req.Provider == "" || req.Model == "" {
 		fmt.Println("  Routing:  (no service configured — config files only, no routing rules)")
 	} else {
 		fmt.Printf("  Provider:  (will be resolved)\n")
@@ -301,7 +289,7 @@ func confirmApply(reader *bufio.Reader, req *agent.ApplyAgentRequest) error {
 }
 
 // showPreview shows a preview of what would be applied
-func showPreview(appManager *app.AppManager, req *agent.ApplyAgentRequest) error {
+func showPreview(appManager *app.AppManager, req *internalagent.ApplyAgentRequest, routing usecase.ResolveRoutingResult) error {
 	info, ok := agent.GetAgentInfo(req.AgentType)
 	if !ok {
 		return fmt.Errorf("unknown agent type: %s", req.AgentType)
@@ -309,18 +297,15 @@ func showPreview(appManager *app.AppManager, req *agent.ApplyAgentRequest) error
 
 	fmt.Println("\nConfiguration preview:")
 	fmt.Printf("  Agent:  %s\n", info.Name)
-	if req.Provider == "" && req.Model == "" {
+	if req.Provider == "" || req.Model == "" {
 		fmt.Println("  Routing:  (no service configured — config files only, no routing rules)")
 	} else {
-		fmt.Printf("  Provider:  (will be resolved)\n")
-		fmt.Printf("  Model:  %s\n", req.Model)
-
-		// Get provider info
-		if req.Provider != "" {
-			if provider, err := appManager.GetGlobalConfig().GetProviderByUUID(req.Provider); err == nil && provider != nil {
-				fmt.Printf("  Provider:  %s\n", provider.Name)
-			}
+		providerName := req.Provider
+		if provider, err := appManager.GetGlobalConfig().GetProviderByUUID(req.Provider); err == nil && provider != nil {
+			providerName = provider.Name
 		}
+		fmt.Printf("  Provider:  %s\n", providerName)
+		fmt.Printf("  Model:  %s\n", req.Model)
 	}
 
 	fmt.Println("\nFiles to be created/updated:")
@@ -330,8 +315,8 @@ func showPreview(appManager *app.AppManager, req *agent.ApplyAgentRequest) error
 
 	if req.Provider != "" && req.Model != "" {
 		fmt.Println("\nRouting rule:")
-		fmt.Printf("  Scenario:  %s\n", info.Scenario)
-		fmt.Printf("  Request Model:  tingly/%s\n", strings.TrimPrefix(string(req.AgentType), "claude-"))
+		fmt.Printf("  Scenario:  %s\n", routing.Scenario)
+		fmt.Printf("  Request Model:  %s\n", routing.RequestModel)
 	}
 
 	fmt.Println("\nNo changes will be made in preview mode.")
@@ -339,7 +324,7 @@ func showPreview(appManager *app.AppManager, req *agent.ApplyAgentRequest) error
 }
 
 // executeAgentApply executes the agent configuration apply
-func executeAgentApply(appManager *app.AppManager, req *agent.ApplyAgentRequest) error {
+func executeAgentApply(appManager *app.AppManager, req *internalagent.ApplyAgentRequest) error {
 	result, err := usecase.NewAgentUseCase(appManager.GetGlobalConfig(), appManager.RuntimeBaseURL()).Apply(req)
 	if err != nil {
 		return fmt.Errorf("failed to apply configuration: %w", err)
@@ -360,10 +345,14 @@ func listAgentTypes() error {
 	fmt.Println("Available agent types:")
 	fmt.Println()
 	for _, info := range agent.ListAgentInfo() {
+		_, scenario, err := usecase.AgentRoutingKey(info.Type)
+		if err != nil {
+			return err
+		}
 		fmt.Printf("  %s\n", info.Type)
 		fmt.Printf("    Name:  %s\n", info.Name)
 		fmt.Printf("    Description:  %s\n", info.Description)
-		fmt.Printf("    Scenario:  %s\n", info.Scenario)
+		fmt.Printf("    Scenario:  %s\n", scenario)
 		fmt.Println()
 	}
 	return nil
@@ -379,7 +368,7 @@ func showAgentConfig(appManager *app.AppManager, agentType agent.AgentType) erro
 	}
 
 	fmt.Printf("Agent:  %s\n", result.Info.Name)
-	fmt.Printf("Scenario:  %s\n", result.Info.Scenario)
+	fmt.Printf("Scenario:  %s\n", result.Routing.Scenario)
 	fmt.Println()
 
 	if result.Routing.RuleFound {

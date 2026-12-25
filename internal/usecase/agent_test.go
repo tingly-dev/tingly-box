@@ -7,6 +7,7 @@ import (
 	"time"
 
 	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
+	"github.com/tingly-dev/tingly-box/internal/agent"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -31,9 +32,7 @@ func TestErrUnsupportedAgentType_Error(t *testing.T) {
 	}
 }
 
-func TestAgentUseCase_RoutingKey(t *testing.T) {
-	uc := NewAgentUseCase(newTestAgentConfig(t), "http://localhost:12580")
-
+func TestAgentRoutingKey(t *testing.T) {
 	tests := []struct {
 		name             string
 		agentType        aiagent.AgentType
@@ -60,6 +59,12 @@ func TestAgentUseCase_RoutingKey(t *testing.T) {
 			wantScenario:     typ.ScenarioCodex,
 		},
 		{
+			name:             "dsh",
+			agentType:        aiagent.AgentTypeDsh,
+			wantRequestModel: "tingly-dsh",
+			wantScenario:     typ.ScenarioDsh,
+		},
+		{
 			name:      "unsupported type errors rather than falling back",
 			agentType: aiagent.AgentType("not-a-real-agent"),
 			wantErr:   true,
@@ -68,7 +73,7 @@ func TestAgentUseCase_RoutingKey(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			requestModel, scenario, err := uc.RoutingKey(tt.agentType)
+			requestModel, scenario, err := AgentRoutingKey(tt.agentType)
 			if tt.wantErr {
 				var target ErrUnsupportedAgentType
 				if !errors.As(err, &target) {
@@ -266,7 +271,7 @@ func TestAgentUseCase_Apply_WritesConfigFilesOnly(t *testing.T) {
 	cfg := newTestAgentConfig(t)
 	uc := NewAgentUseCase(cfg, cfg.LocalBaseURL())
 
-	result, err := uc.Apply(&aiagent.ApplyAgentRequest{AgentType: aiagent.AgentTypeClaudeCode})
+	result, err := uc.Apply(&agent.ApplyAgentRequest{AgentType: aiagent.AgentTypeClaudeCode})
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -282,7 +287,7 @@ func TestAgentUseCase_Apply_InvalidAgentType(t *testing.T) {
 	cfg := newTestAgentConfig(t)
 	uc := NewAgentUseCase(cfg, cfg.LocalBaseURL())
 
-	if _, err := uc.Apply(&aiagent.ApplyAgentRequest{AgentType: aiagent.AgentType("bogus")}); err == nil {
+	if _, err := uc.Apply(&agent.ApplyAgentRequest{AgentType: aiagent.AgentType("bogus")}); err == nil {
 		t.Fatal("expected an error for an invalid agent type")
 	}
 }
@@ -302,16 +307,16 @@ func TestAgentUseCase_Restore_RoundTrip(t *testing.T) {
 	// past a timestamp boundary between the two calls, and again before
 	// Restore — its own pre-restore backup would otherwise collide with the
 	// backup the second Apply just created.
-	if _, err := uc.Apply(&aiagent.ApplyAgentRequest{AgentType: aiagent.AgentTypeClaudeCode}); err != nil {
+	if _, err := uc.Apply(&agent.ApplyAgentRequest{AgentType: aiagent.AgentTypeClaudeCode}); err != nil {
 		t.Fatalf("first Apply: %v", err)
 	}
 	time.Sleep(1100 * time.Millisecond)
-	if _, err := uc.Apply(&aiagent.ApplyAgentRequest{AgentType: aiagent.AgentTypeClaudeCode}); err != nil {
+	if _, err := uc.Apply(&agent.ApplyAgentRequest{AgentType: aiagent.AgentTypeClaudeCode}); err != nil {
 		t.Fatalf("second Apply: %v", err)
 	}
 	time.Sleep(1100 * time.Millisecond)
 
-	result, err := uc.Restore(&aiagent.RestoreAgentRequest{AgentType: aiagent.AgentTypeClaudeCode})
+	result, err := uc.Restore(&agent.RestoreAgentRequest{AgentType: aiagent.AgentTypeClaudeCode})
 	if err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
@@ -324,7 +329,7 @@ func TestAgentUseCase_Restore_InvalidAgentType(t *testing.T) {
 	cfg := newTestAgentConfig(t)
 	uc := NewAgentUseCase(cfg, cfg.LocalBaseURL())
 
-	if _, err := uc.Restore(&aiagent.RestoreAgentRequest{AgentType: aiagent.AgentType("bogus")}); err == nil {
+	if _, err := uc.Restore(&agent.RestoreAgentRequest{AgentType: aiagent.AgentType("bogus")}); err == nil {
 		t.Fatal("expected an error for an invalid agent type")
 	}
 }

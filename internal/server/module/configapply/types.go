@@ -233,7 +233,7 @@ type WorkBuddyConfigPreviewResponse struct {
 }
 
 // RestoreConfigResponse is the response for the restore endpoints. It mirrors
-// the aiagent.RestoreAgentResult so callers can drive UI from the same data
+// the agent.RestoreAgentResult so callers can drive UI from the same data
 // the CLI prints.
 type RestoreConfigResponse struct {
 	Success           bool     `json:"success"`

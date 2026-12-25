@@ -383,9 +383,8 @@ func (h *Handler) restoreAgent(c *gin.Context, agentType aiagent.AgentType) {
 
 	apply := agent.NewAgentApply(h.config, h.config.LocalBaseURL())
 
-	result, err := apply.RestoreAgent(&aiagent.RestoreAgentRequest{
+	result, err := apply.RestoreAgent(&agent.RestoreAgentRequest{
 		AgentType: agentType,
-		Yes:       true,
 	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, RestoreConfigResponse{

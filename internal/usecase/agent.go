@@ -9,16 +9,8 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
-// AgentUseCase implements Agent Apply/Show/Restore request assembly and
-// routing-rule resolution. It holds a *serverconfig.Config directly (not an
-// AppManager — see .design/usecase-layer.md, "Construction").
-//
-// Apply and Restore are thin wrappers over agent.AgentApply
-// (internal/agent/rule_bridge.go), which already satisfies the use-case
-// contract on its own (Request-in/Result-out, no I/O) — this package does
-// not reimplement file-writing logic that already lives there. What this
-// package owns is the piece that was duplicated per caller: routing-key
-// lookup and pre-apply rule resolution.
+// AgentUseCase resolves routing rules for the CLI and TUI and delegates
+// configuration writes and restores to internal/agent.
 type AgentUseCase struct {
 	cfg     *serverconfig.Config
 	baseURL string
@@ -31,7 +23,7 @@ func NewAgentUseCase(cfg *serverconfig.Config, baseURL string) *AgentUseCase {
 	return &AgentUseCase{cfg: cfg, baseURL: baseURL}
 }
 
-// ErrUnsupportedAgentType means RoutingKey was asked about an agent type
+// ErrUnsupportedAgentType means AgentRoutingKey was asked about an agent type
 // with no registered routing key.
 type ErrUnsupportedAgentType struct {
 	AgentType aiagent.AgentType
@@ -41,20 +33,9 @@ func (e ErrUnsupportedAgentType) Error() string {
 	return fmt.Sprintf("unsupported agent type: %s", e.AgentType)
 }
 
-// RoutingKey returns the canonical (RequestModel, Scenario) pair that
-// identifies the routing rule for an agent type. This is the single source
-// of truth for that mapping — it replaces two independent, hand-copied
-// tables that had already drifted:
-//   - internal/command/agent_command.go's agentRoutingKey (errored on an
-//     unsupported type)
-//   - internal/command/tui/agent_mode.go's agentRequestModel (silently fell
-//     back to string(t) instead of erroring)
-//
-// This version errors on an unsupported type (the CLI's stricter behavior),
-// since a silent fallback produces a routing key that matches no real rule
-// and fails confusingly downstream instead of failing here with a clear
-// cause.
-func (uc *AgentUseCase) RoutingKey(agentType aiagent.AgentType) (requestModel string, scenario typ.RuleScenario, err error) {
+// AgentRoutingKey returns the default request model and routing scenario.
+// ResolveRouting also accounts for renamed rules.
+func AgentRoutingKey(agentType aiagent.AgentType) (requestModel string, scenario typ.RuleScenario, err error) {
 	switch agentType {
 	case aiagent.AgentTypeClaudeCode:
 		return "cc", typ.ScenarioClaudeCode, nil
@@ -71,7 +52,7 @@ func (uc *AgentUseCase) RoutingKey(agentType aiagent.AgentType) (requestModel st
 
 // RoutingRule returns the rule an agent type routes through now, or nil.
 func (uc *AgentUseCase) RoutingRule(agentType aiagent.AgentType) (*typ.Rule, error) {
-	requestModel, scenario, err := uc.RoutingKey(agentType)
+	requestModel, scenario, err := AgentRoutingKey(agentType)
 	if err != nil {
 		return nil, err
 	}
@@ -113,12 +94,10 @@ type ResolveRoutingResult struct {
 	Model         string           `json:"model,omitempty"`
 }
 
-// ResolveRouting looks up the existing routing rule for an agent type
-// (mirrors the rule-lookup half of resolveAgentConfigFromRules in
-// internal/command/agent_command.go, without any prompting or warning
-// output — those stay in the caller).
+// ResolveRouting returns the current rule and service, or the default routing
+// key when the agent has no rule.
 func (uc *AgentUseCase) ResolveRouting(req ResolveRoutingRequest) (ResolveRoutingResult, error) {
-	requestModel, scenario, err := uc.RoutingKey(req.AgentType)
+	requestModel, scenario, err := AgentRoutingKey(req.AgentType)
 	if err != nil {
 		return ResolveRoutingResult{}, err
 	}
@@ -184,16 +163,12 @@ func (uc *AgentUseCase) Show(req ShowRequest) (ShowResult, error) {
 	return ShowResult{Info: info, Routing: routing}, nil
 }
 
-// Apply configures an agent (writes its config files, optionally syncing a
-// routing rule). Thin wrapper over agent.AgentApply.ApplyAgent, which
-// already has no I/O of its own.
-func (uc *AgentUseCase) Apply(req *aiagent.ApplyAgentRequest) (*aiagent.ApplyAgentResult, error) {
+// Apply updates routing rules when requested and writes the configuration files.
+func (uc *AgentUseCase) Apply(req *agent.ApplyAgentRequest) (*agent.ApplyAgentResult, error) {
 	return agent.NewAgentApply(uc.cfg, uc.baseURL).ApplyAgent(req)
 }
 
 // Restore restores an agent's config files from their most recent backup.
-// Thin wrapper over agent.AgentApply.RestoreAgent, which already has no I/O
-// of its own.
-func (uc *AgentUseCase) Restore(req *aiagent.RestoreAgentRequest) (*aiagent.RestoreAgentResult, error) {
+func (uc *AgentUseCase) Restore(req *agent.RestoreAgentRequest) (*agent.RestoreAgentResult, error) {
 	return agent.NewAgentApply(uc.cfg, uc.baseURL).RestoreAgent(req)
 }

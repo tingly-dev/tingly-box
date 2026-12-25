@@ -11,6 +11,7 @@ only on the Go standard library.
   the named providers and preserves other providers and unknown top-level keys.
 - `CodexChatGPTTokens` represents the tokens object in Codex's auth.json.
 
-The existing apply and restore request and result types remain available.
-Tingly Box uses them in `internal/agent`, which selects models from rules,
-resolves gateway addresses, writes files and handles backups and restores.
+Tingly Box defines its apply and restore requests and results in
+`internal/agent`. It selects models from routing rules, resolves gateway
+addresses, writes files and handles backups and restores. Routing scenarios
+are internal to Tingly Box.

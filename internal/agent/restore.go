@@ -14,7 +14,7 @@ import (
 //
 // Routing rules and other in-process state are NOT touched: backups only cover
 // the on-disk config files.
-func RestoreAgent(agentType aiagent.AgentType) (*aiagent.RestoreAgentResult, error) {
+func RestoreAgent(agentType aiagent.AgentType) (*RestoreAgentResult, error) {
 	if !agentType.IsValid() {
 		return nil, fmt.Errorf("unknown agent type: %s", agentType)
 	}
@@ -24,7 +24,7 @@ func RestoreAgent(agentType aiagent.AgentType) (*aiagent.RestoreAgentResult, err
 		return nil, fmt.Errorf("no info registered for agent type: %s", agentType)
 	}
 
-	result := &aiagent.RestoreAgentResult{AgentType: agentType}
+	result := &RestoreAgentResult{AgentType: agentType}
 
 	for _, displayPath := range info.ConfigFiles {
 		realPath, err := ExpandConfigPath(displayPath)
@@ -55,7 +55,7 @@ func RestoreAgent(agentType aiagent.AgentType) (*aiagent.RestoreAgentResult, err
 }
 
 // buildRestoreMessage formats a human-readable summary of a restore run.
-func buildRestoreMessage(result *aiagent.RestoreAgentResult) string {
+func buildRestoreMessage(result *RestoreAgentResult) string {
 	var sb strings.Builder
 	if result.Success {
 		sb.WriteString(fmt.Sprintf("Restored configuration for %s\n", result.AgentType))

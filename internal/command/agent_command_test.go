@@ -2,8 +2,11 @@ package command
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/tingly-dev/tingly-box/internal/config"
 )
 
 // withNonTTYStdin temporarily replaces os.Stdin with the read end of a pipe,
@@ -142,5 +145,33 @@ func TestAgentRestoreFlagCmdKong_NoTTYWithoutYes_ClearError(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "no TTY") || !strings.Contains(err.Error(), "-y/--yes") {
 		t.Errorf("error = %q, want it to mention the missing TTY and -y/--yes", err.Error())
+	}
+}
+
+func TestAgentApplyPreviewUsesRenamedRuleWithoutWriting(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	am := newTestAppManager(t)
+	cfg := am.GetGlobalConfig()
+	rule := cfg.GetRuleByUUID(config.RuleUUIDCC)
+	if rule == nil {
+		t.Fatal("missing default Claude Code rule")
+	}
+	rule.RequestModel = "custom-cc"
+	if err := cfg.UpdateRule(rule.UUID, *rule); err != nil {
+		t.Fatal(err)
+	}
+	cmd := AgentApplyFlagCmdKong{AgentType: "cc", Provider: "example", Model: "test", Preview: true, Yes: true}
+	var err error
+	output := captureStdout(t, func() { err = cmd.Run(am) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output, "Scenario:  claude_code") || !strings.Contains(output, "Request Model:  custom-cc") {
+		t.Fatalf("preview did not use the resolved rule: %s", output)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude", "settings.json")); !os.IsNotExist(err) {
+		t.Fatalf("preview should leave settings.json absent, stat error: %v", err)
 	}
 }

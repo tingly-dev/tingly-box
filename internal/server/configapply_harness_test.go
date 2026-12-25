@@ -170,7 +170,7 @@ func (h *applyHarness) files(paths ...string) map[string]string {
 // cliApply runs `tingly-box agent apply <agent>` the way the CLI does.
 func (h *applyHarness) cliApply(agentType aiagent.AgentType) {
 	h.t.Helper()
-	_, err := agent.NewAgentApply(h.cfg, h.cfg.LocalBaseURL()).ApplyAgent(&aiagent.ApplyAgentRequest{AgentType: agentType})
+	_, err := agent.NewAgentApply(h.cfg, h.cfg.LocalBaseURL()).ApplyAgent(&agent.ApplyAgentRequest{AgentType: agentType})
 	require.NoError(h.t, err)
 }
 
@@ -646,7 +646,7 @@ var configApplyCases = []struct {
 			h.applyClaude(body, "")
 			webSettings := h.settings()
 
-			_, err := agent.NewAgentApply(h.cfg, h.cfg.LocalBaseURL()).ApplyAgent(&aiagent.ApplyAgentRequest{AgentType: aiagent.AgentTypeClaudeCode})
+			_, err := agent.NewAgentApply(h.cfg, h.cfg.LocalBaseURL()).ApplyAgent(&agent.ApplyAgentRequest{AgentType: aiagent.AgentTypeClaudeCode})
 			require.NoError(t, err)
 			assert.Equal(t, webSettings, h.settings())
 			h.assertStatusApplied()

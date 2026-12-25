@@ -26,7 +26,7 @@ func NewAgentApply(cfg *serverconfig.Config, baseURL string) *AgentApply {
 
 // ApplyAgent applies configuration including routing rules
 // This is the main entry point for Tingly-Box agent configuration
-func (aa *AgentApply) ApplyAgent(req *aiagent.ApplyAgentRequest) (*aiagent.ApplyAgentResult, error) {
+func (aa *AgentApply) ApplyAgent(req *ApplyAgentRequest) (*ApplyAgentResult, error) {
 	// Validate agent type
 	if !req.AgentType.IsValid() {
 		return nil, fmt.Errorf("unknown agent type: %s", req.AgentType)
@@ -67,7 +67,7 @@ func (aa *AgentApply) ApplyAgent(req *aiagent.ApplyAgentRequest) (*aiagent.Apply
 }
 
 // applyFiles writes the agent's config files with the shared applies.
-func (aa *AgentApply) applyFiles(req *aiagent.ApplyAgentRequest) (*aiagent.ApplyAgentResult, error) {
+func (aa *AgentApply) applyFiles(req *ApplyAgentRequest) (*ApplyAgentResult, error) {
 	switch req.AgentType {
 	case aiagent.AgentTypeClaudeCode:
 		applyReq, _, err := AppliedMainClaudeCodeApply()
@@ -117,8 +117,8 @@ type fileWrite struct {
 }
 
 // fileAgentResult reports file writes as an agent result.
-func fileAgentResult(agentType aiagent.AgentType, writes ...fileWrite) *aiagent.ApplyAgentResult {
-	out := &aiagent.ApplyAgentResult{AgentType: agentType, Success: true}
+func fileAgentResult(agentType aiagent.AgentType, writes ...fileWrite) *ApplyAgentResult {
+	out := &ApplyAgentResult{AgentType: agentType, Success: true}
 	for _, w := range writes {
 		if w.result.Success {
 			out.ConfigFiles = append(out.ConfigFiles, w.path)
@@ -152,12 +152,12 @@ func (aa *AgentApply) createOrUpdateRules(agentType aiagent.AgentType, providerU
 }
 
 // RestoreAgent restores configuration files from backup
-func (aa *AgentApply) RestoreAgent(req *aiagent.RestoreAgentRequest) (*aiagent.RestoreAgentResult, error) {
+func (aa *AgentApply) RestoreAgent(req *RestoreAgentRequest) (*RestoreAgentResult, error) {
 	return RestoreAgent(req.AgentType)
 }
 
 // mainClaudeCodeAgentResult reports a main settings apply as an agent result.
-func mainClaudeCodeAgentResult(r *MainClaudeCodeApplyResult) *aiagent.ApplyAgentResult {
+func mainClaudeCodeAgentResult(r *MainClaudeCodeApplyResult) *ApplyAgentResult {
 	out := fileAgentResult(aiagent.AgentTypeClaudeCode, fileWrite{"~/.claude/settings.json", r.Settings}, fileWrite{"~/.claude.json", r.Onboarding})
 	if r.StatusLinePath != "" {
 		out.ConfigFiles = append(out.ConfigFiles, r.StatusLinePath)
@@ -166,7 +166,7 @@ func mainClaudeCodeAgentResult(r *MainClaudeCodeApplyResult) *aiagent.ApplyAgent
 }
 
 // buildResultMessage builds a human-readable result message
-func (aa *AgentApply) buildResultMessage(result *aiagent.ApplyAgentResult) string {
+func (aa *AgentApply) buildResultMessage(result *ApplyAgentResult) string {
 	if !result.Success {
 		// Keep the reason the file apply gave: the CLI prints only this
 		// message.
