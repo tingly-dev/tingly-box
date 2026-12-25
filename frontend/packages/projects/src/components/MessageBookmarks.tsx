@@ -8,8 +8,9 @@ import { saveBookmark, useBookmarks, type SavedMessage } from '../hooks/useBookm
 
 const Scope = createContext<{ project: string; thread: string; saved: Set<string> } | null>(null);
 
-export function BookmarkButton({ target, aliases, thread, project }: {
-    target?: string; aliases?: string[]; thread?: string; project?: string;
+/** A bookmark's state and toggle, for a star button or a menu item; null where nothing can be saved. */
+export function useBookmarkToggle({ target, aliases, thread, project, file }: {
+    target?: string; aliases?: string[]; thread?: string; project?: string; /** Names it "Bookmark file". */ file?: boolean;
 }) {
     const scope = useContext(Scope);
     const { t } = useTranslation('projects');
@@ -21,20 +22,41 @@ export function BookmarkButton({ target, aliases, thread, project }: {
     // A report may have been saved before its preceding reply was loaded.
     const savedId = !scope || scope.saved.has(target) ? target : aliases?.find(id => scope.saved.has(id));
     const saved = !!savedId;
-    const label = t(saved ? 'bookmarks.remove' : 'bookmarks.add');
+    const toggle = async () => {
+        setPending(true);
+        try { await saveBookmark(pid, tid, savedId ?? target, saved); }
+        catch (e) { notify((e as Error).message, 'error'); }
+        finally { setPending(false); }
+    };
+    return { saved, pending, toggle, label: t(saved ? 'bookmarks.remove' : file ? 'bookmarks.addFile' : 'bookmarks.add') };
+}
+
+export function BookmarkButton(props: {
+    target?: string; aliases?: string[]; thread?: string; project?: string; file?: boolean;
+}) {
+    const state = useBookmarkToggle(props);
+    if (!state) return null;
+    const { saved, pending, toggle, label } = state;
     return <Tooltip title={label}>
         <IconButton size="small" disabled={pending} aria-label={label} aria-pressed={saved}
             sx={{ color: 'text.secondary', '@media (pointer: coarse)': { width: 44, height: 44 } }}
-            onClick={async () => {
-                setPending(true);
-                try { await saveBookmark(pid, tid, savedId ?? target, saved); }
-                catch (e) { notify((e as Error).message, 'error'); }
-                finally { setPending(false); }
-            }}>
+            onClick={toggle}>
             {saved ? <Star sx={{ fontSize: 16 }} /> : <StarBorder sx={{ fontSize: 16 }} />}
         </IconButton>
     </Tooltip>;
 }
+/**
+ * The saved state for stars outside a conversation (the Files page): the
+ * scope's bookmarks, read once. Each star names its own thread.
+ */
+export function BookmarkScope({ project, children }: { project: string; children: ReactNode }) {
+    const { rows } = useBookmarks(project);
+    const scope = useMemo(() => rows ? { project, thread: '', saved: savedIds(rows) } : null, [project, rows]);
+    return <Scope.Provider value={scope}>{children}</Scope.Provider>;
+}
+
+// A coordinator's copy of a thread's file is saved as the original: the copy shows saved too.
+const savedIds = (rows: SavedMessage[]) => new Set(rows.flatMap(r => r.copy_id ? [r.id, r.copy_id] : [r.id]));
 
 interface Props {
     project: string;
@@ -51,11 +73,11 @@ interface Props {
 // search another pane's DOM or treat a bookmark URL as permission to read it.
 export function MessageBookmarks({ project, thread, children, ...jump }: Props) {
     const { rows, error } = useBookmarks(project, thread);
-    const scope = useMemo(() => rows ? { project, thread, saved: new Set(rows.map(r => r.id)) } : null, [project, thread, rows]);
+    const scope = useMemo(() => rows ? { project, thread, saved: savedIds(rows) } : null, [project, thread, rows]);
     return <Scope.Provider value={scope}>
         {children}
         {jump.target && jump.ready && (rows || error) && (
-            <BookmarkVisit {...jump} row={rows?.find(r => r.id === jump.target)} />
+            <BookmarkVisit {...jump} row={rows?.find(r => r.id === jump.target && !r.copy_id)} />
         )}
     </Scope.Provider>;
 }

@@ -101,7 +101,7 @@ func TestGenerateRoutingEnv_Profile_Context1MSuffix(t *testing.T) {
 	}
 }
 
-func TestGenerateRoutingEnv_ProfileUnified_ResolvesCCRule(t *testing.T) {
+func TestGenerateRoutingEnv_ProfileSlotsFollowRenamedDefault(t *testing.T) {
 	cfg := &serverconfig.Config{Rules: []typ.Rule{
 		{UUID: "builtin:claude_code:p2:cc", Scenario: "claude_code:p2", RequestModel: "renamed-cc", Active: true},
 	}}
@@ -264,7 +264,7 @@ func TestResolveCCProfileSettings_InheritsThenAppliesOverrides(t *testing.T) {
 		{UUID: "builtin:claude_code:p1:haiku", Scenario: "claude_code:p1", RequestModel: "profile-fast", Active: true},
 	}}
 	profile := typ.ProfileMeta{
-		ID: "p1", Name: "work", Unified: false,
+		ID: "p1", Name: "work",
 		ClaudeCode: &typ.ClaudeCodeProfileConfig{
 			Env: map[string]string{
 				"CLAUDE_CODE_MAX_OUTPUT_TOKENS": "64000",
@@ -493,7 +493,7 @@ func TestBuildCCProfileSettings_ReusesUnchangedAtomicArtifacts(t *testing.T) {
 	writeTestFile(t, filepath.Join(home, ".claude", "settings.json"), `{"theme":"dark"}`)
 	env := map[string]string{"TINGLY_TEST": "yes"}
 	settingsPath, err := BuildCCProfileSettings("p1", "claude_code:p1", "work", env,
-		serverconfig.WithDefaultMode("acceptEdits"))
+		WithDefaultMode("acceptEdits"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -519,7 +519,7 @@ func TestBuildCCProfileSettings_ReusesUnchangedAtomicArtifacts(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			_, buildErr := BuildCCProfileSettings("p1", "claude_code:p1", "work", env,
-				serverconfig.WithDefaultMode("acceptEdits"))
+				WithDefaultMode("acceptEdits"))
 			errs <- buildErr
 		}()
 	}
@@ -775,7 +775,7 @@ func TestReadClaudeCodeSettings_CoAuthoredBy(t *testing.T) {
 
 func boolPtr(v bool) *bool { return &v }
 
-func TestGenerateRoutingEnv_UnifiedWithSubagentOnItsOwnRule(t *testing.T) {
+func TestGenerateRoutingEnv_SubagentOnItsOwnRule(t *testing.T) {
 	cfg := &serverconfig.Config{
 		Rules: []typ.Rule{
 			{UUID: serverconfig.RuleUUIDCC, Scenario: typ.ScenarioClaudeCode, RequestModel: "cc", Active: true},
@@ -816,7 +816,7 @@ func TestGenerateRoutingEnv_SplitSonnetKeepsDefaultModel(t *testing.T) {
 	}
 }
 
-func TestGenerateRoutingEnv_UnifiedProfileSlot(t *testing.T) {
+func TestGenerateRoutingEnv_ProfileSlotsIgnoreMainScenario(t *testing.T) {
 	cfg := &serverconfig.Config{
 		Rules: []typ.Rule{
 			{UUID: "builtin:claude_code:p1:cc", Scenario: "claude_code:p1", RequestModel: "cc", Active: true},

@@ -248,24 +248,23 @@ func BuildDefaultPrompt(req Request, supportsKeyboard bool) string {
 	}
 	text += msgcat.Text(msgcat.KeyPromptToolLine, req.ToolName)
 
-	// Show relevant input details
+	// Every argument in full: the person approving must see exactly what will
+	// run, so nothing here is cut or folded. The notify scenario's hook
+	// context rides along in the input but is not an argument.
 	text += msgcat.Text(msgcat.KeyPromptArgsHeader)
-	for key, value := range req.Input {
-		if s, ok := value.(string); ok && s != "" {
-			if len(s) > 20 {
-				s = s[:20] + "..."
-			}
-			text += msgcat.Text(msgcat.KeyPromptArgLine, key, s)
-		}
-	}
+	text += interaction.ToolInputText(req.Input, hookContextKeys...)
 
 	if req.Reason != "" {
 		text += msgcat.Text(msgcat.KeyPromptReasonLine, req.Reason)
 	}
 
-	logrus.Infof("prompt: %s", text)
+	logrus.Debugf("prompt: %s", text)
 	return text
 }
+
+// hookContextKeys are what the claudecode notify scenario adds to a tool's
+// input for context (parseToolInput); they are not the tool's arguments.
+var hookContextKeys = []string{"_last_assistant_message", "_notification_message"}
 
 // ParseDefaultResponse parses standard allow/deny responses
 func ParseDefaultResponse(req Request, response Response) (Result, error) {

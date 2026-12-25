@@ -2,8 +2,8 @@ import { useId, useState } from 'react';
 import { Box, ListItemButton, ListItemIcon, Popover, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { ProviderQuotaPanel } from '@/components/ProviderQuotaPanel';
-import { QuotaRing } from '@/components/credential/QuotaRing';
+import { ProviderQuotaPanel } from '@/features/credential/ProviderQuotaPanel';
+import { QuotaRing } from '@/features/credential/QuotaRing';
 import { activityItemSx } from './styles';
 import { radius } from '@tingly/ui/theme/radius';
 

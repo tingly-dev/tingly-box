@@ -1,13 +1,48 @@
 import type { Team } from '@/types/team';
 
-/** Teams in display order: the default Team first, the rest as returned. */
+/**
+ * Teams in display order: this box's default Team first, its others as
+ * returned, then the remote hosts' Teams (.design/team-remote-hosts.md G3).
+ */
 export function orderTeams(teams: Team[]): Team[] {
-    return [...teams.filter((team) => team.is_default), ...teams.filter((team) => !team.is_default)];
+    const local = localTeams(teams);
+    return [...local.filter((team) => team.is_default), ...local.filter((team) => !team.is_default), ...remoteTeams(teams)];
 }
 
-/** Route of a Team's workspace page. */
-export function teamPath(team: Pick<Team, 'is_default' | 'slug'>): string {
+/** This box's Teams (usage, the dashboard and new keys only know these). */
+export const localTeams = (teams: Team[]) => teams.filter((team) => !team.origin);
+
+/** The remote hosts' chosen Teams. */
+export const remoteTeams = (teams: Team[]) => teams.filter((team) => !!team.origin);
+
+/** The host a Team id lives on (`<host>~<id>`), or undefined for this box. */
+export function teamHost(teamId: string | undefined): string | undefined {
+    const i = teamId?.indexOf('~') ?? -1;
+    return teamId && i > 0 ? teamId.slice(0, i) : undefined;
+}
+
+/** A Team id as its own host knows it. */
+export const hostTeamId = (teamId: string) => teamId.slice(teamId.indexOf('~') + 1);
+
+/**
+ * Route of a Team's workspace page. Slugs are unique per machine, so a
+ * remote Team's names its host: `/agent/team/<host>~<slug>`.
+ */
+export function teamPath(team: Pick<Team, 'is_default' | 'slug' | 'origin'>): string {
+    if (team.origin) return `/agent/team/${team.origin.host_id}~${team.slug}`;
     return team.is_default ? '/agent/team' : `/agent/team/${team.slug}`;
+}
+
+/** The Team a page's slug names (no slug: this box's default Team). */
+export function findTeam(teams: Team[], slug: string | undefined): Team | undefined {
+    if (!slug) return teams.find((team) => team.is_default && !team.origin);
+    const i = slug.indexOf('~');
+    if (i > 0) {
+        const host = slug.slice(0, i);
+        const own = slug.slice(i + 1);
+        return teams.find((team) => team.origin?.host_id === host && team.slug === own);
+    }
+    return teams.find((team) => !team.origin && team.slug === slug);
 }
 
 export interface TeamGroup<T> {

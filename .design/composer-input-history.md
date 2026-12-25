@@ -46,7 +46,7 @@ all get it.
 
 `entries` are what the host knows: in threads and the coordinator
 conversation, the user's own web messages from the loaded events, newest
-first, with their time (`components/project/inputHistory.ts`). Messages from
+first, with their time (`components/project/conversation/inputHistory.ts`). Messages from
 IM, the coordinator (`source: thread`) or the system, card answers
 (`payload.answer`) and subagent prompts are excluded. The standalone chat
 passes its user messages.

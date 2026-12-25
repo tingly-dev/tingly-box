@@ -23,6 +23,11 @@ describe('mergeEvents', () => {
         expect(out.map((e) => e.id)).toEqual(['b', 'bb', 'c', 'd']);
         expect(out[2].content).toBe('changed');
     });
+    it('moves a replaced event whose time changed to its new place', () => {
+        const list = [ev('a', 1), ev('msg', 2), ev('b', 3)];
+        const out = mergeEvents(list, [ev('msg', 4)]);
+        expect(out.map((e) => e.id)).toEqual(['a', 'b', 'msg']);
+    });
 });
 
 describe('useTranscript', () => {

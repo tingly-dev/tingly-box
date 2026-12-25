@@ -11,11 +11,14 @@
 # Environment (all optional; GitHub Actions sets CI=true):
 #   CI             set by CI: fail instead of fixing up the local environment
 #   CI_DRY_RUN=1   same as --dry-run
-#   CI_WORKERS=N   test worker count (vitest --maxWorkers); default 4 locally
+#   CI_WORKERS=N   test worker count (vitest --maxWorkers); locally the default
+#                  follows the free cores (2..8, see worker_budget)
+#   CI_SHARD=K/N   run shard K of N of a vitest suite (CI splits suites over jobs)
+#   CI_WORKER_SHARE set by script/ci/run: how many test checks run at once
 #   CI_CACHE_DIR   where downloaded tools, pinned libs/* and the generated
 #                  go.work live; default ${XDG_CACHE_HOME:-~/.cache}/tingly-box-ci.
-#                  When set (outside GitHub Actions) it also holds GOCACHE
-#                  (CI_CACHE_DIR/go) and the pnpm store (CI_CACHE_DIR/pnpm)
+#   GOCACHE, GOMODCACHE, pnpm_config_store_dir
+#                  optional tool overrides; otherwise use the host's settings
 #   CI_MODE=full   run what CI runs; the local default is quick (see `quick`)
 #   CI_BASE        the ref quick mode compares with (default origin/main)
 #   CI_SKIP_FILE   set by script/ci/run: skip writes its reason there
@@ -26,15 +29,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CHECK_NAME="$(basename "$0" .sh)"
 DRY_RUN="${CI_DRY_RUN:-}"
-CI_CACHE_DIR_EXPLICIT="${CI_CACHE_DIR:+1}"
 CI_CACHE_DIR="${CI_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/tingly-box-ci}"
-# A CI_CACHE_DIR the caller chose is the cache shared by every worktree on the
-# host: the Go build cache and the pnpm store live there too (CI_CACHE_DIR/go,
-# CI_CACHE_DIR/pnpm), never in per-run or per-worktree copies. GitHub Actions
-# keeps the tools' defaults, which setup-go and setup-frontend cache.
-if [ -n "$CI_CACHE_DIR_EXPLICIT" ] && [ -z "${GITHUB_ACTIONS:-}" ]; then
-  export GOCACHE="$CI_CACHE_DIR/go" pnpm_config_store_dir="$CI_CACHE_DIR/pnpm"
-fi
 ARGS=()
 cd "$ROOT"
 
@@ -403,15 +398,49 @@ frontend_ready() {
   fi
 }
 
-# workers_flag FLAG: "FLAG=N" from CI_WORKERS; locally 4 when unset (a full
-# vitest run flakes on a busy machine), nothing in CI (the tool's default).
+# worker_budget CORES LOAD SHARE: the test workers one check gets: half the
+# cores the 1-minute load leaves free, split between the SHARE checks that run
+# tests side by side, kept within 2..8. Pure, so ci-lib can test it.
+worker_budget() {
+  awk -v c="$1" -v l="$2" -v s="$3" 'BEGIN {
+    if (s < 1) s = 1
+    n = int((c - l) / (2 * s))
+    if (n < 2) n = 2
+    if (n > 8) n = 8
+    print n
+  }'
+}
+
+# workers_flag FLAG: "FLAG=N". CI_WORKERS when set; nothing in CI (the tool's
+# default); else worker_budget of this host now, shared with the
+# CI_WORKER_SHARE test checks `run` started alongside (a full vitest run flakes
+# when the host is busy, and wastes idle cores when it is not).
 workers_flag() {
   if [ -n "${CI_WORKERS:-}" ]; then
     printf '%s=%s' "$1" "$CI_WORKERS"
   elif ! is_ci; then
-    printf '%s=4' "$1"
+    local cores load share n
+    cores="$(nproc 2>/dev/null || echo 4)"
+    load="$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo 0)"
+    share="${CI_WORKER_SHARE:-1}"
+    n="$(worker_budget "$cores" "$load" "$share")"
+    note "$n test workers ($cores cores, load $load, $share test check(s) at once)"
+    printf '%s=%s' "$1" "$n"
   fi
 }
+
+# vitest_shard: "--shard=K/N" from CI_SHARD (CI splits a suite over jobs), or
+# nothing. Dies on a malformed value rather than silently running everything.
+vitest_shard() {
+  [ -n "${CI_SHARD:-}" ] || return 0
+  [[ $CI_SHARD =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] && [ "${BASH_REMATCH[1]}" -le "${BASH_REMATCH[2]}" ] \
+    || die "CI_SHARD wants K/N with 1 <= K <= N, not '$CI_SHARD'"
+  echo "--shard=$CI_SHARD"
+}
+
+# first_shard: true unless CI_SHARD names a shard other than the first, so a
+# sharded check runs its one-off steps (typecheck, build) once, not per shard.
+first_shard() { [ -z "${CI_SHARD:-}" ] || [ "${CI_SHARD%%/*}" = 1 ]; }
 
 # tool NAME VERSION URL [MEMBER]: put a pinned release binary on PATH from
 # CI_CACHE_DIR/bin/NAME-VERSION, downloading the .tar.gz/.tar.xz at URL on first

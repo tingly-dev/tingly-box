@@ -76,8 +76,14 @@ func runDuoServe(spec duoInstanceSpec) error {
 
 	// Gateway role: wire providers + one rule per duo route to the upstream.
 	if spec.Role == duoRoleGateway {
-		if err := seedDuoGateway(appCfg, spec.UpstreamURL, spec.UpstreamToken, spec.WebFixtureURL); err != nil {
-			return fmt.Errorf("seed gateway wiring: %w", err)
+		var seedErr error
+		if spec.Trio {
+			seedErr = seedTrioGateway(appCfg, spec.UpstreamURL, spec.UpstreamToken, spec.ClientHop)
+		} else {
+			seedErr = seedDuoGateway(appCfg, spec.UpstreamURL, spec.UpstreamToken, spec.WebFixtureURL)
+		}
+		if seedErr != nil {
+			return fmt.Errorf("seed gateway wiring: %w", seedErr)
 		}
 		// Pipeline health scenarios need a non-zero recovery window so a 429
 		// remains observable by the next request. State still comes exclusively

@@ -36,7 +36,7 @@ vars:
 
   # Tingly-Design: the npm SDK (frontend) and the Go module (server mount).
   # Change these, then run `task design:update`.
-  TINGLY_DESIGN_VERSION: "0.261222.2052"
+  TINGLY_DESIGN_VERSION: "0.261224.1022"
   TINGLY_DESIGN_GO_VERSION: "v0.6.0"
 
 tasks:
@@ -242,14 +242,10 @@ tasks:
           BINARY_EXT=".exe"
         fi
 
-        # Set CGO_ENABLED: 1 for all platform
-        CGO_ENABLED=1
-
-
         # Build with ldflags
         mkdir -p build
         LDFLAGS="-X main.version=${VERSION} -X main.gitCommit=${GIT_COMMIT} -X main.buildTime=${BUILD_TIME} -X main.goVersion=${GO_VERSION} -X main.platform=${PLATFORM}"
-        CGO_ENABLED=${CGO_ENABLED} GOOS={{.OS}} GOARCH={{.ARCH}} go build -ldflags="${LDFLAGS}" -o ./build/{{.CLI_BIN_NAME}}${BINARY_EXT} ./cli/tingly-box
+        GOOS={{.OS}} GOARCH={{.ARCH}} ./build/cli-go.sh build -ldflags="${LDFLAGS}" -o ./build/{{.CLI_BIN_NAME}}${BINARY_EXT} ./cli/tingly-box
 
   go:test:
     cmds:

@@ -25,7 +25,7 @@ import { teamPath } from '@/utils/team';
 import { useNotify } from '@/hooks/useNotify';
 import { useVersion } from '@/contexts/VersionContext';
 import { displayVersion } from '@/utils/version';
-import { sidebarWidth } from './constants';
+import { navIconSize, sidebarWidth } from './constants';
 import {
     NAV_ROW_SX,
     navRowSelectedSx,
@@ -38,7 +38,7 @@ import { ExperimentalLabel } from './ExperimentalLabel';
 import { GatewayHeading, useGatewayGroups } from './GatewayGroups';
 import { GroupedNav, hasGroupHeaders } from './GroupedNav';
 import type { NavItem } from './types';
-import { VersionDisplay } from '@/components/VersionDisplay';
+import { VersionDisplay } from './VersionDisplay';
 // Opened from the version line only: its own chunk, fetched on first open.
 const UpdatePanelDialog = lazy(() => import('@/components/UpdatePanelDialog'));
 import { overlay } from '@tingly/ui/theme/overlay';
@@ -54,6 +54,8 @@ interface SidebarProps {
     sidebarItems: NavItem[];
     /** A custom body in place of the rows (ActivityItem.sidebar). */
     body?: (onNavigate: () => void) => React.ReactNode;
+    /** Drawn under the rows, in the same scroll (RailSection.footer). */
+    footer?: (onNavigate: () => void) => React.ReactNode;
     activeActivityLabel: string;
     onClose: () => void;
     headerAction?: React.ReactNode;
@@ -66,7 +68,7 @@ interface SidebarProps {
     groupHeadings?: boolean;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActivityLabel, onClose, headerAction, editing = false, onToggleHidden, onTogglePinned, groupHeadings = true }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, footer, activeActivityLabel, onClose, headerAction, editing = false, onToggleHidden, onTogglePinned, groupHeadings = true }) => {
     const { t } = useTranslation();
     const location = useLocation();
     const navigate = useNavigate();
@@ -161,7 +163,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
             {body ? <Box sx={sidebarListScrollSx}>{body(onClose)}</Box> : hasGroupHeaders(sidebarItems) ? (
                 <Box sx={sidebarListScrollSx}><GroupedNav items={sidebarItems} current={current} onClose={onClose} /></Box>
             ) : (
-            <List sx={sidebarListScrollSx}>
+            <Box sx={sidebarListScrollSx}>
+            <List disablePadding>
                 {sidebarItems.map((item, index) => {
                     if (item.type === 'divider') {
                         const next = sidebarItems[index + 1];
@@ -264,7 +267,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                                 }}
                             >
                                 {item.icon && (
-                                    <ListItemIcon sx={{ minWidth: gatewayRow ? 26 : 32, color: 'inherit', '& svg': { fontSize: 20 } }}>
+                                    <ListItemIcon sx={{ minWidth: gatewayRow ? 26 : 32, color: 'inherit', '& svg': { fontSize: navIconSize } }}>
                                         {item.icon}
                                     </ListItemIcon>
                                 )}
@@ -341,6 +344,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                     );
                 })}
             </List>
+            {footer?.(onClose)}
+            </Box>
             )}
             {/* How profiles work: opened from the info icon beside "New profile". */}
             <Popover

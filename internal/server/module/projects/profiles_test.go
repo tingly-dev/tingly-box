@@ -31,7 +31,6 @@ func TestHostServesTheProfileAPI(t *testing.T) {
 	require.NoError(t, err)
 	got, err := h.ProfileModels(ctx, p.ID)
 	require.NoError(t, err)
-	assert.Equal(t, want.Unified, got.Unified)
 	require.Len(t, got.Tiers, len(want.Tiers))
 	for i := range want.Tiers {
 		assert.Equal(t, want.Tiers[i].Alias, got.Tiers[i].Alias)
@@ -49,4 +48,35 @@ func TestHostServesTheProfileAPI(t *testing.T) {
 	assert.True(t, errors.Is(err, projectsapp.ErrProfileNotFound), err)
 	_, err = h.ProfileRoute(ctx, "nope", "", "")
 	assert.True(t, errors.Is(err, projectsapp.ErrProfileNotFound), err)
+}
+
+func TestHostProfileSlotLaunch(t *testing.T) {
+	cfg := newConfig(t)
+	p, err := cfg.CreateProfile(typ.ScenarioClaudeCode, "work")
+	require.NoError(t, err)
+	h := NewHost(cfg).WithProfiles(scenario.NewHandler(cfg, nil))
+	ctx := context.Background()
+	scope := typ.ProfiledScenarioName(typ.ScenarioClaudeCode, p.ID)
+
+	checkShared := func() {
+		t.Helper()
+		models, err := h.ProfileModels(ctx, p.ID)
+		require.NoError(t, err)
+		require.Len(t, models.Tiers, 1)
+		require.NoError(t, h.CheckLaunch(ctx, p.ID, ""))
+		require.ErrorContains(t, h.CheckLaunch(ctx, p.ID, "opus"), "one model")
+	}
+	checkShared()
+	_, err = cfg.SetClaudeCodeSlot(scope, "opus", true)
+	require.NoError(t, err)
+	models, err := h.ProfileModels(ctx, p.ID)
+	require.NoError(t, err)
+	require.Greater(t, len(models.Tiers), 1)
+	assert.Equal(t, "opus", models.Tiers[1].Alias)
+	assert.NotEqual(t, models.Tiers[0].Model, models.Tiers[1].Model)
+	require.NoError(t, h.CheckLaunch(ctx, p.ID, "opus"))
+
+	_, err = cfg.SetClaudeCodeSlot(scope, "opus", false)
+	require.NoError(t, err)
+	checkShared()
 }

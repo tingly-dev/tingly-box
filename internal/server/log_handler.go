@@ -192,7 +192,13 @@ func (h *WebHandler) GetSystemLogs(c *gin.Context) {
 	// Read logs from JSON log file, keeping system logs and HTTP access logs.
 	// AI model endpoint requests are included here; their detailed timeline
 	// is available in the AI Logs view (correlated by request_id).
-	entries, err := h.deps.MultiLogger.ReadJSONLogsBySource(limit, obs.LogSourceSystem, obs.LogSourceAction, obs.LogSourceUnknown, obs.LogSourceHTTP)
+	var entries []obs.LogEntry
+	var err error
+	if teamID := c.Query("team_id"); teamID != "" {
+		entries, err = h.teamHTTPLogs(teamID, limit)
+	} else {
+		entries, err = h.deps.MultiLogger.ReadJSONLogsBySource(limit, obs.LogSourceSystem, obs.LogSourceAction, obs.LogSourceUnknown, obs.LogSourceHTTP)
+	}
 	if err != nil {
 		logrus.Errorf("Failed to read system logs: %v", err)
 		apierr.Message(c, http.StatusInternalServerError, "Failed to read system logs")
@@ -390,4 +396,70 @@ func (h *WebHandler) GetActionStats(c *gin.Context) {
 		"action_counts":  actionCounts,
 		"success_counts": successCounts,
 	})
+}
+
+func legacyTeamTrace(fields map[string]interface{}) string {
+	if stringField(fields, "team_id") != "" || stringField(fields, "scenario") != "team" {
+		return ""
+	}
+	return stringField(fields, "trace_id")
+}
+
+func (h *WebHandler) legacyTeamOwners(ids []string) (map[string]string, error) {
+	if len(ids) == 0 || h.deps.Config == nil {
+		return nil, nil
+	}
+	sm := h.deps.Config.StoreManager()
+	if sm == nil || sm.Usage() == nil {
+		return nil, nil
+	}
+	return sm.Usage().TeamsByTrace(ids)
+}
+
+func logTeam(fields map[string]interface{}, owners map[string]string) string {
+	if id := stringField(fields, "team_id"); id != "" {
+		return id
+	}
+	return owners[legacyTeamTrace(fields)]
+}
+
+func (h *WebHandler) teamHTTPLogs(teamID string, limit int) ([]obs.LogEntry, error) {
+	var legacy []string
+	keep := func(e obs.LogEntry) bool {
+		if e.Source != string(obs.LogSourceHTTP) {
+			return false
+		}
+		if trace := legacyTeamTrace(e.Fields); trace != "" {
+			legacy = append(legacy, trace)
+			return true
+		}
+		return stringField(e.Fields, "team_id") == teamID
+	}
+	// Stop at the requested page for new logs. Only old, unclassified
+	// envelopes can displace this team's rows, so widen that window once.
+	entries, err := h.deps.MultiLogger.ReadJSONLogsFiltered(limit, keep)
+	if err != nil || len(legacy) == 0 {
+		return entries, err
+	}
+	if len(entries) == limit {
+		legacy = legacy[:0]
+		entries, err = h.deps.MultiLogger.ReadJSONLogsFiltered(recentRequestEventLimit, keep)
+		if err != nil {
+			return nil, err
+		}
+	}
+	owners, err := h.legacyTeamOwners(legacy)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]obs.LogEntry, 0, limit)
+	for _, e := range entries {
+		if logTeam(e.Fields, owners) == teamID {
+			result = append(result, e)
+			if len(result) == limit {
+				break
+			}
+		}
+	}
+	return result, nil
 }

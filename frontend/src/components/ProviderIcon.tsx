@@ -54,6 +54,8 @@ import {
     Lemonade,
     Vercel,
     Cloudflare,
+    HuaweiCloud,
+    LongCat,
     TypeSafe,
     Runcrate,
     CloudGPU,
@@ -116,6 +118,8 @@ const iconMap: Record<string, React.FC<BrandIconProps>> = {
     // Additional providers
     'vercel': Vercel,
     'cloudflare': Cloudflare,
+    'huaweicloud': HuaweiCloud,
+    'longcat': LongCat,
     'typesafe': TypeSafe,
     'groq': Groq,
     'together': Together,

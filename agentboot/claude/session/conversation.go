@@ -127,7 +127,7 @@ func ReadConversation(path, at string) (Conversation, error) {
 	}
 	c.At = at
 	keep := branch(lines, at)
-	conv := converter{}
+	conv := converter{readName: map[string]string{}}
 	for _, l := range lines {
 		if keep != nil && !keep[l.UUID] {
 			continue
@@ -243,6 +243,9 @@ type converter struct {
 	// line after its boundary carries.
 	compact int
 	started bool
+	// readName holds the file each tool call names (Read's file_path), for
+	// the images of its result.
+	readName map[string]string
 }
 
 func (c *converter) emit(e transcript.Entry) {
@@ -348,6 +351,9 @@ func (c *converter) add(l line) {
 				said = append(said, "[image]")
 			}
 		case "tool_use":
+			if name := transcript.ReadName(b.Input); name != "" {
+				c.readName[b.ID] = name
+			}
 			c.emit(transcript.Entry{Kind: transcript.KindToolUse, Content: b.Name, Payload: b.Input, RequestID: b.ID, Timestamp: l.Timestamp})
 		case "tool_result":
 			flush()
@@ -356,10 +362,34 @@ func (c *converter) add(l line) {
 				out = out[:toolOutputMax] + "\n… (truncated)"
 			}
 			payload, _ := json.Marshal(map[string]bool{"is_error": b.IsError})
-			c.emit(transcript.Entry{Kind: transcript.KindToolResult, Content: out, Payload: payload, RequestID: b.ToolUseID, Timestamp: l.Timestamp})
+			e := transcript.Entry{Kind: transcript.KindToolResult, Content: out, Payload: payload, RequestID: b.ToolUseID, Timestamp: l.Timestamp}
+			addImages(&e, b.Content, c.readName[b.ToolUseID])
+			delete(c.readName, b.ToolUseID)
+			c.emit(e)
 		}
 	}
 	flush()
+}
+
+// addImages puts the images of a tool result's content on e: what the tool
+// showed the model.
+func addImages(e *transcript.Entry, raw json.RawMessage, name string) {
+	var blocks []struct {
+		Type   string `json:"type"`
+		Source struct {
+			Type      string `json:"type"`
+			MediaType string `json:"media_type"`
+			Data      string `json:"data"`
+		} `json:"source"`
+	}
+	if json.Unmarshal(raw, &blocks) != nil {
+		return
+	}
+	for _, b := range blocks {
+		if b.Type == "image" && b.Source.Type == "base64" {
+			transcript.AddImage(e, b.Source.MediaType, b.Source.Data, name)
+		}
+	}
 }
 
 // contentText is a message content's text: the string, or its text blocks

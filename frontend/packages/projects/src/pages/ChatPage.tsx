@@ -7,8 +7,8 @@ import { regenerate, sendMessage } from '../client/stream';
 import { ChatActionsMenu } from '../components/ChatActionsMenu';
 import { Composer } from '../components/Composer';
 import { Markdown } from '../components/Markdown';
-import { Check, ContentCopy, ExpandMore, Refresh } from '../components/icons';
-import { useCopyFeedback } from '@tingly/ui';
+import { ExpandMore, Refresh } from '../components/icons';
+import { CopyIconButton } from '@tingly/ui';
 import { useNotify } from '../hooks/useNotify';
 import type { PendingFirstMessage } from '../hooks/useStartChat';
 import { useChosenModel } from '../hooks/useStartChat';
@@ -31,18 +31,13 @@ function UserBubble({ text }: { text: string }) {
 
 function AssistantActions({ msg, isLast, onRegenerate, disabled }: { msg: Message; isLast: boolean; onRegenerate: () => void; disabled: boolean }) {
     const { t } = useTranslation('projects');
-    const { copied, copy } = useCopyFeedback();
     const meta = [msg.model, msg.input_tokens ? `${formatTokens(msg.input_tokens)} in` : '', msg.output_tokens ? `${formatTokens(msg.output_tokens)} out` : '']
         .filter(Boolean)
         .join(' · ');
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.5, color: 'text.secondary', '& .meta': { opacity: 0 }, '&:hover .meta': { opacity: 1 } }}>
             {msg.content && (
-                <Tooltip title={copied ? t('common.copied') : t('common.copy')}>
-                    <IconButton size="small" onClick={() => copy(msg.content)} aria-label={t('common.copy')}>
-                        {copied ? <Check fontSize="small" color="success" /> : <ContentCopy fontSize="small" />}
-                    </IconButton>
-                </Tooltip>
+                <CopyIconButton value={msg.content} label={t('common.copy')} copiedLabel={t('common.copied')} color="inherit" />
             )}
             {isLast && (
                 <Tooltip title={t('chat.regenerate')}>

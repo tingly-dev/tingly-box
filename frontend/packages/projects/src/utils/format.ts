@@ -46,3 +46,16 @@ export function timeAgo(iso: string | undefined, locale: string, short = false, 
 export function folderName(path: string): string {
     return path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path;
 }
+
+/**
+ * A model id as short as it still reads, for a pill (the full id is in its
+ * title): without a provider path (`openrouter/anthropic/…`), the `claude-`
+ * every Claude model starts with, and a date stamp (`-20250929`), so what is
+ * left starts with the family and version and a cut at the end hides only the
+ * least telling part.
+ */
+export function shortModel(model: string | undefined): string {
+    const id = (model ?? '').trim();
+    const short = (id.split('/').filter(Boolean).pop() ?? '').replace(/^claude-/, '').replace(/-\d{8}(?=-|$)/, '');
+    return short || id;
+}

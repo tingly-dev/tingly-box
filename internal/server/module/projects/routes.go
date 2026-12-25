@@ -1,14 +1,16 @@
 package projects
 
 import (
+	"encoding/base64"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/tingly-dev/tingly-box/internal/server/module"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
-	"github.com/tingly-dev/tingly-box/swagger"
 	projectsapp "github.com/tingly-dev/tingly-box/projects"
+	"github.com/tingly-dev/tingly-box/swagger"
 )
 
 // Handler mounts Projects' routes (all under /api/v1/projects) behind user
@@ -46,7 +48,7 @@ func NewHandler(app *projectsapp.App, enabled func() bool, start func()) *Handle
 func (h *Handler) RegisterRoutes(rt *module.Routes) {
 	group := rt.Manager.NewGroup("api", "v1", "")
 	if rt.UserAuth != nil {
-		group.Router.Use(h.links.auth(rt.UserAuth))
+		group.Router.Use(eventAuthorization, h.links.auth(rt.UserAuth))
 		group.Router.Use(func(c *gin.Context) {
 			c.Set(projectsapp.DirectoryAuthenticatedKey, true)
 			c.Next()
@@ -76,4 +78,21 @@ func (h *Handler) gate(c *gin.Context) {
 		h.start()
 	}
 	c.Next()
+}
+
+// The browser WebSocket API cannot set Authorization. Translate its second
+// protocol offer before user auth and never echo the credential on upgrade.
+func eventAuthorization(c *gin.Context) {
+	if c.FullPath() != "/api/v1/projects/events" || !strings.EqualFold(c.GetHeader("Upgrade"), "websocket") {
+		return
+	}
+	protocol, encoded, ok := strings.Cut(c.GetHeader("Sec-WebSocket-Protocol"), ",")
+	if !ok || protocol != "projects.v1" {
+		return
+	}
+	c.Request.Header.Set("Sec-WebSocket-Protocol", protocol)
+	value, err := base64.RawURLEncoding.DecodeString(strings.TrimSpace(encoded))
+	if err == nil && strings.HasPrefix(string(value), "Bearer ") && c.GetHeader("Authorization") == "" {
+		c.Request.Header.Set("Authorization", string(value))
+	}
 }

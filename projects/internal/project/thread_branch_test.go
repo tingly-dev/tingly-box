@@ -9,6 +9,7 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/coordtest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 )
 
 func idleScript(turn *enginetest.Turn) error {
@@ -62,7 +63,7 @@ func TestStartThreadRefusesBadBaseOrBranchBeforeCreatingAnything(t *testing.T) {
 		})
 	}
 	assert.Empty(t, threadsOf(t, f), "a refused start leaves no thread behind")
-	assert.True(t, BranchExists(context.Background(), f.repo, "keep-me"), "the user's branch is never deleted")
+	assert.True(t, gitcli.BranchExists(context.Background(), f.repo, "keep-me"), "the user's branch is never deleted")
 }
 
 func TestStartThreadBaseNeedsItsOwnWorktree(t *testing.T) {
@@ -87,9 +88,9 @@ func TestStartThreadBaseNeedsItsOwnWorktree(t *testing.T) {
 func TestAddWorktreeNeverDeletesAnExistingBranch(t *testing.T) {
 	repo := newRepo(t)
 	run(t, repo, "git", "branch", "precious")
-	err := AddWorktree(context.Background(), repo, t.TempDir()+"/wt", "precious", "main")
+	err := gitcli.AddWorktree(context.Background(), repo, t.TempDir()+"/wt", "precious", "main")
 	require.Error(t, err)
-	assert.True(t, BranchExists(context.Background(), repo, "precious"))
+	assert.True(t, gitcli.BranchExists(context.Background(), repo, "precious"))
 }
 
 func TestCoordinatorStartsThreadFromChosenBase(t *testing.T) {

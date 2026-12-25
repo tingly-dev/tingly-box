@@ -1,11 +1,11 @@
-import { Settings as IconSettings, ChevronRight as IconChevronRight, Lightbulb as IconLightbulb, Error as IconAlertCircle, Star as IconStar } from '@/components/icons';
+import { Settings as IconSettings, Lightbulb as IconLightbulb, Error as IconAlertCircle, Star as IconStar } from '@/components/icons';
 import { displayVersion } from '@/utils/version';
-import { Badge, Box, Divider, IconButton, ListItemButton, ListItemIcon, Tooltip, Typography } from '@mui/material';
+import { Badge, Box, Divider, ListItemButton, ListItemIcon, Tooltip, Typography } from '@mui/material';
 import React, { Suspense, lazy, useCallback, useState } from 'react';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useVersion as useAppVersion } from '../contexts/VersionContext';
-import { useHealth } from '../contexts/HealthContext';
+import { useVersion as useAppVersion } from '@/contexts/VersionContext';
+import { useHealth } from '@/contexts/HealthContext';
 import {
     activityBarWidth,
     footerHeight,
@@ -13,7 +13,6 @@ import {
 import {
     activityBottomClusterSx,
     activityBottomItemSx,
-    activityExpandHandleSx,
     activityIconsScrollSx,
     activityItemSx,
     railFocusSx,
@@ -23,14 +22,13 @@ import {
     activityRailSx,
 } from './styles';
 import { REPO_URL } from './links';
-import { useSidebarCollapsed } from './useSidebarCollapsed';
 import type { ActivityItem, RailSection } from './types';
 import { onRailKeyDown } from './railKeys';
 import { PreferencesMenu } from './PreferencesMenu';
 import { QuotaMenu } from './QuotaMenu';
 import { CoachMark } from '@tingly/ui';
 import { useOneTimeTip } from '@/hooks/useOneTimeTip';
-import { POWER_UPS_TIP_KEY, WORKSPACE_TIP_KEY } from '@/utils/onboardingFlags';
+import { POWER_UPS_TIP_KEY, PROJECTS_TIP_KEY } from '@/utils/onboardingFlags';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 
 // Mock data profile switch: on the dev server in mock mode only. Loaded
@@ -94,13 +92,10 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
     const { isHealthy, showDisconnectDialog } = useHealth();
     const showDisconnected = !isHealthy;
     const isHelpActive = location.pathname === '/help';
-    const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
     const { dismissed: powerUpsTipDismissed, dismiss: dismissPowerUpsTip } = useOneTimeTip(POWER_UPS_TIP_KEY);
-    const { dismissed: workspaceTipDismissed, dismiss: dismissWorkspaceTip } = useOneTimeTip(WORKSPACE_TIP_KEY);
-    const [workspaceEl, setWorkspaceEl] = useState<HTMLElement | null>(null);
-    const workspaceRef = useCallback((el: HTMLElement | null) => { if (el && el.offsetParent !== null) setWorkspaceEl(el); }, []);
-    // The rail renders in both the desktop nav and the (kept-mounted) mobile
-    // drawer; only the copy on screen anchors the callout.
+    const { dismissed: projectsTipDismissed, dismiss: dismissProjectsTip } = useOneTimeTip(PROJECTS_TIP_KEY);
+    const [projectsEl, setProjectsEl] = useState<HTMLElement | null>(null);
+    const projectsRef = useCallback((el: HTMLElement | null) => { if (el && el.offsetParent !== null) setProjectsEl(el); }, []);
     const [userButtonEl, setUserButtonEl] = useState<HTMLElement | null>(null);
     const userButtonRef = useCallback((el: HTMLElement | null) => {
         if (el && el.offsetParent !== null) setUserButtonEl(el);
@@ -130,11 +125,11 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
             <ListItemButton
                 key={item.key}
                 data-rail-item
-                ref={item.key === 'projects' ? workspaceRef : undefined}
+                ref={item.key === 'projects' ? projectsRef : undefined}
                 component={targetPath ? RouterLink : 'div'}
                 to={targetPath}
                 aria-current={isActiveItem ? 'page' : undefined}
-                onClick={() => { if (item.key === 'projects') dismissWorkspaceTip(); onActivityClick(item); }}
+                onClick={() => { if (item.key === 'projects') dismissProjectsTip(); onActivityClick(item); }}
                 sx={activityItemSx({
                     ...railFocusSx,
                     '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
@@ -163,20 +158,6 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
         <Box
             sx={{ width: activityBarWidth, ...activityRailSx }}
         >
-            {/* Expand handle — only when the Sidebar is collapsed. Sits at the
-                logo divider's right end so it aligns with the collapse button in
-                the Sidebar header (the two form a symmetric pair). */}
-            {sidebarCollapsed && (
-                <Tooltip title={t('layout.sidebar.expand')} placement="right" arrow>
-                    <IconButton
-                        onClick={toggleSidebar}
-                        aria-label={t('layout.sidebar.expand')}
-                        sx={activityExpandHandleSx}
-                    >
-                        <IconChevronRight sx={{ fontSize: 18 }} />
-                    </IconButton>
-                </Tooltip>
-            )}
             {/* Logo */}
             <Box sx={activityLogoCellSx}>
                 <Tooltip title={`Tingly-Box ${displayVersion(currentVersion)}`} placement="right" arrow>
@@ -251,7 +232,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                 <QuotaMenu onNavigate={onStandaloneNavigate} />
                 <Divider sx={{ mx: 2, my: 0.75 }} />
 
-                <CoachMark open={!workspaceTipDismissed && powerUpsTipDismissed && !tipsBlocked && !!workspaceEl?.isConnected} anchorEl={workspaceEl} title={t('layout.workspaceTip.title', { defaultValue: 'Meet Projects' })} text={t('layout.workspaceTip.text', { defaultValue: 'Organize projects, work in directories and connect IM chats in one place.' })} gotItLabel={t('layout.coachMarks.gotIt')} onDismiss={dismissWorkspaceTip} />
+                <CoachMark open={!projectsTipDismissed && powerUpsTipDismissed && !tipsBlocked && !!projectsEl?.isConnected} anchorEl={projectsEl} title={t('layout.workspaceTip.title', { defaultValue: 'Meet Projects' })} text={t('layout.workspaceTip.text', { defaultValue: 'Organize projects, work in directories and connect IM chats in one place.' })} gotItLabel={t('layout.coachMarks.gotIt')} onDismiss={dismissProjectsTip} />
 
                 {/* Help — the onboarding front door now (replaces the old
                     standalone "Quick Add Provider" wand in this exact slot).
@@ -344,7 +325,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                 </Box>
             )}
 
-            {/* Bottom: User icon */}
+            {/* Bottom: Preferences */}
             <Box
                 sx={{
                     py: 0.5,
@@ -368,14 +349,15 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                         }}
                         aria-label={t('layout.activityBar.preferences')}
                         sx={activityItemSx({
-                            width: '100%',
+                            alignSelf: 'stretch',
+                            flex: 'none',
                             '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
                             // On a System page the gear is the lit rail item.
                             ...(activeActivity === 'system' && navRowSelectedSx),
                         })}
                     >
                         <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
-                            <IconSettings sx={{ fontSize: 22 }} />
+                            <IconSettings />
                         </ListItemIcon>
                     </ListItemButton>
                 </Tooltip>

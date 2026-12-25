@@ -83,9 +83,15 @@ func (c *Chat) SendCallbackAs(u *User, messageID, callbackData string) {
 
 // SendMedia injects an inbound media message.
 func (c *Chat) SendMedia(media []core.MediaAttachment) string {
+	return c.SendMediaWithCaption(media, "")
+}
+
+// SendMediaWithCaption injects an inbound media message with a caption, as a
+// platform delivers text and files sent together in one event.
+func (c *Chat) SendMediaWithCaption(media []core.MediaAttachment, caption string) string {
 	id := c.env.nextID("in")
 	msg := tingly.NewIncomingTextMessage(id, c.ChatID, c.primary.Sender(), "", c.ChatType)
-	msg.Content = core.NewMediaContent(media, "")
+	msg.Content = core.NewMediaContent(media, caption)
 	c.transport.Inject(msg)
 	return id
 }

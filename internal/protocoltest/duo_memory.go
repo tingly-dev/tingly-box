@@ -94,16 +94,17 @@ type DuoInstanceMemory struct {
 	FinalProfile       string  `json:"final_profile,omitempty"`
 }
 
-// DuoMemoryReport is the outcome of RunMemoryPhase across both instances.
+// DuoMemoryReport is the outcome across two (duo) or three (trio) instances.
 type DuoMemoryReport struct {
-	Route             string            `json:"route"`
-	BodyBytes         int               `json:"body_bytes"`
-	Batch             int               `json:"batch_requests"` // two sequential batches of this size are run
-	ReadDelayMS       int               `json:"read_delay_ms"`  // client-side slow-reader pause (0 = full speed)
-	ConcurrentWorkers int               `json:"concurrent_workers"`
-	ConcurrentTotal   int               `json:"concurrent_requests"`
-	TB1               DuoInstanceMemory `json:"tb1"`
-	TB2               DuoInstanceMemory `json:"tb2"`
+	Route             string             `json:"route"`
+	BodyBytes         int                `json:"body_bytes"`
+	Batch             int                `json:"batch_requests"` // two sequential batches of this size are run
+	ReadDelayMS       int                `json:"read_delay_ms"`  // client-side slow-reader pause (0 = full speed)
+	ConcurrentWorkers int                `json:"concurrent_workers"`
+	ConcurrentTotal   int                `json:"concurrent_requests"`
+	TB1               DuoInstanceMemory  `json:"tb1"`
+	TB2               DuoInstanceMemory  `json:"tb2"`
+	TB3               *DuoInstanceMemory `json:"tb3,omitempty"`
 	// Timeline is heap and RSS over the whole phase, both instances.
 	Timeline []DuoMemSample `json:"timeline,omitempty"`
 }
@@ -114,6 +115,8 @@ type DuoMemoryReport struct {
 // parent (0 where /proc is unavailable); TB2ChildRSSMB sums tb2's child
 // processes, e.g. the mcp-builtin subprocess of the Web Tool routes.
 type DuoMemSample struct {
+	TB3HeapMB     float64 `json:"tb3_heap_mb,omitempty"`
+	TB3RSSMB      float64 `json:"tb3_rss_mb,omitempty"`
 	ElapsedMS     int64   `json:"elapsed_ms"`
 	Phase         string  `json:"phase"`
 	Requests      int64   `json:"requests"`
@@ -128,22 +131,38 @@ type DuoMemSample struct {
 // TimelineCSV renders the timeline as CSV, one row per sample.
 func (r *DuoMemoryReport) TimelineCSV() string {
 	var sb strings.Builder
-	sb.WriteString("elapsed_s,phase,requests,post_gc,tb1_heap_mb,tb2_heap_mb,tb1_rss_mb,tb2_rss_mb,tb2_child_rss_mb\n")
+	header := "elapsed_s,phase,requests,post_gc,tb1_heap_mb,tb2_heap_mb,tb1_rss_mb,tb2_rss_mb,tb2_child_rss_mb"
+	if r.TB3 != nil {
+		header += ",tb3_heap_mb,tb3_rss_mb"
+	}
+	sb.WriteString(header + "\n")
 	for _, s := range r.Timeline {
-		fmt.Fprintf(&sb, "%.2f,%s,%d,%v,%.2f,%.2f,%.2f,%.2f,%.2f\n", float64(s.ElapsedMS)/1000, s.Phase, s.Requests, s.PostGC,
+		fmt.Fprintf(&sb, "%.2f,%s,%d,%v,%.2f,%.2f,%.2f,%.2f,%.2f", float64(s.ElapsedMS)/1000, s.Phase, s.Requests, s.PostGC,
 			s.TB1HeapMB, s.TB2HeapMB, s.TB1RSSMB, s.TB2RSSMB, s.TB2ChildRSSMB)
+		if r.TB3 != nil {
+			fmt.Fprintf(&sb, ",%.2f,%.2f", s.TB3HeapMB, s.TB3RSSMB)
+		}
+		sb.WriteByte('\n')
 	}
 	return sb.String()
 }
 
-// Instances returns both per-instance results, tb1 first.
+// Instances returns all per-instance results, upstream first.
 func (r *DuoMemoryReport) Instances() []*DuoInstanceMemory {
-	return []*DuoInstanceMemory{&r.TB1, &r.TB2}
+	instances := []*DuoInstanceMemory{&r.TB1, &r.TB2}
+	if r.TB3 != nil {
+		instances = append(instances, r.TB3)
+	}
+	return instances
 }
 
-// MaxSlopeKB returns the larger of the two instances' retention slopes.
+// MaxSlopeKB returns the largest retention slope across all instances.
 func (r *DuoMemoryReport) MaxSlopeKB() float64 {
-	return max(r.TB1.SlopeKBPerRequest, r.TB2.SlopeKBPerRequest)
+	slope := max(r.TB1.SlopeKBPerRequest, r.TB2.SlopeKBPerRequest)
+	if r.TB3 != nil {
+		slope = max(slope, r.TB3.SlopeKBPerRequest)
+	}
+	return slope
 }
 
 // duoMemProbe accumulates the per-instance samples during a memory phase run.
@@ -231,7 +250,7 @@ func (t *duoTimeline) currentPhase() string {
 }
 
 // record appends one sample; heap values are per probe (tb1, tb2).
-func (t *duoTimeline) record(probes []*duoMemProbe, heap [2]uint64, postGC bool) {
+func (t *duoTimeline) record(probes []*duoMemProbe, heap []uint64, postGC bool) {
 	s := DuoMemSample{
 		ElapsedMS:     time.Since(t.start).Milliseconds(),
 		Requests:      t.requests.Load(),
@@ -242,9 +261,17 @@ func (t *duoTimeline) record(probes []*duoMemProbe, heap [2]uint64, postGC bool)
 		TB2RSSMB:      procRSSMB(probes[1].inst.pid()),
 		TB2ChildRSSMB: childRSSMB(probes[1].inst.pid()),
 	}
+	if len(probes) == 3 {
+		s.TB3HeapMB = float64(heap[2]) / 1024 / 1024
+		s.TB3RSSMB = procRSSMB(probes[2].inst.pid())
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	for i, rss := range []float64{s.TB1RSSMB, s.TB2RSSMB} {
+	rssValues := []float64{s.TB1RSSMB, s.TB2RSSMB}
+	if len(probes) == 3 {
+		rssValues = append(rssValues, s.TB3RSSMB)
+	}
+	for i, rss := range rssValues {
 		probes[i].peakRSS = max(probes[i].peakRSS, rss)
 	}
 	s.Phase = t.phase
@@ -316,8 +343,11 @@ func (env *DuoEnv) RunMemoryPhase(cfg DuoMemoryConfig) (*DuoMemoryReport, error)
 		ConcurrentTotal:   cfg.Workers * cfg.PerWorker,
 	}
 	probes := []*duoMemProbe{
-		{inst: env.TB1, result: DuoInstanceMemory{Instance: "tb1"}},
-		{inst: env.TB2, result: DuoInstanceMemory{Instance: "tb2"}},
+		{inst: env.TB1, result: DuoInstanceMemory{Instance: env.TB1.Name}},
+		{inst: env.TB2, result: DuoInstanceMemory{Instance: env.TB2.Name}},
+	}
+	if env.TB3 != nil {
+		probes = append(probes, &duoMemProbe{inst: env.TB3, result: DuoInstanceMemory{Instance: env.TB3.Name}})
 	}
 	tl := &duoTimeline{start: time.Now(), phase: "warmup"}
 
@@ -336,7 +366,7 @@ func (env *DuoEnv) RunMemoryPhase(cfg DuoMemoryConfig) (*DuoMemoryReport, error)
 			case <-stop:
 				return
 			case <-tick.C:
-				var heap [2]uint64
+				heap := make([]uint64, len(probes))
 				for i, p := range probes {
 					if m, err := p.inst.MemStats(false); err == nil {
 						heap[i] = m.HeapAllocBytes
@@ -372,15 +402,15 @@ func (env *DuoEnv) RunMemoryPhase(cfg DuoMemoryConfig) (*DuoMemoryReport, error)
 	// and records it on the timeline.
 	checkpoint := func(phase string, fn func(p *duoMemProbe, m *debugmodule.MemStatsResponse, rss float64) error) error {
 		tl.setPhase(phase)
-		var heap [2]uint64
+		heap := make([]uint64, len(probes))
 		err := forEachProbe(probes, func(p *duoMemProbe) error {
 			m, err := settledMemStats(p.inst)
 			if err != nil {
 				return err
 			}
 			i := 0
-			if p == probes[1] {
-				i = 1
+			for probes[i] != p {
+				i++
 			}
 			heap[i] = m.HeapAllocBytes
 			return fn(p, m, procRSSMB(p.inst.pid()))
@@ -497,6 +527,9 @@ func (env *DuoEnv) RunMemoryPhase(cfg DuoMemoryConfig) (*DuoMemoryReport, error)
 	}
 	report.TB1 = probes[0].result
 	report.TB2 = probes[1].result
+	if len(probes) == 3 {
+		report.TB3 = &probes[2].result
+	}
 	report.Timeline = tl.samples
 	return report, nil
 }

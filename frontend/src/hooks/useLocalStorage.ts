@@ -4,6 +4,7 @@
  */
 import { useEffect, useState, useCallback } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
+import { localStore } from '@/utils/browserStorage';
 
 export interface LocalStorageOptions<T> {
   serializer?: (value: T) => string;
@@ -46,7 +47,7 @@ export function useLocalStorage<T extends Record<string, any>>(
   // without corrupting the shared `defaultValue` reference.
   const loadData = useCallback((): T => {
     try {
-      const stored = localStorage.getItem(storageKey);
+      const stored = localStore.get(storageKey);
       return stored ? deserializer(stored) : {...defaultValue};
     } catch (error) {
       console.error(`Failed to load ${storageKey} from storage:`, error);
@@ -59,8 +60,7 @@ export function useLocalStorage<T extends Record<string, any>>(
     try {
       const currentData: Record<string, any> = { ...loadData() };
       currentData[key] = value;
-      localStorage.setItem(storageKey, serializer(currentData));
-      return true;
+      return localStore.set(storageKey, serializer(currentData));
     } catch (error) {
       console.error(`Failed to save ${key} to ${storageKey}:`, error);
       return false;
@@ -72,8 +72,7 @@ export function useLocalStorage<T extends Record<string, any>>(
     try {
       const currentData = loadData();
       delete currentData[key];
-      localStorage.setItem(storageKey, serializer(currentData));
-      return true;
+      return localStore.set(storageKey, serializer(currentData));
     } catch (error) {
       console.error(`Failed to remove ${key} from ${storageKey}:`, error);
       return false;

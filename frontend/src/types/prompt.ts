@@ -37,14 +37,3 @@ export type IDESource =
     | 'custom';
 
 export type GroupingMode = 'flat' | 'auto' | 'pattern';
-
-export interface GroupingStrategyCustom {
-    mode: GroupingMode;
-    group_pattern?: string;
-    min_files_for_split?: number;
-}
-
-export interface SkillFilter {
-    searchQuery: string;
-    ideSource?: IDESource;
-}

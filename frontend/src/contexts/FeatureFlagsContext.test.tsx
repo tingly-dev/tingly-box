@@ -2,14 +2,14 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { validate, getScenarioFlag } = vi.hoisted(() => ({ validate: vi.fn(), getScenarioFlag: vi.fn() }));
-vi.mock('../services/openapi', () => ({
+vi.mock('@/services/openapi', () => ({
     getControlApiClient: async () => ({ GET: validate }),
 }));
-vi.mock('../services/api', () => ({ api: { initialize: vi.fn(async () => {}), getScenarioFlag } }));
+vi.mock('@/services/api', () => ({ api: { initialize: vi.fn(async () => {}), getScenarioFlag } }));
 
 import { AuthProvider, useAuth } from './AuthContext';
 import { FeatureFlagsProvider, useFeatureFlags } from './FeatureFlagsContext';
-import { POWER_UP_FLAGS } from '@/features/powerUps/flags';
+import { POWER_UP_FLAGS } from '@/constants/powerUpFlags';
 
 const Probe = () => {
     const { isLoading, isAuthenticated } = useAuth();

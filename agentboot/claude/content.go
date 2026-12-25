@@ -91,6 +91,26 @@ func (b *ToolResultContentBlock) GetContentType() string {
 	return b.Type
 }
 
+// ImageBlock is a picture: in a tool result it is what the tool showed the
+// model (Read on an image file, a screenshot an MCP tool returned).
+type ImageBlock struct {
+	Type   string      `json:"type"`
+	Source ImageSource `json:"source"`
+}
+
+// ImageSource is an image's bytes. Claude Code sends tool results' images
+// inline, as base64 (Type "base64").
+type ImageSource struct {
+	Type      string `json:"type"`
+	MediaType string `json:"media_type"`
+	Data      string `json:"data,omitempty"`
+}
+
+// GetContentType implements ContentBlock.
+func (b *ImageBlock) GetContentType() string {
+	return b.Type
+}
+
 // UnmarshalContentBlock unmarshals a content block from JSON.
 func UnmarshalContentBlock(data []byte) (ContentBlock, error) {
 	var typeDetect struct {
@@ -138,6 +158,12 @@ func UnmarshalContentBlock(data []byte) (ContentBlock, error) {
 		ContentBlockTypeTextEditorExecutionToolResult,
 		ContentBlockTypeToolSearchToolResult:
 		var block ServerToolResultContentBlock
+		if err := json.Unmarshal(data, &block); err != nil {
+			return nil, err
+		}
+		return &block, nil
+	case ContentBlockTypeImage:
+		var block ImageBlock
 		if err := json.Unmarshal(data, &block); err != nil {
 			return nil, err
 		}

@@ -2,10 +2,10 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const validate = vi.fn();
-vi.mock('../services/openapi', () => ({
+vi.mock('@/services/openapi', () => ({
     getControlApiClient: async () => ({ GET: validate }),
 }));
-vi.mock('../services/api', () => ({ api: { initialize: vi.fn(async () => {}) } }));
+vi.mock('@/services/api', () => ({ api: { initialize: vi.fn(async () => {}) } }));
 
 import { AuthProvider, useAuth } from './AuthContext';
 
@@ -22,6 +22,12 @@ describe('AuthProvider startup validation', () => {
     afterEach(() => {
         localStorage.clear();
         validate.mockReset();
+    });
+
+    it('uses the desktop validation result without another request', () => {
+        render(<AuthProvider session={{ token: 'test-token', flags: null }}><Probe /></AuthProvider>);
+        expect(screen.getByText('in')).toBeTruthy();
+        expect(validate).not.toHaveBeenCalled();
     });
 
     it.each([502, 503, 500])('keeps the token when validate answers %i', async (status) => {

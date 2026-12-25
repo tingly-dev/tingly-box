@@ -59,5 +59,6 @@ How to route each message:
   
   --input-format
   stream-json
+  --replay-user-messages
 env:
   ENABLE_TOOL_SEARCH=false

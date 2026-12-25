@@ -25,6 +25,6 @@ type TeamInfo struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-type ListResponse struct {
+type TeamListResponse struct {
 	Teams []TeamInfo `json:"teams"`
 }

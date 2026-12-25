@@ -1,9 +1,9 @@
 # Bench — 高度可定制的端到端测试台
 
 > 适用对象：tingly-box 前端 / 后端贡献者。
-> 状态：**已实现**——页面 `frontend/src/pages/bench/`，后端字段见 §11。线框图见 [`bench.pencil.md`](./bench.pencil.md)。
+> 状态：**已实现**——页面 `frontend/src/features/bench/`，后端字段见 §11。线框图见 [`bench.pencil.md`](./bench.pencil.md)。
 > 前置阅读：[`probe.md`](./probe.md)、[`rule-flags.md`](./rule-flags.md)、[`ux-principles.md`](./ux-principles.md)。
-> 本文档记录当前实现与设计结论，不逐版本记流水账——演进过程见 git log（`.design/bench.md`、`pages/bench/` 的提交历史）。
+> 本文档记录当前实现与设计结论，不逐版本记流水账——演进过程见 git log（`.design/bench.md`、`features/bench/` 的提交历史）。
 
 ---
 
@@ -209,7 +209,7 @@ Target 只有一种：`provider`(+model)（`E2ETargetProvider`）。默认走 lo
 | `rule` | `ModelSelectDialog`（下面的卡片选择器）天然只表达 Provider→Model 两级，硬塞 Rule 意味着要么在同一个对话框里发明第二种选择模式（违反 ux-principles #2：消解模式选择），要么让旧的 Autocomplete 专门留给 Rule、两套选择器并存。Rule 目标还会牵出 routing 轴、深链协议、Journey 的 rule-mismatch 提示、Plugins 面板的 rule/scenario flag 基线一整套耦合，价值不足以为此让选择器分裂。未来若要连接 Rule，设想是把 scenario 端点作为一种"模型"列进 `ModelSelectDialog` 的右栏列表，而不是引入第二种 target kind（见 §15） |
 | `provider_config` | 服务于"未保存配置的连通性"（Connect AI 场景），Bench 面向已保存对象；纳入只会引入第三种 target 心智 |
 
-**target picker**：卡片式选择器 `ModelSelectDialog`（`frontend/src/components/ModelSelectDialog.tsx`，
+**target picker**：卡片式选择器 `ModelSelectDialog`（`frontend/src/features/model-select/ModelSelectDialog.tsx`，
 左栏 Provider 列表 + 右栏 Model 卡片网格，点卡片即选中即关闭）——和路由图上点服务节点
 弹出的是完全同一套代码，不是照着视觉仿了一遍。Compose 面板里的 Target 行是一个显示
 "Provider · model"的按钮，点开即弹出该组件。这个形态取代了可搜索的 Autocomplete 下拉：
@@ -231,7 +231,7 @@ Target 只有一种：`provider`(+model)（`E2ETargetProvider`）。默认走 lo
 | Protocol | `protocolAvailability`（per-target 归约/锁定） | 无 |
 
 实现上把 `probeConfig.ts` 的归约函数与 `ProbeControls` 的原语提炼为
-`components/probe/` 内的共享模块，dialog 与 bench 各自组装布局——**一份轴逻辑，
+`features/probe/` 内的共享模块，dialog 与 bench 各自组装布局——**一份轴逻辑，
 两种排布**，避免 fork。
 
 ---
@@ -402,7 +402,7 @@ body 由谁写：
   Anthropic 独有的 Mid-conversation system（`claude_code_compat` 的测试形态）——选中
   任意一个，body 整份替换成这份协议原生 JSON，进入手写状态。
 
-选项按 **Protocol 收窄**（`pages/bench/contentOptions.ts` 的 `templatesForProtocol`）——
+选项按 **Protocol 收窄**（`features/bench/contentOptions.ts` 的 `templatesForProtocol`）——
 Tool round-trip / Mid-conversation system 这些模板的字段形状是协议私有的，不能跨协议
 复用。这也是为什么 Protocol 下拉在两种作者下读写不同的字段：Message 时读写
 `axes.protocol`（沿用 Probe 的归约逻辑：rule target 任意协议、scenario 只给默认值，provider
@@ -470,7 +470,7 @@ Scope / Routing 也始终挂载，它们是传输配置，和 body 怎么拼出�
 ## 8. Result 与 Run history
 
 - 结果区复用 probe dialog 的四件套：StatusBar → Journey → Response → Raw JSON。
-  从 `ProbeDialog.tsx` 提炼为共享组件（`components/probe/ResultSections.tsx`），
+  从 `ProbeDialog.tsx` 提炼为共享组件（`features/probe/ResultSections.tsx`），
   dialog 与 bench 共用——避免两处维护 journey 字段映射。
 - Bench 差异：Journey **默认展开**；Flags 行在 overlay 生效时并列展示
   `AppliedFlags`（权威）与 overlay 请求值，不一致处即为教育点（§5.4）。
@@ -536,15 +536,15 @@ Scope / Routing 也始终挂载，它们是传输配置，和 body 怎么拼出�
 
 | # | 位置 | 作用 |
 |---|------|------|
-| 1 | `pages/bench/BenchPage.tsx` | 页面（lazy），三栏布局编排、run history、⌘/Ctrl+Enter、localStorage 持久化 |
-| 2 | `pages/bench/benchState.ts` | 状态模型（`target`/`axes`/`raw: {protocol, body}`/`flags`/`headers`）、`parseRawBody`、`buildProbeRequest`（Run 与 payload 面板共用的唯一请求构造）、run 标签 |
-| 3 | `pages/bench/contentOptions.ts` | Content 菜单的协议作用域目录：`templatesForProtocol`（Blank + 该协议的 Templates）、`matchTemplateId`（body 反查属于哪个模板，驱动 Content 按钮文案与协议切换时的"同类内容延续"，见 §6.3） |
-| 4 | `components/probe/AxisPrimitives.tsx` / `ResultSections.tsx` | 从 ProbeControls / ProbeDialog 提炼的共享原语（Axis、`AxisGroup`、ExclusiveToggle、ThinkingSlider；StatusBar、Journey、CollapsibleSection、CopyBlock）。`ProbeControls` 与 `BenchAxes` 都用 `AxisGroup` 按"四种归类"（§1）分组 |
-| 5 | `pages/bench/` 内部组件 | `TargetPicker`（`ModelSelectDialog` 卡片选择器）、`BenchAxes`（Content 菜单 + 全展开的 Parameters/Presets，见 §6.3）、Plugins 直接用 `components/rule-card/RulePluginsCard` + `FlagCatalogDialog`、`RequestEditor`（Message 视图 + JSON 视图，JSON 视图头部只有一个"Copy the preset request"按钮）、`PayloadPanel`（只读 body + Edit→切到 JSON 视图、header 覆盖）、`RunHistory` |
+| 1 | `features/bench/BenchPage.tsx` | 页面（lazy），三栏布局编排、run history、⌘/Ctrl+Enter、localStorage 持久化 |
+| 2 | `features/bench/benchState.ts` | 状态模型（`target`/`axes`/`raw: {protocol, body}`/`flags`/`headers`）、`parseRawBody`、`buildProbeRequest`（Run 与 payload 面板共用的唯一请求构造）、run 标签 |
+| 3 | `features/bench/contentOptions.ts` | Content 菜单的协议作用域目录：`templatesForProtocol`（Blank + 该协议的 Templates）、`matchTemplateId`（body 反查属于哪个模板，驱动 Content 按钮文案与协议切换时的"同类内容延续"，见 §6.3） |
+| 4 | `features/probe/AxisPrimitives.tsx` / `ResultSections.tsx` | 从 ProbeControls / ProbeDialog 提炼的共享原语（Axis、`AxisGroup`、ExclusiveToggle、ThinkingSlider；StatusBar、Journey、CollapsibleSection、CopyBlock）。`ProbeControls` 与 `BenchAxes` 都用 `AxisGroup` 按"四种归类"（§1）分组 |
+| 5 | `features/bench/` 内部组件 | `TargetPicker`（`ModelSelectDialog` 卡片选择器）、`BenchAxes`（Content 菜单 + 全展开的 Parameters/Presets，见 §6.3）、Plugins 直接用 `features/routing/rule-card/RulePluginsCard` + `FlagCatalogDialog`、`RequestEditor`（Message 视图 + JSON 视图，JSON 视图头部只有一个"Copy the preset request"按钮）、`PayloadPanel`（只读 body + Edit→切到 JSON 视图、header 覆盖）、`RunHistory` |
 | 6 | `App.tsx` / `layout/useActivityItems.tsx` / `components/icons` | lazy route、原 rail 项（现见 §9）、`TestPipe` 图标 |
 | 7 | `services/api.ts` | `useTargetCatalog` 只拉 providers |
 | 8 | i18n | `bench.*` en/zh；`layout.bench` |
-| 9 | 测试 | `pages/bench/bench.test.ts`（请求构造 + raw 请求解析与互斥） |
+| 9 | 测试 | `features/bench/bench.test.ts`（请求构造 + raw 请求解析与互斥） |
 
 ## 13. 交付历史
 

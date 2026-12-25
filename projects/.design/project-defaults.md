@@ -54,6 +54,7 @@ gives a new project (`service_ops.go`; empty strings follow something else, see
 | Memory | `instructions` | "" | user-level `CLAUDE.md` already reaches every Claude Code session | yes | **open, Q3** |
 | Memory | memory files (`<project>/memory/`) | `MEMORY.md` index | – | yes | no: project knowledge |
 | Usage | – (derived from threads) | – | – | – | n/a |
+| Files | – (the project's sent files, read-only) | – | – | – | n/a |
 | System (#3027, open PR) | `coordinator_prompt` | "" = built-in prompt, followed live (updates included) | built-in text in code | yes (in the PR) | **yes** |
 | Output style (in progress) | not yet defined | – | – | – | expected **yes**; the field must be classified in the same change (§3, the field test) |
 | (state) | `paused`, `starred`, `archived_at`, `type`, `path`, `main_thread_id` | – | – | reset | no: state, not settings |
@@ -91,8 +92,8 @@ mode passes a `Project`-shaped object built from the effective defaults and a
 `patch` that writes the defaults instead of the project. What changes:
 
 - **Tabs shown:** Basic, Prompt (including output style), Skills,
-  GitHub, Sandbox. Same order as project settings, omitting Memory, Schedule
-  and Usage.
+  GitHub, Sandbox. Same order as project settings, omitting Directories, Memory,
+  Schedule, Files and Usage.
 - **Basic:** the "Thread defaults" card (permissions, models, efforts,
   threads at once) and the Automation card. Name, goal, directories, runtime diagnostics and the
   project-management card are hidden.
@@ -195,7 +196,7 @@ effect in one click.
   answering `{ defaults, builtin }` (both complete and `Project`-shaped, so the
   dialog shows effective values and reuses its tabs). PATCH takes the settings
   part of a project's PATCH and runs the same checks (one function,
-  `applySettings`); DELETE ("Restore built-in") clears the row. The route is
+  `Service.applySettings`, behind `UpdateProject` and `UpdateDefaults`); DELETE ("Restore built-in") clears the row. The route is
   static and sits beside `/projects/{id}`.
 - **One list of fields.** A table in `project/` classifies every `db.Project`
   field: `copyable` (defaults and fork), `fork-only` (directories, goal,

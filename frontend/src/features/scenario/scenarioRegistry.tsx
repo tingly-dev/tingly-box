@@ -1,6 +1,6 @@
 // Scenario metadata + hidden-scenario state, kept free of page imports so
 // nav-level consumers (layout/useActivityItems.tsx, the Power-ups menu,
-// components/dashboard/AgentQuickNav.tsx) can read this list cheaply.
+// features/dashboard/AgentQuickNav.tsx) can read this list cheaply.
 import { useCallback, useEffect, useState } from 'react';
 import { setSyncedItem } from '@/services/uiPrefs';
 import {

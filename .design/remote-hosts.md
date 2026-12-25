@@ -283,7 +283,7 @@ state).
   ([power-ups.md](./power-ups.md)).
 - `projects/` and `remote/` are unchanged. The remote tb needs no new code.
 - Frontend: the host list, host page and dialogs in Tingly Box's app
-  (`frontend/src/pages/remoteHosts/`); a remote project or folder is the
+  (`frontend/src/features/remoteHosts/`); a remote project or folder is the
   `@tingly/projects` page itself, reached by its `<host>~<id>` (D14). The Workspace
   sidebar gets a **Remote** section whose hosts are group headers
   (`ProjectsSidebar`'s `sections[].groups`).
@@ -948,7 +948,10 @@ The earlier project and thread shots above show V1's read-only view.
   orchestration).
 - Copying or syncing repositories/worktrees between machines.
 - Merging remote projects into the local Projects database.
-- Configuring the remote gateway, providers, models or rules from here.
+- Configuring the remote gateway, providers, models or rules from here. The
+  one exception is a remote host's Team rules and Sharing Keys, managed
+  through the Team gateway ([team-remote-hosts.md](./team-remote-hosts.md));
+  its providers stay read-only.
 - Exposing the remote tb to the LAN, or acting as a general SSH client/terminal.
 - Non-tingly-box SSH targets.
 - Remote IM bot bindings shown in the local Workspace.

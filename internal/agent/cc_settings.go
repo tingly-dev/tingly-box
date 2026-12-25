@@ -65,7 +65,8 @@ var ccSlotEnvKeys = map[string]string{
 // ClaudeCodeSlotModels resolves the model id Claude Code sends for each model
 // slot, keyed by env var, and reports whether any of them carries the 1M
 // context marker. It is the one place that maps the Claude Code rules onto the
-// env, shared by the settings file (GenerateRoutingEnv) and the tbclient env.
+// env, shared by the settings file (GenerateRoutingEnv) and the default env
+// (ClaudeCodeDefaultEnv).
 //
 // scenarioPath is "claude_code" for the main scenario or "claude_code:p1" for
 // a profile. isProfile=true → slot models resolved from profile-scoped built-in
@@ -456,7 +457,7 @@ func MaterializeCCProfileSettings(cfg *serverconfig.Config, baseURL, apiKey, sce
 //
 // Config remains the source of truth. The directory contains only rebuildable
 // runtime artifacts: settings.json and its statusline.sh wrapper.
-func BuildCCProfileSettings(profileID, scenarioPath, profileName string, env map[string]string, opts ...serverconfig.ApplyOption) (string, error) {
+func BuildCCProfileSettings(profileID, scenarioPath, profileName string, env map[string]string, opts ...ApplyOption) (string, error) {
 	destPath, err := CCProfileSettingsPath(profileID, profileName)
 	if err != nil {
 		return "", err
@@ -484,7 +485,7 @@ func BuildCCProfileSettings(profileID, scenarioPath, profileName string, env map
 		return "", fmt.Errorf("failed to read user settings: %w", readErr)
 	}
 	// Install the base status line script (shared across profiles).
-	if _, _, err := serverconfig.InstallStatusLineScript(); err != nil {
+	if _, _, err := InstallStatusLineScript(); err != nil {
 		return "", fmt.Errorf("failed to install status line script: %w", err)
 	}
 
@@ -498,9 +499,9 @@ func BuildCCProfileSettings(profileID, scenarioPath, profileName string, env map
 		"type":    "command",
 		"command": wrapperPath,
 	}
-	applyOpts := []serverconfig.ApplyOption{serverconfig.WithBackup(false), serverconfig.WithExtra("statusLine", statusLine)}
+	applyOpts := []ApplyOption{WithBackup(false), WithExtra("statusLine", statusLine)}
 	applyOpts = append(applyOpts, opts...)
-	output, err := serverconfig.BuildClaudeSettings(baseSettings, env, applyOpts...)
+	output, err := BuildClaudeSettings(baseSettings, env, applyOpts...)
 	if err != nil {
 		return "", fmt.Errorf("failed to build settings: %w", err)
 	}

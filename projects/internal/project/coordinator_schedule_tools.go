@@ -12,6 +12,7 @@ import (
 	"github.com/sirupsen/logrus"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // scheduleTools are the coordinator's schedule tools: list, create and update.
@@ -100,13 +101,13 @@ func scheduleAudit(origin ToolOrigin) string {
 		if strings.TrimSpace(actor) == "" {
 			actor = "unknown"
 		}
-		return fmt.Sprintf("im:%s/%s actor:%s source:%s", origin.Platform, origin.ChatID, actor, short(origin.EventID))
+		return fmt.Sprintf("im:%s/%s actor:%s source:%s", origin.Platform, origin.ChatID, actor, utils.Short(origin.EventID))
 	}
 	kind := origin.Kind
 	if kind == "" {
 		kind = "web"
 	}
-	return fmt.Sprintf("%s coordinator session:%s source:%s", kind, short(origin.SessionID), short(origin.EventID))
+	return fmt.Sprintf("%s coordinator session:%s source:%s", kind, utils.Short(origin.SessionID), utils.Short(origin.EventID))
 }
 
 // resolveSchedule finds a schedule by full id or an unambiguous prefix.
@@ -155,9 +156,9 @@ func scheduleLine(sc *db.Schedule) string {
 	} else if sc.NextRunAt != nil {
 		next = humanScheduleRun(*sc.NextRunAt, sc.Timezone) + " (" + sc.NextRunAt.UTC().Format(time.RFC3339) + ")"
 	}
-	prompt := clip(strings.ReplaceAll(sc.Prompt, "\n", " "), 120)
+	prompt := utils.Clip(strings.ReplaceAll(sc.Prompt, "\n", " "), 120)
 	return fmt.Sprintf("- %s %s cron=%q timezone=%s next=%s version=%d prompt=%q",
-		short(sc.ID), state, sc.Cron, sc.Timezone, next, sc.Version, prompt)
+		utils.Short(sc.ID), state, sc.Cron, sc.Timezone, next, sc.Version, prompt)
 }
 
 func (c *Coordinator) listSchedulesTool(_ context.Context, p *db.Project, _ ToolOrigin, _ struct{}) (string, error) {
@@ -242,7 +243,7 @@ func (c *Coordinator) updateScheduleTool(_ context.Context, p *db.Project, origi
 	}
 	if sc.Version != in.Version {
 		return "", fmt.Errorf("schedule %s changed since version %d (now version %d); call schedule_list again and reapply the change",
-			short(sc.ID), in.Version, sc.Version)
+			utils.Short(sc.ID), in.Version, sc.Version)
 	}
 	prompt, expr, tz := sc.Prompt, sc.Cron, sc.Timezone
 	if in.Prompt != nil {
@@ -269,7 +270,7 @@ func (c *Coordinator) updateScheduleTool(_ context.Context, p *db.Project, origi
 	sc.UpdatedBy = scheduleAudit(origin)
 	if err := c.store.UpdateSchedule(sc, in.Version); err != nil {
 		if errors.Is(err, db.ErrVersionConflict) {
-			return "", fmt.Errorf("schedule %s changed while this update was prepared; call schedule_list again", short(sc.ID))
+			return "", fmt.Errorf("schedule %s changed while this update was prepared; call schedule_list again", utils.Short(sc.ID))
 		}
 		return "", err
 	}

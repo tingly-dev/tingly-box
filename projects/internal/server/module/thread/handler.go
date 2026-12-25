@@ -20,6 +20,8 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	rt "github.com/tingly-dev/tingly-box/projects/internal/project"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module/apierr"
 	"github.com/tingly-dev/tingly-box/swagger"
@@ -458,6 +460,12 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	th.POST("/threads/:id/restore", h.restoreSession, tag,
 		swagger.WithDescription("Restore an archived thread: it returns to the list and its worktree is rebuilt from the branch at the same path"),
 		swagger.WithResponseModel(db.Thread{}))
+	th.POST("/threads/:id/pin", h.pinThread, tag,
+		swagger.WithDescription("Pin the thread to the top of its Overview (newest pin first), stored on the backend so it follows the user across browsers; a metadata edit, so the thread keeps its place in recently updated. Idempotent"),
+		swagger.WithResponseModel(db.Thread{}))
+	th.POST("/threads/:id/unpin", h.unpinThread, tag,
+		swagger.WithDescription("Unpin the thread; idempotent"),
+		swagger.WithResponseModel(db.Thread{}))
 	th.GET("/threads/:id/cleanup", h.cleanup, tag,
 		swagger.WithDescription("What archiving (or deleting, once archived) would free right now: sizes, blockers, warnings and what is kept"),
 		swagger.WithResponseModel(CleanupResponse{}))
@@ -516,14 +524,14 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithQuery("path", "string", "Path returned by the upload"))
 	th.GET("/threads/:id/prs/:number/diff", h.prDiff, tag,
 		swagger.WithDescription("The changes of one of the thread's open PRs, head against its base: read from this checkout's refs, or from GitHub when they are not here (`source` says which)"),
-		swagger.WithResponseModel(rt.Diff{}))
+		swagger.WithResponseModel(gitcli.Diff{}))
 	th.GET("/threads/:id/merge/draft", h.mergeDraft, tag,
 		swagger.WithDescription("The title and description a merge starts from: the open PR's own, or the branch's commits as `gh pr create --fill` takes them"),
 		swagger.WithResponseModel(rt.MergeDraft{}))
 	th.POST("/threads/:id/links/refresh", h.refreshLinks, tag,
 		swagger.WithDescription("Read the thread's issues and PRs from GitHub again now (the one named in the body, or all). Finished ones are read too. An item read under 30 seconds ago, or being read, answers recent without asking GitHub; while GitHub's request budget is nearly used up nothing is asked and the answer is limited. The readings arrive on the thread's event, as the background refresh's do; the answer only says what happened to each item. 404 when the thread has no such link."),
 		swagger.WithRequestModel(RefreshLinksRequest{}),
-		swagger.WithResponseModel(rt.RefreshLinksResponse{}))
+		swagger.WithResponseModel(links.RefreshLinksResponse{}))
 	th.POST("/threads/:id/prs/:number/resolve-conflicts", h.resolveConflicts, tag,
 		swagger.WithDescription("The user's Resolve on a PR's conflict mark: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force. Nothing else is recorded: the mark stays while GitHub says the PR conflicts, and the readings after the thread's turn and GitHub calls take it away. 404 when the thread has no such link; 409 when it is not the thread's own open PR that GitHub last said conflicts, or the thread cannot take a message"),
 		swagger.WithRequestModel(ResolveConflictsRequest{}),
@@ -533,7 +541,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("One file of a PR's changes: its patch, left out when it is binary or too large"),
 		swagger.WithQuery("path", "string", "File path as listed by the diff"),
 		swagger.WithQuery("old_path", "string", "Where a renamed file came from"),
-		swagger.WithResponseModel(rt.FileDiff{}))
+		swagger.WithResponseModel(gitcli.FileDiff{}))
 	th.POST("/threads/:id/merge", h.merge, tag,
 		swagger.WithDescription("Merge the thread's branch on GitHub: push it and open its PR (or find the open one), then squash-merge that PR, or leave it open as a merge request. The PR is recorded among the thread's links. Nothing changes in the local checkout."),
 		swagger.WithRequestModel(MergeRequest{}),
@@ -582,13 +590,13 @@ func (h *Handler) refreshLinks(c *gin.Context) {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
-	var only *rt.LinkRef
+	var only *links.LinkRef
 	if req.Repo != "" || req.Number != 0 {
 		if req.Repo == "" || req.Number <= 0 {
 			apierr.BadRequest(c, "repo and number go together")
 			return
 		}
-		only = &rt.LinkRef{Repo: req.Repo, Kind: req.Kind, Number: req.Number}
+		only = &links.LinkRef{Repo: req.Repo, Kind: req.Kind, Number: req.Number}
 	}
 	results, err := h.svc.Links.RefreshThread(c.Request.Context(), t.ID, only)
 	if err != nil {
@@ -599,7 +607,7 @@ func (h *Handler) refreshLinks(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, rt.RefreshLinksResponse{Results: results})
+	c.JSON(http.StatusOK, links.RefreshLinksResponse{Results: results})
 }
 
 func fail(c *gin.Context, err error) {
@@ -1243,6 +1251,29 @@ func (h *Handler) restoreSession(c *gin.Context) {
 	out, err := h.svc.Threads.Restore(t.ID)
 	if err != nil {
 		blocked(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+func (h *Handler) pinThread(c *gin.Context) { h.setPinned(c, true) }
+
+func (h *Handler) unpinThread(c *gin.Context) { h.setPinned(c, false) }
+
+// setPinned pins or unpins the thread, returning it as stored.
+func (h *Handler) setPinned(c *gin.Context, pinned bool) {
+	t, ok := h.worker(c)
+	if !ok {
+		return
+	}
+	var at *time.Time
+	if pinned {
+		now := time.Now()
+		at = &now
+	}
+	out, err := h.svc.Threads.Pin(t.ID, at)
+	if err != nil {
+		fail(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, out)

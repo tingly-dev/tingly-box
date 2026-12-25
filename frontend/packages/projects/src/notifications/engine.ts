@@ -16,7 +16,7 @@ import type { notify } from '@tingly/ui/utils/notify';
 import { api, isFolder, unwrap, type ProjectSummary, type Thread, type ThreadEvent } from '../client';
 import { getProjectList as listRows, subscribeProjectList } from '../hooks/projectListStore';
 import type { ProjectEvent } from '../hooks/useProjectEvents';
-import { isOpenDecision, parsePayload, type DecisionPayload } from '../components/project/decision';
+import { isOpenDecision, parsePayload, type DecisionPayload } from '../components/project/conversation/decision';
 import { readLocal, writeLocal } from '../utils/storage';
 import { paneLocation } from '../utils/splitView';
 import { notificationPermission, showBrowserNotification, type BrowserNotification } from './browser';
@@ -328,16 +328,45 @@ interface Target {
     about?: string;
 }
 
-function destination({ projectId, threadId }: Target): string | undefined {
+/** What `threadLocation` needs of a project: a list row or a project read. */
+type Place = Pick<ProjectSummary, 'id' | 'type' | 'path' | 'main_thread_id'>;
+
+/** A target's place, from the project list. `project` overrides the list's row. */
+function destination({ projectId, threadId }: Target, project: Place | undefined = listRows()?.find(p => p.id === projectId)): string | undefined {
     const paths = engine.ui?.paths;
     if (!paths) return;
-    const rows = listRows();
-    const project = rows?.find(p => p.id === projectId);
-    if (!project && rows) return; // Removed since the notification arrived.
+    if (!project && listRows()) return; // Not in the list: see resolveDestination.
     if (!threadId) return paths.project(projectId);
     if (!engine.status.has(threadId)) return; // Archived.
     return project ? threadLocation(paths, project, { id: threadId })
         : withParams(paths.project(projectId), { thread: threadId });
+}
+
+/**
+ * A target's place when the project list does not have its project. The list
+ * is not read again while the tab is hidden (projectListStore), which is when
+ * a browser notification fires: a project made meanwhile — a new folder
+ * session, a project an IM chat or the coordinator started, a host's newly
+ * chosen project — is missing from it at the click. Ask the server for it; a
+ * project it no longer has (removed) opens nothing. Before the list's first
+ * read, an unreachable server falls back to taking it for a project.
+ */
+async function resolveDestination(target: Target): Promise<string | undefined> {
+    try {
+        const { project } = await unwrap(api.GET('/api/v1/projects/{id}', { params: { path: { id: target.projectId } } }));
+        return project.archived_at ? undefined : destination(target, project);
+    } catch {
+        return listRows() ? undefined : destination(target);
+    }
+}
+
+/** Takes the user to a target, unless they are there already. */
+function openTarget(target: Target): void {
+    const go = (to: string | undefined) => {
+        if (to && !viewing(target, to)) engine.ui?.navigate(to);
+    };
+    if (listRows()?.some(p => p.id === target.projectId)) go(destination(target));
+    else void resolveDestination(target).then(go);
 }
 
 function viewing(target: Target, to: string): boolean {
@@ -384,10 +413,7 @@ function deliver(target: Target, tag: string, title: string, body: string, kind:
     // The project's own switch, checked at delivery: a kind it turned off is
     // not shown, and one turned off a moment ago is already off here.
     if (!projectNotifies(target.projectId, notice, 'browser')) return null;
-    const open = () => {
-        const to = destination(target);
-        if (to && !viewing(target, to)) engine.ui?.navigate(to);
-    };
+    const open = () => openTarget(target);
     const ui = engine.ui;
     if (pageIsWatched() && ui?.toast) {
         const reason = ui.t(`notifications.${kind}`);
@@ -416,7 +442,7 @@ function deliver(target: Target, tag: string, title: string, body: string, kind:
 }
 
 /** The place of a thread in the host's router; the home's recent rows open threads the same way. */
-export function threadLocation(paths: NotificationUi['paths'], project: ProjectSummary, thread: Pick<Thread, 'id'>): string {
+export function threadLocation(paths: NotificationUi['paths'], project: Place, thread: Pick<Thread, 'id'>): string {
     if (isFolder(project)) return withParams(paths.folder(project.path, hostOf(project.id)), { group: project.id, session: thread.id });
     if (thread.id === project.main_thread_id) return paths.project(project.id);
     return withParams(paths.project(project.id), { thread: thread.id });

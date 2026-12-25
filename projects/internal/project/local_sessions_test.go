@@ -35,7 +35,7 @@ func TestImportedEvents(t *testing.T) {
 		{Kind: engine.KindToolResult, Content: "exit 1", Payload: json.RawMessage(`{"is_error":true}`), RequestID: "c1"},
 		{Kind: engine.KindSystem, Content: "Interrupted by the user"},
 		{Kind: engine.KindCompact, Payload: compact},
-	})
+	}, nil)
 	require.Equal(t, []string{db.EvUser, db.EvAssistant, db.EvToolUse, db.EvToolResult, db.EvSystem, db.EvCommand}, kinds(events))
 	require.Equal(t, at, events[0].CreatedAt)
 	require.Equal(t, "c1", events[3].RequestID)

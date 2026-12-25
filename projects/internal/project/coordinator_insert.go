@@ -9,6 +9,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // PostWith is Post for a person's message with a mode (SendWith's modes).
@@ -180,7 +181,7 @@ func (c *Coordinator) ClearQueued(projectID string) ([]string, error) {
 			continue
 		}
 		ev.Kind = db.EvQueued
-		ev.Payload = jsonString(queuedPayload{State: "removed", Attachments: ParseAttachments(ev.Payload)})
+		ev.Payload = utils.JSONString(queuedPayload{State: "removed", Attachments: ParseAttachments(ev.Payload)})
 		if err := c.store.UpdateThreadEvent(ev); err == nil {
 			c.publishEvent(projectID, ev)
 		}
@@ -330,11 +331,22 @@ func (s *coordinatorSessions) insertEvent(p *db.Project, ev *db.ThreadEvent) boo
 	s.mu.Lock()
 	run.userTriggered = true
 	s.lateSeq++
+	// A message inserted earlier may still be unread (its turn was stopped):
+	// a failed write must leave its mark, or the turn Claude starts for it is
+	// not adopted and its reply is lost.
+	prev, hadPrev := s.answerOutsideRun[main.SessionID]
 	s.answerOutsideRun[main.SessionID] = s.lateSeq
 	s.mu.Unlock()
+	// It moves to where Claude takes it up (message_order.go).
+	s.unread.add(main.SessionID, ev.ID, msgs[0].Content)
 	if err := s.engine.Inject(main.SessionID, msgs[0].Content); err != nil {
+		s.unread.forget(main.SessionID, ev.ID)
 		s.mu.Lock()
-		delete(s.answerOutsideRun, main.SessionID)
+		if hadPrev {
+			s.answerOutsideRun[main.SessionID] = prev
+		} else {
+			delete(s.answerOutsideRun, main.SessionID)
+		}
 		s.mu.Unlock()
 		if !isNotInjectable(err) {
 			logrus.WithError(err).Warn("insert into the coordinator's turn")

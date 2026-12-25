@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -107,11 +106,7 @@ func TestTinglyBoxRefreshReplacesStoredWindows(t *testing.T) {
 	}))
 	defer srv.Close()
 	log := logrus.New()
-	store, err := quota.NewGormStore(filepath.Join(t.TempDir(), "quota.db"), log)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := quota.NewMemoryStore()
 	p := &ai.Provider{UUID: "edge", APIBase: srv.URL + "/tingly/team", AuthType: ai.AuthTypeAPIKey, Token: "key"}
 	manager := quota.NewManager(nil, store, relayProviders{p}, log)
 	if err := manager.RegisterFetcher(NewTinglyBoxFetcher()); err != nil {

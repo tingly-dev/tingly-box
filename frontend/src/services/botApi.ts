@@ -14,30 +14,16 @@
 // getControlApiHeaders) for base URL + auth header resolution, instead of
 // hand-rolled fetch() calls.
 import type {BotCapability, BotChat, BotGroup, BotGroupDetail, BotSettings, DirectChatDetail} from '@/types/bot';
-import type {ApiClient} from './openapi';
 import {
+    controlRequest,
     errorMessage,
     getControlApiClient as getClient,
     getControlApiHeaders as getAuthHeaders,
 } from './openapi';
 
-type ClientCall<T> = (client: ApiClient, headers: Record<string, string>) => Promise<{
-    data?: T;
-    error?: unknown;
-    response: Response;
-}>;
-
-// Throws on failure so existing callers (BotAccessDialog.tsx's try/catch)
-// keep working unchanged.
-async function botAccessCall<T>(call: ClientCall<T>): Promise<T> {
-    const client = await getClient();
-    const headers = await getAuthHeaders();
-    const {data, error, response} = await call(client, headers);
-    if (data === undefined || error !== undefined) {
-        throw new Error(errorMessage(error) || `request failed (${response.status})`);
-    }
-    return data;
-}
+// Throws ApiError on failure (controlRequest) so callers (BotAccessDialog.tsx's
+// try/catch) keep working unchanged.
+const botAccessCall = controlRequest;
 
 // ========== Bot capabilities ==========
 //

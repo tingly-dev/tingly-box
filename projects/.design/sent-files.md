@@ -3,8 +3,13 @@
 The files threads publish with `send_file` are listed in two places:
 
 - **Thread:** a Files card in the thread's details rail.
-- **Project:** a Files button in the project's top bar, which opens a dialog
-  with every file in the project.
+- **Project:** the Files page of the project settings (Work group, after
+  GitHub), with every file in the project. The coordinator's `Files` pill opens
+  the settings on it, like `Schedules` (the "⋯" menu has no copy of it); it is
+  also reachable as `?settings=files` and from the phone's page list. It is
+  not a page of the project defaults (the files belong to one project).
+  Until 2026-12-23 this was a separate dialog; it moved so every project-level
+  page opens one way, in one window.
 
 ## Data
 
@@ -30,8 +35,9 @@ conversation with `source = thread`.
 
 ## UI
 
-`components/project/PublishedFiles.tsx` holds `PublishedFilesList`,
-`usePublishedFiles` and `ProjectFilesDialog`.
+`components/project/library/PublishedFiles.tsx` holds `PublishedFilesList`,
+`usePublishedFiles` and `ProjectFilesPanel` (the Files page's body;
+`ProjectSettingsDialog`'s `FilesTab` hosts it).
 
 - **Rows:** an image thumbnail (loaded with auth through `useStoredFile`),
   the name, the caption, then sender · time · size. Clicking a row previews
@@ -39,17 +45,19 @@ conversation with `source = thread`.
   other file opens in the browser. Each row also has download and
   "show in conversation" buttons.
 - **Long lists:** search covers name, caption and sender. It is always on in
-  the dialog, and in the rail once there are more than 8 files. The dialog
+  the Files page, and in the rail once there are more than 8 files. The page
   also has a thread filter. Rows render 50 at a time. The rail card shows the
   latest 5 and a "show all".
 - **Show in conversation:** every attachment chip carries
   `data-attachment-path`. `ThreadPanel` / `ConversationPane` find the chip,
   scroll to it and mark it. If it isn't found they read earlier pages
   (`onLoadEarlier`), and they wait briefly for a thread that has just opened
-  to render. From the project dialog, a thread's file opens that thread; the
-  coordinator's opens the conversation.
+  to render. From the Files page, a thread's file closes the settings and opens that
+  thread; the coordinator's opens the conversation.
+- **Bookmark:** the Files page's rows have the message bookmark star, saving
+  the file's event ([file bookmarks](../../.design/session-message-bookmarks.md#file-bookmarks)).
 - **Refreshing:** the thread's list is read again when a new file event
-  arrives. The project dialog reads again each time it opens.
+  arrives. The Files page reads again each time it is opened.
 
 ## Sent once
 

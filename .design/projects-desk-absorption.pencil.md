@@ -143,7 +143,7 @@ standalone: both slots empty → permission picker only, no status line
 ```
 
 `ProjectsHost.session = { launchPickers, statusLine }`; Tingly Box fills them
-in `pages/projects/session/sessionSlots.tsx`. The status line reads
+in `features/projects/session/sessionSlots.tsx`. The status line reads
 `GET /scenario/:scenario/route?profile&tier` plus the session's usage events.
 
 ## Cutover
@@ -186,7 +186,7 @@ pages/desk/DeskPage                              @tingly/projects pages/WorkdirP
 components/desk/SessionView                      @tingly/projects ThreadPanel (session mode)
   BackgroundTasksPanel, deskUtils tasks          components/workdir/BackgroundTasksPanel, backgroundTasks.ts
   NewSessionView, FolderPicker, PermissionMode   components/workdir/*
-  ProfileSelect, ModelSelect                     TB components/claudeCode/* (via launchPickers slot)
+  ProfileSelect, ModelSelect                     TB features/projects/claudeCode/* (via launchPickers slot)
   StatusLine                                     TB claudeCode/RouteStatusLine + session/SessionStatusLine
   useDeskDrafts                                  ThreadPanel draft per thread (utils/storage)
   useDeskQueues                                  server queue (messages sent mid-turn wait for the turn)

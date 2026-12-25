@@ -29,6 +29,14 @@ func (fakeHost) ThreadEnv(context.Context) ([]string, string) {
 // /api/v1 swagger group.
 func host(t *testing.T) (*gin.Engine, *swagger.RouteManager) {
 	t.Helper()
+	engine, m, _ := hostApp(t)
+	return engine, m
+}
+
+// hostApp is host, with the App a host serves through: a test that checks what
+// the binary itself hands out (the IM bridge's project list) calls it directly.
+func hostApp(t *testing.T) (*gin.Engine, *swagger.RouteManager, *projects.App) {
+	t.Helper()
 	app, err := projects.New(projects.Options{DataDir: t.TempDir(), Host: fakeHost{}})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = app.Close() })
@@ -41,7 +49,35 @@ func host(t *testing.T) (*gin.Engine, *swagger.RouteManager) {
 	engine := gin.New()
 	m := swagger.NewRouteManager(engine)
 	app.Register(m.NewGroup("api", "v1", ""))
-	return engine, m
+	return engine, m, app
+}
+
+// The IM /project list is App.Projects: a project starred in the Web comes
+// with its star, so the chat can mark it, and the list keeps its order.
+func TestProjectChoicesCarryTheStar(t *testing.T) {
+	engine, _, app := hostApp(t)
+
+	create := func(name string) string {
+		w := call(engine, "POST", "/api/v1/projects", `{"name":"`+name+`"}`)
+		require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+		var p struct {
+			ID string `json:"id"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &p))
+		return p.ID
+	}
+	starred := create("Starred")
+	create("Plain")
+	require.Equal(t, http.StatusOK, call(engine, "PATCH", "/api/v1/projects/"+starred, `{"starred":true}`).Code)
+
+	choices, err := app.Projects()
+	require.NoError(t, err)
+	stars := map[string]bool{}
+	for _, c := range choices {
+		stars[c.Name] = c.Starred
+	}
+	assert.True(t, stars["Starred"], "the choice carries the stored star")
+	assert.False(t, stars["Plain"])
 }
 
 func call(engine *gin.Engine, method, path, body string) *httptest.ResponseRecorder {

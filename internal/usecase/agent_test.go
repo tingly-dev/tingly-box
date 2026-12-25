@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
@@ -25,50 +26,54 @@ func newTestAgentConfig(t *testing.T) *serverconfig.Config {
 }
 
 func TestErrUnsupportedAgentType_Error(t *testing.T) {
-	err := ErrUnsupportedAgentType{AgentType: agent.AgentType("bogus")}
+	err := ErrUnsupportedAgentType{AgentType: aiagent.AgentType("bogus")}
 	if got := err.Error(); !strings.Contains(got, "bogus") {
 		t.Errorf("Error() = %q, expected it to contain %q", got, "bogus")
 	}
 }
 
-func TestAgentUseCase_RoutingKey(t *testing.T) {
-	uc := NewAgentUseCase(newTestAgentConfig(t), "http://localhost:12580")
-
+func TestAgentRoutingKey(t *testing.T) {
 	tests := []struct {
 		name             string
-		agentType        agent.AgentType
+		agentType        aiagent.AgentType
 		wantRequestModel string
 		wantScenario     typ.RuleScenario
 		wantErr          bool
 	}{
 		{
 			name:             "claude code",
-			agentType:        agent.AgentTypeClaudeCode,
+			agentType:        aiagent.AgentTypeClaudeCode,
 			wantRequestModel: "cc",
 			wantScenario:     typ.ScenarioClaudeCode,
 		},
 		{
 			name:             "opencode",
-			agentType:        agent.AgentTypeOpenCode,
+			agentType:        aiagent.AgentTypeOpenCode,
 			wantRequestModel: "tingly-opencode",
 			wantScenario:     typ.ScenarioOpenCode,
 		},
 		{
 			name:             "codex",
-			agentType:        agent.AgentTypeCodex,
+			agentType:        aiagent.AgentTypeCodex,
 			wantRequestModel: "tingly-codex",
 			wantScenario:     typ.ScenarioCodex,
 		},
 		{
+			name:             "dsh",
+			agentType:        aiagent.AgentTypeDsh,
+			wantRequestModel: "tingly-dsh",
+			wantScenario:     typ.ScenarioDsh,
+		},
+		{
 			name:      "unsupported type errors rather than falling back",
-			agentType: agent.AgentType("not-a-real-agent"),
+			agentType: aiagent.AgentType("not-a-real-agent"),
 			wantErr:   true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			requestModel, scenario, err := uc.RoutingKey(tt.agentType)
+			requestModel, scenario, err := AgentRoutingKey(tt.agentType)
 			if tt.wantErr {
 				var target ErrUnsupportedAgentType
 				if !errors.As(err, &target) {
@@ -94,7 +99,7 @@ func TestAgentUseCase_ResolveRouting(t *testing.T) {
 	uc := NewAgentUseCase(cfg, cfg.LocalBaseURL())
 
 	t.Run("no rule configured yet", func(t *testing.T) {
-		res, err := uc.ResolveRouting(ResolveRoutingRequest{AgentType: agent.AgentTypeClaudeCode})
+		res, err := uc.ResolveRouting(ResolveRoutingRequest{AgentType: aiagent.AgentTypeClaudeCode})
 		if err != nil {
 			t.Fatalf("ResolveRouting: %v", err)
 		}
@@ -126,7 +131,7 @@ func TestAgentUseCase_ResolveRouting(t *testing.T) {
 			t.Fatalf("RuleUseCase.Create: %v", err)
 		}
 
-		res, err := uc.ResolveRouting(ResolveRoutingRequest{AgentType: agent.AgentTypeClaudeCode})
+		res, err := uc.ResolveRouting(ResolveRoutingRequest{AgentType: aiagent.AgentTypeClaudeCode})
 		if err != nil {
 			t.Fatalf("ResolveRouting: %v", err)
 		}
@@ -145,7 +150,7 @@ func TestAgentUseCase_ResolveRouting(t *testing.T) {
 	})
 
 	t.Run("unsupported agent type propagates the error", func(t *testing.T) {
-		_, err := uc.ResolveRouting(ResolveRoutingRequest{AgentType: agent.AgentType("bogus")})
+		_, err := uc.ResolveRouting(ResolveRoutingRequest{AgentType: aiagent.AgentType("bogus")})
 		var target ErrUnsupportedAgentType
 		if !errors.As(err, &target) {
 			t.Fatalf("expected ErrUnsupportedAgentType, got %v", err)
@@ -170,7 +175,7 @@ func TestAgentUseCase_ResolveRouting(t *testing.T) {
 			t.Fatalf("RuleUseCase.Create: %v", err)
 		}
 
-		res, err := uc.ResolveRouting(ResolveRoutingRequest{AgentType: agent.AgentTypeOpenCode})
+		res, err := uc.ResolveRouting(ResolveRoutingRequest{AgentType: aiagent.AgentTypeOpenCode})
 		if err != nil {
 			t.Fatalf("ResolveRouting: %v", err)
 		}
@@ -214,7 +219,7 @@ func TestAgentUseCase_ResolveRouting(t *testing.T) {
 			t.Fatalf("UpdateRule: %v", err)
 		}
 
-		res, err := uc.ResolveRouting(ResolveRoutingRequest{AgentType: agent.AgentTypeCodex})
+		res, err := uc.ResolveRouting(ResolveRoutingRequest{AgentType: aiagent.AgentTypeCodex})
 		if err != nil {
 			t.Fatalf("ResolveRouting: %v", err)
 		}
@@ -232,12 +237,12 @@ func TestAgentUseCase_Show(t *testing.T) {
 	uc := NewAgentUseCase(cfg, cfg.LocalBaseURL())
 
 	t.Run("known agent type", func(t *testing.T) {
-		res, err := uc.Show(ShowRequest{AgentType: agent.AgentTypeClaudeCode})
+		res, err := uc.Show(ShowRequest{AgentType: aiagent.AgentTypeClaudeCode})
 		if err != nil {
 			t.Fatalf("Show: %v", err)
 		}
-		if res.Info.Type != agent.AgentTypeClaudeCode {
-			t.Errorf("Info.Type = %q, want %q", res.Info.Type, agent.AgentTypeClaudeCode)
+		if res.Info.Type != aiagent.AgentTypeClaudeCode {
+			t.Errorf("Info.Type = %q, want %q", res.Info.Type, aiagent.AgentTypeClaudeCode)
 		}
 		if res.Routing.RequestModel != "cc" {
 			t.Errorf("Routing.RequestModel = %q, want %q", res.Routing.RequestModel, "cc")
@@ -245,7 +250,7 @@ func TestAgentUseCase_Show(t *testing.T) {
 	})
 
 	t.Run("unknown agent type", func(t *testing.T) {
-		_, err := uc.Show(ShowRequest{AgentType: agent.AgentType("bogus")})
+		_, err := uc.Show(ShowRequest{AgentType: aiagent.AgentType("bogus")})
 		if err == nil {
 			t.Fatal("expected an error for an unknown agent type")
 		}
@@ -266,7 +271,7 @@ func TestAgentUseCase_Apply_WritesConfigFilesOnly(t *testing.T) {
 	cfg := newTestAgentConfig(t)
 	uc := NewAgentUseCase(cfg, cfg.LocalBaseURL())
 
-	result, err := uc.Apply(&agent.ApplyAgentRequest{AgentType: agent.AgentTypeClaudeCode})
+	result, err := uc.Apply(&agent.ApplyAgentRequest{AgentType: aiagent.AgentTypeClaudeCode})
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -282,7 +287,7 @@ func TestAgentUseCase_Apply_InvalidAgentType(t *testing.T) {
 	cfg := newTestAgentConfig(t)
 	uc := NewAgentUseCase(cfg, cfg.LocalBaseURL())
 
-	if _, err := uc.Apply(&agent.ApplyAgentRequest{AgentType: agent.AgentType("bogus")}); err == nil {
+	if _, err := uc.Apply(&agent.ApplyAgentRequest{AgentType: aiagent.AgentType("bogus")}); err == nil {
 		t.Fatal("expected an error for an invalid agent type")
 	}
 }
@@ -302,16 +307,16 @@ func TestAgentUseCase_Restore_RoundTrip(t *testing.T) {
 	// past a timestamp boundary between the two calls, and again before
 	// Restore — its own pre-restore backup would otherwise collide with the
 	// backup the second Apply just created.
-	if _, err := uc.Apply(&agent.ApplyAgentRequest{AgentType: agent.AgentTypeClaudeCode}); err != nil {
+	if _, err := uc.Apply(&agent.ApplyAgentRequest{AgentType: aiagent.AgentTypeClaudeCode}); err != nil {
 		t.Fatalf("first Apply: %v", err)
 	}
 	time.Sleep(1100 * time.Millisecond)
-	if _, err := uc.Apply(&agent.ApplyAgentRequest{AgentType: agent.AgentTypeClaudeCode}); err != nil {
+	if _, err := uc.Apply(&agent.ApplyAgentRequest{AgentType: aiagent.AgentTypeClaudeCode}); err != nil {
 		t.Fatalf("second Apply: %v", err)
 	}
 	time.Sleep(1100 * time.Millisecond)
 
-	result, err := uc.Restore(&agent.RestoreAgentRequest{AgentType: agent.AgentTypeClaudeCode})
+	result, err := uc.Restore(&agent.RestoreAgentRequest{AgentType: aiagent.AgentTypeClaudeCode})
 	if err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
@@ -324,7 +329,7 @@ func TestAgentUseCase_Restore_InvalidAgentType(t *testing.T) {
 	cfg := newTestAgentConfig(t)
 	uc := NewAgentUseCase(cfg, cfg.LocalBaseURL())
 
-	if _, err := uc.Restore(&agent.RestoreAgentRequest{AgentType: agent.AgentType("bogus")}); err == nil {
+	if _, err := uc.Restore(&agent.RestoreAgentRequest{AgentType: aiagent.AgentType("bogus")}); err == nil {
 		t.Fatal("expected an error for an invalid agent type")
 	}
 }
@@ -350,7 +355,7 @@ func TestAgentUseCase_ResolveRouting_RenamedClaudeCodeRule(t *testing.T) {
 		t.Fatalf("UpdateRule: %v", err)
 	}
 
-	res, err := NewAgentUseCase(cfg, cfg.LocalBaseURL()).ResolveRouting(ResolveRoutingRequest{AgentType: agent.AgentTypeClaudeCode})
+	res, err := NewAgentUseCase(cfg, cfg.LocalBaseURL()).ResolveRouting(ResolveRoutingRequest{AgentType: aiagent.AgentTypeClaudeCode})
 	if err != nil {
 		t.Fatalf("ResolveRouting: %v", err)
 	}

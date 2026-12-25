@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { ToggleButton, ToggleButtonGroup, Tooltip } from '@mui/material';
-import { radius } from '@tingly/ui/theme/radius';
+import { IconToggleGroup } from '@tingly/ui/components/IconToggleGroup';
 import { useTranslation } from 'react-i18next';
 import { readLocal, writeLocal } from '../../../utils/storage';
 import { ViewList, ViewTree } from '../../icons';
@@ -21,17 +20,15 @@ export function useDiffListMode(): [DiffListMode, (m: DiffListMode) => void] {
 
 export function DiffListSwitch({ mode, onChange }: { mode: DiffListMode; onChange: (m: DiffListMode) => void }) {
     const { t } = useTranslation('projects');
-    const button = (value: DiffListMode, label: string, icon: React.ReactNode) => (
-        <Tooltip title={label}>
-            <ToggleButton value={value} aria-label={label} sx={{ p: 0.5, border: 0, borderRadius: radius.row, color: 'text.disabled', '& svg': { fontSize: 18 }, '&.Mui-selected': { color: 'text.primary', bgcolor: 'action.selected' } }}>
-                {icon}
-            </ToggleButton>
-        </Tooltip>
-    );
     return (
-        <ToggleButtonGroup exclusive size="small" value={mode} aria-label={t('thread.diff.view.label')} onChange={(_, v: DiffListMode | null) => v && onChange(v)} sx={{ gap: 0.25 }}>
-            {button('tree', t('thread.diff.view.tree'), <ViewTree />)}
-            {button('list', t('thread.diff.view.list'), <ViewList />)}
-        </ToggleButtonGroup>
+        <IconToggleGroup
+            ariaLabel={t('thread.diff.view.label')}
+            value={mode}
+            onChange={onChange}
+            options={[
+                { value: 'tree', label: t('thread.diff.view.tree'), icon: <ViewTree /> },
+                { value: 'list', label: t('thread.diff.view.list'), icon: <ViewList /> },
+            ]}
+        />
     );
 }

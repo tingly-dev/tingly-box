@@ -6,16 +6,16 @@
 import {
     activityBottomItemMinHeight,
     activityContainerPaddingY,
-    activityIconSize,
+    navIconSize,
     activityItemGap,
     activityItemMinHeight,
     activityItemPaddingX,
     activityItemPaddingY,
     activityItemRadius,
+    collapsedNavSize,
     footerHeight,
     headerHeight,
 } from './constants';
-import { Z_INDEX } from '@tingly/ui/theme/zIndex';
 import type { SxProps } from '@mui/material';
 import { alpha, type Theme } from '@mui/material/styles';
 import { radius } from '@tingly/ui/theme/radius';
@@ -24,10 +24,10 @@ import { radius } from '@tingly/ui/theme/radius';
 // Layout — main content area
 // ---------------------------------------------------------------------------
 
-export const mobileContentSx = {
+export const contentSx = {
     flex: 1,
     px: { xs: 2, md: 3 },
-    pt: { xs: 9, md: 3 },
+    pt: { xs: 2, md: 3 },
     pb: 3,
     overflowY: 'auto',
     scrollBehavior: 'smooth',
@@ -41,22 +41,33 @@ export const mobileContentSx = {
     },
 } as const;
 
-export const mobileNavigationBarSx = {
-    display: { xs: 'flex', md: 'none' },
-    position: 'fixed',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 56,
-    zIndex: Z_INDEX.mobileToggle,
-    alignItems: 'center',
-    px: 1,
+const compactNavigationSx = {
+    display: 'flex',
+    flexShrink: 0,
+    boxSizing: 'border-box',
     bgcolor: 'background.paper',
-    borderBottom: '1px solid',
-    borderColor: 'divider',
 } as const;
 
-export const mobileMenuButtonSx = {
+export const collapsedRailSx = {
+    ...compactNavigationSx,
+    width: collapsedNavSize,
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+    pt: 0.25,
+    borderRight: '1px solid',
+    borderRightColor: 'divider',
+} as const;
+
+export const navigationBarSx = {
+    ...compactNavigationSx,
+    height: collapsedNavSize,
+    alignItems: 'center',
+    px: 0.25,
+    borderBottom: '1px solid',
+    borderBottomColor: 'divider',
+} as const;
+
+export const menuButtonSx = {
     width: 44,
     height: 44,
     '&:hover': { bgcolor: 'action.hover' },
@@ -81,18 +92,9 @@ export const activityItemSx = (extra?: Record<string, unknown>) => ({
     borderRadius: activityItemRadius,
     cursor: 'pointer',
     // One icon size for every rail entry, whatever size the item passed.
-    '& .MuiListItemIcon-root .MuiSvgIcon-root': { fontSize: activityIconSize },
+    '& .MuiListItemIcon-root .MuiSvgIcon-root': { fontSize: navIconSize },
     ...extra,
 });
-
-/** The sections of an expanded rail item (Gateway → Agent, Team,
- *  Tools): ordinary rail items, nothing added. Only the item's arrow says
- *  they fold. */
-export const activitySectionsSx: SxProps<Theme> = {
-    display: 'flex',
-    flexDirection: 'column',
-};
-
 /** Keyboard focus on a rail entry: a ring in the text colour, not an accent. */
 export const railFocusSx = {
     '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'text.primary', outlineOffset: -2 },
@@ -172,33 +174,6 @@ export const activityRailSx: SxProps<Theme> = {
         borderRight: '1px solid',
         borderColor: 'divider',
         pointerEvents: 'none',
-    },
-};
-
-/** Expand handle on the ActivityBar — only shown when the Sidebar is collapsed.
- *  Sits at the right edge of the logo cell (just under the top divider), so it
- *  vertically aligns with the collapse button in the Sidebar header: the two
- *  controls form a symmetric pair at the same height. */
-export const activityExpandHandleSx: SxProps<Theme> = {
-    position: 'absolute',
-    top: headerHeight / 2,
-    right: -13,
-    transform: 'translateY(-50%)',
-    width: 26,
-    height: 26,
-    minHeight: 26,
-    border: '1px solid',
-    borderColor: 'divider',
-    bgcolor: 'background.paper',
-    color: 'text.secondary',
-    zIndex: Z_INDEX.main,
-    '&:hover': {
-        // Keep an opaque paper background — the handle straddles the rail
-        // border, so MUI's default translucent hover overlay would show the
-        // content behind it and read as the button going transparent.
-        backgroundColor: 'background.paper',
-        color: 'primary.main',
-        borderColor: 'primary.main',
     },
 };
 

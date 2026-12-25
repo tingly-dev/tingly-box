@@ -388,8 +388,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Server-sent events for every project, for the sidebar and lists: project, thread and coordinator frames only. Transcript entries (thread_event) and streamed coordinator text are not sent here; subscribe to /projects/{id}/events for those
-         * @description Server-sent events for every project, for the sidebar and lists: project, thread and coordinator frames only. Transcript entries (thread_event) and streamed coordinator text are not sent here; subscribe to /projects/{id}/events for those
+         * WebSocket for workspace and project events. Send {project, watch} to subscribe or unsubscribe. An empty project selects workspace notifications.
+         * @description WebSocket for workspace and project events. Send {project, watch} to subscribe or unsubscribe. An empty project selects workspace notifications.
          */
         get: operations["apiV1ProjectsEventsGet"];
         put?: never;
@@ -1072,6 +1072,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/threads/{id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pin the thread to the top of its Overview (newest pin first), stored on the backend so it follows the user across browsers; a metadata edit, so the thread keeps its place in recently updated. Idempotent
+         * @description Pin the thread to the top of its Overview (newest pin first), stored on the backend so it follows the user across browsers; a metadata edit, so the thread keeps its place in recently updated. Idempotent
+         */
+        post: operations["apiV1ProjectsThreadsIdPinPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/threads/{id}/profile": {
         parameters: {
             query?: never;
@@ -1472,6 +1492,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/threads/{id}/unpin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unpin the thread; idempotent
+         * @description Unpin the thread; idempotent
+         */
+        post: operations["apiV1ProjectsThreadsIdUnpinPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}": {
         parameters: {
             query?: never;
@@ -1696,26 +1736,6 @@ export interface paths {
          * @description List one level of the directories the project covers (a folder's path, a project's repositories and directories). An empty path lists those directories (path "<index>", dir their absolute path); "<index>/<relative path>" lists a folder inside one. Symlinks are listed, never followed; nothing outside the directories is reachable. Tingly Box's data folders and names that usually hold secrets (.env, keys, .git, …) are listed with blocked set and are not opened (403). The whole route is 403 while the project's config.project_files is off (the default)
          */
         get: operations["apiV1ProjectsIdDirsTreeGet"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/projects/{id}/events": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Server-sent events for one project: message_delta (streamed coordinator text), thread, thread_event (a main thread's are the project conversation), project, coordinator
-         * @description Server-sent events for one project: message_delta (streamed coordinator text), thread, thread_event (a main thread's are the project conversation), project, coordinator
-         */
-        get: operations["apiV1ProjectsIdEventsGet"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2388,6 +2408,8 @@ export interface components {
             bindings: components["schemas"]["ChannelBinding"][];
         };
         Bookmark: {
+            /** @description Field copy_id */
+            copy_id?: string;
             /**
              * Format: date-time
              * @description Field created_at
@@ -2395,6 +2417,8 @@ export interface components {
             created_at: string;
             /** @description Field excerpt */
             excerpt: string;
+            /** @description Field files */
+            files: components["schemas"]["Attachment"][];
             /** @description Field folder */
             folder: boolean;
             /** @description Field id */
@@ -2834,15 +2858,6 @@ export interface components {
              */
             effort: "" | "low" | "medium" | "high" | "max";
         };
-        Event: {
-            /** @description Field data */
-            data: unknown;
-            /** @description Field project_id */
-            project_id: string;
-            threads?: components["schemas"]["ThreadCounts"];
-            /** @description Field type */
-            type: string;
-        };
         EventsResponse: {
             /** @description Field events */
             events: components["schemas"]["ThreadEvent"][];
@@ -2967,8 +2982,6 @@ export interface components {
         LaunchModels: {
             /** @description Field tiers */
             tiers: components["schemas"]["LaunchModelTier"][];
-            /** @description Field unified */
-            unified: boolean;
         };
         LaunchProfile: {
             /** @description Field id */
@@ -4208,6 +4221,11 @@ export interface components {
             parent_id?: string;
             /** @description Field permission_mode */
             permission_mode?: string;
+            /**
+             * Format: date-time
+             * @description Field pinned_at
+             */
+            pinned_at?: string;
             /** @description Field profile */
             profile?: string;
             /** @description Field profile_override */
@@ -5294,7 +5312,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Event"];
+                    "application/json": Record<string, never>;
                 };
             };
         };
@@ -6250,6 +6268,29 @@ export interface operations {
             };
         };
     };
+    apiV1ProjectsThreadsIdPinPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
     apiV1ProjectsThreadsIdProfilePut: {
         parameters: {
             query?: never;
@@ -6790,6 +6831,29 @@ export interface operations {
             };
         };
     };
+    apiV1ProjectsThreadsIdUnpinPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
     apiV1ProjectsIdGet: {
         parameters: {
             query?: never;
@@ -7165,32 +7229,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LibraryTreeResponse"];
-                };
-            };
-        };
-    };
-    apiV1ProjectsIdEventsGet: {
-        parameters: {
-            query?: {
-                /** @description Send transcript entries the way GET /projects/threads/{id}/events?clip=true reads them: long tool output and input cut and marked clipped */
-                clip?: boolean;
-            };
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Event"];
                 };
             };
         };

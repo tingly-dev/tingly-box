@@ -8,6 +8,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // threadStore is the session engine's view of the threads: it turns
@@ -46,13 +47,18 @@ var quietNotes = []string{"claude code session ", "interrupted; send a message t
 // or a lifecycle note, tagged with the subagent call it belongs to. It is nil
 // for what each role records its own way (the user's message, assistant
 // text, usage, compaction) and for the engine notes no transcript shows.
-func entryEvent(e engine.Entry) *db.ThreadEvent {
+// images stores a tool result's images (nil leaves them out); the event
+// names them in its payload.
+func entryEvent(e engine.Entry, images imageSaver) *db.ThreadEvent {
 	var ev *db.ThreadEvent
 	switch e.Kind {
 	case engine.KindToolUse:
 		ev = &db.ThreadEvent{Kind: db.EvToolUse, Content: e.Content, Payload: string(e.Payload), RequestID: e.RequestID}
 	case engine.KindToolResult:
 		ev = &db.ThreadEvent{Kind: db.EvToolResult, Content: e.Content, Payload: string(e.Payload), RequestID: e.RequestID}
+		if images != nil && len(e.Images) > 0 {
+			ev.Payload = withToolImages(ev.Payload, images(e.Images))
+		}
 	case engine.KindTask:
 		ev = &db.ThreadEvent{Kind: db.EvTask, Payload: string(e.Payload), RequestID: e.RequestID}
 	case engine.KindError:
@@ -103,10 +109,10 @@ func (s threadStore) Append(sid string, e engine.Entry) {
 		}
 		ev = &db.ThreadEvent{Kind: db.EvAssistant, Content: e.Content}
 	case e.Kind == engine.KindToolUse:
-		ev = entryEvent(e)
+		ev = entryEvent(e, nil)
 		s.watchGrantedRun(t, e)
 	case e.Kind == engine.KindToolResult:
-		ev = entryEvent(e)
+		ev = entryEvent(e, s.m.layout.imagesOf(t.ProjectID))
 		// After the result, so the note reads under it.
 		defer s.noteGrantedRun(t, e)
 	case e.Kind == engine.KindUsage:
@@ -119,20 +125,31 @@ func (s threadStore) Append(sid string, e engine.Entry) {
 	case e.Kind == engine.KindTask:
 		// Every thread keeps task events: a subagent's card reads its state
 		// from them. A project thread also gets a line when one ends.
-		s.m.addEvent(t, entryEvent(e))
+		s.m.addEvent(t, entryEvent(e, nil))
 		s.m.syncBackground(t, e)
 		if note := taskNote(e); note != "" && !session {
 			ev = &db.ThreadEvent{Kind: db.EvSystem, Content: note}
 		}
 	case e.Kind == engine.KindCompact:
 		s.m.noteCompact(t, e)
+	case e.Kind == engine.KindInputRead:
+		// Claude took up a message inserted into a running turn: it moves
+		// to here, where it was read (message_order.go).
+		if eventID, ok := s.m.unread.read(sid, e.Content); ok {
+			s.m.moveEvent(t, eventID)
+		}
+	case e.Kind == engine.KindSystem && e.Content == engine.NotSentNote:
+		// Claude took the session first; the message waits in the queue and
+		// runs after that turn by itself, so there is nothing to send again.
+	case e.Kind == engine.KindSystem && e.Content == engine.UnsolicitedTurnNote && s.m.unread.pending(sid):
+		ev = &db.ThreadEvent{Kind: db.EvSystem, Content: insertedFollowUpNote}
 	case e.Kind == engine.KindPromptSuggestion:
 		// Shown in the composer, never kept in the transcript.
 		if s.m.suggestionsOn(t) {
 			s.m.nextPrompt.set(t, e.Content)
 		}
 	default:
-		ev = entryEvent(e)
+		ev = entryEvent(e, nil)
 	}
 	if ev == nil {
 		return
@@ -209,7 +226,7 @@ func taskNote(e engine.Entry) string {
 	}
 	note := fmt.Sprintf("%s: %s", what, ev.Status)
 	if ev.Summary != "" && ev.Summary != ev.Description {
-		note += " · " + firstLine(ev.Summary, 160)
+		note += " · " + utils.FirstLine(ev.Summary, 160)
 	}
 	return note
 }

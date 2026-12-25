@@ -131,6 +131,7 @@ export const project: Dict<typeof projectEn> = {
         collapseAll: '全部折叠', expandAll: '全部展开',
         needsYouIn_one: '{{count}} 个等你处理', needsYouIn_other: '{{count}} 个等你处理',
         searchThreads: '搜索线程名称',
+        searchLinks: '按标题或编号搜索 Issue 与 PR',
         clearSearch: '清空搜索',
         noMatches: '没有匹配的线程',
         selectGroup: '全选「{{group}}」中的线程',
@@ -221,6 +222,7 @@ export const project: Dict<typeof projectEn> = {
     strip: {
         pr: 'PR', issue: 'Issue',
         title: 'Issue 与 PR',
+        threadModel: '新线程使用 {{model}}。', threadProfile: 'profile：{{profile}}', threadDefaultsOpen: '点击打开线程默认设置。', threadModelAuto: '默认', threads: '线程',
     },
     autoAnswer: {
         title: '自动回答', menuTitle: '问题带有推荐答案时', menuHint: '开启后只对之后的新问题生效，已在等待的仍由你回答。',
@@ -240,7 +242,7 @@ export const project: Dict<typeof projectEn> = {
     tree: { loading: '加载中…', emptyFolder: '空文件夹', retry: '重试', failed: '无法加载此文件夹。' },
     sentFiles: {
         sentTitle: '发送的文件',
-        title: '文件', open: '本项目发送的文件', dialogTitle: '文件', count_one: '{{count}} 个文件', count_other: '{{count}} 个文件',
+        title: '文件', dialogTitle: '文件', count_one: '{{count}} 个文件', count_other: '{{count}} 个文件',
         empty: '还没有发送过文件。', emptyHint: '线程用 send_file 发送的文件会显示在这里。', noMatch: '没有匹配的文件。',
         search: '搜索文件', allThreads: '全部线程', coordinator: '协调者',
         download: '下载', jump: '在对话中查看', notLoaded: '在对话中找不到这条消息。',
@@ -311,7 +313,7 @@ export const project: Dict<typeof projectEn> = {
         hoursUnit: '小时',
         worktree: '为每个线程使用 worktree',
         worktreeHelp: '关闭后，新线程共享仓库目录和当前分支，彼此可以看到对方的更改。已有线程保留原工作目录。',
-        title: '项目设置', tabBasic: '基本', back: '返回', groups: { project: '项目', agents: '智能体', work: '工作', runtime: '运行' }, tabDirectories: '工作目录', tabAutomation: '自动化', tabSkills: '技能', skills: { loadFailed: '无法读取技能目录。', title: '输入框里的技能', help: '输入框会列出找到的技能。项目自己的技能始终读取；另外两处可以在这里关掉。', repo: '读取仓库里的技能', repoHelp: '线程工作目录里的 .agents/skills 和 .claude/skills。', home: '读取我的全局技能', homeHelp: '你主目录里的 .agents/skills 和 .claude/skills（~/.claude/skills）。', sources: '技能从哪里读取', none: '没有可读取的位置。', off: '已关闭', count_one: '{{count}} 个技能', count_other: '{{count}} 个技能', scope: { project: '项目', repo: '仓库', user: '全局' } }, tabGithub: 'GitHub', tabMemory: '记忆', tabUsage: '用量', tabSchedule: '计划',
+        title: '项目设置', tabBasic: '基本', back: '返回', groups: { project: '项目', agents: '智能体', work: '工作', runtime: '运行' }, tabDirectories: '工作目录', tabAutomation: '自动化', tabSkills: '技能', skills: { loadFailed: '无法读取技能目录。', title: '输入框里的技能', help: '输入框会列出找到的技能。项目自己的技能始终读取；另外两处可以在这里关掉。', repo: '读取仓库里的技能', repoHelp: '线程工作目录里的 .agents/skills 和 .claude/skills。', home: '读取我的全局技能', homeHelp: '你主目录里的 .agents/skills 和 .claude/skills（~/.claude/skills）。', sources: '技能从哪里读取', none: '没有可读取的位置。', off: '已关闭', count_one: '{{count}} 个技能', count_other: '{{count}} 个技能', scope: { project: '项目', repo: '仓库', user: '全局' } }, tabGithub: 'GitHub', tabFiles: '文件', tabMemory: '记忆', tabUsage: '用量', tabSchedule: '计划',
         tabPrompt: '提示词',
         coordinatorPrompt: '协调者 system prompt',
         coordinatorPromptHelp: '替换本项目协调者的 Claude Code system prompt，不影响线程。保存后从协调者的下一个回合生效：它会重启，并继续原来的对话。内容与内置版本相同时，项目会跟随内置版本的更新。',

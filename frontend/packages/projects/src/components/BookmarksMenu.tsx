@@ -40,14 +40,15 @@ export function BookmarksMenu({ onNavigate, workdirs }: { onNavigate?: () => voi
         {scope !== null && <Dialog open onClose={close} fullScreen={phone} fullWidth maxWidth="sm" aria-labelledby="bookmarks-title">
             <DialogHeader titleId="bookmarks-title" title={[workdirs ? t('workdir.title') : '', title].filter(Boolean).join(' · ')} closeLabel={t('common.close')} onClose={close} />
             <DialogContent dividers sx={{ px: 1, height: '70vh' }}>
-                <Select size="small" value={scope} inputProps={{ 'aria-label': t('bookmarks.project') }}
-                    displayEmpty onChange={e => setScope(e.target.value)} sx={{ mx: 1, maxWidth: 'calc(100% - 16px)' }}>
-                    <MenuItem value="">{t(workdirs ? 'bookmarks.allWorkdirs' : 'bookmarks.all')}</MenuItem>
-                    {options?.map(p => <MenuItem key={p.id} value={p.id}>
-                        {[originOf(p)?.host_name, !workdirs && p.type === 'folder' && t('bookmarks.workdir'), p.name || p.path].filter(Boolean).join(' / ')}
-                    </MenuItem>)}
-                </Select>
-                <BookmarkList project={scope || undefined} workdirs={workdirs} onNavigate={() => { close(); onNavigate?.(); }} />
+                <BookmarkList project={scope || undefined} workdirs={workdirs} onNavigate={() => { close(); onNavigate?.(); }} leading={
+                    <Select size="small" value={scope} inputProps={{ 'aria-label': t('bookmarks.project') }}
+                        displayEmpty onChange={e => setScope(e.target.value)} sx={{ maxWidth: '100%' }}>
+                        <MenuItem value="">{t(workdirs ? 'bookmarks.allWorkdirs' : 'bookmarks.all')}</MenuItem>
+                        {options?.map(p => <MenuItem key={p.id} value={p.id}>
+                            {[originOf(p)?.host_name, !workdirs && p.type === 'folder' && t('bookmarks.workdir'), p.name || p.path].filter(Boolean).join(' / ')}
+                        </MenuItem>)}
+                    </Select>
+                } />
             </DialogContent>
         </Dialog>}
     </>;

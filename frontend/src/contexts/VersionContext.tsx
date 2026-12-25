@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from 'react';
-import { api } from '../services/api';
+import { api } from '@/services/api';
 
 interface VersionContextType {
     currentVersion: string;

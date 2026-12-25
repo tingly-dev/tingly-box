@@ -2,12 +2,15 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Box, ButtonBase, Divider, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { apiFetch, type Attachment } from '../client';
-import { Attach, ContentCopy, Description, Download, FileMissing, FolderOpen, MoreHoriz, OpenInNew } from './icons';
+import { Attach, ContentCopy, Description, Download, FileMissing, FolderOpen, MoreHoriz, OpenInNew, Star, StarBorder } from './icons';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import { LibraryPreview, previewKind, type PreviewFile } from './project/LibraryPreview';
+import { LibraryPreview, previewKind, type PreviewFile } from './project/library/LibraryPreview';
 import { saveFile } from '../utils/download';
 import { useNotify } from '../hooks/useNotify';
+import { useBookmarkToggle } from './MessageBookmarks';
+
+type BookmarkToggle = NonNullable<ReturnType<typeof useBookmarkToggle>>;
 
 /** A paste longer than this becomes a file instead of filling the box. */
 export const PASTE_AS_FILE_CHARS = 4000;
@@ -119,7 +122,7 @@ export interface AttachmentActions {
  * its own name, copy its name, path or caption, attach it to the next message,
  * show it in the Library. Items the surface cannot do are left out.
  */
-function AttachmentMenu({ srcOf, item, caption, open, anchor, onClose, actions }: {
+function AttachmentMenu({ srcOf, item, caption, open, anchor, onClose, actions, bookmark }: {
     srcOf: (path: string) => string;
     item: Attachment;
     caption?: string;
@@ -128,6 +131,8 @@ function AttachmentMenu({ srcOf, item, caption, open, anchor, onClose, actions }
     anchor: { el?: HTMLElement; x?: number; y?: number } | null;
     onClose: () => void;
     actions: AttachmentActions;
+    /** A sent file's bookmark (its event's), where the conversation can save one. */
+    bookmark?: BookmarkToggle;
 }) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
@@ -152,6 +157,8 @@ function AttachmentMenu({ srcOf, item, caption, open, anchor, onClose, actions }
             slotProps={{ list: { 'aria-label': t('attachments.actionsFor', { name: item.name }) } }}
         >
             {[
+                bookmark && item_('bookmark', bookmark.saved ? <Star fontSize="small" /> : <StarBorder fontSize="small" />, bookmark.label, () => void bookmark.toggle()),
+                bookmark && <Divider key="bookmark-div" />,
                 open && item_('open', <OpenInNew fontSize="small" />, t('attachments.open'), open),
                 open && item_('download', <Download fontSize="small" />, t('attachments.download'), () => void saveFile(srcOf(item.path), item.name, (m) => notify(m, 'error'))),
                 actions.attachToDraft && item_('attach', <Attach fontSize="small" />, t('attachments.attachToDraft'), () => actions.attachToDraft!(item)),
@@ -187,8 +194,9 @@ export function PreviewMenu({ srcOf, item, caption, actions, onClosePreview }: {
 }
 
 /** A sent file with its ⋯ menu: the button shows on hover or focus (always on a touch screen), right-click opens the same menu. */
-function AttachmentItem({ srcOf, item, caption, onOpen, actions }: { srcOf: (path: string) => string; item: Attachment; caption?: string; onOpen: (item: Attachment) => void; actions: AttachmentActions }) {
+function AttachmentItem({ srcOf, item, caption, onOpen, actions, event }: { srcOf: (path: string) => string; item: Attachment; caption?: string; onOpen: (item: Attachment) => void; actions: AttachmentActions; /** The event that carries a sent file: its bookmark is the file's. */ event?: string }) {
     const { t } = useTranslation('projects');
+    const bookmark = useBookmarkToggle({ target: event, file: true }) ?? undefined;
     const [anchor, setAnchor] = useState<{ el?: HTMLElement; x?: number; y?: number } | null>(null);
     const open = () => onOpen(item);
     const onContextMenu = (e: MouseEvent) => {
@@ -199,6 +207,8 @@ function AttachmentItem({ srcOf, item, caption, onOpen, actions }: { srcOf: (pat
         <Box
             component="span"
             data-attachment-path={item.path}
+            // A bookmark's jump finds a sent file by its event, also inside a row of files.
+            data-message-id={event}
             onContextMenu={onContextMenu}
             sx={{
                 position: 'relative', display: 'inline-flex', borderRadius: radius.row,
@@ -208,6 +218,14 @@ function AttachmentItem({ srcOf, item, caption, onOpen, actions }: { srcOf: (pat
             }}
         >
             <AttachmentChip srcOf={srcOf} item={item} caption={caption} onOpen={onOpen} />
+            {bookmark?.saved && (
+                <Tooltip title={t('bookmarks.fileSaved')}>
+                    <Box component="span" role="img" aria-label={t('bookmarks.fileSaved')}
+                        sx={{ position: 'absolute', top: 4, left: 4, width: 22, height: 22, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: 'background.paper', border: 1, borderColor: 'divider', color: 'text.secondary' }}>
+                        <Star sx={{ fontSize: 14 }} />
+                    </Box>
+                </Tooltip>
+            )}
             <IconButton
                 className="attachment-more"
                 size="small"
@@ -219,7 +237,7 @@ function AttachmentItem({ srcOf, item, caption, onOpen, actions }: { srcOf: (pat
             >
                 <MoreHoriz sx={{ fontSize: 16 }} />
             </IconButton>
-            <AttachmentMenu srcOf={srcOf} item={item} caption={caption} open={open} anchor={anchor} onClose={() => setAnchor(null)} actions={actions} />
+            <AttachmentMenu srcOf={srcOf} item={item} caption={caption} open={open} anchor={anchor} onClose={() => setAnchor(null)} actions={actions} bookmark={bookmark} />
         </Box>
     );
 }
@@ -283,7 +301,7 @@ export function AttachmentGallery({ owner, files, actions, children }: { owner: 
  * the kinds the library previews (Markdown included), a plain open for the
  * rest; each has a ⋯ menu for its other actions.
  */
-export function AttachmentChips({ owner, items, align = 'flex-end', captions }: { owner: AttachOwner; items: Attachment[]; align?: 'flex-start' | 'flex-end'; captions?: Record<string, string> }) {
+export function AttachmentChips({ owner, items, align = 'flex-end', captions, events }: { owner: AttachOwner; items: Attachment[]; align?: 'flex-start' | 'flex-end'; captions?: Record<string, string>; /** Sent files' events by path: each such chip can be bookmarked. */ events?: Record<string, string> }) {
     const gallery = useContext(GalleryContext);
     const actions = useContext(ActionsContext);
     const shared = useContext(CaptionsContext);
@@ -298,7 +316,7 @@ export function AttachmentChips({ owner, items, align = 'flex-end', captions }: 
     return (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, justifyContent: align, mb: 0.75 }}>
             {/* data-attachment-path (on each item): a files list's "show in conversation" finds the message by it. */}
-            {items.map((a) => <AttachmentItem key={a.path} srcOf={srcOf} item={a} caption={captions?.[a.path]} onOpen={gallery ?? setPreview} actions={actions} />)}
+            {items.map((a) => <AttachmentItem key={a.path} srcOf={srcOf} item={a} caption={captions?.[a.path]} onOpen={gallery ?? setPreview} actions={actions} event={events?.[a.path]} />)}
             {!gallery && <PreviewDialog srcOf={srcOf} files={items} file={preview} onOpen={setPreview} onClose={() => setPreview(null)} actions={actions} captions={captions} />}
         </Box>
     );

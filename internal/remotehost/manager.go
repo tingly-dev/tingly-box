@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/tingly-dev/tingly-ssh/pkg/sshclient"
 )
 
@@ -84,6 +85,10 @@ type RemoteHostStatus struct {
 	HasPassphrase bool   `json:"has_passphrase"`
 	// Projects is the local subscription list (HostConfig.Projects).
 	Projects []ProjectRef `json:"projects"`
+	// Teams is the chosen Teams (HostConfig.Teams).
+	Teams []TeamRef `json:"teams"`
+	// TeamBaseURL is where Team members reach the host (HostConfig.TeamBaseURL).
+	TeamBaseURL string `json:"team_base_url,omitempty"`
 }
 
 // TestResult is what a Test connection call found.
@@ -307,6 +312,21 @@ func (m *Manager) SetProjects(id string, refs []ProjectRef) (RemoteHostStatus, e
 	return h.status(), nil
 }
 
+// SetTeams replaces the Teams the user chose to show for a host. Like
+// SetProjects it is local state only.
+func (m *Manager) SetTeams(id string, refs []TeamRef) (RemoteHostStatus, error) {
+	h, ok := m.get(id)
+	if !ok {
+		return RemoteHostStatus{}, ErrNotFound
+	}
+	refs = NormalizeTeamRefs(refs)
+	h.mu.Lock()
+	h.cfg.Teams = refs
+	h.mu.Unlock()
+	m.broadcast()
+	return h.status(), nil
+}
+
 // Connect starts a host now.
 func (m *Manager) Connect(id string) (RemoteHostStatus, error) {
 	h, ok := m.get(id)
@@ -367,7 +387,7 @@ func (m *Manager) Test(ctx context.Context, cfg HostConfig, sec Secret) (RemoteH
 	defer client.Disconnect()
 	defer httpc.CloseIdleConnections()
 	count, err := remoteProjectCount(ctx, httpc, cfg, sec.Token)
-	if err != nil {
+	if err != nil && !(errors.Is(err, ErrProjectsOff) && remoteHasTeams(ctx, httpc, cfg, sec.Token)) {
 		res.State, res.Error = classify(err, nil)
 		return res, nil
 	}
@@ -481,6 +501,8 @@ func (h *host) status() RemoteHostStatus {
 		HasPassword:        sec.Password != "",
 		HasPassphrase:      sec.KeyPassphrase != "",
 		Projects:           append([]ProjectRef{}, h.cfg.Projects...),
+		Teams:              append([]TeamRef{}, h.cfg.Teams...),
+		TeamBaseURL:        h.cfg.TeamBaseURL,
 	}
 }
 
@@ -736,6 +758,30 @@ func CopyResponse(w http.ResponseWriter, resp *http.Response) error {
 	return err
 }
 
+// DialProjectEvents is passive: use the open tunnel and the remote token,
+// never the browser's credentials. Don't recursively aggregate other hosts.
+func (m *Manager) DialProjectEvents(ctx context.Context, id string) (*websocket.Conn, error) {
+	h, ok := m.get(id)
+	if !ok {
+		return nil, ErrNotFound
+	}
+	h.mu.RLock()
+	client, cfg, online := h.httpc, h.cfg, !h.closed && h.state == StateOnline
+	h.mu.RUnlock()
+	if !online || client == nil {
+		return nil, ErrNotOnline
+	}
+	headers := make(http.Header)
+	if token := m.secrets.Get(id).Token; token != "" {
+		headers.Set("Authorization", "Bearer "+token)
+	}
+	dial, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	conn, _, err := websocket.Dial(dial, cfg.BaseURL()+"/api/v1/projects/events?local=true",
+		&websocket.DialOptions{HTTPClient: client, HTTPHeader: headers})
+	return conn, err
+}
+
 // RoundTrip sends one request to a host's tingly-box at remotePath (its own
 // `/api/v1/…` path) with the remote token, and returns the response for the
 // caller to read and close. Only the request headers the Projects API reads
@@ -859,7 +905,7 @@ func dial(ctx context.Context, cfg HostConfig, sec Secret, onLost func(*sshclien
 		transport.CloseIdleConnections()
 		return nil, nil, "", key, resolved, err
 	}
-	if _, err := remoteProjectCount(ctx, httpc, cfg, sec.Token); err != nil {
+	if _, err := remoteProjectCount(ctx, httpc, cfg, sec.Token); err != nil && !(errors.Is(err, ErrProjectsOff) && remoteHasTeams(ctx, httpc, cfg, sec.Token)) {
 		client.Disconnect()
 		transport.CloseIdleConnections()
 		return nil, nil, "", key, resolved, err
@@ -1068,6 +1114,27 @@ func remoteProjectCount(ctx context.Context, httpc *http.Client, cfg HostConfig,
 		return 0, err
 	}
 	return len(body.Projects), nil
+}
+
+// remoteHasTeams reports whether the host serves the Team API
+// (.design/team-remote-hosts.md), so a host with Projects off is still
+// usable for its Teams.
+func remoteHasTeams(ctx context.Context, httpc *http.Client, cfg HostConfig, token string) bool {
+	hctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(hctx, http.MethodGet, cfg.BaseURL()+"/api/v2/teams", nil)
+	if err != nil {
+		return false
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := httpc.Do(req)
+	if err != nil {
+		return false
+	}
+	resp.Body.Close()
+	return resp.StatusCode == http.StatusOK && strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json")
 }
 
 func classify(err error, key *hostKeyState) (State, string) {

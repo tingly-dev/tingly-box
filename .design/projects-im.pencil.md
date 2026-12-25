@@ -328,7 +328,7 @@ that bot's chats: where each is bound, and Bind / Move. The sidebar has one IM e
 comes from the package's own IM row (`ProjectsSidebar` `imRow`). `paths.im` is `/bots/overview`, so every
 "manage chats" link (home strip, project header) lands there, and `/projects/im` redirects there.
 The chats table is Projects' `BotChats` under one `BotChatsProvider`, exported from `@tingly/projects`. The bot page loads
-it through a lazy layer (`pages/bots/BotChatsLayer.tsx`), and only while the Workspace is on, so the package stays out
+it through a lazy layer (`features/bots/BotChatsLayer.tsx`), and only while the Workspace is on, so the package stays out
 of the bot page's chunk otherwise. With the Workspace off the cards show the bot alone. Standalone Projects keeps
 `ImSettingsPage`, which is built from the same `BotChats`.
 

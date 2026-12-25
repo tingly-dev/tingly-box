@@ -30,6 +30,53 @@ type HostConfig struct {
 	// touched and nothing is mirrored; Name is the last one the remote
 	// reported, so a row can still render while the host is offline.
 	Projects []ProjectRef `json:"projects,omitempty"`
+	// Teams is the same kind of list for the host's Teams
+	// (.design/team-remote-hosts.md G4): which of them appear in this box's
+	// Team section. Local state; the remote is not written.
+	Teams []TeamRef `json:"teams,omitempty"`
+	// TeamBaseURL is the address Team members use to reach this host's
+	// model API (its /tingly/team). Optional: this box only knows the
+	// host's loopback endpoint, which members cannot use.
+	TeamBaseURL string `json:"team_base_url,omitempty"`
+}
+
+// TeamRef is one chosen remote Team: its id on the host, and the name and
+// slug the host last reported, so a row renders while the host is offline.
+type TeamRef struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Slug      string `json:"slug"`
+	IsDefault bool   `json:"is_default,omitempty"`
+}
+
+// MaxTeamRefs bounds one host's chosen Teams.
+const MaxTeamRefs = 100
+
+// NormalizeTeamRefs trims, drops empty ids, keeps the first of a duplicated
+// id and caps the list.
+func NormalizeTeamRefs(refs []TeamRef) []TeamRef {
+	out := make([]TeamRef, 0, len(refs))
+	seen := make(map[string]struct{}, len(refs))
+	for _, ref := range refs {
+		ref.ID = strings.TrimSpace(ref.ID)
+		if ref.ID == "" {
+			continue
+		}
+		if _, dup := seen[ref.ID]; dup {
+			continue
+		}
+		seen[ref.ID] = struct{}{}
+		ref.Name = strings.TrimSpace(ref.Name)
+		ref.Slug = strings.TrimSpace(ref.Slug)
+		if ref.Name == "" {
+			ref.Name = ref.ID
+		}
+		out = append(out, ref)
+		if len(out) == MaxTeamRefs {
+			break
+		}
+	}
+	return out
 }
 
 // ProjectRef is one chosen remote project. Type is "project" or "folder";

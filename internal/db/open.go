@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"gorm.io/driver/sqlite"
+	"github.com/tingly-dev/puresqlite/gorm/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
@@ -18,11 +18,10 @@ import (
 const defaultBusyTimeoutMs = 5000
 
 // OpenSQLite opens a GORM handle on dbPath with the canonical options for
-// tingly's SQLite databases — WAL journaling (which also forces
-// synchronous=NORMAL in mattn/go-sqlite3), foreign keys on, and a busy
-// timeout so concurrent connections back off instead of failing with
-// SQLITE_BUSY — creating the parent directory first. A busyTimeoutMs of 0
-// takes the default.
+// tingly's SQLite databases — WAL journaling (synchronous=NORMAL by default
+// under both drivers), foreign keys on, and a busy timeout so concurrent
+// connections back off instead of failing with SQLITE_BUSY — creating the
+// parent directory first. A busyTimeoutMs of 0 takes the default.
 //
 // Transactions begin as writers (_txlock=immediate). A deferred transaction
 // that reads and then writes cannot be upgraded once another connection has
@@ -33,25 +32,49 @@ const defaultBusyTimeoutMs = 5000
 // as a writer makes them queue instead (busy_test.go). Projects' database does
 // the same.
 //
-// This is the only place the option set is spelled out. It is exported for
-// databases outside this package that are nonetheless tingly's own (the
-// guardrails credential store); everything on tingly.db should go through
-// StoreManager instead.
+// The option set is spelled out once, in SQLiteDSN. Everything on tingly.db
+// should go through StoreManager, which opens it here; OpenSQLite is exported
+// for tingly's own files that StoreManager does not hold.
 func OpenSQLite(dbPath string, busyTimeoutMs int) (*gorm.DB, error) {
-	if busyTimeoutMs <= 0 {
-		busyTimeoutMs = defaultBusyTimeoutMs
-	}
 	if err := os.MkdirAll(filepath.Dir(dbPath), 0700); err != nil {
 		return nil, fmt.Errorf("failed to create db directory: %w", err)
 	}
-	dsn := fmt.Sprintf("%s?_busy_timeout=%d&_journal_mode=WAL&_foreign_keys=1&_txlock=immediate", dbPath, busyTimeoutMs)
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
+	db, err := gorm.Open(sqlite.Open(SQLiteDSN(dbPath, busyTimeoutMs)), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database %s: %w", dbPath, err)
 	}
 	return db, nil
+}
+
+// SQLiteDSN returns the DSN for one of tingly's own SQLite files: WAL,
+// foreign keys on, a busy timeout of busyTimeoutMs (0 takes the default) and
+// transactions that begin as writers. It uses the mattn/go-sqlite3 parameter
+// syntax, which puresqlite also accepts (autodriver picks one or the other by
+// cgo; open_test.go passes under both).
+//
+// OpenSQLite uses it, and so must anything that opens tingly's files through
+// database/sql, so the option set cannot drift. Projects' database lives in a
+// separate module that cannot import this one; projects/internal/db.Open
+// spells out the same set and a test there pins it (.design/sqlite-open.md).
+func SQLiteDSN(dbPath string, busyTimeoutMs int) string {
+	if busyTimeoutMs <= 0 {
+		busyTimeoutMs = defaultBusyTimeoutMs
+	}
+	return fmt.Sprintf("%s?_busy_timeout=%d&_journal_mode=WAL&_foreign_keys=1&_txlock=immediate", dbPath, busyTimeoutMs)
+}
+
+// ExternalSQLiteDSN returns the DSN for a SQLite file another program owns and
+// may be writing at the same time (Codex's state database). It keeps
+// SQLiteDSN's busy timeout, WAL and writer-first transactions, so a
+// read-then-write transaction waits for the owner (up to the 5 s busy
+// timeout, the same as before this DSN was shared) instead of failing at once
+// with "database is locked". Foreign-key enforcement stays at SQLite's default
+// (off): the schema and its integrity rules belong to the owner, and turning
+// enforcement on for its file would be a behaviour change we have no say in.
+func ExternalSQLiteDSN(dbPath string) string {
+	return fmt.Sprintf("%s?_busy_timeout=%d&_journal_mode=WAL&_txlock=immediate", dbPath, defaultBusyTimeoutMs)
 }
 
 // openTinglyDB opens the shared tingly.db under baseDir for the standalone

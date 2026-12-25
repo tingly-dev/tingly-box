@@ -30,7 +30,7 @@
 - 字段：每个线程一行 `Thread.Seq`，`projects/internal/db/models.go:197-198` 写明“从 1 编号、永不复用；0 是主线程”。
 - 分配：`Store.CreateThread` 在事务里算 `COALESCE(MAX(seq),0)+1` 赋给新线程（`projects/internal/db/projects.go:284-296`）；主线程（`AgentLLM`）不分配，保持 0。
 - 迁移：老库在 `projects/internal/db/migrate.go:313-339` 按 `created_at,rowid` 给每个项目补号，已有号不覆盖。
-- 展示 / 引用：Web 用 `ThreadNumber` / `NumberedTitle` 显示 `#{seq}`（`frontend/packages/projects/src/components/project/threadStatus.tsx:97-104`）；IM 的 `#N`、`/session N` 用 `threadBySeq` 按 `Seq` 查（`projects/internal/project/address.go:39-50`）；协调者用 `threadName`（`#N + id 前缀`）命名、`findThread` 解析（`projects/internal/project/coordinator.go:648-677`）；决策卡、GitHub 事件也带 `seq`（`projects/internal/project/decision.go:225`、`links_events.go:322`）。
+- 展示 / 引用：Web 用 `ThreadNumber` / `NumberedTitle` 显示 `#{seq}`（`frontend/packages/projects/src/components/project/threads/threadStatus.tsx:97-104`）；IM 的 `#N`、`/session N` 用 `threadBySeq` 按 `Seq` 查（`projects/internal/project/address.go:39-50`）；协调者用 `threadName`（`#N + id 前缀`）命名、`findThread` 解析（`projects/internal/project/coordinator.go:648-677`）；决策卡、GitHub 事件也带 `seq`（`projects/internal/project/decision.go:225`、`links_events.go:322`）。
 - 在 resolve / archive / reopen / rename 时**不写 `Seq`**：`Resolve`（`threads.go:1737`）、`ArchiveSession`（`threads.go:1792`）、`RestoreSession`（`threads.go:1813`）、`Reopen`（`threads.go:1836`）都只改状态 / 时间戳。编号在生命周期内稳定，这一点是对的。
 
 所以 `#N` 的语义是**项目内创建序号**，不是行 id、也不是列表位置。这个语义要保留。
@@ -46,7 +46,7 @@
 | D5 | 文件夹会话列表（侧栏） | 先“需要你”，再 “working”，resolved 最后，然后 `updated_at` 倒序 | `frontend/packages/projects/src/components/NavTree.tsx:29-31` | 是（组内与组间都可能动） |
 | D6 | “需要你”聚合列表 | waiting 优先，然后 `updated_at` 倒序 | `frontend/packages/projects/src/hooks/useNeedsYou.ts:24-25` | 是 |
 | D7 | IM `/session` 列表 | 先 waiting/failed，再 working，最后 `Seq` 升序 | `projects/internal/project/address.go:158-215`（排序在 186-193） | 组内稳定（按 `Seq`），组间按状态变 |
-| D8 | Overview 列表 / 看板的渲染 | 直接按传入数组顺序分组渲染，不再排序；组内顺序 = 后端 `updated_at DESC` | `frontend/packages/projects/src/components/workspace/ThreadsView.tsx:129-138`、`StatusColumns.tsx:55`、`OverviewPane.tsx:67` | 继承 D1 |
+| D8 | Overview 列表 / 看板的渲染 | 直接按传入数组顺序分组渲染，不再排序；组内顺序 = 后端 `updated_at DESC` | `frontend/packages/projects/src/components/project/threads/ThreadsView.tsx:129-138`、`StatusColumns.tsx:55`、`OverviewPane.tsx:67` | 继承 D1 |
 | D9 | 实时事件 vs 重新加载 | 实时 `thread` 事件用 `upsert` **原地替换**或尾部追加，不重排；`load()` 用后端顺序整体替换 | `frontend/packages/projects/src/pages/ProjectPage.tsx:47-60,137,187` | **隐性问题**：一次会话内列表“粘住”不动，但刷新 / 重进项目时按新 `updated_at` 重排——用户会看到“刚才顺序变了” |
 | D10 | 前端置顶（pin） | 每浏览器 `localStorage`、**仅看板视图**、新 pin 在前，形成一个 `pinned` 伪分组 | `frontend/packages/projects/src/hooks/usePinnedThreads.ts` | 只影响本机看板；列表视图没有，跨端不一致 |
 | D11 | 搜索 / 筛选 | 后端先过滤再按原顺序返回；前端不过滤 | `projects/internal/db/projects.go:14-29`；`frontend/packages/projects/src/pages/ProjectsPage.tsx:40-54` | 过滤本身不重排；但底层是 D1/D3，过滤结果仍会跳 |
@@ -379,6 +379,8 @@ IM 侧（`threadByRef`：`/session N`、`/stop #N`；`parseMention` + `threadByS
 ## 9. 项目的星标与暂停（2026-12-09 落地，用户决定）
 
 - **一个星标**：侧栏项目行的星标（原来的本机 pin，`useProjectPins`，`localStorage`）已删除，现在和项目页右上角的星标是同一个字段 `starred`（`PATCH /projects/{id}`），跨设备一致。行上先乐观移动，保存失败就退回并提示。加了星标的行，前面的图标换成星标；行尾的星标按钮始终是悬停/聚焦才出现（用户 2026-12-09 定）。旧的 `projects.pins.v1` 不迁移，直接忽略。
+- **IM `/project` 列表**（`remote/chat.projectListText`）：星标项目的名字后带 ` ⭐`，当前会话所在项目仍是 ` ✓`，两者都有时是 `Name ⭐ ✓`。列表顺序不变——IM 的编号是 `/project N` 的依据，所以只标星、不重排（`ListProjects` 仍是创建序）。`Starred` 经 `agent.ProjectChoice` 从 `App.Projects()` 传过来。
+- **线程置顶也在后台**（2026-12-16）：Overview 里线程的星（pin）从本机 `localStorage`（`overview.pinned.<scope>`）改为 `threads.pinned_at`，跨设备一致；`POST /projects/threads/{id}/pin`、`/unpin`（旧 `/threads/…` 路径按 #3235 只保留一个版本）幂等，走 `SetThreadPinned`，是元数据编辑（不 bump `updated_at`），`pinned_at` 对 GORM 只读，其他保存覆盖不到它。置顶段仍按“最新置顶在前”。前端 `useThreadPins` 先动手再保存，失败回退并提示；旧的 `overview.pinned.<scope>` 在页面首次拿到线程时一次性补发（只加不减，多个浏览器只会各加各的），随后删除该键。IM `/session` 列表在置顶会话的名字后加 ` ⭐`，顺序不变（编号仍是 `/session N` 的依据）。
 - **顺序**（前端，`utils/projectOrder.ts`）：星标在前、暂停在最后（星标且暂停的排在暂停组的最前面），组内保持服务端顺序（稳定排序）。侧栏（`useProjectList`）和项目列表页（`ProjectsPage`）用的是同一个函数。工作区首页的"最近"卡片仍然按 `updated_at` 排，它回答的是"我刚才在哪"。
 
 ---

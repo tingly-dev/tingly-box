@@ -12,7 +12,6 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/server/module/statusline"
-	"github.com/tingly-dev/tingly-box/internal/tbclient"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -38,11 +37,9 @@ type ClaudeCodeModelsResponse struct {
 	Data    ClaudeCodeModelsData `json:"data"`
 }
 
-// ClaudeCodeModelsData: Unified means every tier requests one model, so Tiers
-// holds just the default and the model can only change through the rules.
+// ClaudeCodeModelsData lists the default tier alone when all tiers use the same model.
 type ClaudeCodeModelsData struct {
-	Unified bool                  `json:"unified"`
-	Tiers   []ClaudeCodeModelTier `json:"tiers"`
+	Tiers []ClaudeCodeModelTier `json:"tiers"`
 }
 
 // ClaudeCodeModelTier is one model Claude Code can be asked for: the alias
@@ -89,7 +86,7 @@ func (h *Handler) ClaudeCodeModels(ctx context.Context, profileID string) (Claud
 	scenario := string(typ.ScenarioClaudeCode)
 	env := map[string]string{}
 	if profileID == "" {
-		list, err := tbclient.NewTBClient(h.config).GetClaudeCodeEnv(ctx)
+		list, err := agent.ClaudeCodeDefaultEnv(h.config)
 		if err != nil {
 			return ClaudeCodeModelsData{}, err
 		}
@@ -108,8 +105,8 @@ func (h *Handler) ClaudeCodeModels(ctx context.Context, profileID string) (Claud
 	}
 
 	tiers := agent.ClaudeCodeTiersFromEnv(env)
-	data := ClaudeCodeModelsData{Unified: tiers.Unified, Tiers: make([]ClaudeCodeModelTier, 0, len(tiers.Tiers))}
-	for _, t := range tiers.Tiers {
+	data := ClaudeCodeModelsData{Tiers: make([]ClaudeCodeModelTier, 0, len(tiers))}
+	for _, t := range tiers {
 		tier := ClaudeCodeModelTier{Alias: t.Alias, Model: t.Model}
 		if h.routes != nil && t.Model != "" {
 			if route := h.routes.PreviewRoute(scenario, t.Model); route != nil {
@@ -180,7 +177,7 @@ func (h *Handler) ClaudeCodeRoute(ctx context.Context, profileID, tier, model st
 	resp := ClaudeCodeRouteResponse{Scenario: string(typ.ScenarioClaudeCode), Quota: []RouteQuotaSegment{}}
 	var env map[string]string
 	if profileID == "" {
-		if list, err := tbclient.NewTBClient(h.config).GetClaudeCodeEnv(ctx); err == nil {
+		if list, err := agent.ClaudeCodeDefaultEnv(h.config); err == nil {
 			env = envMap(list)
 		}
 	} else if profile, ok := h.config.GetProfile(typ.ScenarioClaudeCode, profileID); ok {
@@ -192,7 +189,7 @@ func (h *Handler) ClaudeCodeRoute(ctx context.Context, profileID, tier, model st
 		return resp, ErrProfileNotFound
 	}
 	if env != nil {
-		tiers := agent.ClaudeCodeTiersFromEnv(env).Tiers
+		tiers := agent.ClaudeCodeTiersFromEnv(env)
 		for _, t := range tiers {
 			if t.Alias == tier {
 				resp.RequestedModel = t.Model

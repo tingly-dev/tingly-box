@@ -3,6 +3,12 @@
 > Audience: contributors touching the remote-control bot (@cc execution) or
 > Claude Code profiles. Records how a bot's @cc branch is pointed at a Claude
 > Code profile and how remote execution reuses the profile launch logic.
+>
+> **Status:** §2 describes the retired `@cc` executor. Since #2192 every IM chat
+> runs as a Projects thread, and the profile reaches Claude Code through
+> Projects' `Host.LaunchEnv` (`internal/server/module/projects/launch.go`):
+> a profile's materialized settings file, or the default env from
+> `agent.ResolveAgentConfig`. See remote-into-projects.md.
 
 ---
 
@@ -37,7 +43,8 @@ one profile.
    `BotSetting.CCProfileID()` — a profile switch in the web UI applies from
    the chat's next message, no bot restart needed.
 2. If a profile is selected, calls
-   `TBClient.GetClaudeCodeSettingsPathForProfile(ctx, profileID)`, which
+   the profile settings materializer (then `TBClient.GetClaudeCodeSettingsPathForProfile`;
+   today `agent.MaterializeAgentConfig` via `Host.LaunchEnv`), which
    ensures the profile's settings.json via
    `agent.MaterializeCCProfileSettings(...)` — the same on-disk artifact and
    resolution `tingly-box profile <id>` produces (`launchClaudeCode`; the
@@ -50,7 +57,8 @@ one profile.
    `agentboot/claude`'s CLI builder turns into a `--settings <path>` flag —
    the same mechanism the local launch uses.
 3. With no profile selected (or if materialization fails), falls back to
-   `TBClient.GetClaudeCodeEnv(ctx)` → `ExecutionOptions.Env` (the main
+   the main scenario's env (then `TBClient.GetClaudeCodeEnv`, today
+   `agent.ClaudeCodeDefaultEnv`) → `ExecutionOptions.Env` (the main
    scenario's routing, injected as process env vars).
 4. If the selected profile can no longer be resolved (e.g. deleted after
    selection), the executor warns in-chat and runs that message against the

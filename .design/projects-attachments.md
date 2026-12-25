@@ -156,8 +156,9 @@ download's, else the bytes'; the allowed types and size limits
 (`AllowedMIMETypes`, 25 MB images / 50 MB documents) are checked against
 announced sizes and against the bytes read. A downloader that must hold a
 file whole (to decrypt it) reads at most `core.MaxInboundMedia` (64 MB) via
-`core.FetchBounded`; Feishu's SDK still buffers a resource before returning it. Any failure is told to the chat
-and nothing is delivered. The name rules (`remote/chat/file_name.go`):
+`core.FetchBounded`; Feishu's SDK still buffers a resource before returning it. A file that
+fails is told to the chat and noted in the message in its place (see below); the
+rest of the message is still delivered. The name rules (`remote/chat/file_name.go`):
 
 1. the name the platform's message carried (`MediaAttachment.Filename`);
 2. else the download's `Content-Disposition` filename;
@@ -187,6 +188,33 @@ each adapter uses it for the upload (DingTalk multipart name and `sampleFile`
 | Slack | `file.name` | `DownloadMedia` fetches `url_private` with the bot token; a comment sent with files is their caption | not supported (URL placeholder) |
 | Discord | `attachment.filename` | yes (public CDN link); text sent with files is their caption | not supported (URL placeholder) |
 | WhatsApp | document: `filename`; image: none, so generated | images and documents: `DownloadMedia` trades the media id for its URL (Graph API, bearer token); other types arrive as unsupported instead of being dropped | not changed |
+
+## A chat's message and its files are one delivery
+
+Decision (2026-12): a chat's text and the files sent with it reach the session
+as one message, after every file has been downloaded and stored, the way the
+web composer uploads its files before sending. Before this, a text (nothing to
+download) reached the session first and each file followed as its own message,
+because most platforms deliver "text with files" as several events (WeChat:
+every image and the text are separate messages; Telegram: one update per album
+photo, the caption on the first; Feishu / DingTalk: each file its own message
+beside the text or post) and imbot hands each event to the handler on its own
+goroutine. A failed download dropped the whole message.
+
+`remote/chat/inbound_batch.go` gathers the ordinary messages of one sender in
+one chat (commands are not gathered): each file starts downloading when it
+arrives; a batch closes after a quiet window, 1 s after a text (files sent
+right after it) or 3 s after a file (clients upload each file of a multi-file
+send before sending it), never held open by arrivals more than 15 s; then it
+waits for its downloads and goes once — texts in order, every file attached
+(at most 20, Projects' `MaxAttachments`), and for a file that could not be taken
+a `[Attachment "name" was not received: reason]` line instead of silence. A batch
+in which nothing was taken sends nothing (the chat was already told). Batches
+are per sender and chat, so waiting never holds up another chat, and one chat's
+batches are delivered in the order they closed. The cost is up to 1 s of added
+latency on a plain text; answers to a pending question are claimed before the
+consumer and are not delayed. Projects stores the files with the same
+`Layout.SaveAttachment` the composer's upload uses.
 
 ## What the model gets
 

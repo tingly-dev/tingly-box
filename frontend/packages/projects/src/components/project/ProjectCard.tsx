@@ -9,7 +9,7 @@ import { timeAgo } from '../../utils/format';
 import { setProjectStarred } from '../../hooks/projectListStore';
 import { useNotify } from '../../hooks/useNotify';
 import { Branch, Pause, Settings, Star, StarBorder } from '../icons';
-import { ThreadStateMark } from './threadStatus';
+import { ThreadStateMark } from './threads/threadStatus';
 
 /** The card's corner buttons: quiet until hovered, like the sidebar's row star. */
 const CORNER_BUTTON_SX = { color: 'text.secondary', '&:hover': { color: 'primary.main' }, '& svg': { fontSize: 16 } } as const;

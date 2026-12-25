@@ -13,7 +13,6 @@ import (
 
 	"github.com/tingly-dev/tingly-box/ai/quota"
 	"github.com/tingly-dev/tingly-box/internal/app"
-	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 	"github.com/tingly-dev/tingly-box/internal/usecase"
 )
@@ -195,16 +194,16 @@ func findProvider(appManager *app.AppManager, nameOrUUID string) (*typ.Provider,
 
 // createQuotaManager creates a quota manager for CLI use
 func createQuotaManager(appManager *app.AppManager) (*quota.Manager, error) {
-	// Create quota store
-	config := appManager.AppConfig()
-	store, err := quota.NewGormStore(constant.GetDBFile(config.ConfigDir()), logrus.StandardLogger())
-	if err != nil {
-		return nil, fmt.Errorf("failed to create quota store: %w", err)
+	// The quota store is the StoreManager's, on the tingly.db the app
+	// config already opened.
+	cfg := appManager.GetGlobalConfig()
+	if cfg == nil || cfg.StoreManager() == nil || cfg.StoreManager().Quota() == nil {
+		return nil, errors.New("quota requires an initialized store manager")
 	}
 
 	// Create quota manager with default config
 	qConfig := quota.DefaultConfig()
-	qm := quota.NewManager(qConfig, store, appManager.GetGlobalConfig(), logrus.StandardLogger())
+	qm := quota.NewManager(qConfig, cfg.StoreManager().Quota(), cfg, logrus.StandardLogger())
 
 	// Register all built-in fetchers
 	fetcher.RegisterAll(qm, logrus.StandardLogger())

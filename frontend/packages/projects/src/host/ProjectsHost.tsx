@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, type ReactNode } from 'react';
 import { setApiFetch, type ProjectSummary, type Thread, type ThreadEvent } from '../client';
 import { HostNotifyProvider, type Notify } from '../hooks/useNotify';
 import { setAllEventsSource, setProjectListSource } from '../hooks/projectListStore';
+import type { EventSourceOptions } from '../client/sharedEvents';
 import type { ProjectEvent } from '../hooks/useProjectEvents';
 import { setDownloadHost, type DownloadHost } from '../utils/download';
 
@@ -12,11 +13,11 @@ import { setDownloadHost, type DownloadHost } from '../utils/download';
  */
 export interface ProjectsHost {
     /**
-     * fetch with the host's authentication. Every Projects request goes
-     * through it, including the event stream and library downloads.
+     * fetch with the host's authentication. Includes library downloads.
      * Defaults to the browser's fetch.
      */
     fetch?: typeof fetch;
+    eventOptions?: () => Promise<EventSourceOptions>;
     /**
      * How files are saved (utils/download). A host whose `fetch` adds an
      * Authorization header gives `link`, a URL the browser can follow
@@ -37,7 +38,7 @@ export interface ProjectsHost {
      * Joins the host's all-projects event stream (`/api/v1/projects/events`),
      * when it keeps one open anyway (Tingly Box's nav reads it on every
      * page): the pages share that connection instead of opening their own.
-     * onReopen runs after each reconnect. Returns the leave function. Without
+     * onReopen runs on first ready and reconnect. Returns the leave function. Without
      * it the pages open the stream themselves.
      */
     allEvents?: (onEvent: (ev: ProjectEvent) => void, onReopen: () => void) => () => void;

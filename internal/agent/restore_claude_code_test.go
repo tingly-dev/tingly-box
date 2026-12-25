@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
+	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 )
 
 func claudeSettingsPath(t *testing.T) string {
@@ -44,10 +44,10 @@ func writeClaudeFilesTwice(t *testing.T, first, second string) {
 	if err := json.Unmarshal([]byte(second), &doc); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := serverconfig.ApplyClaudeSettingsFromEnv(doc.Env); err != nil {
+	if _, err := ApplyClaudeSettingsFromEnv(doc.Env); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := serverconfig.ApplyClaudeOnboarding(map[string]interface{}{"hasCompletedOnboarding": true}); err != nil {
+	if _, err := ApplyClaudeOnboarding(map[string]interface{}{"hasCompletedOnboarding": true}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -57,7 +57,7 @@ func TestRestoreAgent_ClaudeCode_NoBackupFails(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 
-	result, err := RestoreAgent(AgentTypeClaudeCode)
+	result, err := RestoreAgent(aiagent.AgentTypeClaudeCode)
 	if err != nil {
 		t.Fatalf("Restore returned error: %v", err)
 	}
@@ -76,7 +76,7 @@ func TestRestoreAgent_ClaudeCode_AfterTwoApplies(t *testing.T) {
 
 	writeClaudeFilesTwice(t, `{"env":{"ANTHROPIC_AUTH_TOKEN":"key-1"}}`, `{"env":{"ANTHROPIC_AUTH_TOKEN":"key-2"}}`)
 
-	result, err := RestoreAgent(AgentTypeClaudeCode)
+	result, err := RestoreAgent(aiagent.AgentTypeClaudeCode)
 	if err != nil {
 		t.Fatalf("Restore returned error: %v", err)
 	}

@@ -48,13 +48,30 @@ func sendStoreError(c *gin.Context, err error) {
 	apierr.Send(c, status, err, errType)
 }
 
+// KeyID is how the control API names a key: its row id, not its string.
+func KeyID(r *db.APITokenRecord) string { return strconv.FormatUint(uint64(r.ID), 10) }
+
+// KeyHint shows a key's start and end, never enough to use it: the prefix up
+// to the last dash in its first ten characters (or three), "…", the last four.
+func KeyHint(v string) string {
+	if len(v) < 12 {
+		return "…" // too short to show any of it
+	}
+	prefix := v[:3]
+	if i := strings.LastIndex(v[:min(len(v)-8, 10)], "-"); i > 0 {
+		prefix = v[:i+1]
+	}
+	return prefix + "…" + v[len(v)-4:]
+}
+
 func recordToInfo(r *db.APITokenRecord) APITokenInfo {
 	permissions := make([]string, len(r.Permissions))
 	for i, permission := range r.Permissions {
 		permissions[i] = string(permission)
 	}
 	return APITokenInfo{
-		TokenID:     r.TokenID,
+		KeyID:       KeyID(r),
+		Hint:        KeyHint(r.TokenID),
 		UserID:      r.UserID,
 		TeamID:      r.TeamID,
 		DisplayName: r.DisplayName,
@@ -106,7 +123,7 @@ func (h *Handler) Create(c *gin.Context) {
 
 	c.JSON(http.StatusCreated, TokenCreateResponse{
 		Token:       tokenString,
-		TokenID:     record.TokenID,
+		KeyID:       KeyID(record),
 		UserID:      record.UserID,
 		TeamID:      record.TeamID,
 		DisplayName: record.DisplayName,
@@ -278,7 +295,7 @@ func (h *Handler) Regenerate(c *gin.Context) {
 
 	c.JSON(http.StatusOK, TokenCreateResponse{
 		Token:       newTokenString,
-		TokenID:     record.TokenID,
+		KeyID:       KeyID(record),
 		UserID:      record.UserID,
 		TeamID:      record.TeamID,
 		DisplayName: record.DisplayName,

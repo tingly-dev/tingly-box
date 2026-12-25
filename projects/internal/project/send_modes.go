@@ -8,6 +8,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // SendMode is how a user's message meets a turn that is already running
@@ -140,7 +141,12 @@ func (m *Threads) InsertQueued(threadID, eventID string) (*db.Thread, bool, erro
 		return nil, false, ErrNotQueued
 	}
 	m.saveQueue(threadID)
-	if err := m.engine.Inject(sid, m.threadPrompt(q, p, t)); err != nil {
+	prompt := m.threadPrompt(q, p, t)
+	ev := &db.ThreadEvent{Kind: db.EvUser, Content: q.text, Payload: messagePayload(q.atts, true)}
+	ev.ID = m.store.NewEventID()
+	m.unread.add(sid, ev.ID, prompt)
+	if err := m.engine.Inject(sid, prompt); err != nil {
+		m.unread.forget(sid, ev.ID)
 		// Nothing was read: hold it again so it is not lost, and let next()
 		// send it now if the turn ended under us.
 		m.requeueHeld(threadID, q)
@@ -160,9 +166,8 @@ func (m *Threads) InsertQueued(threadID, eventID string) (*db.Thread, bool, erro
 	// normal insert does.
 	m.setChip(t, eventID, "sent")
 	m.noteQuotes(threadID, q)
-	ev := &db.ThreadEvent{Kind: db.EvUser, Content: q.text, Payload: messagePayload(q.atts, true)}
 	q.src.stamp(ev)
-	m.addEvent(t, ev)
+	m.addEventAs(t, ev)
 	return t, true, nil
 }
 
@@ -289,7 +294,12 @@ func (m *Threads) inject(threadID string, q queued) bool {
 	}
 	prompt := m.threadPrompt(q, p, t)
 	sid := m.sessionOf(threadID)
+	// Remembered before the write: Claude may take it up at once.
+	ev := &db.ThreadEvent{Kind: db.EvUser, Content: q.text, Payload: messagePayload(q.atts, true)}
+	ev.ID = m.store.NewEventID()
+	m.unread.add(sid, ev.ID, prompt)
 	if err := m.engine.Inject(sid, prompt); err != nil {
+		m.unread.forget(sid, ev.ID)
 		switch {
 		case !errors.Is(err, engine.ErrNotInjectable):
 			m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: "could not add the message to the running turn: " + err.Error()})
@@ -301,9 +311,8 @@ func (m *Threads) inject(threadID string, q queued) bool {
 		return false
 	}
 	m.noteQuotes(threadID, q)
-	ev := &db.ThreadEvent{Kind: db.EvUser, Content: q.text, Payload: messagePayload(q.atts, true)}
 	q.src.stamp(ev)
-	m.addEvent(t, ev)
+	m.addEventAs(t, ev)
 	return true
 }
 
@@ -323,12 +332,12 @@ func messagePayload(atts []Attachment, injected bool) string {
 	if !injected {
 		return AttachmentsPayload(atts)
 	}
-	return jsonString(map[string]any{"injected": true, "attachments": atts})
+	return utils.JSONString(map[string]any{"injected": true, "attachments": atts})
 }
 
 // holdMessage records q as a chip above the composer and returns its id.
 func (m *Threads) holdMessage(t *db.Thread, q queued) string {
-	ev := &db.ThreadEvent{Kind: db.EvQueued, Content: q.text, Payload: jsonString(queuedPayload{State: "held", Attachments: q.atts, Compact: q.compact != nil})}
+	ev := &db.ThreadEvent{Kind: db.EvQueued, Content: q.text, Payload: utils.JSONString(queuedPayload{State: "held", Attachments: q.atts, Compact: q.compact != nil})}
 	q.src.stamp(ev)
 	m.addEvent(t, ev)
 	return ev.ID
@@ -351,7 +360,7 @@ func (m *Threads) setChip(t *db.Thread, eventID, state string) (*db.ThreadEvent,
 			return e, false
 		}
 		pl.State = state
-		e.Payload = jsonString(pl)
+		e.Payload = utils.JSONString(pl)
 		_ = m.store.UpdateThreadEvent(e)
 		m.hub.Publish(Event{Type: EventThreadEvent, ProjectID: t.ProjectID, Data: e})
 		return e, true

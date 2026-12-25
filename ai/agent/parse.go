@@ -5,14 +5,8 @@ import (
 	"strings"
 )
 
-// ParseAgentType parses an agent type string, supporting aliases.
-// Returns the normalized AgentType or an error if invalid.
-// Supported aliases:
-//   - "cc", "claude", "claude-code" -> AgentTypeClaudeCode
-//   - "oc", "opencode" -> AgentTypeOpenCode
-//   - "codex" -> AgentTypeCodex (no shorthand — unlike @cc/@oc, there's no
-//     established "@codex"-style abbreviation for it)
-//   - "dsh" -> AgentTypeDsh
+// ParseAgentType normalizes case and surrounding whitespace. Claude Code also
+// accepts cc, claude and claudecode. OpenCode also accepts oc and open-code.
 func ParseAgentType(input string) (AgentType, error) {
 	if input == "" {
 		return "", fmt.Errorf("agent type cannot be empty")

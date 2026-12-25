@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // Reading history is capped three ways, like grep or ls output: each entry
@@ -107,7 +108,7 @@ func (c *Coordinator) readConversation(p *db.Project, a readArgs) (string, error
 		if err != nil {
 			return "", fmt.Errorf("no message %q in this conversation", id)
 		}
-		text, _, _ := fit([]readEntry{{short(e.ID), historyWho(*e) + " " + stamp(e.CreatedAt), historyBody(*e, c.layout.LibraryDir(p.ID))}}, true, nil)
+		text, _, _ := fit([]readEntry{{utils.Short(e.ID), historyWho(*e) + " " + stamp(e.CreatedAt), historyBody(*e, c.layout.LibraryDir(p.ID))}}, true, nil)
 		return envelope(trustRelay, text, "source", "history", "kind", "read_conversation"), nil
 	}
 	limit := a.Limit
@@ -152,7 +153,7 @@ func (c *Coordinator) readConversation(p *db.Project, a readArgs) (string, error
 		if contains != "" && !strings.Contains(strings.ToLower(body), contains) {
 			continue
 		}
-		kept = append(kept, readEntry{short(e.ID), historyWho(e) + " " + stamp(e.CreatedAt), body})
+		kept = append(kept, readEntry{utils.Short(e.ID), historyWho(e) + " " + stamp(e.CreatedAt), body})
 	}
 	// With a search the page is the scan window; the answer is still the
 	// nearest limit matches.
@@ -200,7 +201,7 @@ func (c *Coordinator) listThreads(p *db.Project, status, contains string, limit 
 		matched++
 		line := fmt.Sprintf("- %s %q status=%s%s%s updated=%s", threadName(&t), t.Title, coordinatorStatus(&t), tasksNote(t.RunningTasks), linksNote(t.Links), stamp(t.UpdatedAt))
 		if t.LastReport != "" {
-			line += " last report: " + clip(strings.ReplaceAll(t.LastReport, "\n", " "), 200)
+			line += " last report: " + utils.Clip(strings.ReplaceAll(t.LastReport, "\n", " "), 200)
 		}
 		if len(lines) >= limit || (used+len(line) > previewTotal && len(lines) > 0) {
 			continue

@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/agentboot/claude"
+	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 	internalagent "github.com/tingly-dev/tingly-box/internal/agent"
-	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/protocoltest"
 )
 
@@ -216,14 +216,14 @@ func executeClaudeWithEnv(env *protocoltest.AgentTestEnv, prompt string, timeout
 
 // codexHomeFiles returns the config.toml and auth.json for an isolated
 // CODEX_HOME pointing codex at the gateway. config.toml is rendered by the same
-// function the GUI preview and `apply` use (config.RenderCodexConfigTOML, with
+// function the GUI preview and `apply` use (internalagent.RenderCodexConfigTOML, with
 // the default prefs), so the harness exercises the configuration real users
 // get — including requires_openai_auth, without which codex sends no key. The
 // classic gateway path keeps the key in auth.json's OPENAI_API_KEY, the file
-// config.ApplyCodexAuth writes; that function targets the real ~/.codex, so
+// internalagent.ApplyCodexAuth writes; that function targets the real ~/.codex, so
 // the payload is built here instead.
 func codexHomeFiles(gatewayURL, model, apiKey string) (configTOML, authJSON []byte, err error) {
-	configTOML, err = config.RenderCodexConfigTOML(gatewayURL, []string{model}, config.DefaultCodexPrefs(), false, "", false)
+	configTOML, err = internalagent.RenderCodexConfigTOML(gatewayURL, []string{model}, internalagent.DefaultCodexPrefs(), false, "", false)
 	if err != nil {
 		return nil, nil, fmt.Errorf("render codex config: %w", err)
 	}
@@ -313,8 +313,8 @@ func executeOpenCodeWithEnv(env *protocoltest.AgentTestEnv, model string, prompt
 		return nil, fmt.Errorf("create opencode config dir: %w", err)
 	}
 
-	configContent := internalagent.BuildOpenCodeConfig(gatewayURL, apiKey, map[string]interface{}{
-		model: map[string]interface{}{"name": model},
+	configContent := internalagent.BuildOpenCodeConfig(gatewayURL, apiKey, map[string]aiagent.OpenCodeModel{
+		model: {Name: model},
 	})
 	configJSON, err := json.MarshalIndent(configContent, "", "  ")
 	if err != nil {

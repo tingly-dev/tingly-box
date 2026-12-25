@@ -21,10 +21,12 @@ package protocolserver
 
 import (
 	"bytes"
+	"errors"
 	"maps"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/openai/openai-go/v4"
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/internal/client"
 	"github.com/tingly-dev/tingly-box/internal/constant"
@@ -65,7 +67,8 @@ func (ph *ProtocolHandler) handlePreStreamFailure(c *gin.Context, err error, rec
 // rejected in the prologue, before the gate is installed, so they remain
 // non-retryable and reach the client unchanged.
 func (ph *ProtocolHandler) FailAttemptSetup(c *gin.Context, err error) {
-	writeErrorResponse(c, http.StatusInternalServerError, ErrorResponse{
+	c.Error(attemptSetupError{err}).SetType(gin.ErrorTypePublic)
+	c.JSON(http.StatusInternalServerError, ErrorResponse{
 		Error: ErrorDetail{
 			Message: protocol.UpstreamMessage(err),
 			Type:    "api_error",
@@ -73,26 +76,18 @@ func (ph *ProtocolHandler) FailAttemptSetup(c *gin.Context, err error) {
 	})
 }
 
+type attemptSetupError struct{ err error }
+
+func (e attemptSetupError) Error() string { return "api_error: " + protocol.UpstreamMessage(e.err) }
+func (e attemptSetupError) Unwrap() error { return e.err }
+
 // retryableUpstreamStatuses are the HTTP status codes treated as
 // "upstream transiently sick, try the next priority tier".
 //
-// 500 is included because in-process error helpers (SendStreamingError,
-// SendErrorResponse on forwarding failure) wrap upstream pre-stream
-// errors as 500. 502 covers the explicit "upstream stream failed" path.
-// Keeping both means refactors that change one helper's status code
-// don't silently break failover.
-//
-// 401/403 are here because an upstream auth failure is a property of one
-// credential, not of the request: an OAuth token caught mid-refresh, a rotated
-// or revoked API key, a provider-side quota flag. The inbound caller's own
-// token is checked by middleware long before the gate is installed, so a 401
-// reaching this point always came from a provider — and answering it with a
-// sibling service is the whole reason a rule holds more than one. Without
-// this, a single stale credential turns into "Please run /login" on the
-// client while healthy services sit idle.
+// A 401 identifies a credential failure. A 403 can also mean a policy
+// refusal, so it is not sufficient on its own to try another account.
 var retryableUpstreamStatuses = map[int]bool{
 	http.StatusUnauthorized:        true,
-	http.StatusForbidden:           true,
 	http.StatusTooManyRequests:     true,
 	http.StatusBadGateway:          true,
 	http.StatusServiceUnavailable:  true,
@@ -106,6 +101,41 @@ var retryableUpstreamStatuses = map[int]bool{
 // without writing, retrying would just repeat the no-op).
 func isRetryableStatus(status int) bool {
 	return status != 0 && retryableUpstreamStatuses[status]
+}
+
+// Only consider errors from this attempt. A provider policy decision is
+// terminal even when a wrapper reports a normally retryable status.
+func allowFailover(status int, errs []*gin.Error) (retry, channelRefused bool) {
+	if status == http.StatusInternalServerError && len(errs) == 0 {
+		return false, false
+	}
+	accountRestricted := false
+	for _, e := range errs {
+		if protocol.IsCodexPolicyError(e.Err) {
+			return false, false
+		}
+		if _, setup := e.Err.(attemptSetupError); setup {
+			continue
+		}
+		if status == http.StatusForbidden {
+			api, ok := errors.AsType[*openai.Error](e.Err)
+			if !ok || api.StatusCode != status || api.Type != "workbuddy_account_restricted" {
+				return false, false
+			}
+			accountRestricted = true
+			continue
+		}
+		if client.IsWorkBuddyChannelRefusal(e.Err) {
+			channelRefused = true
+			continue
+		}
+		// Do not mistake an unclassified local error rendered as 500 for
+		// an actual upstream outage.
+		if !isRetryableStatus(protocol.UpstreamStatus(e.Err, 0)) {
+			return false, false
+		}
+	}
+	return isRetryableStatus(status) || accountRestricted || channelRefused, channelRefused
 }
 
 // firstChunkGate is a passive, protocol-agnostic byte buffer placed
@@ -435,11 +465,8 @@ func (ph *ProtocolHandler) DispatchWithPriorityFailover(
 		if committed {
 			loadbalance.RecordServiceSuccess(rule.UUID, serviceID)
 		}
-		channelRefused := false
-		for _, attemptErr := range c.Errors[errorsBeforeAttempt:] {
-			channelRefused = channelRefused || client.IsWorkBuddyChannelRefusal(attemptErr.Err)
-		}
-		if committed || (!isRetryableStatus(status) && !channelRefused) {
+		retry, channelRefused := allowFailover(status, c.Errors[errorsBeforeAttempt:])
+		if committed || !retry {
 			fields := failoverLogFields(c, rule, provider, model, serviceID)
 			fields["stage"] = "failover_terminal"
 			fields["attempt"] = i + 1

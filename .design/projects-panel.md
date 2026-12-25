@@ -31,7 +31,7 @@ One flag, `projects`, turns the whole panel on.
   replaces the sidebar's rows, so a sidebar can list things instead of pages
   and still get the column, collapse, flyout and mobile drawer. `children`
   still decide which routes light the item up.
-- `pages/projects/ProjectsNav.tsx` (lazy, like the Projects pages) renders
+- `features/projects/ProjectsNav.tsx` (lazy, like the Projects pages) renders
   `ProjectsSidebar` inside the host provider; `projectsHost.ts` is the host
   config both it and `ProjectsRoute` use.
 
@@ -42,7 +42,7 @@ lives in `@tingly/projects`, Tingly Box-only parts (profile, model tiers,
 status line, terminal handoff) come in through props/slots, and the
 standalone tingly-project keeps building.
 
-- `WorkspaceLayout` + `useWorkspacePane` (package): header, main area and a
+- `PaneLayout` + `useSidePane` (package): header, main area and a
   resizable side pane that becomes a drawer below `lg`. ProjectPage and the
   working-folder page are built on it.
 - `StatusGroups` (package): rows grouped by status, most urgent first, with

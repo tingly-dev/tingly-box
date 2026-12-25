@@ -1,7 +1,7 @@
 # Projects: several projects at once (split view)
 
-> Status: implemented for the project page (`ProjectPage` → `SplitWorkspace`).
-> Code: `components/workspace/SplitWorkspace.tsx`, `paneScope.ts`, `projectDrag.ts`, `utils/splitView.ts`.
+> Status: implemented for the project page (`ProjectPage` → `SplitView`).
+> Code: `components/panes/SplitView.tsx`, `components/panes/paneScope.ts`, `components/project/projectDrag.ts`, `utils/splitView.ts`.
 
 ## The problem
 

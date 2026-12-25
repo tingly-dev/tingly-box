@@ -66,7 +66,7 @@ describe('ProjectsSidebar', () => {
         const group = screen.getByRole('region', { name: 'nav.projects' });
         fireEvent.click(within(group).getByRole('button', { name: 'bookmarks.title' }));
         const dialog = await screen.findByRole('dialog');
-        const filter = within(dialog).getByRole('combobox');
+        const filter = within(dialog).getByRole('combobox', { name: 'bookmarks.project' });
         expect(filter).toHaveTextContent('Beta');
         const reads = () => list.mock.calls.filter(([url]) => url.endsWith('/bookmarks')).map(([, options]) => options.params.query.project);
         await waitFor(() => expect(reads()).toEqual(['b']));
@@ -83,7 +83,7 @@ describe('ProjectsSidebar', () => {
         await screen.findByText('Alpha');
         const group = screen.getByRole('region', { name: 'workdir.title' });
         fireEvent.click(within(group).getByRole('button', { name: 'bookmarks.title' }));
-        const filter = await screen.findByRole('combobox');
+        const filter = await screen.findByRole('combobox', { name: 'bookmarks.project' });
         expect(filter).toHaveTextContent('notes');
         fireEvent.mouseDown(filter);
         expect(screen.getAllByRole('option')).toHaveLength(3);

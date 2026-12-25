@@ -3,17 +3,16 @@
 // `api` is an aggregate: the per-domain methods live in sibling modules
 // (systemApi/rulesApi/... — same pattern as botApi.ts/modelApi.ts) and are
 // spread in below, so every existing `api.<method>` call site keeps working.
-// Only the pieces that are genuinely cross-domain (client init, the raw
-// fetchUIAPI helper, user-auth-token management) remain defined here.
+// Only the pieces that are genuinely cross-domain (client init, user-auth-token
+// management) remain defined here. Calls go through services/openapi.ts:
+// controlRequest (typed, throws ApiError) or the controlApi envelope.
 import * as botApi from './botApi';
 import * as modelApi from './modelApi';
-import {getApiBaseUrl} from '../utils/protocol';
 import {
     controlApi,
     getControlApiClient as getClient,
     resetControlApiClient as resetClient,
 } from './openapi';
-import {coalescedFetch} from './coalescedFetch';
 import {systemApi} from './systemApi';
 import {rulesApi} from './rulesApi';
 import {scenarioApi} from './scenarioApi';
@@ -30,47 +29,6 @@ import {tokenApi} from './tokenApi';
 // wait) lives in its own module — see botApi.ts for why it follows a
 // different contract than the rest of this file.
 export {enrichBotsWithCapabilities} from './botApi';
-
-// Get user auth token for UI and control API from localStorage
-const getUserAuthToken = (): string | null => {
-    return localStorage.getItem('user_auth_token');
-};
-
-// Raw fetch helper for tingly-box's own control-plane API (`/api/v1/...`),
-// authenticated with the browser's `user_auth_token`. Resolves the base URL
-// through getApiBaseUrl() rather than window.location.origin so it also
-// works in GUI/Wails mode, where the frontend's own origin does not
-// necessarily match the backend's port.
-//
-// `coalesce.readOnly` marks a POST that only reads (the quota batch query
-// sends its ids in a body): it must not invalidate reads that services/
-// readCache.ts is holding.
-export async function fetchUIAPI(url: string, options: RequestInit = {}, coalesce: { readOnly?: boolean } = {}): Promise<any> {
-    const base = await getApiBaseUrl();
-    const fullUrl = `${base}/api/v1${url}`;
-
-    const token = getUserAuthToken();
-
-    const response = await coalescedFetch(fullUrl, {
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...(token && {Authorization: `Bearer ${token}`}),
-            ...options.headers,
-        },
-    }, coalesce);
-
-    if (!response.ok) {
-        // The status rides along so callers can tell "this provider has no
-        // quota" (404) from a real failure, and stay quiet about the former.
-        // The body rides along too, for endpoints whose refusals carry a typed
-        // answer (spending a reward says whether it was spent, rejected or unknown).
-        const body = await response.json().catch(() => undefined);
-        throw Object.assign(new Error(`API error: ${response.status}`), {status: response.status, body});
-    }
-
-    return response.json();
-}
 
 export const api = {
     // Initialize API client

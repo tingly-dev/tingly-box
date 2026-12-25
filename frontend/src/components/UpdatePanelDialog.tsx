@@ -1,4 +1,4 @@
-import { GitHub, AppRegistration as NPM, Refresh } from '@/components/icons';
+import { GitHub, AppRegistration as NPM, Refresh } from './icons';
 import { bareVersion, displayVersion } from '@/utils/version';
 import { host } from '@/host';
 import { Box, Button, Dialog, DialogActions, DialogContent, Divider, Stack, ToggleButton, ToggleButtonGroup, Typography, useTheme } from '@mui/material';

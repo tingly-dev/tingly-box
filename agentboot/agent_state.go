@@ -71,6 +71,7 @@ func (s *persistentSession) noteAgentState(state SessionState, awaiting bool) {
 	agree := s.state == state || (s.state == SessionStateRunning && !s.agentSawTurn)
 	s.tallyAgentStateLocked(agree, state, awaiting)
 	if state == SessionStateIdle {
+		s.settleLocked()
 		if span, held := s.idle.idle(time.Now()); held {
 			logHeldSpan(s.sessionID, span)
 		}

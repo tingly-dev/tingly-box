@@ -19,12 +19,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project"
+	projectmod "github.com/tingly-dev/tingly-box/projects/internal/server/module/project"
 )
 
 // fakeAnthropic is a minimal Anthropic Messages endpoint that streams a
@@ -465,12 +468,7 @@ func TestProjectEndToEnd(t *testing.T) {
 	require.Len(t, p.Repos, 1)
 	assert.Equal(t, "main", p.Repos[0].BaseBranch)
 
-	// Live events.
-	resp, err := http.Get(c.base + "/projects/" + p.ID + "/events")
-	require.NoError(t, err)
-	defer resp.Body.Close()
-	sse := bufio.NewScanner(resp.Body)
-	require.True(t, sse.Scan()) // ": connected"
+	events := watchEvents(t, c.base, p.ID)
 
 	require.NotEmpty(t, p.MainThreadID)
 	assert.Equal(t, db.ProjectProject, p.Type)
@@ -523,21 +521,7 @@ func TestProjectEndToEnd(t *testing.T) {
 	assert.Equal(t, p.MainThreadID, worker.Events[0].SourceRef)
 	assert.Equal(t, 1, detail.Counts["ready"])
 
-	var gotEvent bool
-	deadline := time.After(2 * time.Second)
-	lines := make(chan string)
-	go func() {
-		for sse.Scan() {
-			lines <- sse.Text()
-		}
-	}()
-	for !gotEvent {
-		select {
-		case l := <-lines:
-			gotEvent = strings.Contains(l, `"type":"thread"`)
-		case <-deadline:
-			t.Fatal("no thread event on the stream")
-		}
+	for !strings.Contains(events(), `"type":"thread"`) {
 	}
 
 	// Threads are addressed by id alone; the project is read from the thread.
@@ -622,7 +606,7 @@ func TestProjectEndToEnd(t *testing.T) {
 	var left map[string]any
 	require.Equal(t, 200, c.do("GET", "/projects/"+p.ID+"/leftovers", nil, &left))
 	assert.NotEmpty(t, left["items"])
-	_, err = store.GetThread(th.ID)
+	_, err := store.GetThread(th.ID)
 	require.NoError(t, err)
 	assert.DirExists(t, th.Cwd)
 	var restored db.Project
@@ -690,32 +674,29 @@ func TestEventStreamOutlivesWriteTimeout(t *testing.T) {
 	t.Cleanup(srv.Close)
 	c := client{t: t, base: srv.URL + "/api/v1"}
 
-	resp, err := http.Get(c.base + "/projects/events")
-	require.NoError(t, err)
-	defer resp.Body.Close()
-	lines := make(chan string)
-	go func() {
-		sc := bufio.NewScanner(resp.Body)
-		for sc.Scan() {
-			lines <- sc.Text()
-		}
-		close(lines)
-	}()
-
+	events := watchEvents(t, c.base, "")
 	time.Sleep(500 * time.Millisecond)
 	var p db.Project
 	require.Equal(t, http.StatusCreated, c.do("POST", "/projects", map[string]any{"name": "late"}, &p))
 	require.Equal(t, http.StatusOK, c.do("PATCH", "/projects/"+p.ID, map[string]any{"starred": true}, nil))
-	deadline := time.After(3 * time.Second)
-	for {
-		select {
-		case line, ok := <-lines:
-			require.True(t, ok, "the stream was cut")
-			if strings.HasPrefix(line, "data: ") && strings.Contains(line, p.ID) {
-				return
-			}
-		case <-deadline:
-			t.Fatal("no event after the write timeout")
-		}
+	for !strings.Contains(events(), p.ID) {
+	}
+}
+
+func watchEvents(t *testing.T, base, id string) func() string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	t.Cleanup(cancel)
+	conn, _, err := websocket.Dial(ctx, base+"/projects/events", nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { conn.CloseNow() })
+	require.NoError(t, wsjson.Write(ctx, conn, projectmod.EventWatch{Project: id, Watch: true}))
+	var ready projectmod.EventFrame
+	require.NoError(t, wsjson.Read(ctx, conn, &ready))
+	require.Equal(t, "ready", ready.State)
+	return func() string {
+		var f projectmod.EventFrame
+		require.NoError(t, wsjson.Read(ctx, conn, &f))
+		return string(f.Event)
 	}
 }

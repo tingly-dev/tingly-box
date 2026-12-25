@@ -205,6 +205,7 @@ func (a *MessageAccumulator) parseUserMessages(event protocol.Event) []Message {
 		ParentToolUseID *string         `json:"parent_tool_use_id,omitempty"`
 		SessionID       string          `json:"session_id,omitempty"`
 		Timestamp       time.Time       `json:"timestamp,omitempty"`
+		IsReplay        bool            `json:"isReplay,omitempty"`
 	}
 	if err := unmarshalEvent(event, &raw); err != nil {
 		return nil
@@ -212,7 +213,7 @@ func (a *MessageAccumulator) parseUserMessages(event protocol.Event) []Message {
 	if raw.SessionID != "" && a.sessionID == "" {
 		a.sessionID = raw.SessionID
 	}
-	base := &UserMessage{Type: raw.Type, ParentToolUseID: raw.ParentToolUseID, SessionID: raw.SessionID, Timestamp: raw.Timestamp}
+	base := &UserMessage{Type: raw.Type, ParentToolUseID: raw.ParentToolUseID, SessionID: raw.SessionID, Timestamp: raw.Timestamp, IsReplay: raw.IsReplay}
 
 	var text string
 	if json.Unmarshal(raw.Message, &text) == nil {

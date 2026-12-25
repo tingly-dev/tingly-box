@@ -4,8 +4,6 @@ package constant
 // when reading or writing typed ScenarioFlags fields through the
 // GetScenarioFlag / SetScenarioFlag string-keyed API (e.g. the HTTP endpoint).
 const (
-	FlagUnified   = "unified"
-	FlagSeparate  = "separate"
 	FlagSmart     = "smart"
 	FlagSkipUsage = "skip_usage"
 )
@@ -45,7 +43,11 @@ const (
 	ExtensionSkillIDE           = "skill_ide"
 	ExtensionProjects           = "projects"
 	ExtensionRemoteHosts        = "remote_hosts"
-	ExtensionDesign             = "design"
+	// ExtensionTeamRemoteHosts switches a remote host's Teams on in the Team
+	// section (.design/team-remote-hosts.md G9), apart from remote_hosts,
+	// which is the Projects side.
+	ExtensionTeamRemoteHosts = "team_remote_hosts"
+	ExtensionDesign          = "design"
 )
 
 // KnownExtensionBoolFlags is the single source of truth for which
@@ -75,9 +77,15 @@ const (
 // object (provider/model selection), not a bool, and is read directly off
 // ScenarioConfig.Extensions rather than through Get/SetScenarioFlag.
 var KnownExtensionBoolFlags = map[string]bool{
-	ExtensionGuardrails:  true,
-	ExtensionSkillIDE:    true,
-	ExtensionProjects:    true,
-	ExtensionRemoteHosts: true,
-	ExtensionDesign:      true,
+	ExtensionGuardrails:      true,
+	ExtensionSkillIDE:        true,
+	ExtensionProjects:        true,
+	ExtensionRemoteHosts:     true,
+	ExtensionTeamRemoteHosts: true,
+	ExtensionDesign:          true,
+}
+
+// IsScenarioBoolFlag reports whether the scenario flag API accepts name.
+func IsScenarioBoolFlag(name string) bool {
+	return name == FlagSkipUsage || KnownExtensionBoolFlags[name]
 }

@@ -1,4 +1,4 @@
-// The Workspace home's recent list: every open thread across every project
+// The Projects home's recent list: every open thread across every project
 // and folder (main threads left out), the ones that wait on the user first.
 // Read once, then kept current by the all-projects stream's thread frames;
 // read again when the stream reconnects.

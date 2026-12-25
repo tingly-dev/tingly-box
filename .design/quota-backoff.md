@@ -1,7 +1,7 @@
 # Quota 请求失败退避
 
 > 适用对象：改 `ai/quota/{manager,refresher}.go`、`internal/server/module/providerquota`、
-> `frontend/src/components/credential/QuotaCell.tsx` 的贡献者。
+> `frontend/src/features/credential/QuotaCell.tsx` 的贡献者。
 > 结构：现状（§1）→ 设计（§2–§5）→ 刻意不做的（§6）→ 通用性（§7）→ 实施（§8）→ 待定（§9）。
 > 状态：**已实现**（退避、失败保留上次读数、"下次自动重试"一行）。
 
@@ -64,7 +64,7 @@ provider 变为不支持（无 fetcher）时丢弃其状态。
 
 **最近一次要么是成功、要么是失败，二者明确可辨；失败不再抹掉上次成功的读数。**
 
-- `GormStore.Save`：一次失败（`LastError` 非空且没有任何读数）**不覆盖**当前行里的 windows / breakdowns / cost，只换上
+- `quota.LatestAfterSave`（由 `internal/db.QuotaStore.Save` 应用）：一次失败（`LastError` 非空且没有任何读数）**不覆盖**当前行里的 windows / breakdowns / cost，只换上
   `LastError` / `LastErrorAt`；`FetchedAt` 仍是上次成功的时间。于是 `LastErrorAt > FetchedAt` 即"最新一次失败了，读数是旧的"。
   之前从未成功过的 provider 仍然只有一条错误。成功一次则整行换新、错误清空。
 - **历史表照旧记录这次失败**（无读数的失败行）：历史是尝试的日志，`QuotaHistoryView` 也靠它标出失败点；
@@ -107,7 +107,7 @@ Mock 模式有两个状态可看：Anthropic（从未读到，错误 + 重试时
    （`due` 带松弛量、`failed(auto)`、`succeeded`），时钟与随机源可注入。
 2. `Manager.RefreshDue`（后台 ticker 用，跳过未到点的 provider）与 `Manager.Refresh` / `RefreshProvider` /
    兑换后的刷新（都是主动触发，强制请求）。`Config.MaxBackoff`（默认 6h）取代两个无人读取的死配置 `RetryOnFailure/MaxRetries`。
-3. `GormStore.Save` 保留上次读数（§5）；路由 / 状态栏 / `Summary` 把带错误的记录当未知；前端两处小改。
+3. 存储保留上次读数（`quota.LatestAfterSave`）（§5）；路由 / 状态栏 / `Summary` 把带错误的记录当未知；前端两处小改。
 4. `ProviderUsage.backoff` + `openapi.json` + `QuotaCell` 一行 + i18n（en/zh/ru）+ mock 状态。
 
 被跳过的 provider 不进入本 tick 返回的 usage 列表，`AutoRedeem` 只处理实际得到的读数，无影响。

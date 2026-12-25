@@ -131,6 +131,7 @@ export const project: PluralDict<typeof en> = {
         collapseAll: 'Свернуть все группы', expandAll: 'Развернуть все группы',
         needsYouIn_one: '{{count}} ждёт вас', needsYouIn_few: '{{count}} ждут вас', needsYouIn_many: '{{count}} ждут вас', needsYouIn_other: '{{count}} ждут вас',
         searchThreads: 'Поиск по названию потока',
+        searchLinks: 'Поиск issues и PR по названию или номеру',
         clearSearch: 'Очистить поиск',
         noMatches: 'Подходящих потоков нет',
         selectGroup: 'Выбрать все потоки в группе «{{group}}»',
@@ -221,6 +222,7 @@ export const project: PluralDict<typeof en> = {
     strip: {
         pr: 'PR', issue: 'Issue',
         title: 'Issues и PR',
+        threadModel: 'Новые потоки используют {{model}}.', threadProfile: 'Профиль: {{profile}}', threadDefaultsOpen: 'Открывает настройки потоков по умолчанию.', threadModelAuto: 'по умолч.', threads: 'Потоки',
     },
     autoAnswer: {
         title: 'Автоответ', menuTitle: 'Если у вопроса есть предложенный ответ', menuHint: 'После включения действует только для новых вопросов; уже ожидающие остаются вам.',
@@ -240,7 +242,7 @@ export const project: PluralDict<typeof en> = {
     tree: { loading: 'Загрузка…', emptyFolder: 'Пустая папка', retry: 'Повторить', failed: 'Не удалось загрузить эту папку.' },
     sentFiles: {
         sentTitle: 'Отправленные файлы',
-        title: 'Файлы', open: 'Файлы, отправленные в проекте', dialogTitle: 'Файлы', count_one: '{{count}} файл', count_few: '{{count}} файла', count_many: '{{count}} файлов', count_other: '{{count}} файла',
+        title: 'Файлы', dialogTitle: 'Файлы', count_one: '{{count}} файл', count_few: '{{count}} файла', count_many: '{{count}} файлов', count_other: '{{count}} файла',
         empty: 'Файлов пока нет.', emptyHint: 'Здесь появятся файлы, которые поток отправил через send_file.', noMatch: 'Нет подходящих файлов.',
         search: 'Поиск файлов', allThreads: 'Все потоки', coordinator: 'Координатор',
         download: 'Скачать', jump: 'Показать в разговоре', notLoaded: 'Не удалось найти это сообщение в разговоре.',
@@ -312,7 +314,7 @@ export const project: PluralDict<typeof en> = {
         hoursUnit: 'ч',
         worktree: 'Отдельный worktree для каждого потока',
         worktreeHelp: 'Если выключено, новые потоки делят каталог репозитория и текущую ветку, и их изменения видны друг другу. Существующие потоки сохраняют свои рабочие каталоги.',
-        title: 'Настройки проекта', tabBasic: 'Основное', back: 'Назад', groups: { project: 'Проект', agents: 'Агенты', work: 'Работа', runtime: 'Среда' }, tabDirectories: 'Каталоги', tabAutomation: 'Автоматизация', tabSkills: 'Навыки', skills: { loadFailed: 'Не удалось прочитать места со скиллами.', title: 'Навыки в поле ввода', help: 'Поле ввода показывает найденные навыки. Навыки самого проекта читаются всегда; два других места можно отключить здесь.', repo: 'Читать навыки репозитория', repoHelp: '.agents/skills и .claude/skills в рабочей папке потока.', home: 'Читать мои общие навыки', homeHelp: '.agents/skills и .claude/skills в вашей домашней папке (~/.claude/skills).', sources: 'Откуда читаются навыки', none: 'Нет мест для чтения.', off: 'выкл', count_one: '{{count}} навык', count_few: '{{count}} навыка', count_many: '{{count}} навыков', count_other: '{{count}} навыка', scope: { project: 'проект', repo: 'репозиторий', user: 'общие' } }, tabGithub: 'GitHub', tabMemory: 'Память', tabUsage: 'Расход', tabSchedule: 'Расписание',
+        title: 'Настройки проекта', tabBasic: 'Основное', back: 'Назад', groups: { project: 'Проект', agents: 'Агенты', work: 'Работа', runtime: 'Среда' }, tabDirectories: 'Каталоги', tabAutomation: 'Автоматизация', tabSkills: 'Навыки', skills: { loadFailed: 'Не удалось прочитать места со скиллами.', title: 'Навыки в поле ввода', help: 'Поле ввода показывает найденные навыки. Навыки самого проекта читаются всегда; два других места можно отключить здесь.', repo: 'Читать навыки репозитория', repoHelp: '.agents/skills и .claude/skills в рабочей папке потока.', home: 'Читать мои общие навыки', homeHelp: '.agents/skills и .claude/skills в вашей домашней папке (~/.claude/skills).', sources: 'Откуда читаются навыки', none: 'Нет мест для чтения.', off: 'выкл', count_one: '{{count}} навык', count_few: '{{count}} навыка', count_many: '{{count}} навыков', count_other: '{{count}} навыка', scope: { project: 'проект', repo: 'репозиторий', user: 'общие' } }, tabGithub: 'GitHub', tabFiles: 'Файлы', tabMemory: 'Память', tabUsage: 'Расход', tabSchedule: 'Расписание',
         tabPrompt: 'Промпт',
         coordinatorPrompt: 'Системный промпт координатора',
         coordinatorPromptHelp: 'Заменяет системный промпт Claude Code для координатора этого проекта. Потоки это не затрагивает. Сохранённое изменение действует со следующего хода координатора: он перезапускается и продолжает тот же разговор. Пока текст совпадает со встроенным, проект получает его обновления.',

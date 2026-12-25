@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { fetchUIAPI } from '@/services/api';
+import { useScopeApi } from '@/services/scopeApi';
 import { usePageVisibility } from '@/hooks/usePageVisibility';
 import type { ProviderQuota } from '@/types/quota';
 
@@ -39,19 +39,17 @@ export function ProviderQuotaProvider({ providerUuids, children }: {
     const [refreshing, setRefreshing] = useState<Set<string>>(new Set());
     const [failed, setFailed] = useState<Set<string>>(new Set());
     const key = [...providerUuids].sort().join(',');
+    const scope = useScopeApi();
 
     const load = useCallback(async () => {
         if (!key) return;
         try {
-            const response = await fetchUIAPI('/provider-quota/batch', {
-                method: 'POST',
-                body: JSON.stringify({ provider_uuids: key.split(',') }),
-            }, { readOnly: true });
+            const response = await scope.quotaBatch(key.split(','));
             setQuota(response?.data ?? {});
         } catch (error) {
             console.debug('[ProviderQuotaProvider] quota unavailable:', error);
         }
-    }, [key]);
+    }, [key, scope]);
 
     useEffect(() => {
         load();
@@ -67,7 +65,7 @@ export function ProviderQuotaProvider({ providerUuids, children }: {
         inFlight.current.add(providerUuid);
         setRefreshing(r => new Set(r).add(providerUuid));
         try {
-            const usage = await fetchUIAPI(`/provider-quota/${providerUuid}/refresh`, { method: 'POST' });
+            const usage = await scope.quotaRefresh(providerUuid);
             if (!usage?.provider_uuid) {
                 setFailed(f => new Set(f).add(providerUuid));
                 return;
@@ -92,7 +90,7 @@ export function ProviderQuotaProvider({ providerUuids, children }: {
             inFlight.current.delete(providerUuid);
             setRefreshing(r => without(r, providerUuid));
         }
-    }, []);
+    }, [scope]);
 
     const value = useMemo(() => ({ quota, refreshing, failed, refresh }), [quota, refreshing, failed, refresh]);
     return <ProviderQuotaContext.Provider value={value}>{children}</ProviderQuotaContext.Provider>;

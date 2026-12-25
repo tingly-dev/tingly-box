@@ -4,7 +4,6 @@ export type MCPSourceConfig = components['schemas']['MCPSourceConfig'];
 export type MCPRuntimeConfig = components['schemas']['MCPRuntimeConfig'];
 export type MCPConfigResponse = components['schemas']['MCPRuntimeConfigResponse'];
 export type MCPCatalogTool = components['schemas']['CatalogTool'];
-export type MCPSourceStatus = components['schemas']['SourceStatus'];
 export type MCPProfile = components['schemas']['MCPProfile'];
 export type MCPProfileTool = components['schemas']['MCPProfileTool'];
 export type MCPToolUsage = components['schemas']['MCPToolUsage'];
@@ -18,7 +17,6 @@ export const BUILTIN_WEBTOOLS_ID = 'webtools' as const;
 export const BUILTIN_ADVISOR_ID = 'advisor' as const;
 export const BUILTIN_SERVER_WEBTOOLS_ID = 'server-webtools' as const;
 export const BUILTIN_IDS = [BUILTIN_WEBTOOLS_ID, BUILTIN_ADVISOR_ID, BUILTIN_SERVER_WEBTOOLS_ID] as const;
-export type BuiltinId = (typeof BUILTIN_IDS)[number];
 
 export interface MCPKVPair {
     key: string;

@@ -91,8 +91,8 @@ func TestListAgentInfo(t *testing.T) {
 	if ccInfo.Name != "Claude Code" {
 		t.Errorf("Claude Code name = %s, want 'Claude Code'", ccInfo.Name)
 	}
-	if ccInfo.Scenario != "claude_code" {
-		t.Errorf("Claude Code scenario = %s, want 'claude_code'", ccInfo.Scenario)
+	if len(ccInfo.ConfigFiles) != 2 {
+		t.Errorf("Claude Code config files = %v, want two files", ccInfo.ConfigFiles)
 	}
 
 	// Verify OpenCode
@@ -108,6 +108,9 @@ func TestListAgentInfo(t *testing.T) {
 	cxInfo, ok := GetAgentInfo(AgentTypeCodex)
 	if !ok {
 		t.Fatal("GetAgentInfo(Codex) returned false")
+	}
+	if len(cxInfo.ConfigFiles) != 2 {
+		t.Errorf("Codex config files = %v, want two files", cxInfo.ConfigFiles)
 	}
 	if cxInfo.Name != "Codex" {
 		t.Errorf("Codex name = %s, want 'Codex'", cxInfo.Name)

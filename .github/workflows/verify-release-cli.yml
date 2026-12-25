@@ -26,6 +26,9 @@ on:
         type: string
   workflow_call:
     inputs:
+      expect_musl:
+        type: boolean
+        default: true
       tag:
         description: 'Release tag to verify'
         required: true
@@ -82,7 +85,12 @@ jobs:
 
       - name: Verify binary formats
         run: |
-          .github/scripts/verify-binary.sh assets \
+          # Older releases predate the separate musl archives.
+          extra=()
+          if [[ "${{ inputs.expect_musl }}" == "true" ]] || compgen -G 'assets/tingly-box-linux-musl-*.zip' >/dev/null; then
+            extra=(linux-musl-amd64 linux-musl-arm64)
+          fi
+          .github/scripts/verify-binary.sh assets "${extra[@]}" \
             linux-amd64 linux-arm64 \
             macos-amd64 macos-arm64 \
             windows-amd64 windows-arm64

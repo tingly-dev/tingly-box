@@ -1,6 +1,8 @@
+import PageHeader from '@tingly/ui/components/PageHeader';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import Layout from './Layout';
 import { ActivityBar } from './ActivityBar';
 import { Sidebar } from './Sidebar';
 import { resolveActiveSection, sectionChildren } from './railSections';
@@ -9,9 +11,8 @@ import type { ActivityItem, RailSection } from './types';
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? key }),
 }));
-vi.mock('../contexts/VersionContext', () => ({ useVersion: () => ({ currentVersion: 'test' }) }));
-vi.mock('../contexts/HealthContext', () => ({ useHealth: () => ({ isHealthy: true, showDisconnectDialog: () => {} }) }));
-vi.mock('./useSidebarCollapsed', () => ({ useSidebarCollapsed: () => ({ collapsed: false, toggle: () => {} }) }));
+vi.mock('@/contexts/VersionContext', () => ({ useVersion: () => ({ currentVersion: 'test' }) }));
+vi.mock('@/contexts/HealthContext', () => ({ useHealth: () => ({ isHealthy: true, showDisconnectDialog: () => {} }) }));
 vi.mock('@/hooks/useOneTimeTip', () => ({ useOneTimeTip: () => ({ dismissed: true, dismiss: () => {} }) }));
 vi.mock('./PreferencesMenu', () => ({ PreferencesMenu: () => null }));
 vi.mock('./QuotaMenu', () => ({ QuotaMenu: () => <button data-testid="quota">Quota</button> }));
@@ -20,7 +21,18 @@ vi.mock('@/contexts/ProfileContext', () => ({ useProfileContext: () => ({ refres
 vi.mock('@/contexts/TeamContext', () => ({ useTeamContext: () => ({ refresh: () => {} }) }));
 vi.mock('@/hooks/useNotify', () => ({ useNotify: () => ({ error: () => {} }) }));
 vi.mock('@/contexts/VersionContext', () => ({ useVersion: () => ({ currentVersion: 'test' }) }));
-vi.mock('@/components/VersionDisplay', () => ({ VersionDisplay: () => null }));
+vi.mock('./VersionDisplay', () => ({ VersionDisplay: () => null }));
+
+vi.mock('./useActivityItems', () => ({ useActivityItems: () => [gateway, design] }));
+vi.mock('./FloatingStatusIndicators', () => ({ FloatingStatusIndicators: () => null }));
+vi.mock('@/shell/uiShell', () => ({ useUiShell: () => ({ shell: 'desktop' }) }));
+vi.mock('@/services/uiPrefs', () => ({ syncUiPrefs: vi.fn() }));
+vi.mock('@/contexts/FeatureFlagsContext', () => ({ useFeatureFlags: () => ({ enableProjects: false }) }));
+vi.mock('@/features/scenario/scenarioRegistry', () => ({
+    useHiddenScenarios: () => ({}),
+    usePinnedScenarios: () => ({}),
+}));
+vi.mock('@/routes/routeChunks', () => ({}));
 
 const sections: RailSection[] = [
     { key: 'agent', label: 'Agent', icon: null, defaultPath: '/agent', groups: ['Claude Code', 'Agents', 'API'], ungrouped: true },
@@ -214,5 +226,45 @@ describe('the Workspace group', () => {
         expect(credentials.nextElementSibling).toBe(screen.getByTestId('quota'));
         expect(screen.getByTestId('quota').nextElementSibling?.tagName).toBe('HR');
         expect(screen.getByTestId('quota').compareDocumentPosition(screen.getByRole('link', { name: /Help|layout.helpShort/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+});
+
+describe('Layout navigation', () => {
+    const page = <MemoryRouter initialEntries={['/agent/codex']}><Layout><PageHeader title="Page title" /><input /></Layout></MemoryRouter>;
+    const expand = () => fireEvent.click(screen.getByLabelText('layout.sidebar.expand'));
+    const collapse = () => fireEvent.click(screen.getByLabelText('layout.sidebar.collapse'));
+
+    it('hides both navigation columns and restores them without remounting the page', () => {
+        render(page);
+        const input = screen.getByRole('textbox');
+        collapse();
+        const rail = within(screen.getByRole('navigation'));
+        expect(rail.getByRole('button', { name: 'layout.sidebar.expand' })).toBeTruthy();
+        expect(rail.getAllByRole('button')).toHaveLength(1);
+        expect(rail.queryByRole('link')).toBeNull();
+        expect(screen.queryByText('Codex')).toBeNull();
+        expect(localStorage.getItem('layout.sidebarCollapsed')).toBe('true');
+        expand();
+        expect(within(screen.getByRole('navigation')).getByText('Codex')).toBeTruthy();
+        expect(screen.getByRole('textbox')).toBe(input);
+        expect(localStorage.getItem('layout.sidebarCollapsed')).toBe('false');
+    });
+
+    it('opens the full drawer on small screens without changing the desktop preference', async () => {
+        localStorage.setItem('layout.sidebarCollapsed', 'true');
+        vi.stubGlobal('matchMedia', (query: string) => ({
+            matches: query.includes('max-width:899'), addEventListener: vi.fn(), removeEventListener: vi.fn(),
+        }));
+        try {
+            render(page);
+            const titleRow = screen.getByRole('heading', { name: 'Page title' }).parentElement!;
+            expect(within(titleRow).queryByLabelText('layout.sidebar.expand')).toBeNull();
+            expand();
+            expect(await screen.findByText('Codex')).toBeTruthy();
+            collapse();
+            expect(localStorage.getItem('layout.sidebarCollapsed')).toBe('true');
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 });

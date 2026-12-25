@@ -175,6 +175,14 @@ type persistentSession struct {
 	// idle measures the agent's idle report against the turn's result
 	// (idle_watch.go). Guarded by mu.
 	idle idleWatch
+	// injectedInTurn: a message was written into the turn in flight;
+	// unsettled is open from such a turn's result until the agent reports
+	// idle or opens a turn of its own (settle.go). Guarded by mu.
+	injectedInTurn bool
+	unsettled      chan struct{}
+	// agentTurns counts the turns the agent opened by itself, as the pump
+	// read them (settle.go). Guarded by mu.
+	agentTurns uint64
 }
 
 // controlAnswer is the agent's answer to a control request: the body of a
@@ -214,6 +222,7 @@ func (s *persistentSession) Send(_ context.Context, prompt string) error {
 		s.turnStart = time.Now()
 		s.turnEvents = nil
 		s.agentSawTurn = false
+		s.injectedInTurn = false
 		s.idle.turnStart()
 	case SessionStateRunning:
 		s.mu.Unlock()
@@ -255,6 +264,9 @@ func (s *persistentSession) Inject(_ context.Context, prompt string) error {
 	if err := s.encoder.Encode(enc.EncodeMidTurnMessage(prompt)); err != nil {
 		return fmt.Errorf("agentboot: inject message: %w", err)
 	}
+	s.mu.Lock()
+	s.noteInjectedLocked()
+	s.mu.Unlock()
 	return nil
 }
 
@@ -544,6 +556,7 @@ func (s *persistentSession) completeTurn(turnErr *ResultError) {
 	if s.state == SessionStateRunning {
 		s.state = SessionStateIdle
 	}
+	s.unsettleLocked()
 	s.idle.result(time.Now())
 	s.mu.Unlock()
 
@@ -639,6 +652,9 @@ func (s *persistentSession) pump(decoderEvents <-chan protocol.Event, decoderErr
 			s.state = SessionStateRunning
 			s.turnStart = time.Now()
 			s.turnEvents = nil
+			s.injectedInTurn = false
+			s.agentTurns++
+			s.settleLocked()
 		}
 		s.turnEvents = append(s.turnEvents, ev)
 		s.mu.Unlock()
@@ -729,6 +745,7 @@ func (s *persistentSession) terminate(streamErr error) {
 		closed := s.closeRequested
 		duringTurn := s.state == SessionStateRunning || (closed && s.closedInTurn)
 		s.idle.exit()
+		s.settleLocked()
 		s.state = SessionStateTerminated
 		s.mu.Unlock()
 		s.logAgentStateTally()

@@ -78,7 +78,7 @@ func (s *Server) Start(port int) error {
 
 	resolvedHost := network.ResolveHost(s.host)
 
-	// Store the resolved server host and port in config for TBClient to use
+	// Store the resolved server host and port in config for LocalBaseURL to use
 	// This ensures 0.0.0.0 resolves to actual local IP for client connections
 	// and the actual listening port is persisted for profile creation
 	if resolvedHost != "" {

@@ -63,6 +63,8 @@ func (s *Server) UseWebAPIEndpoints(manager *swagger.RouteManager) *module.Route
 	// Create authenticated API groups
 	apiV1 := manager.NewGroup("api", "v1", "")
 	apiV1.Router.Use(s.getUserAuthMiddleware())
+	// v1 reads Team data but no longer changes it (.design/team-remote-hosts.md T6).
+	apiV1.Router.Use(s.teamScopeGuard())
 	apiV2 := manager.NewGroup("api", "v2", "")
 	apiV2.Router.Use(s.getUserAuthMiddleware())
 
@@ -140,6 +142,7 @@ func (s *Server) UseWebAPIEndpoints(manager *swagger.RouteManager) *module.Route
 		swagger.WithDescription("Get recent system logs with optional filtering (from JSON log file). Use 'limit' parameter to control how many recent entries to return."),
 		swagger.WithTags("system-logs"),
 		swagger.WithQuery("limit", "integer", "Maximum number of recent entries (default 100, max 1000)"),
+		swagger.WithQuery("team_id", "string", "Filter by the Team recorded at request time"),
 		swagger.WithResponseModel(SystemLogsResponse{}),
 	)
 	apiV1.GET("/system/logs/stats", s.webHandler.GetSystemLogStats,
@@ -166,11 +169,13 @@ func (s *Server) UseWebAPIEndpoints(manager *swagger.RouteManager) *module.Route
 		swagger.WithQuery("scenario", "string", "Exact scenario filter"),
 		swagger.WithQuery("provider", "string", "Exact provider filter"),
 		swagger.WithQuery("status", "string", "Exact HTTP status filter"),
+		swagger.WithQuery("team_id", "string", "Filter by the Team recorded at request time"),
 		swagger.WithResponseModel(ModelRequestsResponse{}),
 	)
 	apiV1.GET("/requests/:id", s.webHandler.GetModelRequestDetail,
 		swagger.WithDescription("Get the full, time-ordered event timeline for a single model request by correlation id."),
 		swagger.WithTags("requests"),
+		swagger.WithQuery("team_id", "string", "Filter by the Team recorded at request time"),
 		swagger.WithResponseModel(ModelRequestDetail{}),
 	)
 
@@ -338,20 +343,22 @@ type AuthValidateResponse struct {
 // One field per constant.KnownExtensionBoolFlags key (the power-up switches;
 // TestAuthBootFlagsCoverEveryExtensionFlag fails when one is missing).
 type AuthBootFlags struct {
-	SkillIDE    bool `json:"skill_ide"`
-	Guardrails  bool `json:"guardrails"`
-	Projects    bool `json:"projects"`
-	Design      bool `json:"design"`
-	RemoteHosts bool `json:"remote_hosts"`
+	SkillIDE        bool `json:"skill_ide"`
+	Guardrails      bool `json:"guardrails"`
+	Projects        bool `json:"projects"`
+	Design          bool `json:"design"`
+	RemoteHosts     bool `json:"remote_hosts"`
+	TeamRemoteHosts bool `json:"team_remote_hosts"`
 }
 
 func bootFlags(cfg *config.Config) *AuthBootFlags {
 	return &AuthBootFlags{
-		SkillIDE:    cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionSkillIDE),
-		Guardrails:  cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionGuardrails),
-		Projects:    cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionProjects),
-		Design:      cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionDesign),
-		RemoteHosts: cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionRemoteHosts),
+		SkillIDE:        cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionSkillIDE),
+		Guardrails:      cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionGuardrails),
+		Projects:        cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionProjects),
+		Design:          cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionDesign),
+		RemoteHosts:     cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionRemoteHosts),
+		TeamRemoteHosts: cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionTeamRemoteHosts),
 	}
 }
 

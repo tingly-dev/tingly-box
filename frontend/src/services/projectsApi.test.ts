@@ -7,6 +7,7 @@ const site = vi.hoisted(() => ({ base: 'http://localhost:3000' }));
 vi.mock('./openapi', () => ({ getControlApiHeaders: async () => ({ Authorization: 'Bearer test' }) }));
 vi.mock('@/utils/protocol', () => ({ getApiBaseUrl: async () => site.base }));
 
+import { projectEventOptions } from './projectsEvents';
 import { projectsFetch } from './projectsApi';
 import { LIST_REUSE_MS, noteProjectsNews, onProjectsList, readProjectsList, resetProjectsList, waitingByProject } from './projectsList';
 
@@ -213,15 +214,10 @@ describe('projectsFetch shared reads', () => {
         expect(new Headers((spy.mock.calls[0][1] as RequestInit).headers).get('authorization')).toBe('Bearer test');
     });
 
-    it('never shares an event stream or a download', async () => {
-        const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('', { status: 200 }));
-        await Promise.all([
-            projectsFetch('/api/v1/projects/events', { headers: { Accept: 'text/event-stream' } }),
-            projectsFetch('/api/v1/projects/events', { headers: { Accept: 'text/event-stream' } }),
-            projectsFetch('/api/v1/projects/p1/library/raw?path=a.png'),
-            projectsFetch('/api/v1/projects/p1/library/raw?path=a.png'),
-        ]);
-        expect(spy).toHaveBeenCalledTimes(4);
+    it('never shares downloads', async () => {
+        const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(''));
+        await Promise.all([projectsFetch('/api/v1/projects/p1/library/raw?path=a.png'), projectsFetch('/api/v1/projects/p1/library/raw?path=a.png')]);
+        expect(spy).toHaveBeenCalledTimes(2);
     });
 
     it('does not let a read after a write join a read from before it', async () => {
@@ -236,40 +232,16 @@ describe('projectsFetch shared reads', () => {
         await Promise.all([before, after]);
     });
 
-    it('does not let a read sent because of a streamed event join one sent before it', async () => {
-        const enc = new TextEncoder();
-        let push!: (text: string) => void;
-        const stream = new ReadableStream<Uint8Array>({ start: (c) => { push = (text) => c.enqueue(enc.encode(text)); } });
-        const pending: Array<() => void> = [];
-        const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-            if (String(input instanceof Request ? input.url : input).includes('/events')) return new Response(stream, { status: 200 });
-            return new Promise<Response>((resolve) => { pending.push(() => resolve(new Response('{"projects":[]}', { status: 200 }))); });
-        });
-        const res = await projectsFetch('/api/v1/projects/events', { headers: { Accept: 'text/event-stream' } });
-        const reader = res.body!.getReader();
-        const before = projectsFetch(new Request('/api/v1/projects'));
-        await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
-        // A thread changed: the page reads the list again.
-        push('data: {"type":"thread"}\n\n');
-        expect(new TextDecoder().decode((await reader.read()).value)).toContain('"thread"');
-        const after = projectsFetch(new Request('/api/v1/projects'));
-        await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(3));
-        pending.splice(0).forEach((r) => r());
-        await Promise.all([before, after]);
-    });
-
-    it('does not let the read after a stream reconnects join one sent while it was down', async () => {
-        const pending: Array<() => void> = [];
-        const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-            if (String(input instanceof Request ? input.url : input).includes('/events')) return new Response(new ReadableStream(), { status: 200 });
-            return new Promise<Response>((resolve) => { pending.push(() => resolve(new Response('{"projects":[]}', { status: 200 }))); });
-        });
+    it('invalidates overlapping reads on socket readiness or news', async () => {
+        const { spy, release } = held();
+        const opts = await projectEventOptions();
+        expect(opts.authorization).toBe('Bearer test');
         const before = projectsFetch(new Request('/api/v1/projects'));
         await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
-        await projectsFetch('/api/v1/projects/events', { headers: { Accept: 'text/event-stream' } });
+        opts.invalidate();
         const after = projectsFetch(new Request('/api/v1/projects'));
-        await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(3));
-        pending.splice(0).forEach((r) => r());
+        await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
+        release();
         await Promise.all([before, after]);
     });
 

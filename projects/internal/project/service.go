@@ -13,6 +13,9 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 	"github.com/tingly-dev/tingly-box/remote/agent"
 )
 
@@ -46,7 +49,7 @@ type Service struct {
 	Coordinator *Coordinator
 	Relay       *Relay
 	// Links runs the thread's issue and PR tools; nil offers none.
-	Links *Links
+	Links *links.Service
 	// Scheduler fires the projects' scheduled prompts while Start's ctx lives.
 	Scheduler *Scheduler
 	Host      Host
@@ -67,6 +70,9 @@ type Service struct {
 	refreshRunning, refreshAgain bool
 	// libraryCopies copies forks' libraries in the background.
 	libraryCopies *libraryCopies
+	// settingsLocks holds one *sync.Mutex per project (and one for the
+	// defaults): see lockProject.
+	settingsLocks sync.Map
 }
 
 // NewService wires the runtime. Call Start once the server is up.
@@ -126,12 +132,12 @@ func NewService(store *db.Store, layout Layout, agents Agents, host Host) *Servi
 	threads.OnReply = func(r Report) {
 		relay.ThreadReply(r)
 		if l := svc.Links; l != nil {
-			l.afterTurn(r)
+			l.AfterTurn(r.Thread.ID)
 		}
 	}
 	svc.Scheduler = NewScheduler(store, svc)
 	svc.SetGitHub(nil)
-	threads.links = func() *Links { return svc.Links }
+	threads.links = func() *links.Service { return svc.Links }
 	svc.sessionToolsMCP = &sessionToolsMCP{service: svc}
 	threads.SessionToolsConfig = svc.sessionToolsMCP.config
 	threads.RevokeTools = svc.sessionToolsMCP.revoke
@@ -146,11 +152,11 @@ func NewService(store *db.Store, layout Layout, agents Agents, host Host) *Servi
 
 // SetGitHub replaces what the issue and PR tools talk to (the host's gh by
 // default). Call it before any thread session starts: tests give a fake.
-func (s *Service) SetGitHub(gh GitHub) {
-	s.Links = NewLinks(s.Store, gh, s.Threads.republish)
-	s.Links.approve = s.Threads.askApproval
+func (s *Service) SetGitHub(gh github.Client) {
+	s.Links = newLinks(s.Store, gh, s.Threads.republish)
+	s.Links.Approve = s.Threads.askApproval
 	if s.Coordinator != nil {
-		s.Links.events = s.Coordinator.onPRChanges
+		s.Links.Events = s.Coordinator.onPRChanges
 	}
 }
 
@@ -301,7 +307,7 @@ type DirectoryInfo struct {
 }
 
 func InspectDirectory(ctx context.Context, raw string) (DirectoryInfo, error) {
-	return inspectDirectory(ctx, raw, wantDirty|wantRemote)
+	return inspectDirectory(ctx, raw, gitcli.WantDirty|gitcli.WantRemote)
 }
 
 // inspectDirectory is InspectDirectory reading what want asks for
@@ -315,14 +321,14 @@ func inspectDirectory(ctx context.Context, raw string, want int) (DirectoryInfo,
 	if err != nil {
 		return DirectoryInfo{}, err
 	}
-	root, err := git(ctx, path, "rev-parse", "--show-toplevel")
+	root, err := gitcli.Run(ctx, path, "rev-parse", "--show-toplevel")
 	if err != nil {
 		if strings.Contains(err.Error(), "not a git repository") {
 			return DirectoryInfo{Root: path, Kind: db.RepoDirectory}, nil
 		}
 		return DirectoryInfo{}, err
 	}
-	info := inspectRoot(ctx, root, want)
+	info := gitcli.InspectRoot(ctx, root, want)
 	root, err = filepath.EvalSymlinks(info.Root)
 	if err != nil {
 		return DirectoryInfo{}, err
@@ -398,7 +404,7 @@ func ResolveDirectories(ctx context.Context, specs []DirectorySpec, previous []d
 		slots <- struct{}{}
 		go func() {
 			defer func() { <-slots; wg.Done() }()
-			infos[i], errs[i] = inspectDirectory(ctx, spec.Path, wantRemote)
+			infos[i], errs[i] = inspectDirectory(ctx, spec.Path, gitcli.WantRemote)
 		}()
 	}
 	wg.Wait()

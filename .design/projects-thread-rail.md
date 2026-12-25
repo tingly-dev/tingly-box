@@ -138,7 +138,7 @@ behind a popover.
 ## One link component (`LinkItem`, `LINK_SURFACES`)
 
 Every surface that shows one of a thread's issues or PRs draws the same
-component, `LinkItem` in `components/project/LinkItem.tsx`, with the
+component, `LinkItem` in `components/project/links/LinkItem.tsx`, with the
 surface's entry from `LINK_SURFACES`. The user asked for one source of truth
 instead of a fix per surface (2026-12-17), after the PR pill's hover card
 turned out to be missing the strip's buttons. Adding an action or a surface
@@ -284,7 +284,7 @@ only offers a place for a host's own cards.
   session's own, a project thread's override or default, the coordinator's).
   `RailCard` and `Fact` are exported so the card folds and looks like the rest.
   The slot runs during render: return an element, keep requests inside it.
-- **The card** is `frontend/src/pages/projects/session/QuotaCard.tsx`
+- **The card** is `frontend/src/features/projects/session/QuotaCard.tsx`
   (strings: `claudeSession.quota*`). It reads the route a folder session's
   status line already reads (`GET /projects/profiles/route`, Projects' profile API,
   which Tingly Box answers from `/scenario/claude_code/route`'s service,

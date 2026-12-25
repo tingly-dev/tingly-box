@@ -171,4 +171,4 @@ Connect AI. The backend and CLI accept both issuers already.
 | `internal/command/oauth.go` | CLI `runServerPollFlow` |
 | `internal/client/pool.go` | OpenAI client for the ZCode issuers |
 | `ai/quota/manager.go` | `z.ai` host → Zai fetcher |
-| `frontend/src/components/OAuthDialog.tsx` | Connect AI cards |
+| `frontend/src/features/provider/OAuthDialog.tsx` | Connect AI cards |

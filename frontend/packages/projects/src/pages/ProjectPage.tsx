@@ -4,34 +4,33 @@ import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContent
 import { Link as RouterLink, Navigate, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api, isFolder, type BackgroundTask, type components, unwrap, type Project, type ProjectDetail, type PublishedFile, type Thread, type ThreadEvent } from '../client';
-import { ConversationPane, openProposals } from '../components/project/ConversationPane';
+import { ConversationPane, openProposals } from '../components/project/conversation/ConversationPane';
 import { OverviewPane, type OverviewOpen } from '../components/project/OverviewPane';
 import { needsYouCount } from '../components/project/NeedsYouView';
 import { ProjectMoreMenu } from '../components/project/ProjectMoreMenu';
-import { ThreadActivityPopover } from '../components/project/ThreadActivityPopover';
-import { StatusThreadsPopover } from '../components/project/StatusThreadsPopover';
+import { ThreadActivityPopover } from '../components/project/threads/ThreadActivityPopover';
+import { StatusThreadsPopover } from '../components/project/threads/StatusThreadsPopover';
 import { EffortPicker } from '../components/EffortPicker';
 import { loadPermissionModes } from '../components/workdir/PermissionModeSelect';
 import { ThreadSettingsPickers } from '../components/ThreadSettingsPickers';
 import { mergeThreadSettings, useThreadSettings } from '../hooks/useThreadSettings';
-import { ProjectSettingsDialog, type SettingsTab } from '../components/project/ProjectSettingsDialog';
-import { primaryPath, projectDirectories } from '../components/project/RepoField';
+import { ProjectSettingsDialog, type SettingsTab } from '../components/project/settings/ProjectSettingsDialog';
+import { primaryPath, projectDirectories } from '../components/project/settings/RepoField';
 import { useElementWidth } from '../hooks/useElementWidth';
 import { ProjectImTags, useProjectIm, type ProjectIm } from '../components/im/ProjectImBindings';
 import { IM_BINDINGS_CHANGED } from '../components/im/useImBindings';
-import { OpenThreadPanel, type OpenThreadFeed } from '../components/project/OpenThreadPanel';
+import { OpenThreadPanel, type OpenThreadFeed } from '../components/project/threads/OpenThreadPanel';
 import { CoordinatorStatus } from '../components/project/CoordinatorStatus';
-import { WaitNotice } from '../components/project/WaitNotice';
-import { AutoAnswerSelect } from '../components/project/AutoAnswerSelect';
-import { decisionMessages, mergeDecisions, upsertDecisionAbout, upsertOpenDecision, type DismissReason } from '../components/project/decision';
-import { FloatingWindow } from '../components/workspace/FloatingWindow';
-import { OverviewBand } from '../components/workspace/OverviewBand';
-import { WorkspaceLayout, useWorkspacePane } from '../components/workspace/WorkspaceLayout';
+import { WaitNotice } from '../components/project/conversation/WaitNotice';
+import { AutoAnswerSelect } from '../components/project/conversation/AutoAnswerSelect';
+import { decisionMessages, mergeDecisions, upsertDecisionAbout, upsertOpenDecision, type DismissReason } from '../components/project/conversation/decision';
+import { FloatingWindow } from '../components/panes/FloatingWindow';
+import { OverviewBand } from '../components/project/OverviewBand';
+import { PaneLayout, useSidePane } from '../components/panes/PaneLayout';
 import { Close, Pause, Settings } from '../components/icons';
 import { LocalSessionsDialog } from '../components/workdir/LocalSessionsDialog';
-import { SplitWorkspace } from '../components/workspace/SplitWorkspace';
-import { usePaneRoute } from '../components/workspace/paneScope';
-import { ProjectFilesDialog } from '../components/project/PublishedFiles';
+import { SplitView } from '../components/panes/SplitView';
+import { usePaneRoute } from '../components/panes/paneScope';
 import { useNotify } from '../hooks/useNotify';
 import { useProjectEvents, type ProjectEvent } from '../hooks/useProjectEvents';
 import { ThreadRequestsProvider, useThreadRequestsStore } from '../hooks/threadRequests';
@@ -42,7 +41,7 @@ import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { readLocal, writeLocal } from '../utils/storage';
 import { hostOf } from '../utils/hosts';
 import { MachineProvider, useRemoteResume } from '../host/machine';
-import { byRecentUpdate, needsUser } from '../components/project/threadStatus';
+import { byRecentUpdate, needsUser } from '../components/project/threads/threadStatus';
 import { preloadMarkdown } from '../components/Markdown';
 import { useProjectReferences } from '../components/project/useProjectReferences';
 import { ReferenceProvider } from '../transcript/ReferenceLink';
@@ -97,9 +96,9 @@ function ProjectTitle({ project, docked, im, onHome }: { project: Project; docke
     );
 }
 
-// The route's page: one project, or two one above the other (SplitWorkspace).
+// The route's page: one project, or two one above the other (SplitView).
 export default function ProjectPage() {
-    return <SplitWorkspace Pane={MemoProjectPane} />;
+    return <SplitView Pane={MemoProjectPane} />;
 }
 
 // One project's whole page, on the machine its id names (a remote host's
@@ -164,7 +163,7 @@ function ProjectPaneBody() {
     const [confirmRestart, setConfirmRestart] = useState(false);
     const [restarting, setRestarting] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const pane = useWorkspacePane();
+    const pane = useSidePane();
     // IM chats bound to this project (null when the host has no IM).
     const im = useProjectIm(project?.main_thread_id ? { threadId: project.main_thread_id, projectId: project.id, name: project.name } : null);
     const placement = usePlacement();
@@ -240,6 +239,14 @@ function ProjectPaneBody() {
             const m = byId.get(id);
             return m && m.kind === 'user' ? [m] : [];
         });
+    }, [messages, queuedIds]);
+    // A message waiting behind the running turn shows as a chip above the box
+    // only; it joins the conversation where its own turn starts, after the
+    // replies it waited for (the server moves it there).
+    const shownMessages = useMemo(() => {
+        if (!messages || queuedIds.length === 0) return messages;
+        const waiting = new Set(queuedIds);
+        return messages.filter((m) => !waiting.has(m.id));
     }, [messages, queuedIds]);
     const openFeed = useRef<OpenThreadFeed | null>(null);
     // The coordinator's cards still waiting, read whole rather than from the
@@ -567,10 +574,9 @@ function ProjectPaneBody() {
         if (threadAt === 'main') closeThread();
     };
     const focusDone = useCallback(() => setFocusEvent(null), []);
-    // The project's Files (top bar): every file its threads sent. "Show in
+    // The project's Files (a settings page): every file its threads sent. "Show in
     // conversation" opens the message that carried one: the coordinator's in
     // the conversation, a thread's in that thread.
-    const [filesOpen, setFilesOpen] = useState(false);
     const [mainReveal, setMainReveal] = useState<string | null>(null);
     const [threadReveal, setThreadReveal] = useState<{ threadId: string; path: string } | null>(null);
     const showSentFile = (f: PublishedFile) => {
@@ -769,7 +775,7 @@ function ProjectPaneBody() {
 
     return (
         <ThreadRequestsProvider value={requests}><ReferenceProvider value={references}>
-            <WorkspaceLayout
+            <PaneLayout
                 pane={pane}
                 mainHeader={docked}
                 hideHeader={phone && !!threadId}
@@ -783,11 +789,10 @@ function ProjectPaneBody() {
                     <>
                         {/* Wide screens keep the bound chats in the header; narrow ones get their own row below it. */}
                         {!docked && im && <Box sx={{ display: { xs: 'none', md: 'flex' }, minWidth: 0, flexShrink: 1 }}><ProjectImTags im={im} /></Box>}
-                        <ProjectFilesDialog projectId={project.id} open={filesOpen} onClose={() => setFilesOpen(false)} onJump={showSentFile} />
                         <Tooltip title={t('projectSettings.title')}>
                             <IconButton size="small" onClick={() => setSettingsTab('basic')} aria-label={t('projectSettings.title')}><Settings fontSize="small" /></IconButton>
                         </Tooltip>
-                        <ProjectMoreMenu placement={canPlace ? placement : undefined} starred={!!project.starred} onFiles={() => setFilesOpen(true)} onImport={() => setImporting(true)} onStar={() => void patch({ starred: !project.starred })} onRestart={askRestart} restarting={restarting} />
+                        <ProjectMoreMenu placement={canPlace ? placement : undefined} starred={!!project.starred} paused={!!project.paused} onImport={() => setImporting(true)} onStar={() => void patch({ starred: !project.starred })} onPause={() => void patch({ paused: !project.paused })} onRestart={askRestart} restarting={restarting} />
                         {/* Two projects show: this one can go, the other stays, alone. */}
                         {scope?.onClose && (
                             <Tooltip title={t('split.close')}>
@@ -820,7 +825,7 @@ function ProjectPaneBody() {
                         locateMessage={conversation.locateMessage}
                         projectId={id}
                         nextPrompt={nextPrompts[mainThreadId]}
-                        messages={messages}
+                        messages={shownMessages ?? []}
                         more={conversation.more}
                         loading={conversation.loading}
                         onLoadEarlier={conversation.loadEarlier}
@@ -879,7 +884,7 @@ function ProjectPaneBody() {
                         )}
                         strip={project ? (trailing) => (
                             <CoordinatorStatus key={project.id} project={project} coordinator={coordinator} queued={queued} trailing={trailing}
-                                onFiles={() => setFilesOpen(true)} onSchedules={() => setSettingsTab('schedule')} onSettings={() => setSettingsTab('basic')} />
+                                onFiles={() => setSettingsTab('files')} onSchedules={() => setSettingsTab('schedule')} onSettings={() => setSettingsTab('basic')} />
                         ) : undefined}
                         onOpenThread={openThread}
                         onOpenTasks={openTasksList}
@@ -1017,6 +1022,7 @@ function ProjectPaneBody() {
                         if (!p.archived_at && project.archived_at && !scope?.prefix) navigate(routes.project(p.id));
                     }}
                     memoryKey={memoryKey}
+                    onShowFile={showSentFile}
                 />
             )}
         </ReferenceProvider></ThreadRequestsProvider>

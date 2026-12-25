@@ -69,9 +69,9 @@ both axes and make "what needs me" a hunt.
 
 ## The top band keeps its own layout
 
-The band is a fixed, draggable height, so it cannot be the grow-downward board: `workspace/StatusColumns`
+The band is a fixed, draggable height, so it cannot be the grow-downward board: `project/threads/StatusColumns`
 stays what it was (columns side by side, each scrolling inside, sideways only if the window is narrower
-than its columns) and the pane's boards are `workspace/StatusBoard`. Only the card is shared. Applying the
+than its columns) and the pane's boards are `project/threads/StatusBoard`. Only the card is shared. Applying the
 one-direction principle to the band would mean choosing between wrapping columns (the band's height then
 stops being the user's) and dropping the sideways scroll; left as is, a follow-up if it turns out to be a
 problem. The switch does not appear there; the pane's choice is independent.
@@ -81,7 +81,7 @@ problem. The switch does not appear there; the pane's choice is independent.
 - **Handle on the edge that faces the content**: the band's lower edge, over the conversation. Drag down to
   grow, up to shrink; double-click resets; focus it and use ArrowDown/ArrowUp (Shift for bigger steps).
   The side pane's left-edge handle and this one are one component (`EdgeResizer` in
-  `project/PaneResizer.tsx`), so look, behaviour, keyboard and a11y (`role="separator"`) cannot diverge.
+  `panes/PaneResizer.tsx`), so look, behaviour, keyboard and a11y (`role="separator"`) cannot diverge.
 - **Default unchanged**: until the user drags, the columns fit their content up to 152px of cards. The first
   drag starts from the height they have now (no jump). Once set, the height is fixed and the cards scroll
   inside it. Resetting (or dragging back to the default) returns to "fit the content".
@@ -95,8 +95,8 @@ problem. The switch does not appear there; the pane's choice is independent.
 
 ## Files
 
-`workspace/StatusBoard.tsx` (the pane's vertical and horizontal boards), `workspace/StatusColumns.tsx` (the
-band's columns, and `ThreadCard`), `workspace/ViewSwitch.tsx` (switch and persistence),
-`project/OverviewPane.tsx` (switch and view), `workspace/OverviewBand.tsx` (uses the columns, owns the band
-height), `project/PaneResizer.tsx` (`EdgeResizer`, `PaneResizer`, `BandResizer`, `clampBand`),
+`project/threads/StatusBoard.tsx` (the pane's vertical and horizontal boards), `project/threads/StatusColumns.tsx` (the
+band's columns, and `ThreadCard`), `project/threads/ViewSwitch.tsx` (switch and persistence),
+`project/OverviewPane.tsx` (switch and view), `project/OverviewBand.tsx` (uses the columns, owns the band
+height), `panes/PaneResizer.tsx` (`EdgeResizer`, `PaneResizer`, `BandResizer`, `clampBand`),
 `ListRow.tsx` (`stacked`).

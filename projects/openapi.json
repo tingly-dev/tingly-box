@@ -862,8 +862,8 @@
         "tags": [
           "projects"
         ],
-        "summary": "Server-sent events for every project, for the sidebar and lists: project, thread and coordinator frames only. Transcript entries (thread_event) and streamed coordinator text are not sent here; subscribe to /projects/{id}/events for those",
-        "description": "Server-sent events for every project, for the sidebar and lists: project, thread and coordinator frames only. Transcript entries (thread_event) and streamed coordinator text are not sent here; subscribe to /projects/{id}/events for those",
+        "summary": "WebSocket for workspace and project events. Send {project, watch} to subscribe or unsubscribe. An empty project selects workspace notifications.",
+        "description": "WebSocket for workspace and project events. Send {project, watch} to subscribe or unsubscribe. An empty project selects workspace notifications.",
         "operationId": "apiV1ProjectsEventsGet",
         "responses": {
           "200": {
@@ -871,7 +871,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Event"
+                  "type": "object"
                 }
               }
             }
@@ -2371,6 +2371,39 @@
         }
       }
     },
+    "/api/v1/projects/threads/{id}/pin": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Pin the thread to the top of its Overview (newest pin first), stored on the backend so it follows the user across browsers; a metadata edit, so the thread keeps its place in recently updated. Idempotent",
+        "description": "Pin the thread to the top of its Overview (newest pin first), stored on the backend so it follows the user across browsers; a metadata edit, so the thread keeps its place in recently updated. Idempotent",
+        "operationId": "apiV1ProjectsThreadsIdPinPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/threads/{id}/profile": {
       "put": {
         "tags": [
@@ -3217,6 +3250,39 @@
         }
       }
     },
+    "/api/v1/projects/threads/{id}/unpin": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Unpin the thread; idempotent",
+        "description": "Unpin the thread; idempotent",
+        "operationId": "apiV1ProjectsThreadsIdUnpinPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}": {
       "get": {
         "tags": [
@@ -3776,48 +3842,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LibraryTreeResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/projects/{id}/events": {
-      "get": {
-        "tags": [
-          "projects"
-        ],
-        "summary": "Server-sent events for one project: message_delta (streamed coordinator text), thread, thread_event (a main thread's are the project conversation), project, coordinator",
-        "description": "Server-sent events for one project: message_delta (streamed coordinator text), thread, thread_event (a main thread's are the project conversation), project, coordinator",
-        "operationId": "apiV1ProjectsIdEventsGet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "clip",
-            "in": "query",
-            "description": "Send transcript entries the way GET /projects/threads/{id}/events?clip=true reads them: long tool output and input cut and marked clipped",
-            "required": false,
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Event"
                 }
               }
             }
@@ -5535,6 +5559,10 @@
       "Bookmark": {
         "type": "object",
         "properties": {
+          "copy_id": {
+            "type": "string",
+            "description": "Field copy_id"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -5543,6 +5571,13 @@
           "excerpt": {
             "type": "string",
             "description": "Field excerpt"
+          },
+          "files": {
+            "type": "array",
+            "description": "Field files",
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            }
           },
           "folder": {
             "type": "boolean",
@@ -5608,6 +5643,7 @@
           "path",
           "role",
           "excerpt",
+          "files",
           "created_at"
         ]
       },
@@ -6588,30 +6624,6 @@
           "effort"
         ]
       },
-      "Event": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Field data"
-          },
-          "project_id": {
-            "type": "string",
-            "description": "Field project_id"
-          },
-          "threads": {
-            "$ref": "#/components/schemas/ThreadCounts"
-          },
-          "type": {
-            "type": "string",
-            "description": "Field type"
-          }
-        },
-        "required": [
-          "type",
-          "project_id",
-          "data"
-        ]
-      },
       "EventsResponse": {
         "type": "object",
         "properties": {
@@ -6892,14 +6904,9 @@
             "items": {
               "$ref": "#/components/schemas/LaunchModelTier"
             }
-          },
-          "unified": {
-            "type": "boolean",
-            "description": "Field unified"
           }
         },
         "required": [
-          "unified",
           "tiers"
         ]
       },
@@ -9503,6 +9510,11 @@
           "permission_mode": {
             "type": "string",
             "description": "Field permission_mode"
+          },
+          "pinned_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field pinned_at"
           },
           "profile": {
             "type": "string",

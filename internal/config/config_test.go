@@ -347,7 +347,7 @@ func TestCreateProfile_RejectsNonURLFriendlyName(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateProfile(\"mine\") failed: %v", err)
 	}
-	if err := cfg.UpdateProfile(scenario, p.ID, "not ok", nil); err == nil {
+	if err := cfg.UpdateProfile(scenario, p.ID, "not ok"); err == nil {
 		t.Errorf("UpdateProfile to \"not ok\" = nil error, want rejection")
 	}
 }
@@ -367,17 +367,17 @@ func TestUpdateProfile_AllowsEditingLegacyBadName(t *testing.T) {
 
 	// Editing the legacy profile while preserving its (bad) name must succeed —
 	// the handler replays the existing name when the caller doesn't rename.
-	if err := cfg.UpdateProfile(scenario, "p1", "my work profile", nil); err != nil {
+	if err := cfg.UpdateProfile(scenario, "p1", "my work profile"); err != nil {
 		t.Errorf("UpdateProfile preserving legacy name = %v, want nil", err)
 	}
 
 	// Cleaning it up to a valid name is allowed.
-	if err := cfg.UpdateProfile(scenario, "p1", "work", nil); err != nil {
+	if err := cfg.UpdateProfile(scenario, "p1", "work"); err != nil {
 		t.Errorf("UpdateProfile to valid name = %v, want nil", err)
 	}
 
 	// But renaming to a different still-bad name is rejected.
-	if err := cfg.UpdateProfile(scenario, "p1", "still bad", nil); err == nil {
+	if err := cfg.UpdateProfile(scenario, "p1", "still bad"); err == nil {
 		t.Errorf("UpdateProfile to \"still bad\" = nil error, want rejection")
 	}
 }
