@@ -3,9 +3,6 @@ package agent
 import (
 	"fmt"
 	"strings"
-
-	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
-	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 )
 
 // RestoreAgent restores all config files for the given agent type from their
@@ -20,7 +17,7 @@ func RestoreAgent(agentType AgentType) (*RestoreAgentResult, error) {
 		return nil, fmt.Errorf("unknown agent type: %s", agentType)
 	}
 
-	info, ok := aiagent.GetAgentInfo(agentType)
+	info, ok := GetAgentInfo(agentType)
 	if !ok {
 		return nil, fmt.Errorf("no info registered for agent type: %s", agentType)
 	}
@@ -28,13 +25,13 @@ func RestoreAgent(agentType AgentType) (*RestoreAgentResult, error) {
 	result := &RestoreAgentResult{AgentType: agentType}
 
 	for _, displayPath := range info.ConfigFiles {
-		realPath, err := serverconfig.ExpandConfigPath(displayPath)
+		realPath, err := ExpandConfigPath(displayPath)
 		if err != nil {
 			result.Failures = append(result.Failures,
 				fmt.Sprintf("%s: %v", displayPath, err))
 			continue
 		}
-		r, err := serverconfig.RestoreLatestBackup(realPath)
+		r, err := RestoreLatestBackup(realPath)
 		if err != nil {
 			msg := fmt.Sprintf("%s: %v", displayPath, err)
 			if r != nil && r.Message != "" {

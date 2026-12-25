@@ -30,6 +30,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	projectsmodule "github.com/tingly-dev/tingly-box/internal/server/module/projects"
+	"github.com/tingly-dev/tingly-box/internal/usecase"
 )
 
 const (
@@ -169,7 +170,7 @@ func (h *applyHarness) files(paths ...string) map[string]string {
 // cliApply runs `tingly-box agent apply <agent>` the way the CLI does.
 func (h *applyHarness) cliApply(agentType agent.AgentType) {
 	h.t.Helper()
-	_, err := agent.NewAgentApply(h.cfg, h.cfg.LocalBaseURL()).ApplyAgent(&agent.ApplyAgentRequest{AgentType: agentType})
+	_, err := usecase.NewAgentUseCase(h.cfg, h.cfg.LocalBaseURL()).Apply(&agent.ApplyAgentRequest{AgentType: agentType})
 	require.NoError(h.t, err)
 }
 
@@ -645,7 +646,7 @@ var configApplyCases = []struct {
 			h.applyClaude(body, "")
 			webSettings := h.settings()
 
-			_, err := agent.NewAgentApply(h.cfg, h.cfg.LocalBaseURL()).ApplyAgent(&agent.ApplyAgentRequest{AgentType: agent.AgentTypeClaudeCode})
+			_, err := usecase.NewAgentUseCase(h.cfg, h.cfg.LocalBaseURL()).Apply(&agent.ApplyAgentRequest{AgentType: agent.AgentTypeClaudeCode})
 			require.NoError(t, err)
 			assert.Equal(t, webSettings, h.settings())
 			h.assertStatusApplied()

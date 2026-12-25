@@ -1,4 +1,4 @@
-package configapply
+package agent
 
 import (
 	"testing"
@@ -53,7 +53,7 @@ func TestCompareClaudeCodeEnv(t *testing.T) {
 		"CLAUDE_CODE_SUBAGENT_MODEL":     "claude-sonnet-5",
 	})
 	assert.Equal(t, ClientConfigOutdated, state)
-	assert.Equal(t, []ClientConfigDifference{
+	assert.Equal(t, []ClientConfigDiff{
 		{Key: "ANTHROPIC_AUTH_TOKEN", Applied: "tingly-b…DOLD", Expected: "tingly-b…mnop"},
 		{Key: "ANTHROPIC_MODEL", Applied: "claude-sonnet-5", Expected: "claude-sonnet-5[1m]"},
 	}, diffs)
@@ -74,5 +74,5 @@ func TestCompareClaudeCodeEnv_CompactWindow(t *testing.T) {
 	}
 	state, diffs := compareClaudeCodeEnv(true, applied, expected)
 	assert.Equal(t, ClientConfigOutdated, state)
-	assert.Equal(t, []ClientConfigDifference{{Key: "CLAUDE_CODE_AUTO_COMPACT_WINDOW", Applied: "1000000", Expected: "200000"}}, diffs)
+	assert.Equal(t, []ClientConfigDiff{{Key: "CLAUDE_CODE_AUTO_COMPACT_WINDOW", Applied: "1000000", Expected: "200000"}}, diffs)
 }

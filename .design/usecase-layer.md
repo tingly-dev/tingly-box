@@ -60,7 +60,7 @@ internal/usecase/
   rule_test.go
   provider.go   ProviderUseCase + Request/Result/Error types
   provider_test.go
-  agent.go      AgentUseCase + Request/Result/Error types, routing key table
+  agent.go      AgentUseCase + Request/Result/Error types, route lookup via agent.AgentInfo
   agent_test.go
   profile.go    ProfileUseCase + profile resolution/detail DTOs
   profile_test.go
@@ -83,8 +83,8 @@ use-case never reaches back up.
 
 As of 2026-08-09, CLI and TUI Rule/Provider/Agent reads and mutations use this
 layer. The Wails service also constructs Provider and Rule use-cases directly
-while preserving its existing binding methods. Agent Show data and the routing-key
-table have one implementation.
+while preserving its existing binding methods. CLI and TUI share Agent Show data and
+[tool routing defaults](agent-config.md#who-owns-each-step).
 Claude Code profile list/resolve/detail data is represented by
 `ProfileUseCase`; the top-level `profile` command remains an intentional,
 first-class product surface and, since `cc` was removed (2026-12-08), the one

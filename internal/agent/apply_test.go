@@ -3,6 +3,8 @@ package agent
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestBuildOpenCodeConfig_DefaultModels(t *testing.T) {
@@ -58,9 +60,9 @@ func TestBuildOpenCodeConfig_DefaultModels(t *testing.T) {
 }
 
 func TestBuildOpenCodeConfig_CustomModels(t *testing.T) {
-	customModels := map[string]interface{}{
-		"tingly/cc-default": map[string]interface{}{"name": "tingly/cc-default"},
-		"tingly/cc-haiku":   map[string]interface{}{"name": "tingly/cc-haiku"},
+	customModels := map[string]OpenCodeModel{
+		"tingly/cc-default": {Name: "tingly/cc-default"},
+		"tingly/cc-haiku":   {Name: "tingly/cc-haiku"},
 	}
 
 	payload := BuildOpenCodeConfig("http://localhost:12580/tingly/opencode", "tok", customModels)
@@ -76,9 +78,7 @@ func TestBuildOpenCodeConfig_CustomModels(t *testing.T) {
 	if len(models) != 2 {
 		t.Errorf("expected 2 models, got %d", len(models))
 	}
-	if _, ok := models["tingly/cc-default"]; !ok {
-		t.Error("tingly/cc-default not found")
-	}
+	require.Equal(t, map[string]any{"name": "tingly/cc-default"}, models["tingly/cc-default"])
 	if _, ok := models["tingly/cc-haiku"]; !ok {
 		t.Error("tingly/cc-haiku not found")
 	}
@@ -90,42 +90,19 @@ func TestBuildOpenCodeModels_DeclaresAttachmentAndModalities(t *testing.T) {
 		t.Fatalf("expected 2 models, got %d", len(models))
 	}
 
-	for name, raw := range models {
-		entry, ok := raw.(map[string]interface{})
-		if !ok {
-			t.Fatalf("model %q entry is not a map: %v", name, raw)
+	for name, entry := range models {
+		data, err := json.Marshal(entry)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if entry["name"] != name {
-			t.Errorf("model %q: name = %v, want %q", name, entry["name"], name)
-		}
-		if entry["attachment"] != true {
-			t.Errorf("model %q: attachment = %v, want true", name, entry["attachment"])
-		}
-		modalities, ok := entry["modalities"].(map[string]interface{})
-		if !ok {
-			t.Fatalf("model %q: modalities is not a map: %v", name, entry["modalities"])
-		}
-		input, ok := modalities["input"].([]string)
-		if !ok || len(input) != 2 || input[0] != "text" || input[1] != "image" {
-			t.Errorf("model %q: modalities.input = %v, want [text image]", name, modalities["input"])
-		}
-		output, ok := modalities["output"].([]string)
-		if !ok || len(output) != 1 || output[0] != "text" {
-			t.Errorf("model %q: modalities.output = %v, want [text]", name, modalities["output"])
-		}
+		want := `{"attachment":true,"modalities":{"input":["text","image"],"output":["text"]},"name":"` + name + `"}`
+		require.JSONEq(t, want, string(data))
 	}
 }
 
 func TestBuildOpenCodeModels_EmptyFallsBackToDefault(t *testing.T) {
 	models := BuildOpenCodeModels(nil)
-	if len(models) != 1 {
-		t.Fatalf("expected 1 default model, got %d", len(models))
-	}
-	entry, ok := models["tingly-opencode"].(map[string]interface{})
-	if !ok {
-		t.Fatalf("missing default model 'tingly-opencode': %v", models)
-	}
-	if entry["attachment"] != true {
-		t.Errorf("default model attachment = %v, want true", entry["attachment"])
+	if len(models) != 1 || !models["tingly-opencode"].Attachment {
+		t.Errorf("unexpected default models: %+v", models)
 	}
 }

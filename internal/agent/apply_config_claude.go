@@ -1,4 +1,4 @@
-package config
+package agent
 
 import (
 	"bytes"
@@ -11,22 +11,18 @@ import (
 	"github.com/tingly-dev/tingly-box/internal"
 )
 
-// Claude Code settings.json application: build/apply managed settings,
-// install hook scripts, and merge notify/IM hooks and onboarding state.
-
-// ClaudeSettingsPayload contains the payload for applying Claude settings
-type ClaudeSettingsPayload struct {
-	Env map[string]string `json:"env"`
+func withClaudeStatusLine(command string) ApplyOption {
+	return WithExtra("statusLine", ClaudeCommand{Type: "command", Command: command})
 }
 
 // BuildClaudeSettings renders a complete Claude settings document from the
 // supplied base without touching disk. Generated runtime artifacts use this
 // to publish one complete snapshot instead of exposing intermediate writes.
 func BuildClaudeSettings(base []byte, env map[string]string, opts ...ApplyOption) ([]byte, error) {
-	return buildClaudeSettings(base, env, resolveApplyOptions(opts...))
+	return buildClaudeSettings(base, ClaudeSettingsPayload{Env: env}, resolveApplyOptions(opts...))
 }
 
-func buildClaudeSettings(base []byte, env map[string]string, applyOpts *applyOptions) ([]byte, error) {
+func buildClaudeSettings(base []byte, payload ClaudeSettingsPayload, applyOpts *applyOptions) ([]byte, error) {
 	existingConfig := make(map[string]interface{})
 	if len(bytes.TrimSpace(base)) > 0 {
 		if err := json.Unmarshal(base, &existingConfig); err != nil {
@@ -39,7 +35,7 @@ func buildClaudeSettings(base []byte, env map[string]string, applyOpts *applyOpt
 
 	// Replace the env key with the generated environment; with managed keys,
 	// keep the user's other keys (see WithManagedEnvKeys).
-	envInterface := make(map[string]interface{}, len(env))
+	envInterface := make(map[string]interface{}, len(payload.Env))
 	if applyOpts.managedEnvKeys != nil {
 		if existing, ok := existingConfig["env"].(map[string]interface{}); ok {
 			maps.Copy(envInterface, existing)
@@ -48,7 +44,7 @@ func buildClaudeSettings(base []byte, env map[string]string, applyOpts *applyOpt
 			delete(envInterface, k)
 		}
 	}
-	for k, v := range env {
+	for k, v := range payload.Env {
 		envInterface[k] = v
 	}
 	existingConfig["env"] = envInterface
@@ -143,7 +139,7 @@ func ApplyClaudeSettingsToPath(targetPath string, env map[string]string, opts ..
 		base = data
 	}
 
-	output, err := buildClaudeSettings(base, env, applyOpts)
+	output, err := buildClaudeSettings(base, ClaudeSettingsPayload{Env: env}, applyOpts)
 	if err != nil {
 		result.Message = fmt.Sprintf("Failed to build settings JSON: %v", err)
 		return result, nil
@@ -260,40 +256,25 @@ func installScript(targetName, assetPath string) (scriptPath string, created boo
 	return scriptPath, created, nil
 }
 
-// NotifyHookEntries defines the Claude Code hooks to install for PUSH-ONLY notifications.
-// This includes Stop events and completion-type notifications.
-// For interactive approval hooks (PreToolUse, permission notifications), use ImHookEntries instead.
-func NotifyHookEntries() map[string]interface{} {
-	scriptCmd := "~/.claude/tingly-notify.sh"
-	return map[string]interface{}{
-		"Stop": []map[string]interface{}{
-			{"matcher": "", "hooks": []map[string]interface{}{
-				{"type": "command", "command": scriptCmd},
-			}},
-		},
-		"Notification": []map[string]interface{}{
-			{"matcher": "completion", "hooks": []map[string]interface{}{
-				{"type": "command", "command": scriptCmd},
-			}},
-		},
+func commandHook(matcher, command string) ClaudeHookEntry {
+	return ClaudeHookEntry{Matcher: matcher, Hooks: [1]ClaudeCommand{{Type: "command", Command: command}}}
+}
+
+// NotifyHookEntries builds the optional push notification hooks.
+func NotifyHookEntries() map[string][]ClaudeHookEntry {
+	const script = "~/.claude/tingly-notify.sh"
+	return map[string][]ClaudeHookEntry{
+		"Stop":         {commandHook("", script)},
+		"Notification": {commandHook("completion", script)},
 	}
 }
 
-// ImHookEntries defines the Claude Code hooks to install for INTERACTIVE approval via IM.
-// This includes PreToolUse (all tool calls) and permission-type notifications.
-func ImHookEntries() map[string]interface{} {
-	scriptCmd := "~/.claude/tingly-im-hook.sh"
-	return map[string]interface{}{
-		"Notification": []map[string]interface{}{
-			{"matcher": "permission", "hooks": []map[string]interface{}{
-				{"type": "command", "command": scriptCmd},
-			}},
-		},
-		"PreToolUse": []map[string]interface{}{
-			{"matcher": "AskUserQuestion", "hooks": []map[string]interface{}{
-				{"type": "command", "command": scriptCmd},
-			}},
-		},
+// ImHookEntries builds the optional interactive approval hooks.
+func ImHookEntries() map[string][]ClaudeHookEntry {
+	const script = "~/.claude/tingly-im-hook.sh"
+	return map[string][]ClaudeHookEntry{
+		"Notification": {commandHook("permission", script)},
+		"PreToolUse":   {commandHook("AskUserQuestion", script)},
 	}
 }
 
@@ -306,73 +287,7 @@ func ApplyNotifyHooks() (*ApplyResult, error) {
 		return nil, fmt.Errorf("failed to install notify script: %w", err)
 	}
 
-	homeDir, err := os.UserHomeDir()
-	if err != nil {
-		return nil, fmt.Errorf("failed to get home directory: %w", err)
-	}
-	targetPath := filepath.Join(homeDir, ".claude", "settings.json")
-
-	result := &ApplyResult{}
-
-	// Read existing or create new
-	var existingConfig map[string]interface{}
-	data, err := os.ReadFile(targetPath)
-	if err != nil {
-		existingConfig = make(map[string]interface{})
-		result.Created = true
-	} else {
-		if err := json.Unmarshal(data, &existingConfig); err != nil {
-			return nil, fmt.Errorf("failed to parse settings.json: %w", err)
-		}
-		backupPath, err := backupFile(targetPath)
-		if err != nil {
-			return nil, err
-		}
-		result.BackupPath = backupPath
-		result.Updated = true
-	}
-
-	// Merge hooks: append tingly-box entries, skip if same event+matcher+command already exists
-	newHooks := NotifyHookEntries()
-	existingHooks, ok := existingConfig["hooks"].(map[string]interface{})
-	if !ok {
-		existingHooks = make(map[string]interface{})
-	}
-	for event, newEntries := range newHooks {
-		// Preserve existing entries for this event
-		var merged []interface{}
-		if cur, ok := existingHooks[event]; ok {
-			if arr, ok := cur.([]interface{}); ok {
-				merged = arr
-			}
-		}
-		// Append new entries that don't already exist (matched by event+matcher+command)
-		for _, ne := range newEntries.([]map[string]interface{}) {
-			if hasHookEntry(merged, ne) {
-				continue // already configured, skip
-			}
-			merged = append(merged, ne)
-		}
-		existingHooks[event] = merged
-	}
-	existingConfig["hooks"] = existingHooks
-
-	// Write
-	output, err := json.MarshalIndent(existingConfig, "", "  ")
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal JSON: %w", err)
-	}
-	if err := os.WriteFile(targetPath, output, 0644); err != nil {
-		return nil, fmt.Errorf("failed to write settings.json: %w", err)
-	}
-
-	result.Success = true
-	if result.Created {
-		result.Message = "Created " + targetPath
-	} else {
-		result.Message = "Updated " + targetPath
-	}
-	return result, nil
+	return mergeClaudeHooks(NotifyHookEntries())
 }
 
 // ApplyImHooks installs the IM hook script (interactive approval) and merges IM hooks into settings.json.
@@ -384,6 +299,10 @@ func ApplyImHooks() (*ApplyResult, error) {
 		return nil, fmt.Errorf("failed to install IM hook script: %w", err)
 	}
 
+	return mergeClaudeHooks(ImHookEntries())
+}
+
+func mergeClaudeHooks(newHooks map[string][]ClaudeHookEntry) (*ApplyResult, error) {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get home directory: %w", err)
@@ -395,12 +314,17 @@ func ApplyImHooks() (*ApplyResult, error) {
 	// Read existing or create new
 	var existingConfig map[string]interface{}
 	data, err := os.ReadFile(targetPath)
-	if err != nil {
+	if os.IsNotExist(err) {
 		existingConfig = make(map[string]interface{})
 		result.Created = true
+	} else if err != nil {
+		return nil, err
 	} else {
 		if err := json.Unmarshal(data, &existingConfig); err != nil {
 			return nil, fmt.Errorf("failed to parse settings.json: %w", err)
+		}
+		if existingConfig == nil {
+			return nil, fmt.Errorf("expected an object in settings.json")
 		}
 		backupPath, err := backupFile(targetPath)
 		if err != nil {
@@ -410,8 +334,7 @@ func ApplyImHooks() (*ApplyResult, error) {
 		result.Updated = true
 	}
 
-	// Merge hooks: append tingly-box entries, skip if same event+matcher+command already exists
-	newHooks := ImHookEntries()
+	// Merge by event, matcher and command.
 	existingHooks, ok := existingConfig["hooks"].(map[string]interface{})
 	if !ok {
 		existingHooks = make(map[string]interface{})
@@ -425,8 +348,8 @@ func ApplyImHooks() (*ApplyResult, error) {
 			}
 		}
 		// Append new entries that don't already exist (matched by event+matcher+command)
-		for _, ne := range newEntries.([]map[string]interface{}) {
-			if hasHookEntry(merged, ne) {
+		for _, ne := range newEntries {
+			if hasHookEntry(merged, ne.Matcher, ne.Hooks[0].Command) {
 				continue // already configured, skip
 			}
 			merged = append(merged, ne)
@@ -454,8 +377,7 @@ func ApplyImHooks() (*ApplyResult, error) {
 }
 
 // hasHookEntry checks if an entry with the same matcher and command already exists in entries.
-func hasHookEntry(entries []interface{}, needle map[string]interface{}) bool {
-	needleMatcher, _ := needle["matcher"].(string)
+func hasHookEntry(entries []interface{}, needleMatcher, command string) bool {
 	for _, e := range entries {
 		entry, ok := e.(map[string]interface{})
 		if !ok {
@@ -469,7 +391,7 @@ func hasHookEntry(entries []interface{}, needle map[string]interface{}) bool {
 		if hooks, ok := entry["hooks"].([]interface{}); ok {
 			for _, h := range hooks {
 				if hMap, ok := h.(map[string]interface{}); ok {
-					if cmd, _ := hMap["command"].(string); cmd == needle["command"] {
+					if cmd, _ := hMap["command"].(string); cmd == command {
 						return true
 					}
 				}
@@ -479,9 +401,8 @@ func hasHookEntry(entries []interface{}, needle map[string]interface{}) bool {
 	return false
 }
 
-// ApplyClaudeOnboarding applies Claude onboarding configuration
-// It merges top-level keys, preserving existing keys not in payload
-func ApplyClaudeOnboarding(payload map[string]interface{}) (*ApplyResult, error) {
+// ApplyClaudeOnboarding updates only the managed field in ~/.claude.json.
+func ApplyClaudeOnboarding(payload ClaudeOnboarding) (*ApplyResult, error) {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get home directory: %w", err)
@@ -531,8 +452,7 @@ func ApplyClaudeOnboarding(payload map[string]interface{}) (*ApplyResult, error)
 		result.Created = true
 	}
 
-	// Merge top-level keys from payload
-	maps.Copy(existingConfig, payload)
+	existingConfig["hasCompletedOnboarding"] = payload.HasCompletedOnboarding
 
 	// Write the merged config
 	output, err := json.MarshalIndent(existingConfig, "", "  ")

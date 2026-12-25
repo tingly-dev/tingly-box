@@ -1,4 +1,4 @@
-package config
+package agent
 
 import (
 	"encoding/json"
@@ -6,16 +6,19 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 
 	yamlpkg "gopkg.in/yaml.v3"
+
+	"github.com/tingly-dev/tingly-box/internal/config"
 )
 
 // Client config status: does a tool's config file on this machine match what
 // its Auto Config would write now? Only the gateway-owned values are
 // compared — whether the file routes through this gateway, and the model
 // list derived from the rules. User preferences and the base URL's host
-// (which depends on how the UI was reached) are not. See
+// are ignored. See
 // .design/agent-page-redesign.md §3.2.
 const (
 	ClientConfigNotApplied = "not_applied"
@@ -26,9 +29,9 @@ const (
 // ClientConfigDiff is one gateway-owned value that differs from what would be
 // written now.
 type ClientConfigDiff struct {
-	Key      string
-	Applied  string
-	Expected string
+	Key      string `json:"key"`
+	Applied  string `json:"applied"`
+	Expected string `json:"expected"`
 }
 
 func joinModels(models []string) string {
@@ -186,4 +189,74 @@ func ReadDshAppliedState() (DshAppliedState, error) {
 		}
 	}
 	return state, nil
+}
+
+// Claude status checks the gateway endpoint independently of host aliases.
+var claudeRoutedKeys = []string{
+	"ANTHROPIC_AUTH_TOKEN",
+	"ANTHROPIC_MODEL",
+	"ANTHROPIC_DEFAULT_HAIKU_MODEL",
+	"ANTHROPIC_DEFAULT_SONNET_MODEL",
+	"ANTHROPIC_DEFAULT_OPUS_MODEL",
+	"ANTHROPIC_DEFAULT_FABLE_MODEL",
+	"CLAUDE_CODE_SUBAGENT_MODEL",
+	"CLAUDE_CODE_AUTO_COMPACT_WINDOW",
+}
+
+const claudeCodeEndpointSuffix = "/tingly/claude_code"
+
+// maskSecret keeps a token recognisable without echoing it back.
+func maskSecret(s string) string {
+	if len(s) <= 12 {
+		if s == "" {
+			return ""
+		}
+		return "••••"
+	}
+	return s[:8] + "…" + s[len(s)-4:]
+}
+
+// compareClaudeCodeEnv decides the status from the env found in
+// settings.json (exists=false when there is no file) and the env the
+// gateway would write now.
+func compareClaudeCodeEnv(exists bool, applied, expected map[string]string) (string, []ClientConfigDiff) {
+	diffs := []ClientConfigDiff{}
+	if !exists || !routesTo(applied["ANTHROPIC_BASE_URL"], claudeCodeEndpointSuffix) {
+		return ClientConfigNotApplied, diffs
+	}
+	for _, key := range claudeRoutedKeys {
+		a, e := applied[key], expected[key]
+		if a == e {
+			continue
+		}
+		if key == "ANTHROPIC_AUTH_TOKEN" {
+			a, e = maskSecret(a), maskSecret(e)
+		}
+		diffs = append(diffs, ClientConfigDiff{Key: key, Applied: a, Expected: e})
+	}
+	sort.Slice(diffs, func(i, j int) bool { return diffs[i].Key < diffs[j].Key })
+	return stateFor(diffs), diffs
+}
+
+// ClaudeConfigStatus compares the current file with a reapply using its preferences.
+func ClaudeConfigStatus(cfg *config.Config) (string, []ClientConfigDiff, error) {
+	snapshot, err := ReadMainClaudeCodeSettings()
+	if err != nil {
+		return "", nil, err
+	}
+	// Expected is exactly what an apply would write now: the same builder,
+	// fed the preferences the file holds.
+	prefs, err := ClaudeCodePrefsFromEnv(snapshot.Env)
+	if err == nil && !snapshot.Exists {
+		prefs = DefaultClaudeCodePrefs()
+	}
+	var expected map[string]string
+	if err == nil {
+		expected, err = BuildMainClaudeCodeEnv(cfg, prefs, cfg.LocalBaseURL())
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	state, diffs := compareClaudeCodeEnv(snapshot.Exists, snapshot.Env, expected)
+	return state, diffs, nil
 }

@@ -456,7 +456,7 @@ func MaterializeCCProfileSettings(cfg *serverconfig.Config, baseURL, apiKey, sce
 //
 // Config remains the source of truth. The directory contains only rebuildable
 // runtime artifacts: settings.json and its statusline.sh wrapper.
-func BuildCCProfileSettings(profileID, scenarioPath, profileName string, env map[string]string, opts ...serverconfig.ApplyOption) (string, error) {
+func BuildCCProfileSettings(profileID, scenarioPath, profileName string, env map[string]string, opts ...ApplyOption) (string, error) {
 	destPath, err := CCProfileSettingsPath(profileID, profileName)
 	if err != nil {
 		return "", err
@@ -484,7 +484,7 @@ func BuildCCProfileSettings(profileID, scenarioPath, profileName string, env map
 		return "", fmt.Errorf("failed to read user settings: %w", readErr)
 	}
 	// Install the base status line script (shared across profiles).
-	if _, _, err := serverconfig.InstallStatusLineScript(); err != nil {
+	if _, _, err := InstallStatusLineScript(); err != nil {
 		return "", fmt.Errorf("failed to install status line script: %w", err)
 	}
 
@@ -494,13 +494,9 @@ func BuildCCProfileSettings(profileID, scenarioPath, profileName string, env map
 		return "", fmt.Errorf("failed to create status line wrapper: %w", err)
 	}
 
-	statusLine := map[string]any{
-		"type":    "command",
-		"command": wrapperPath,
-	}
-	applyOpts := []serverconfig.ApplyOption{serverconfig.WithBackup(false), serverconfig.WithExtra("statusLine", statusLine)}
+	applyOpts := []ApplyOption{WithBackup(false), withClaudeStatusLine(wrapperPath)}
 	applyOpts = append(applyOpts, opts...)
-	output, err := serverconfig.BuildClaudeSettings(baseSettings, env, applyOpts...)
+	output, err := BuildClaudeSettings(baseSettings, env, applyOpts...)
 	if err != nil {
 		return "", fmt.Errorf("failed to build settings: %w", err)
 	}

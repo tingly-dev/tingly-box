@@ -1,5 +1,18 @@
 package agent
 
+import "github.com/tingly-dev/tingly-box/internal/typ"
+
+// Display paths shared by apply reporting and backup restoration.
+const (
+	claudeSettingsDisplayPath   = "~/.claude/settings.json"
+	claudeOnboardingDisplayPath = "~/.claude.json"
+	codexConfigPath             = "~/.codex/config.toml"
+	codexAuthPath               = "~/.codex/auth.json"
+	openCodeConfigPath          = "~/.config/opencode/opencode.json"
+	dshSettingsPath             = "$DSH_HOME/settings.yaml"
+	dshCredentialsPath          = "$DSH_HOME/.credentials.yaml"
+)
+
 // AgentInfo provides information about an agent type
 type AgentInfo struct {
 	// Type is the agent type
@@ -15,7 +28,10 @@ type AgentInfo struct {
 	ConfigFiles []string
 
 	// Scenario is the corresponding routing rule scenario
-	Scenario string
+	Scenario typ.RuleScenario
+
+	// DefaultModel seeds the routing rule when the CLI supplies a provider.
+	DefaultModel string `json:"-"`
 }
 
 // ListAgentInfo returns information about all supported agent types
@@ -26,39 +42,39 @@ func ListAgentInfo() []AgentInfo {
 			Name:        "Claude Code",
 			Description: "Claude Code CLI agent (@cc)",
 			ConfigFiles: []string{
-				"~/.claude/settings.json",
-				"~/.claude.json",
+				claudeSettingsDisplayPath,
+				claudeOnboardingDisplayPath,
 			},
-			Scenario: "claude_code",
+			Scenario: typ.ScenarioClaudeCode, DefaultModel: "cc",
 		},
 		{
 			Type:        AgentTypeOpenCode,
 			Name:        "OpenCode",
-			Description: "OpenCode IDE extension",
+			Description: "OpenCode client",
 			ConfigFiles: []string{
-				"~/.config/opencode/opencode.json",
+				openCodeConfigPath,
 			},
-			Scenario: "opencode",
+			Scenario: typ.ScenarioOpenCode, DefaultModel: "tingly-opencode",
 		},
 		{
 			Type:        AgentTypeCodex,
 			Name:        "Codex",
 			Description: "OpenAI Codex CLI",
 			ConfigFiles: []string{
-				"~/.codex/config.toml",
-				"~/.codex/auth.json",
+				codexConfigPath,
+				codexAuthPath,
 			},
-			Scenario: "codex",
+			Scenario: typ.ScenarioCodex, DefaultModel: "tingly-codex",
 		},
 		{
 			Type:        AgentTypeDsh,
 			Name:        "DeepSeek Harness",
 			Description: "DeepSeek Harness CLI (dsh)",
 			ConfigFiles: []string{
-				"$DSH_HOME/settings.yaml",
-				"$DSH_HOME/.credentials.yaml",
+				dshSettingsPath,
+				dshCredentialsPath,
 			},
-			Scenario: "dsh",
+			Scenario: typ.ScenarioDsh, DefaultModel: "tingly-dsh",
 		},
 	}
 }

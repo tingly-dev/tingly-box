@@ -12,7 +12,8 @@ import (
 // RunAgentMode is the entry point for the Agent mode loop. Users pick an
 // agent type (from ListAgentInfo, so every supported scenario is listed)
 // and then choose Apply, Show, or Restore for that agent.
-func RunAgentMode(cfg *serverconfig.Config) error {
+func RunAgentMode(mgr TUIManager) error {
+	cfg := mgr.GetGlobalConfig()
 	for {
 		info, err := pickAgent(cfg)
 		if err != nil {
@@ -21,7 +22,7 @@ func RunAgentMode(cfg *serverconfig.Config) error {
 		if info == nil {
 			return nil
 		}
-		if err := runAgentSubmenu(cfg, *info); err != nil && err != ErrCancelled {
+		if err := runAgentSubmenu(mgr, *info); err != nil && err != ErrCancelled {
 			fmt.Println(errorStyle.Render(fmt.Sprintf("✗ %v", err)))
 		}
 	}
@@ -68,7 +69,7 @@ func agentStatusLabel(cfg *serverconfig.Config, info agent.AgentInfo) string {
 	if cfg == nil {
 		return info.Description
 	}
-	rule, err := usecase.NewAgentUseCase(cfg, "localhost").RoutingRule(info.Type)
+	rule, err := usecase.NewAgentUseCase(cfg, cfg.LocalBaseURL()).RoutingRule(info.Type)
 	if err != nil {
 		if info.Description != "" {
 			return "not configured · " + info.Description
@@ -87,7 +88,8 @@ func agentStatusLabel(cfg *serverconfig.Config, info agent.AgentInfo) string {
 	return "not configured"
 }
 
-func runAgentSubmenu(cfg *serverconfig.Config, info agent.AgentInfo) error {
+func runAgentSubmenu(mgr TUIManager, info agent.AgentInfo) error {
+	cfg := mgr.GetGlobalConfig()
 	for {
 		items := []SelectItem[string]{
 			{Title: "Apply", Description: "Pick provider + model and write config files", Value: "apply"},
@@ -110,7 +112,7 @@ func runAgentSubmenu(cfg *serverconfig.Config, info agent.AgentInfo) error {
 		var opErr error
 		switch r.Value {
 		case "apply":
-			opErr = agentApply(cfg, info)
+			opErr = agentApply(mgr, info)
 		case "show":
 			opErr = agentShow(cfg, info)
 		case "restore":
@@ -122,7 +124,8 @@ func runAgentSubmenu(cfg *serverconfig.Config, info agent.AgentInfo) error {
 	}
 }
 
-func agentApply(cfg *serverconfig.Config, info agent.AgentInfo) error {
+func agentApply(mgr TUIManager, info agent.AgentInfo) error {
+	cfg := mgr.GetGlobalConfig()
 	// Apply is fundamentally "point the agent CLI at tb" — it writes the
 	// agent's config files (e.g. ~/.claude/settings.json) so the agent
 	// talks to this box. Picking provider+model is a separate concern:
@@ -169,7 +172,7 @@ func agentApply(cfg *serverconfig.Config, info agent.AgentInfo) error {
 	}
 
 	res, err := WithSpinner(fmt.Sprintf("Applying %s configuration", info.Name), func() (*agent.ApplyAgentResult, error) {
-		return usecase.NewAgentUseCase(cfg, "localhost").Apply(req)
+		return agentUseCase(mgr).Apply(req)
 	})
 	if err != nil {
 		return err
@@ -189,7 +192,7 @@ func agentShow(cfg *serverconfig.Config, info agent.AgentInfo) error {
 	if cfg == nil {
 		return fmt.Errorf("global config not available")
 	}
-	result, err := usecase.NewAgentUseCase(cfg, "localhost").Show(usecase.ShowRequest{AgentType: info.Type})
+	result, err := usecase.NewAgentUseCase(cfg, cfg.LocalBaseURL()).Show(usecase.ShowRequest{AgentType: info.Type})
 	if err != nil {
 		return err
 	}
@@ -223,7 +226,7 @@ func agentRestore(cfg *serverconfig.Config, info agent.AgentInfo) error {
 	if err != nil || !cfm.IsConfirm() || !cfm.Value {
 		return nil
 	}
-	res, err := usecase.NewAgentUseCase(cfg, "localhost").Restore(&agent.RestoreAgentRequest{
+	res, err := usecase.NewAgentUseCase(cfg, cfg.LocalBaseURL()).Restore(&agent.RestoreAgentRequest{
 		AgentType: info.Type,
 		Yes:       true,
 	})
@@ -239,4 +242,9 @@ func agentRestore(cfg *serverconfig.Config, info agent.AgentInfo) error {
 	}
 	Pause("")
 	return nil
+}
+
+// Agent mode and Quickstart must both honor a running server's listen address.
+func agentUseCase(mgr TUIManager) *usecase.AgentUseCase {
+	return usecase.NewAgentUseCase(mgr.GetGlobalConfig(), mgr.RuntimeBaseURL())
 }

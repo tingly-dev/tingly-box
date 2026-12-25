@@ -230,7 +230,7 @@ Web 已有卡片的状态和 `LastReport`。增加：
 
 - **只能加不能减**：推送的层叠在进程启动时读到的文件内容之上，数组取并集。启动时文件里已有的规则（例如先在 default 模式启动、没有 git 规则）后来被删掉，要等下次启动才真正消失。反过来，启动时没有、后来才加的规则（例如中途切到 auto 后新增的 git 规则）当轮就生效。对这里的规则集这是无害的方向：多出来的 ask 只会多问一次，多出来的 allow 只限本线程分支。
 - **启动签名不含规则**：`launchSignature` 里设置文件的哈希去掉 `permissions` 和 `autoMode` 两个键再算，所以改规则不会让进程被驱逐（这正是之前“每回合重写 settings 会重启并带走后台任务”的风险）。文件解析不了时仍按整个内容哈希。
-- **何时生效**：改了配置不必等下一轮。宿主（Tingly Box 的 Apply 页、保存的配置/规则/profile、standalone 的连接设置）和 Projects 自己的模型/模式/profile 选择器都会重算一次启动参数并交给 `Engine.RefreshConfig`（`agent-config-ssot.md` §5.1）：能在线改的立即下发，只有新进程才能读到的变化在进程空闲、没有后台任务时立刻关掉（下一轮 `--resume`），否则留给下一轮开始时的签名比较。正在回合中的进程也能收下在线控制（规则从下一次工具调用起、模式立即）。
+- **何时生效**：改了配置不必等下一轮。宿主（Tingly Box 的 Apply 页、保存的配置/规则/profile、standalone 的连接设置）和 Projects 自己的模型/模式/profile 选择器都会重算一次启动参数并交给 `Engine.RefreshConfig`（[启动配置生效时机](../../.design/agent-config.md#when-changes-take-effect)）：能在线改的立即下发，只有新进程才能读到的变化在进程空闲、没有后台任务时立刻关掉（下一轮 `--resume`），否则留给下一轮开始时的签名比较。正在回合中的进程也能收下在线控制（规则从下一次工具调用起、模式立即）。
 - **验证**：`agentboot/claude/ref/live-settings-spike.py` 用真实 CLI 2.1.259 加本地脚本模型验证了以上语义；`agentboot/engine` 的 `TestEngine_PermissionRulesApplyLiveWithoutRestart` 用替身进程验证“改规则不重启、模式切换仍走 `set_permission_mode`、被拒绝不重启且下轮重试、改 env 仍重启”。
 
 P1 没有用真实 Claude Code 验证：规则是否真的在 auto 模式下保留并免分类（P0 第 5 条）仍待实验。

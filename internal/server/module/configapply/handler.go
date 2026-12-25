@@ -1,12 +1,10 @@
 package configapply
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
@@ -127,15 +125,15 @@ func (h *Handler) GetClaudeCodeEnv(c *gin.Context) {
 // ~/.codex/config.toml so reopening the editor restores durable state.
 // Routing/auth fields are not returned (see CodexConfigResponse).
 func (h *Handler) GetCodexConfig(c *gin.Context) {
-	prefs, writeCatalog, exists, err := config.ReadCodexConfig()
+	prefs, writeCatalog, exists, err := agent.ReadCodexConfig()
 	if err != nil {
 		apierr.Failure(c, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if prefs == nil {
-		prefs = config.DefaultCodexPrefs()
+		prefs = agent.DefaultCodexPrefs()
 	}
-	respectProxy, err := config.ReadCodexRespectSystemProxy()
+	respectProxy, err := agent.ReadCodexRespectSystemProxy()
 	if err != nil {
 		apierr.Failure(c, http.StatusInternalServerError, err.Error())
 		return
@@ -228,7 +226,7 @@ func (h *Handler) UpdateConfig(c *gin.Context) {
 func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 	cfg := h.config
 	if cfg == nil {
-		c.JSON(http.StatusInternalServerError, config.ApplyResult{
+		c.JSON(http.StatusInternalServerError, agent.ApplyResult{
 			Success: false,
 			Message: "Global config not available",
 		})
@@ -237,7 +235,7 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 
 	var req ApplyClaudeConfigRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, config.ApplyResult{
+		c.JSON(http.StatusBadRequest, agent.ApplyResult{
 			Success: false,
 			Message: "Invalid request body: " + err.Error(),
 		})
@@ -249,14 +247,14 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 		// way the CLI re-applies it.
 		applied, _, err := agent.AppliedMainClaudeCodeApply()
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, config.ApplyResult{Success: false, Message: "Read Claude Code settings: " + err.Error()})
+			c.JSON(http.StatusInternalServerError, agent.ApplyResult{Success: false, Message: "Read Claude Code settings: " + err.Error()})
 			return
 		}
 		applied.InstallStatusLine = applied.InstallStatusLine || req.InstallStatusLine
 		applyReq = applied
 	} else {
 		if req.Preferences == nil {
-			c.JSON(http.StatusBadRequest, config.ApplyResult{
+			c.JSON(http.StatusBadRequest, agent.ApplyResult{
 				Success: false,
 				Message: "preferences field is required",
 			})
@@ -264,7 +262,7 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 		}
 		defaultMode, ok := agent.NormalizeClaudeCodeDefaultMode(req.DefaultMode)
 		if !ok {
-			c.JSON(http.StatusBadRequest, config.ApplyResult{
+			c.JSON(http.StatusBadRequest, agent.ApplyResult{
 				Success: false,
 				Message: "Invalid defaultMode: " + req.DefaultMode,
 			})
@@ -284,7 +282,7 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 	// server's listen address, merged into the user's settings.
 	result, err := agent.ApplyMainClaudeCodeSettings(cfg, cfg.LocalBaseURL(), applyReq)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, config.ApplyResult{
+		c.JSON(http.StatusInternalServerError, agent.ApplyResult{
 			Success: false,
 			Message: "Internal error: " + err.Error(),
 		})
@@ -332,7 +330,7 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 func (h *Handler) ApplyOpenCodeConfigFromState(c *gin.Context) {
 	cfg := h.config
 	if cfg == nil {
-		c.JSON(http.StatusInternalServerError, config.ApplyResult{
+		c.JSON(http.StatusInternalServerError, agent.ApplyResult{
 			Success: false,
 			Message: "Global config not available",
 		})
@@ -342,7 +340,7 @@ func (h *Handler) ApplyOpenCodeConfigFromState(c *gin.Context) {
 	// The same apply as the CLI's `agent apply opencode`.
 	result, err := agent.ApplyOpenCode(cfg, cfg.LocalBaseURL())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, config.ApplyResult{
+		c.JSON(http.StatusInternalServerError, agent.ApplyResult{
 			Success: false,
 			Message: "Internal error: " + err.Error(),
 		})
@@ -380,12 +378,7 @@ func (h *Handler) restoreAgent(c *gin.Context, agentType agent.AgentType) {
 		return
 	}
 
-	apply := agent.NewAgentApply(h.config, h.config.LocalBaseURL())
-
-	result, err := apply.RestoreAgent(&agent.RestoreAgentRequest{
-		AgentType: agentType,
-		Yes:       true,
-	})
+	result, err := agent.RestoreAgent(agentType)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, RestoreConfigResponse{
 			Success:   false,
@@ -395,14 +388,7 @@ func (h *Handler) restoreAgent(c *gin.Context, agentType agent.AgentType) {
 		return
 	}
 
-	resp := RestoreConfigResponse{
-		Success:           result.Success,
-		AgentType:         string(result.AgentType),
-		RestoredFiles:     result.RestoredFiles,
-		PreRestoreBackups: result.PreRestoreBackups,
-		Failures:          result.Failures,
-		Message:           result.Message,
-	}
+	resp := restoreResponse(result)
 	if !result.Success {
 		// Still return 200 so the structured payload reaches the client; the
 		// "success" field and Failures already convey the error state.
@@ -434,102 +420,12 @@ func (h *Handler) GetOpenCodeConfigPreview(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, OpenCodeConfigPreviewResponse{Success: false, Message: err.Error()})
 		return
 	}
-	configBaseURL := baseURL + "/tingly/opencode"
-
-	// Use the model token from config (tingly-box- prefixed JWT)
-	apiKey := h.config.GetModelToken()
-
-	// The config ApplyOpenCode writes, pointed at the manual address.
-	configPayload, models := agent.OpenCodeConfig(cfg, baseURL)
-
-	configJSON, err := json.MarshalIndent(configPayload, "", "  ")
+	preview, err := agent.PreviewOpenCode(cfg, baseURL)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, OpenCodeConfigPreviewResponse{
-			Success: false,
-			Message: "Failed to generate config JSON: " + err.Error(),
-		})
+		c.JSON(http.StatusInternalServerError, OpenCodeConfigPreviewResponse{Message: err.Error()})
 		return
 	}
-
-	// Marshal models to JSON for the script
-	modelsJSON, err := json.Marshal(models)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, OpenCodeConfigPreviewResponse{
-			Success: false,
-			Message: "Failed to marshal models: " + err.Error(),
-		})
-		return
-	}
-
-	// Generate Windows script
-	scriptWindows := generateOpenCodeScript(configBaseURL, apiKey, string(modelsJSON), "windows")
-
-	// Generate Unix script
-	scriptUnix := generateOpenCodeScript(configBaseURL, apiKey, string(modelsJSON), "unix")
-
-	c.JSON(http.StatusOK, OpenCodeConfigPreviewResponse{
-		Success:    true,
-		ConfigJSON: string(configJSON),
-		ScriptWin:  scriptWindows,
-		ScriptUnix: scriptUnix,
-	})
-}
-
-// generateOpenCodeScript generates a setup script for OpenCode configuration
-// modelsJSON is a JSON string of the models map
-func generateOpenCodeScript(configBaseURL, apiKey, modelsJSON, platform string) string {
-	nodeCode := fmt.Sprintf(`const fs = require("fs");
-const path = require("path");
-const os = require("os");
-
-const homeDir = os.homedir();
-const configDir = path.join(homeDir, ".config", "opencode");
-const configPath = path.join(configDir, "opencode.json");
-
-// Create config directory if it doesn't exist
-if (!fs.existsSync(configDir)) {
-    fs.mkdirSync(configDir, { recursive: true });
-}
-
-const models = %s;
-
-const newProvider = {
-    "tingly-box": {
-        "name": "tingly-box",
-        "npm": "@ai-sdk/anthropic",
-        "options": {
-            "baseURL": "%s",
-            "apiKey": "%s"
-        },
-        "models": models
-    }
-};
-
-let existingConfig = {};
-if (fs.existsSync(configPath)) {
-    const content = fs.readFileSync(configPath, "utf-8");
-    existingConfig = JSON.parse(content);
-}
-
-// Merge providers
-const newConfig = {
-    ...existingConfig,
-    "$schema": existingConfig["$schema"] || "https://opencode.ai/config.json",
-    "provider": {
-        ...(existingConfig.provider || {}),
-        ...newProvider
-    }
-};
-
-fs.writeFileSync(configPath, JSON.stringify(newConfig, null, 2));
-console.log("OpenCode config written to", configPath);`, modelsJSON, configBaseURL, apiKey)
-
-	if platform == "windows" {
-		return "# PowerShell - Run in PowerShell\nnode -e @\"\n" + nodeCode + "\n\"@"
-	}
-	// Unix - escape single quotes
-	escapedCode := strings.ReplaceAll(nodeCode, "'", "'\\''")
-	return "# Bash - Run in terminal\nnode -e '" + escapedCode + "'"
+	c.JSON(http.StatusOK, OpenCodeConfigPreviewResponse{Success: true, ConfigJSON: preview.ConfigJSON, ScriptWin: preview.ScriptWin, ScriptUnix: preview.ScriptUnix})
 }
 
 // ApplyCodexConfigFromState applies the Codex CLI configuration derived from
@@ -538,7 +434,7 @@ console.log("OpenCode config written to", configPath);`, modelsJSON, configBaseU
 func (h *Handler) ApplyCodexConfigFromState(c *gin.Context) {
 	cfg := h.config
 	if cfg == nil {
-		c.JSON(http.StatusInternalServerError, config.ApplyResult{
+		c.JSON(http.StatusInternalServerError, agent.ApplyResult{
 			Success: false,
 			Message: "Global config not available",
 		})
@@ -549,13 +445,13 @@ func (h *Handler) ApplyCodexConfigFromState(c *gin.Context) {
 	var req ApplyCodexConfigRequest
 	_ = c.ShouldBindJSON(&req)
 
-	authMode := config.CodexAuthMode(req.AuthMode)
+	authMode := agent.CodexAuthMode(req.AuthMode)
 	// ChatGPT mode requires a stored Codex OAuth provider; hybrid mode can use
 	// one (materialized into auth.json) but also works without (auth.json left
 	// untouched so an existing `codex login` survives).
-	var chatgptTokens *config.CodexChatGPTTokens
-	needsTokens := authMode == config.CodexAuthChatGPT ||
-		(authMode == config.CodexAuthHybrid && req.OAuthProviderUUID != "")
+	var chatgptTokens *agent.CodexChatGPTTokens
+	needsTokens := authMode == agent.CodexAuthChatGPT ||
+		(authMode == agent.CodexAuthHybrid && req.OAuthProviderUUID != "")
 	if needsTokens {
 		tokens, err := h.loadCodexChatGPTTokens(req.OAuthProviderUUID)
 		if err != nil {
@@ -598,7 +494,7 @@ func (h *Handler) ApplyCodexConfigFromState(c *gin.Context) {
 // auth.json writer. We rely on the provider record (not oauth.Manager) because
 // configapply already has the global config in hand and providers are the
 // canonical persistence target for OAuth tokens.
-func (h *Handler) loadCodexChatGPTTokens(uuid string) (*config.CodexChatGPTTokens, error) {
+func (h *Handler) loadCodexChatGPTTokens(uuid string) (*agent.CodexChatGPTTokens, error) {
 	if uuid == "" {
 		return nil, fmt.Errorf("oauthProviderUuid is required for chatgpt auth mode")
 	}
@@ -609,7 +505,7 @@ func (h *Handler) loadCodexChatGPTTokens(uuid string) (*config.CodexChatGPTToken
 	if !provider.IsCodexProvider() || provider.OAuthDetail == nil {
 		return nil, fmt.Errorf("provider %q is not a Codex OAuth provider", provider.Name)
 	}
-	return &config.CodexChatGPTTokens{
+	return &agent.CodexChatGPTTokens{
 		AccessToken:  provider.OAuthDetail.AccessToken,
 		RefreshToken: provider.OAuthDetail.RefreshToken,
 		IDToken:      provider.OAuthDetail.GetExtraFieldString("id_token"),
@@ -642,61 +538,29 @@ func (h *Handler) GetCodexConfigPreview(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, CodexConfigPreviewResponse{Success: false, Message: err.Error()})
 		return
 	}
-	// The same inputs ApplyCodex writes.
-	models, contextWindows, prefs := agent.CodexRuleInputs(cfg, req.Preferences)
-
-	codexBaseURL := baseURL + "/tingly/codex"
-	apiKey := h.config.GetModelToken()
-
-	writeCatalog := req.WriteCatalog == nil || *req.WriteCatalog
-
-	// Hybrid mode embeds the gateway token in the provider stanza; other modes
-	// keep it in auth.json, so config.toml carries no bearer token.
-	configBearerToken := ""
-	if config.CodexAuthMode(req.AuthMode) == config.CodexAuthHybrid {
-		configBearerToken = apiKey
-	}
-	tomlBytes, err := config.RenderCodexConfigTOML(codexBaseURL, models, prefs, writeCatalog, configBearerToken, req.RespectSystemProxy != nil && *req.RespectSystemProxy)
+	preview, err := agent.PreviewCodex(cfg, baseURL, agent.CodexApply{
+		Prefs: req.Preferences, WriteCatalog: req.WriteCatalog == nil || *req.WriteCatalog,
+		AuthMode: agent.CodexAuthMode(req.AuthMode), RespectSystemProxy: req.RespectSystemProxy,
+	})
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, CodexConfigPreviewResponse{
-			Success: false,
-			Message: "Failed to render config: " + err.Error(),
-		})
+		c.JSON(http.StatusInternalServerError, CodexConfigPreviewResponse{Message: err.Error()})
 		return
 	}
-
-	// In hybrid mode auth.json keeps the native ChatGPT login (or is left
-	// untouched), so there is no OPENAI_API_KEY to preview here — the UI shows
-	// an explanatory note instead of a token.
-	authJSON := ""
-	if config.CodexAuthMode(req.AuthMode) != config.CodexAuthHybrid {
-		authBytes, err := json.MarshalIndent(map[string]string{"OPENAI_API_KEY": apiKey}, "", "  ")
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, CodexConfigPreviewResponse{
-				Success: false,
-				Message: "Failed to render auth: " + err.Error(),
-			})
-			return
-		}
-		authJSON = string(authBytes)
-	}
-
-	resp := CodexConfigPreviewResponse{
-		Success:    true,
-		ConfigToml: string(tomlBytes),
-		AuthJson:   authJSON,
-		Models:     models,
-	}
-	if writeCatalog && len(models) > 0 {
-		catalogBytes, err := config.RenderCodexModelCatalogWithPrefs(models, contextWindows, prefs)
-		if err == nil {
-			resp.CatalogJson = string(catalogBytes)
-		}
-	}
-	c.JSON(http.StatusOK, resp)
+	c.JSON(http.StatusOK, CodexConfigPreviewResponse{Success: true, ConfigToml: preview.ConfigTOML, AuthJson: preview.AuthJSON, CatalogJson: preview.CatalogJSON, Models: preview.Models})
 }
 
 // RestoreCodexConfig rolls back Codex config files to their most recent backup.
 func (h *Handler) RestoreCodexConfig(c *gin.Context) {
 	h.restoreAgent(c, agent.AgentTypeCodex)
+}
+
+func restoreResponse(result *agent.RestoreAgentResult) RestoreConfigResponse {
+	return RestoreConfigResponse{
+		Success:           result.Success,
+		AgentType:         string(result.AgentType),
+		RestoredFiles:     result.RestoredFiles,
+		PreRestoreBackups: result.PreRestoreBackups,
+		Failures:          result.Failures,
+		Message:           result.Message,
+	}
 }

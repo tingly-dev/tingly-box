@@ -29,13 +29,13 @@ func codexBackups(t *testing.T, home string) []string {
 	return matches
 }
 
-// The on/off rules themselves are tested in internal/config. Here: the flag is
+// The on/off rules themselves are tested in apply_config_codex_proxy_test.go. Here: the flag is
 // applied after the mode's own step, both when that step merged config.toml
 // (gateway) and when it had nothing to write (Direct); one apply makes at
 // most one backup; nil leaves the flag alone.
 func TestApplyCodex_RespectSystemProxy(t *testing.T) {
 	on := true
-	for _, mode := range []serverconfig.CodexAuthMode{serverconfig.CodexAuthAPIKey, serverconfig.CodexAuthChatGPT} {
+	for _, mode := range []CodexAuthMode{CodexAuthAPIKey, CodexAuthChatGPT} {
 		t.Run(string(mode), func(t *testing.T) {
 			home := t.TempDir()
 			t.Setenv("HOME", home)
@@ -44,8 +44,8 @@ func TestApplyCodex_RespectSystemProxy(t *testing.T) {
 			require.NoError(t, err)
 			cfg.Rules = []typ.Rule{{UUID: "a", Scenario: typ.ScenarioCodex, RequestModel: "gpt-5.6-luna", Active: true}}
 			req := CodexApply{WriteCatalog: true, AuthMode: mode}
-			if mode == serverconfig.CodexAuthChatGPT {
-				req.ChatGPTTokens = &serverconfig.CodexChatGPTTokens{AccessToken: "a", RefreshToken: "r", IDToken: "i", AccountID: "acct"}
+			if mode == CodexAuthChatGPT {
+				req.ChatGPTTokens = &CodexChatGPTTokens{AccessToken: "a", RefreshToken: "r", IDToken: "i", AccountID: "acct"}
 			}
 			dir := filepath.Join(home, ".codex")
 			require.NoError(t, os.MkdirAll(dir, 0o755))

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
@@ -252,12 +251,7 @@ func TestAgentUseCase_Show(t *testing.T) {
 	})
 }
 
-// TestAgentUseCase_Apply_WritesConfigFilesOnly exercises Apply as a thin
-// wrapper over agent.AgentApply.ApplyAgent (internal/agent/rule_bridge.go),
-// which already has its own file-writing test coverage in ai/agent — this
-// only confirms the wrapper delegates and returns a usable result, using
-// the config-files-only path (no Provider/Model) so it doesn't also need a
-// seeded provider.
+// Applying without a provider and model only writes files.
 func TestAgentUseCase_Apply_WritesConfigFilesOnly(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -287,8 +281,7 @@ func TestAgentUseCase_Apply_InvalidAgentType(t *testing.T) {
 	}
 }
 
-// TestAgentUseCase_Restore_RoundTrip confirms Restore delegates to
-// agent.AgentApply.RestoreAgent and can round-trip a file Apply just wrote.
+// Restore can round-trip a file Apply just wrote.
 func TestAgentUseCase_Restore_RoundTrip(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -297,19 +290,13 @@ func TestAgentUseCase_Restore_RoundTrip(t *testing.T) {
 	cfg := newTestAgentConfig(t)
 	uc := NewAgentUseCase(cfg, cfg.LocalBaseURL())
 
-	// Apply twice so there's a backup to restore from. Backups use
-	// second-granularity timestamps (see ai/agent/restore_test.go), so sleep
-	// past a timestamp boundary between the two calls, and again before
-	// Restore — its own pre-restore backup would otherwise collide with the
-	// backup the second Apply just created.
+	// Apply twice so there is a backup. Same-second backups get distinct names.
 	if _, err := uc.Apply(&agent.ApplyAgentRequest{AgentType: agent.AgentTypeClaudeCode}); err != nil {
 		t.Fatalf("first Apply: %v", err)
 	}
-	time.Sleep(1100 * time.Millisecond)
 	if _, err := uc.Apply(&agent.ApplyAgentRequest{AgentType: agent.AgentTypeClaudeCode}); err != nil {
 		t.Fatalf("second Apply: %v", err)
 	}
-	time.Sleep(1100 * time.Millisecond)
 
 	result, err := uc.Restore(&agent.RestoreAgentRequest{AgentType: agent.AgentTypeClaudeCode})
 	if err != nil {

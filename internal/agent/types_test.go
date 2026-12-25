@@ -36,6 +36,8 @@ func TestParseAgentType(t *testing.T) {
 		{"cc with leading space", "  cc", AgentTypeClaudeCode, false},
 		{"cc with trailing space", "cc  ", AgentTypeClaudeCode, false},
 
+		{"dsh", "dsh", AgentTypeDsh, false},
+
 		// Invalid inputs
 		{"empty string", "", "", true},
 		{"invalid type", "invalid", "", true},

@@ -418,14 +418,14 @@ func TestGetOpenCodeConfigPreview_SucceedsWithoutRules(t *testing.T) {
 }
 
 func TestApplyConfigResponseStructure(t *testing.T) {
-	settingsResult := config.ApplyResult{
+	settingsResult := agent.ApplyResult{
 		Success:    true,
 		Created:    true,
 		BackupPath: "/backup/settings.json.backup",
 		Message:    "Settings applied successfully",
 	}
 
-	onboardingResult := config.ApplyResult{
+	onboardingResult := agent.ApplyResult{
 		Success:    true,
 		Created:    false,
 		BackupPath: "/backup/claude.json.backup",
@@ -467,7 +467,7 @@ func TestApplyConfigResponseStructure(t *testing.T) {
 }
 
 func TestApplyOpenCodeConfigResponseStructure(t *testing.T) {
-	applyResult := config.ApplyResult{
+	applyResult := agent.ApplyResult{
 		Success:    true,
 		Created:    true,
 		BackupPath: "/backup/opencode.json.backup",
@@ -515,78 +515,6 @@ func TestOpenCodeConfigPreviewResponseStructure(t *testing.T) {
 	if response.Message != "Config preview generated successfully" {
 		t.Errorf("expected Message 'Config preview generated successfully', got %q", response.Message)
 	}
-}
-
-func TestGenerateOpenCodeScript_Windows(t *testing.T) {
-	configBaseURL := "http://localhost:12580/tingly/opencode"
-	apiKey := "test-api-key"
-	modelsJSON := `{"tingly/cc-default":{"name":"tingly/cc-default"}}`
-
-	script := generateOpenCodeScript(configBaseURL, apiKey, modelsJSON, "windows")
-
-	if script == "" {
-		t.Fatal("expected script to be non-empty")
-	}
-
-	// Check for Windows-specific markers
-	if !contains(script, "# PowerShell") {
-		t.Error("expected Windows script to contain PowerShell marker")
-	}
-
-	if !contains(script, "node -e @\"") {
-		t.Error("expected Windows script to contain node -e @")
-	}
-
-	if !contains(script, configBaseURL) {
-		t.Error("expected script to contain base URL")
-	}
-
-	if !contains(script, apiKey) {
-		t.Error("expected script to contain API key")
-	}
-}
-
-func TestGenerateOpenCodeScript_Unix(t *testing.T) {
-	configBaseURL := "http://localhost:12580/tingly/opencode"
-	apiKey := "test-api-key"
-	modelsJSON := `{"tingly/cc-default":{"name":"tingly/cc-default"}}`
-
-	script := generateOpenCodeScript(configBaseURL, apiKey, modelsJSON, "unix")
-
-	if script == "" {
-		t.Fatal("expected script to be non-empty")
-	}
-
-	// Check for Unix-specific markers
-	if !contains(script, "# Bash") {
-		t.Error("expected Unix script to contain Bash marker")
-	}
-
-	if !contains(script, "node -e '") {
-		t.Error("expected Unix script to contain node -e '")
-	}
-
-	if !contains(script, configBaseURL) {
-		t.Error("expected script to contain base URL")
-	}
-
-	if !contains(script, apiKey) {
-		t.Error("expected script to contain API key")
-	}
-}
-
-// Helper function
-func contains(s, substr string) bool {
-	return len(s) >= len(substr) && (s == substr || len(s) > len(substr) && (s[:len(substr)] == substr || s[len(s)-len(substr):] == substr || indexOf(s, substr) >= 0))
-}
-
-func indexOf(s, substr string) int {
-	for i := 0; i <= len(s)-len(substr); i++ {
-		if s[i:i+len(substr)] == substr {
-			return i
-		}
-	}
-	return -1
 }
 
 func TestApplyClaudeConfig_WebFetchPreflight(t *testing.T) {

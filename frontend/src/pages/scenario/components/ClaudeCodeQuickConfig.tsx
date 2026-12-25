@@ -688,7 +688,7 @@ export const CLAUDE_CODE_DEFAULT_SHOW_THINKING_SUMMARIES = true;
 export const CLAUDE_CODE_DEFAULT_CO_AUTHORED_BY = false;
 
 // The settings.json keys one Co-Authored-By choice writes, mirroring
-// applyCoAuthoredBy in internal/config/apply_config_claude.go: the legacy
+// applyCoAuthoredBy in internal/agent/apply_config_claude.go: the legacy
 // includeCoAuthoredBy for older Claude Code, and attribution (empty = hidden)
 // for newer ones. On leaves attribution out so Claude Code's credit returns.
 export const coAuthoredBySettings = (include: boolean): Record<string, unknown> => include

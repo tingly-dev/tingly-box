@@ -9,21 +9,19 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
-	"github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
 // GetDshConfig reads the values previously applied to the user's
 // $DSH_HOME/settings.yaml so reopening the editor restores durable state.
 // Routing/auth fields are not returned (see DshConfigResponse).
 func (h *Handler) GetDshConfig(c *gin.Context) {
-	prefs, exists, err := config.ReadDshSettings()
+	prefs, exists, err := agent.ReadDshSettings()
 	if err != nil {
 		apierr.Failure(c, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if prefs == nil {
-		prefs = config.DefaultDshPrefs()
+		prefs = agent.DefaultDshPrefs()
 	}
 	c.JSON(http.StatusOK, DshConfigResponse{
 		Success:     true,
@@ -92,40 +90,12 @@ func (h *Handler) GetDshConfigPreview(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, DshConfigPreviewResponse{Success: false, Message: err.Error()})
 		return
 	}
-	prefs := req.Preferences
-	if prefs == nil {
-		prefs = config.DefaultDshPrefs()
-	}
-
-	models := agent.ScenarioRuleModels(cfg, typ.ScenarioDsh)
-
-	dshBaseURL := baseURL + "/tingly/dsh"
-	apiKey := h.config.GetModelToken()
-
-	settingsYaml, err := config.RenderDshSettingsYAML(dshBaseURL, models, prefs)
+	preview, err := agent.PreviewDsh(cfg, baseURL, req.Preferences)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, DshConfigPreviewResponse{
-			Success: false,
-			Message: "Failed to render settings: " + err.Error(),
-		})
+		c.JSON(http.StatusInternalServerError, DshConfigPreviewResponse{Message: err.Error()})
 		return
 	}
-
-	credentialsYamlBytes, err := config.RenderDshCredentialsYAML(apiKey)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, DshConfigPreviewResponse{
-			Success: false,
-			Message: "Failed to render credentials: " + err.Error(),
-		})
-		return
-	}
-
-	c.JSON(http.StatusOK, DshConfigPreviewResponse{
-		Success:         true,
-		SettingsYaml:    string(settingsYaml),
-		CredentialsYaml: string(credentialsYamlBytes),
-		Models:          models,
-	})
+	c.JSON(http.StatusOK, DshConfigPreviewResponse{Success: true, SettingsYaml: preview.SettingsYAML, CredentialsYaml: preview.CredentialsYAML, Models: preview.Models})
 }
 
 // RestoreDshConfig rolls back dsh config files to their most recent backup.

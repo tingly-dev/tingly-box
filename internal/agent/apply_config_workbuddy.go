@@ -1,4 +1,4 @@
-package config
+package agent
 
 import (
 	"bytes"
@@ -91,19 +91,13 @@ const workBuddyVendor = "Tingly Box"
 // baseURL is the scenario base (".../tingly/workbuddy"). Capability flags are
 // conservative — tool calling on, images and reasoning off — since WorkBuddy
 // reports call errors for flags the routed model does not support.
-func BuildWorkBuddyModelEntries(baseURL, apiKey string, models []string) []map[string]interface{} {
+func BuildWorkBuddyModelEntries(baseURL, apiKey string, models []string) []WorkBuddyModelEntry {
 	url := strings.TrimRight(baseURL, "/") + workBuddyChatPath
-	entries := make([]map[string]interface{}, 0, len(models))
+	entries := make([]WorkBuddyModelEntry, 0, len(models))
 	for _, id := range models {
-		entries = append(entries, map[string]interface{}{
-			"id":                id,
-			"name":              id,
-			"vendor":            workBuddyVendor,
-			"url":               url,
-			"apiKey":            apiKey,
-			"supportsToolCall":  true,
-			"supportsImages":    false,
-			"supportsReasoning": false,
+		entries = append(entries, WorkBuddyModelEntry{
+			ID: id, Name: id, Vendor: workBuddyVendor,
+			URL: url, APIKey: apiKey, SupportsToolCall: true,
 		})
 	}
 	return entries
@@ -151,7 +145,7 @@ type WorkBuddyFileResult struct {
 // mergeWorkBuddyEntries replaces tingly-managed entries in models with desired,
 // never touching other entries. A desired id that collides with a user-owned
 // entry is skipped (returned) rather than overwriting it.
-func mergeWorkBuddyEntries(models []interface{}, desired []map[string]interface{}) (merged []interface{}, written, oldManaged map[string]struct{}, skipped []string) {
+func mergeWorkBuddyEntries(models []interface{}, desired []WorkBuddyModelEntry) (merged []interface{}, written, oldManaged map[string]struct{}, skipped []string) {
 	merged = []interface{}{}
 	userIDs := map[string]struct{}{}
 	oldManaged = map[string]struct{}{}
@@ -168,7 +162,7 @@ func mergeWorkBuddyEntries(models []interface{}, desired []map[string]interface{
 
 	written = map[string]struct{}{}
 	for _, d := range desired {
-		id, _ := d["id"].(string)
+		id := d.ID
 		if _, clash := userIDs[id]; clash {
 			skipped = append(skipped, id)
 			continue
@@ -182,7 +176,7 @@ func mergeWorkBuddyEntries(models []interface{}, desired []map[string]interface{
 // mergeWorkBuddyModels merges into the object form ({"models": [...]}). When an
 // availableModels whitelist exists it is kept consistent: stale managed ids are
 // dropped and the written ids added, otherwise our models would be filtered out.
-func mergeWorkBuddyModels(existing map[string]interface{}, desired []map[string]interface{}) (skipped []string) {
+func mergeWorkBuddyModels(existing map[string]interface{}, desired []WorkBuddyModelEntry) (skipped []string) {
 	models, _ := existing["models"].([]interface{})
 	merged, written, oldManaged, skipped := mergeWorkBuddyEntries(models, desired)
 	existing["models"] = merged

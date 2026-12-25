@@ -1,4 +1,4 @@
-package config
+package agent
 
 import (
 	"encoding/json"
@@ -18,22 +18,7 @@ func TestApplyOpenCodeConfig_NewFile(t *testing.T) {
 	os.Setenv("HOME", tempDir)
 	defer os.Setenv("HOME", originalHome)
 
-	payload := map[string]interface{}{
-		"provider": map[string]interface{}{
-			"tingly-box": map[string]interface{}{
-				"name": "tingly-box",
-				"npm":  "@ai-sdk/anthropic",
-				"options": map[string]interface{}{
-					"baseURL": "http://localhost:12580/tingly/opencode",
-				},
-				"models": map[string]interface{}{
-					"test-model": map[string]interface{}{
-						"name": "test-model",
-					},
-				},
-			},
-		},
-	}
+	payload := BuildOpenCodeConfig("http://localhost:12580/tingly/opencode", "tok", BuildOpenCodeModels([]string{"test-model"}))
 
 	result, err := ApplyOpenCodeConfig(payload)
 	if err != nil {
@@ -70,7 +55,7 @@ func TestApplyOpenCodeConfig_ExistingFile(t *testing.T) {
 		"$schema": "https://opencode.ai/config.json",
 		"provider": map[string]interface{}{
 			"other-provider": map[string]interface{}{
-				"name": "other-provider",
+				"name": "other-provider", "custom": true,
 			},
 		},
 	}
@@ -80,14 +65,7 @@ func TestApplyOpenCodeConfig_ExistingFile(t *testing.T) {
 		t.Fatalf("Failed to create existing file: %v", err)
 	}
 
-	payload := map[string]interface{}{
-		"provider": map[string]interface{}{
-			"tingly-box": map[string]interface{}{
-				"name": "tingly-box",
-				"npm":  "@ai-sdk/anthropic",
-			},
-		},
-	}
+	payload := BuildOpenCodeConfig("http://localhost:12580/tingly/opencode", "tok", BuildOpenCodeModels([]string{"test-model"}))
 
 	result, err := ApplyOpenCodeConfig(payload)
 	if err != nil {
@@ -112,7 +90,7 @@ func TestApplyOpenCodeConfig_ExistingFile(t *testing.T) {
 		t.Fatal("Expected provider section")
 	}
 
-	if providers["other-provider"] == nil {
+	if other, ok := providers["other-provider"].(map[string]any); !ok || other["custom"] != true {
 		t.Errorf("Expected other-provider to be preserved")
 	}
 

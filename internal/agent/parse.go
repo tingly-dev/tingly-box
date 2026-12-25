@@ -8,8 +8,8 @@ import (
 // ParseAgentType parses an agent type string, supporting aliases.
 // Returns the normalized AgentType or an error if invalid.
 // Supported aliases:
-//   - "cc", "claude", "claude-code" -> AgentTypeClaudeCode
-//   - "oc", "opencode" -> AgentTypeOpenCode
+//   - "cc", "claude", "claude-code", "claudecode" -> AgentTypeClaudeCode
+//   - "oc", "opencode", "open-code" -> AgentTypeOpenCode
 //   - "codex" -> AgentTypeCodex (no shorthand — unlike @cc/@oc, there's no
 //     established "@codex"-style abbreviation for it)
 //   - "dsh" -> AgentTypeDsh

@@ -63,7 +63,7 @@ fields (`model`, `model_provider`, `model_catalog_json`,
 `model_providers.*`) or inject arbitrary TOML:
 
 ```go
-// internal/config/apply_config.go
+// internal/agent/apply_config_codex.go
 type CodexPrefs struct {
     ModelReasoningEffort            string `json:"model_reasoning_effort,omitempty"`
     ModelReasoningSummary           string `json:"model_reasoning_summary,omitempty"`
@@ -228,10 +228,9 @@ models exist); apply response adds `catalogWritten`.
 
 | Layer | File | Role |
 |---|---|---|
-| Backend | `internal/config/apply_config.go` | `CodexPrefs`, `DefaultCodexPrefs`, `toConfig`, `ApplyCodexConfig`, `RenderCodexConfigTOML`, `RenderCodexModelCatalog`, `mergeCodexConfig` |
+| Backend | `internal/agent/apply_config_codex.go` | `CodexPrefs`, `DefaultCodexPrefs`, `toConfig`, `ApplyCodexConfig`, `RenderCodexConfigTOML`, `RenderCodexModelCatalog`, `mergeCodexConfig` |
 | Backend | `internal/server/module/configapply/{types,handler,routes}.go` | request/response shapes, apply + preview handlers, routes |
-| Backend | `ai/agent/codex.go` | `CodexParams.{Prefs,WriteCatalog}`, `Apply()` |
-| Backend | `internal/agent/rule_bridge.go` | CLI path (defaults + `WriteCatalog: true`) |
+| Backend | `internal/agent/tool_apply.go` | CLI and HTTP share `ApplyCodex`. CLI reuses managed preferences via `AppliedCodexApply`. |
 | Frontend | `frontend/src/pages/scenario/components/CodexQuickConfig.tsx` | field catalog + bilingual text + `writeCatalog` Files section |
 | Frontend | `frontend/src/pages/scenario/components/CodexConfigModal.tsx` | Quick/Manual tabs, debounced preview, Step 3 catalog, apply alerts |
 | Frontend | `frontend/src/pages/scenario/UseCodexPage.tsx` | page-level apply wiring |
@@ -243,7 +242,7 @@ models exist); apply response adds `catalogWritten`.
 
 | File | Covers |
 |---|---|
-| `internal/config/apply_config_test.go` | merge preserves user top-level keys / providers / profiles; managed fields overwritten; idempotent apply; colliding profile overwrite; catalog written + `model_catalog_json` set; reasoning presets are objects; no-models skips catalog; **`writeCatalog=false` skips catalog and drops `model_catalog_json`**; prefs applied top-level + per-profile; invalid enum / non-`true` bool dropped; prefs cannot clobber managed fields. |
+| `internal/agent/apply_config_codex_test.go` | merge preserves user top-level keys / providers / profiles; managed fields overwritten; idempotent apply; colliding profile overwrite; catalog written + `model_catalog_json` set; reasoning presets are objects; no-models skips catalog; **`writeCatalog=false` skips catalog and drops `model_catalog_json`**; prefs applied top-level + per-profile; invalid enum / non-`true` bool dropped; prefs cannot clobber managed fields. |
 
 Real-stack verification: Playwright + Chrome-for-Testing against a live
 `tingly-box start --port 12580` backend through the vite dev proxy
@@ -279,8 +278,8 @@ Each catalog entry's `supported_reasoning_levels` is that model's own thinking
 level set (rule flag `thinking_levels`, else the model catalog; see
 `thinking-levels.md` D6), with `off` written as Codex's `none`. It rides in
 `CodexPrefs.ModelThinkingLevels` (`json:"-"`), filled by `agent.CodexRuleInputs`
-from `BuildThinkingLevelsFromRules`, so the UI Auto Config and the agent apply
-bridge both carry it. `default_reasoning_level` is the Quick form's effort clamped
+from `BuildThinkingLevelsFromRules`. The Web UI and CLI pass these levels to
+[the same writer](agent-config.md#files-and-routes). `default_reasoning_level` is the Quick form's effort clamped
 into the list. Models with no known set keep the four GPT-5 presets.
 
 ## Per-model auto-compact (rule flag `codex_compact_percent`)
@@ -325,10 +324,7 @@ pipeline, so it is deliberately not in `RuleFlagRegistry` (see `rule-flags.md`).
   200K window (a rule with the `1M` flag is judged on its own chip): an info line
   when the usable window cuts it down, a warning when under 36,000 tokens would
   remain. Typed values only; nothing is rewritten.
-- **Not covered.** The agent-apply bridge (`ai/agent`, CLI/IM apply) renders its
-  own catalog from default prefs and, like the `1M` window, does not carry rule
-  overrides; the UI "Auto Config" path does. Whether the 36,000 threshold is
-  right still wants a real long-session check against Codex.
+- CLI and HTTP use `CodexRuleInputs` for context windows, compaction percentages and thinking levels. The 36,000 threshold still needs a long-session check against Codex.
 
 ## Schema alignment: `supports_reasoning_summaries` (2026-10-19)
 

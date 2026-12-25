@@ -16,7 +16,7 @@ import (
 // `tingly-box profile`, Projects threads, folder sessions, the coordinator,
 // remote chats (Projects threads) and the tbclient env.
 //
-// See .design/agent-config-ssot.md.
+// See .design/agent-config.md for precedence and refresh behavior.
 type AgentConfigPreset int
 
 const (
@@ -225,9 +225,9 @@ func MaterializeAgentConfig(cfg *serverconfig.Config, req AgentConfigRequest) (R
 	if req.Preset == AgentConfigProfile && req.Profile != nil {
 		profileID, name = req.Profile.ID, req.Profile.Name
 	}
-	var opts []serverconfig.ApplyOption
+	var opts []ApplyOption
 	if req.Preset == AgentConfigProfile && resolved.DefaultMode != "" {
-		opts = append(opts, serverconfig.WithDefaultMode(resolved.DefaultMode))
+		opts = append(opts, WithDefaultMode(resolved.DefaultMode))
 	}
 	path, err := BuildCCProfileSettings(profileID, req.ScenarioPath, name, resolved.Env, opts...)
 	if err != nil {

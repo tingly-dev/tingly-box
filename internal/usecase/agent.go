@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
@@ -12,20 +13,14 @@ import (
 // routing-rule resolution. It holds a *serverconfig.Config directly (not an
 // AppManager — see .design/usecase-layer.md, "Construction").
 //
-// Apply and Restore are thin wrappers over agent.AgentApply
-// (internal/agent/rule_bridge.go), which already satisfies the use-case
-// contract on its own (Request-in/Result-out, no I/O) — this package does
-// not reimplement file-writing logic that already lives there. What this
-// package owns is the piece that was duplicated per caller: routing-key
-// lookup and pre-apply rule resolution.
+// Apply synchronizes optional routing rules before writing tool files.
+// Restore only affects files on disk.
 type AgentUseCase struct {
 	cfg     *serverconfig.Config
 	baseURL string
 }
 
-// NewAgentUseCase constructs an AgentUseCase over the given config. baseURL is
-// passed through to agent.NewAgentApply: the gateway the written configs
-// point at.
+// NewAgentUseCase takes the local gateway URL used for file writes.
 func NewAgentUseCase(cfg *serverconfig.Config, baseURL string) *AgentUseCase {
 	return &AgentUseCase{cfg: cfg, baseURL: baseURL}
 }
@@ -40,32 +35,13 @@ func (e ErrUnsupportedAgentType) Error() string {
 	return fmt.Sprintf("unsupported agent type: %s", e.AgentType)
 }
 
-// RoutingKey returns the canonical (RequestModel, Scenario) pair that
-// identifies the routing rule for an agent type. This is the single source
-// of truth for that mapping — it replaces two independent, hand-copied
-// tables that had already drifted:
-//   - internal/command/agent_command.go's agentRoutingKey (errored on an
-//     unsupported type)
-//   - internal/command/tui/agent_mode.go's agentRequestModel (silently fell
-//     back to string(t) instead of erroring)
-//
-// This version errors on an unsupported type (the CLI's stricter behavior),
-// since a silent fallback produces a routing key that matches no real rule
-// and fails confusingly downstream instead of failing here with a clear
-// cause.
-func (uc *AgentUseCase) RoutingKey(agentType agent.AgentType) (requestModel string, scenario typ.RuleScenario, err error) {
-	switch agentType {
-	case agent.AgentTypeClaudeCode:
-		return "cc", typ.ScenarioClaudeCode, nil
-	case agent.AgentTypeOpenCode:
-		return "tingly-opencode", typ.ScenarioOpenCode, nil
-	case agent.AgentTypeCodex:
-		return "tingly-codex", typ.ScenarioCodex, nil
-	case agent.AgentTypeDsh:
-		return "tingly-dsh", typ.ScenarioDsh, nil
-	default:
+// RoutingKey returns the registered default model and scenario.
+func (uc *AgentUseCase) RoutingKey(agentType agent.AgentType) (string, typ.RuleScenario, error) {
+	info, ok := agent.GetAgentInfo(agentType)
+	if !ok {
 		return "", "", ErrUnsupportedAgentType{AgentType: agentType}
 	}
+	return info.DefaultModel, info.Scenario, nil
 }
 
 // RoutingRule returns the rule an agent type routes through now, or nil.
@@ -81,7 +57,7 @@ func (uc *AgentUseCase) RoutingRule(agentType agent.AgentType) (*typ.Rule, error
 // rule is still the one; the others by their routing key.
 func (uc *AgentUseCase) routingRule(agentType agent.AgentType, requestModel string, scenario typ.RuleScenario) *typ.Rule {
 	if agentType == agent.AgentTypeClaudeCode {
-		if uuid := uc.cfg.ClaudeCodeRuleUUID(scenario, "cc"); uuid != "" {
+		if uuid := uc.cfg.ClaudeCodeRuleUUID(scenario, requestModel); uuid != "" {
 			return uc.cfg.GetRuleByUUID(uuid)
 		}
 	}
@@ -183,16 +159,100 @@ func (uc *AgentUseCase) Show(req ShowRequest) (ShowResult, error) {
 	return ShowResult{Info: info, Routing: routing}, nil
 }
 
-// Apply configures an agent (writes its config files, optionally syncing a
-// routing rule). Thin wrapper over agent.AgentApply.ApplyAgent, which
-// already has no I/O of its own.
+// Apply updates optional routing rules before resolving the tool's configuration.
+// A rule update failure remains a warning, so existing rules can still be applied.
 func (uc *AgentUseCase) Apply(req *agent.ApplyAgentRequest) (*agent.ApplyAgentResult, error) {
-	return agent.NewAgentApply(uc.cfg, uc.baseURL).ApplyAgent(req)
+	// Validate agent type
+	if !req.AgentType.IsValid() {
+		return nil, fmt.Errorf("unknown agent type: %s", req.AgentType)
+	}
+
+	// 1. Routing rules first, so the files written next carry a rule this
+	// apply creates.
+	var warnings []string
+	var providerName, providerUUID, model string
+	var rulesCreated, rulesUpdated int
+	if req.Provider != "" && req.Model != "" {
+		provider, err := uc.cfg.GetProviderByUUID(req.Provider)
+		if err != nil || provider == nil {
+			warnings = append(warnings, fmt.Sprintf("provider %s not found; skipping routing rule update", req.Provider))
+		} else {
+			providerName, providerUUID, model = provider.Name, provider.UUID, req.Model
+			created, updated, err := agent.UpdateRoutingRules(uc.cfg, req.AgentType, req.Provider, req.Model)
+			if err != nil {
+				warnings = append(warnings, fmt.Sprintf("failed to create/update routing rules: %v", err))
+			} else {
+				rulesCreated, rulesUpdated = created, updated
+			}
+		}
+	}
+
+	// 2. The config files: the same applies as the Web UI's, re-run on what
+	// each file holds now.
+	fileResult, err := agent.ApplyFiles(uc.cfg, uc.baseURL, req)
+	if err != nil {
+		return nil, err
+	}
+	fileResult.Warnings = append(fileResult.Warnings, warnings...)
+	fileResult.ProviderName, fileResult.ProviderUUID, fileResult.Model = providerName, providerUUID, model
+	fileResult.RulesCreated, fileResult.RulesUpdated = rulesCreated, rulesUpdated
+
+	fileResult.Message = buildResultMessage(fileResult)
+	return fileResult, nil
 }
 
-// Restore restores an agent's config files from their most recent backup.
-// Thin wrapper over agent.AgentApply.RestoreAgent, which already has no I/O
-// of its own.
+// Restore rolls back the registered files without changing routing rules.
 func (uc *AgentUseCase) Restore(req *agent.RestoreAgentRequest) (*agent.RestoreAgentResult, error) {
-	return agent.NewAgentApply(uc.cfg, uc.baseURL).RestoreAgent(req)
+	return agent.RestoreAgent(req.AgentType)
+}
+
+// buildResultMessage builds a human-readable result message
+func buildResultMessage(result *agent.ApplyAgentResult) string {
+	if !result.Success {
+		// Keep the reason the file apply gave: the CLI prints only this
+		// message.
+		if result.Message != "" {
+			return result.Message
+		}
+		return "Configuration application failed"
+	}
+
+	var sb strings.Builder
+	sb.WriteString(fmt.Sprintf("Configuration applied for %s\n", result.AgentType))
+	if result.ProviderName != "" {
+		sb.WriteString(fmt.Sprintf("Provider: %s\n", result.ProviderName))
+	}
+	if result.Model != "" {
+		sb.WriteString(fmt.Sprintf("Model: %s\n", result.Model))
+	}
+
+	if len(result.ConfigFiles) > 0 {
+		sb.WriteString("\nFiles modified:\n")
+		for _, f := range result.ConfigFiles {
+			sb.WriteString(fmt.Sprintf("  - %s\n", f))
+		}
+	}
+
+	if result.RulesCreated > 0 {
+		sb.WriteString(fmt.Sprintf("\nRouting rules created: %d\n", result.RulesCreated))
+	}
+	if result.RulesUpdated > 0 {
+		sb.WriteString(fmt.Sprintf("Routing rules updated: %d\n", result.RulesUpdated))
+	}
+
+	if len(result.BackupPaths) > 0 {
+		sb.WriteString("\nBackups:\n")
+		for _, p := range result.BackupPaths {
+			sb.WriteString(fmt.Sprintf("  - %s\n", p))
+		}
+	}
+
+	if len(result.Warnings) > 0 {
+		sb.WriteString("\nWarnings:\n")
+		for _, w := range result.Warnings {
+			sb.WriteString(fmt.Sprintf("  - %s\n", w))
+		}
+	}
+
+	return sb.String()
 }

@@ -1,9 +1,8 @@
-package config
+package agent
 
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 )
@@ -11,22 +10,9 @@ import (
 // OpenCode config application: merge tingly-managed providers into
 // ~/.config/opencode/opencode.json while preserving user settings.
 
-// OpenCodeProviderConfig contains the provider configuration for OpenCode
-type OpenCodeProviderConfig struct {
-	Name    string                 `json:"name"`
-	NPM     string                 `json:"npm"`
-	Options map[string]interface{} `json:"options"`
-	Models  map[string]interface{} `json:"models"`
-}
-
-// OpenCodeConfigPayload contains the payload for applying OpenCode config
-type OpenCodeConfigPayload struct {
-	Provider map[string]OpenCodeProviderConfig `json:"provider"`
-}
-
 // ApplyOpenCodeConfig applies OpenCode configuration
 // It merges the provider map while preserving other providers and settings
-func ApplyOpenCodeConfig(payload map[string]interface{}) (*ApplyResult, error) {
+func ApplyOpenCodeConfig(payload OpenCodeConfigPayload) (*ApplyResult, error) {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get home directory: %w", err)
@@ -79,7 +65,7 @@ func ApplyOpenCodeConfig(payload map[string]interface{}) (*ApplyResult, error) {
 
 	// Ensure $schema default
 	if _, ok := existingConfig["$schema"]; !ok {
-		existingConfig["$schema"] = "https://opencode.ai/config.json"
+		existingConfig["$schema"] = openCodeSchema
 	}
 
 	// Get existing providers or create empty map
@@ -89,8 +75,8 @@ func ApplyOpenCodeConfig(payload map[string]interface{}) (*ApplyResult, error) {
 	}
 
 	// Merge new providers from payload
-	if newProviders, ok := payload["provider"].(map[string]interface{}); ok {
-		maps.Copy(existingProviders, newProviders)
+	for name, provider := range payload.Provider {
+		existingProviders[name] = provider
 	}
 
 	existingConfig["provider"] = existingProviders

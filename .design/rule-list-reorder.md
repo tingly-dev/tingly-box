@@ -49,8 +49,8 @@ i18n key `common.moveUp`/`common.moveDown` 已存在于 frontend/src/i18n/locale
 2. **路由匹配优先级**：`MatchRuleByModelAndScenario`（config/rule.go:308-354）分四层
    固定顺序：精确 → `[1m]` 归一 → 历史别名 → 通配；**同层内数组序先命中先赢**。
 3. **跨 scenario 兜底**（企业上下文）：protocol_handler.go:249 按数组序。
-4. **客户端配置生成**：`collectCodex/OpenCode/DshRuleModels` 按声明顺序
-   （"in declaration order"，internal/agent/rule_bridge.go:215-245）→ 写入
+4. **客户端配置生成**：`ScenarioRuleModels` 按声明顺序
+   （"in declaration order"，internal/agent/tool_apply.go）→ 写入
    Codex/OpenCode/dsh 客户端配置文件的模型列表顺序。
 5. **CLI/TUI 展示**：`rule list`（internal/command/rule_command.go:26,111）、
    TUI（internal/command/tui/rule_mode.go:53,186）按数组序渲染。

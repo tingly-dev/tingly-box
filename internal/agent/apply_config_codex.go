@@ -1,10 +1,9 @@
-package config
+package agent
 
 import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,6 +13,8 @@ import (
 	"time"
 
 	tomlpkg "github.com/pelletier/go-toml/v2"
+
+	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/protocol/thinking"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -130,20 +131,16 @@ var codexEnumValues = map[string][]string{
 }
 
 // DefaultCodexPrefs returns the defaults for the CLI path and no-prefs fallback.
-// All fields are empty so tingly-box stays out of the way for third-party
-// providers that may not support OpenAI reasoning-summary extensions.
-// Users who need reasoning summaries can enable them via the Quick Config form.
+// The default leaves provider-specific summary and verbosity settings unset.
 func DefaultCodexPrefs() *CodexPrefs {
 	// Default reasoning effort to "medium" rather than leaving it unset — a
 	// concrete, sensible default beats deferring to Codex's built-in default.
 	return &CodexPrefs{ModelReasoningEffort: "medium"}
 }
 
-// toConfig converts prefs into a map of native TOML values ready to merge into
-// config.toml. Empty values and invalid enum members are dropped; the bool
-// field maps "true" -> true (anything else omitted).
-func (p *CodexPrefs) toConfig() map[string]interface{} {
-	out := map[string]interface{}{}
+// toConfig returns only validated TOML preferences for the top-level merge and profiles.
+func (p *CodexPrefs) toConfig() map[string]string {
+	out := map[string]string{}
 	if p == nil {
 		return out
 	}
@@ -176,9 +173,7 @@ func codexEnumValue(key, val string) (string, bool) {
 
 // CodexPrefsFromConfig is the inverse of (*CodexPrefs).toConfig: it extracts
 // the typed, whitelisted CodexPrefs keys from a parsed config.toml top-level
-// map. Only the four managed keys are read; enum values are validated (invalid
-// values dropped) and the bool field is normalized back to "true"/"" so it
-// round-trips through the same JSON shape the frontend edits. Keys outside the
+// map. Only the three validated enum keys are read. Keys outside the
 // whitelist are ignored — a hand-edited config.toml can never smuggle extra
 // fields into the prefs surface.
 func CodexPrefsFromConfig(cfg map[string]interface{}) *CodexPrefs {
@@ -435,7 +430,9 @@ func mergeCodexConfig(cfg map[string]interface{}, baseURL string, models []strin
 	// default) and stamped into each generated profile so profiles are
 	// self-contained. Converted first so it can never carry a managed key.
 	coerced := prefs.toConfig()
-	maps.Copy(cfg, coerced)
+	for k, v := range coerced {
+		cfg[k] = v
+	}
 	delete(cfg, codexLegacySupportsSummariesKey)
 
 	// Managed fields — written after prefs so they always win, guaranteeing
@@ -457,27 +454,12 @@ func mergeCodexConfig(cfg map[string]interface{}, baseURL string, models []strin
 	if providers == nil {
 		providers = map[string]interface{}{}
 	}
-	providerStanza := map[string]interface{}{
-		"name":     "OpenAI using Tingly Box",
-		"base_url": baseURL,
-		"wire_api": "responses",
+	// Hybrid keeps the gateway token scoped to this provider. In API key
+	// mode Codex reads it from auth.json. Both require OpenAI auth.
+	providers[codexGatewayProviderName] = CodexProvider{
+		Name: "OpenAI using Tingly Box", BaseURL: baseURL, WireAPI: "responses",
+		RequiresOpenAIAuth: true, BearerToken: bearerToken,
 	}
-	if bearerToken != "" {
-		// Hybrid: provider-scoped credential keeps the gateway token out of
-		// auth.json so a native ChatGPT login can coexist there.
-		// requires_openai_auth=true tells Codex this provider still requires the
-		// OpenAI auth path (the credential arrives via the bearer token above).
-		providerStanza["experimental_bearer_token"] = bearerToken
-		providerStanza["requires_openai_auth"] = true
-	} else {
-		// Gateway (apikey): the token lives in ~/.codex/auth.json's
-		// OPENAI_API_KEY. requires_openai_auth=true is the schema-documented way
-		// to tell Codex to source this provider's credential from auth.json.
-		// (Codex's `preferred_auth_method` field was removed from the config
-		// schema, which is additionalProperties:false — writing it is rejected.)
-		providerStanza["requires_openai_auth"] = true
-	}
-	providers[codexGatewayProviderName] = providerStanza
 	cfg["model_providers"] = providers
 
 	profiles, _ := cfg["profiles"].(map[string]interface{})
@@ -485,12 +467,12 @@ func mergeCodexConfig(cfg map[string]interface{}, baseURL string, models []strin
 		profiles = map[string]interface{}{}
 	}
 	for _, model := range models {
-		profile := map[string]interface{}{
-			"model":          model,
-			"model_provider": codexGatewayProviderName,
+		profiles[sanitizeCodexProfileKey(model)] = CodexProfile{
+			Model: model, Provider: codexGatewayProviderName,
+			ReasoningEffort:  coerced["model_reasoning_effort"],
+			ReasoningSummary: coerced["model_reasoning_summary"],
+			Verbosity:        coerced["model_verbosity"],
 		}
-		maps.Copy(profile, coerced)
-		profiles[sanitizeCodexProfileKey(model)] = profile
 	}
 	if len(profiles) > 0 {
 		cfg["profiles"] = profiles
@@ -510,10 +492,10 @@ const (
 	codex1MContextWindow = 1000000
 )
 
-// renderCodexModelCatalog produces the JSON payload for
+// RenderCodexModelCatalog produces the JSON payload for
 // ~/.codex/tingly-model-catalog.json. Each model becomes one ModelInfo entry
 // with the required fields populated using conservative defaults that match
-// the OpenAI Responses API surface (text-in/text-out, reasoning summaries on,
+// the OpenAI Responses API surface (text-in/text-out, optional reasoning summaries,
 // no verbosity knob). Codex 0.124+ deserializes this into
 // `protocol::openai_models::ModelsResponse`; field names and value types must
 // stay in sync with that struct.
@@ -529,7 +511,7 @@ func RenderCodexModelCatalog(models []string, contextWindows map[string]int) ([]
 func RenderCodexModelCatalogWithPrefs(models []string, contextWindows map[string]int, prefs *CodexPrefs) ([]byte, error) {
 	effectivePct, compactPct := prefs.contextHeadroom()
 	supportsSummaries := prefs != nil && strings.TrimSpace(prefs.SupportsReasoningSummaries) == "true"
-	entries := make([]map[string]interface{}, 0, len(models))
+	entries := make([]CodexCatalogModel, 0, len(models))
 	for _, model := range models {
 		// Per-model override (e.g. 1M context); indexing a nil map is safe.
 		contextWindow := codexDefaultContextWindow
@@ -540,35 +522,32 @@ func RenderCodexModelCatalogWithPrefs(models []string, contextWindows map[string
 		}
 
 		presets, defaultLevel := codexReasoningLevels(prefs, model)
-		entries = append(entries, map[string]interface{}{
-			"slug":                             model,
-			"display_name":                     model,
-			"description":                      "Tingly Box managed model",
-			"supported_reasoning_levels":       presets,
-			"default_reasoning_level":          defaultLevel,
-			"shell_type":                       "shell_command",
-			"visibility":                       "list",
-			"supported_in_api":                 true,
-			"priority":                         0,
-			"base_instructions":                "",
-			"supports_reasoning_summaries":     supportsSummaries,
-			"default_reasoning_summary":        "none",
-			"support_verbosity":                false,
-			"truncation_policy":                map[string]interface{}{"mode": "tokens", "limit": 10000},
-			"supports_parallel_tool_calls":     true,
-			"context_window":                   contextWindow,
-			"max_context_window":               maxContextWindow,
-			"auto_compact_token_limit":         contextWindow * prefs.modelCompactPercent(model, effectivePct, compactPct) / 100,
-			"effective_context_window_percent": effectivePct,
-			"experimental_supported_tools":     []string{},
-			"input_modalities":                 []string{"text", "image"},
-			"apply_patch_tool_type":            "freeform",
+		entries = append(entries, CodexCatalogModel{
+			ApplyPatchToolType:            "freeform",
+			AutoCompactTokenLimit:         contextWindow * prefs.modelCompactPercent(model, effectivePct, compactPct) / 100,
+			BaseInstructions:              "",
+			ContextWindow:                 contextWindow,
+			DefaultReasoningLevel:         defaultLevel,
+			DefaultReasoningSummary:       "none",
+			Description:                   "Tingly Box managed model",
+			DisplayName:                   model,
+			EffectiveContextWindowPercent: effectivePct,
+			ExperimentalSupportedTools:    []string{},
+			InputModalities:               []string{"text", "image"},
+			MaxContextWindow:              maxContextWindow,
+			Priority:                      0,
+			ShellType:                     "shell_command",
+			Slug:                          model,
+			SupportVerbosity:              false,
+			SupportedInAPI:                true,
+			SupportedReasoningLevels:      presets,
+			SupportsParallelToolCalls:     true,
+			SupportsReasoningSummaries:    supportsSummaries,
+			TruncationPolicy:              CodexTruncationPolicy{Mode: "tokens", Limit: 10000},
+			Visibility:                    "list",
 		})
 	}
-	payload := map[string]interface{}{
-		"$schema": codexModelCatalogSchema,
-		"models":  entries,
-	}
+	payload := CodexModelCatalog{Schema: codexModelCatalogSchema, Models: entries}
 	return json.MarshalIndent(payload, "", "  ")
 }
 
@@ -609,14 +588,14 @@ func codexEffort(level string) string {
 //
 // supported_reasoning_levels is Vec<ReasoningEffortPreset>, not a bare string
 // list — each element is an {effort, description} object.
-func codexReasoningLevels(prefs *CodexPrefs, model string) ([]map[string]interface{}, string) {
+func codexReasoningLevels(prefs *CodexPrefs, model string) ([]CodexReasoningLevel, string) {
 	levels := codexDefaultReasoningLevels
 	if prefs != nil {
 		if own := thinking.NormalizeLevels(prefs.ModelThinkingLevels[model]); len(own) > 0 {
 			levels = own
 		}
 	}
-	presets := make([]map[string]interface{}, 0, len(levels))
+	presets := make([]CodexReasoningLevel, 0, len(levels))
 	listed := map[string]bool{}
 	for _, l := range levels {
 		effort := codexEffort(l)
@@ -628,7 +607,7 @@ func codexReasoningLevels(prefs *CodexPrefs, model string) ([]map[string]interfa
 		if !ok {
 			desc = "Custom reasoning level"
 		}
-		presets = append(presets, map[string]interface{}{"effort": effort, "description": desc})
+		presets = append(presets, CodexReasoningLevel{Effort: effort, Description: desc})
 	}
 	want := thinking.LevelMedium
 	if prefs != nil && prefs.ModelReasoningEffort != "" {
@@ -701,9 +680,9 @@ func codexAutoCompactTokenLimit(contextWindow int) int {
 
 // BuildContextWindowsFromRules maps each active Codex rule carrying the
 // context_1m flag to the 1M context window. Keys are the rules' request
-// models verbatim — exactly the names agent.ScenarioRuleModels feeds into the
+// models verbatim — exactly the names ScenarioRuleModels feeds into the
 // catalog — so the override always lands on its catalog entry.
-func BuildContextWindowsFromRules(cfg *Config) map[string]int {
+func BuildContextWindowsFromRules(cfg *config.Config) map[string]int {
 	contextWindows := make(map[string]int)
 	for _, rule := range cfg.GetRequestConfigs() {
 		if rule.GetScenario() != typ.ScenarioCodex || !rule.Active || !rule.Flags.Context1M {
@@ -719,7 +698,7 @@ func BuildContextWindowsFromRules(cfg *Config) map[string]int {
 // BuildCompactPercentsFromRules maps each active Codex rule that sets its own
 // codex_compact_percent to that value, keyed like BuildContextWindowsFromRules.
 // Rules without the flag are absent: they follow the shared default.
-func BuildCompactPercentsFromRules(cfg *Config) map[string]int {
+func BuildCompactPercentsFromRules(cfg *config.Config) map[string]int {
 	percents := make(map[string]int)
 	for _, rule := range cfg.GetRequestConfigs() {
 		if rule.GetScenario() != typ.ScenarioCodex || !rule.Active || rule.Flags.CodexCompactPercent == 0 {
@@ -736,7 +715,7 @@ func BuildCompactPercentsFromRules(cfg *Config) map[string]int {
 // level set (rule thinking_levels flag, else the catalog entry of the model
 // its first active service sends to), keyed like BuildContextWindowsFromRules.
 // Rules with no known set are absent: they keep the default presets.
-func BuildThinkingLevelsFromRules(cfg *Config) map[string][]string {
+func BuildThinkingLevelsFromRules(cfg *config.Config) map[string][]string {
 	out := make(map[string][]string)
 	tm := cfg.GetTemplateManager()
 	for _, rule := range cfg.GetRequestConfigs() {
@@ -886,18 +865,7 @@ func ClearCodexGatewayConfig() (*ApplyResult, error) {
 	return result, nil
 }
 
-// CodexChatGPTTokens carries the OAuth credentials needed to materialize a
-// native ChatGPT-login `auth.json`.
-type CodexChatGPTTokens struct {
-	IDToken      string
-	AccessToken  string
-	RefreshToken string
-	AccountID    string
-}
-
-// ApplyCodexAuth writes `~/.codex/auth.json`. The previous version (if any) is
-// backed up before modification; existing top-level keys outside the managed
-// set are preserved.
+// ApplyCodexAuth backs up and replaces auth.json so a mode switch clears old credentials.
 //
 // Mode semantics:
 //   - CodexAuthAPIKey: sets `OPENAI_API_KEY` to the supplied key (gateway mode).
@@ -915,27 +883,17 @@ func ApplyCodexAuth(mode CodexAuthMode, apiKey string, tokens *CodexChatGPTToken
 	}
 	// Validate inputs before touching disk so a malformed request can't leave
 	// orphaned backups behind.
-	payload := map[string]interface{}{}
+	var payload CodexAuthFile
 	switch mode {
 	case CodexAuthChatGPT, CodexAuthHybrid:
 		if tokens == nil || tokens.AccessToken == "" || tokens.RefreshToken == "" {
 			return &ApplyResult{Message: "ChatGPT auth requires access_token and refresh_token"}, nil
 		}
-		payload["auth_mode"] = "chatgpt"
-		tokensMap := map[string]interface{}{
-			"access_token":  tokens.AccessToken,
-			"refresh_token": tokens.RefreshToken,
-		}
-		if tokens.IDToken != "" {
-			tokensMap["id_token"] = tokens.IDToken
-		}
-		if tokens.AccountID != "" {
-			tokensMap["account_id"] = tokens.AccountID
-		}
-		payload["tokens"] = tokensMap
-		payload["last_refresh"] = time.Now().UTC().Format(time.RFC3339)
+		payload.AuthMode = "chatgpt"
+		payload.Tokens = tokens
+		payload.LastRefresh = time.Now().UTC().Format(time.RFC3339)
 	case "", CodexAuthAPIKey:
-		payload["OPENAI_API_KEY"] = apiKey
+		payload.APIKey = &apiKey
 	default:
 		return &ApplyResult{Message: fmt.Sprintf("Unknown Codex auth mode: %q", mode)}, nil
 	}

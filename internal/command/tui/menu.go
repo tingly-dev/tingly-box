@@ -65,7 +65,7 @@ func RunTUI(mgr TUIManager) error {
 				printModeError("Rule", err)
 			}
 		case "agent":
-			if err := RunAgentMode(cfg); err != nil {
+			if err := RunAgentMode(mgr); err != nil {
 				printModeError("Agent", err)
 			}
 		case "exit":

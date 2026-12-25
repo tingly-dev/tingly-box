@@ -25,6 +25,7 @@ type TUIManager interface {
 	// Config + server startup are the only host-owned capabilities. Provider,
 	// rule, profile, and agent operations are reached through internal/usecase.
 	GetGlobalConfig() *serverconfig.Config
+	RuntimeBaseURL() string
 	StartServerAt(port int) error
 }
 
@@ -733,7 +734,7 @@ func qsAgent(ctx StepContext, s quickstartState) (quickstartState, StepResult, e
 		}
 	}
 
-	agentUC := usecase.NewAgentUseCase(s.mgr.GetGlobalConfig(), "localhost")
+	agentUC := agentUseCase(s.mgr)
 	for _, t := range s.selectedAgents {
 		req := &agent.ApplyAgentRequest{
 			AgentType:         t,

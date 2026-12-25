@@ -7,6 +7,8 @@
 
 ## 进度（2026-09-30）
 
+各工具当前支持的接口和配置差异判断规则见 [配置状态与恢复](agent-config.md#status-and-restore)。
+
 | 项 | 状态 | 说明 |
 |---|---|---|
 | A 不改布局的修复 | ✅ | 没插件的规则不再占 Plugins 列（改为标题行「+ Plugins」）；API Key 单独一行；Local / Docker 与 profile 的 npx / Global 统一为带文字的 `ChoiceToggle`；手动类 Agent 按钮改为「Setup Guide」；ScenarioPage 与 TemplatePage 共用一份规则；Quick Start 进度存服务端（见 ui-redesign P1） |
