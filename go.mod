@@ -65,7 +65,7 @@ require (
 	github.com/tingly-dev/tingly-box/remote v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/swagger v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-design/go v0.6.0
-	github.com/tingly-dev/tingly-infer v0.0.0-00010101000000-000000000000
+	github.com/tingly-dev/tingly-infer v0.1.0
 	github.com/tingly-dev/tingly-ssh v0.1.1-0.20261216061619-02e9b5a593ab
 	github.com/tingly-dev/weixin/v2 v2.4.14
 	go.opentelemetry.io/otel v1.44.0
@@ -234,5 +234,3 @@ require (
 	gvisor.dev/gvisor v0.0.0-20260413194555-9680d69bf798 // indirect
 	rsc.io/qr v0.2.0 // indirect
 )
-
-replace github.com/tingly-dev/tingly-infer => ./infer

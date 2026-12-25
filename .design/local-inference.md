@@ -2,13 +2,13 @@
 
 > Status: **P1 chat implemented on a local branch** (TEP-3393, issue
 > [#3393](https://github.com/tingly-dev/tingly-box/issues/3393); branch
-> `tp/file-tep-issue-for-infer-integra-dfc37d`, no PR, tingly-infer linked
-> through a local symlink). This document is the ADR for the TEP; the issue
+> `tp/file-tep-issue-for-infer-integra-dfc37d`, no PR; tingly-infer is the
+> published module `v0.1.0`). This document is the ADR for the TEP; the issue
 > carries the short version. See §14 for what the P1 branch does and does not
 > cover. The full product plan (extension, install/setup flow, frontend
 > package, phases) is [infer-extension.md](./infer-extension.md).
-> Counterpart: `github.com/tingly-dev/tingly-infer` (private repository, root
-> package `infer`; referenced at main `7bce72d`, 2026-12-25). Its design notes
+> Counterpart: `github.com/tingly-dev/tingly-infer` (public, root package
+> `infer`; pinned at `v0.1.0`, earlier referenced at main `7bce72d`). Its design notes
 > are `NATIVE.md` and `.design/{packages,gateway-usage,prefix,lifecycle,setup}.md`.
 > Related here: [dual-provider.md](./dual-provider.md),
 > [protocol-stage-pipeline.md](./protocol-stage-pipeline.md),
@@ -267,21 +267,16 @@ requests).
 
 ## 9. Build, distribution and the symlink spike
 
-**First wiring (until the infer repository is public).** tingly-infer is not
-public, so there is no module version or proxy entry. The branch commits the
-relative `go.mod` entry (`require github.com/tingly-dev/tingly-infer
-v0.0.0-00010101000000-000000000000` + `replace ... => ./infer`) and ignores
-`/infer`; the symlink itself stays local and machine-specific:
+**Wiring (since 2026-12-25).** tingly-infer is public and tagged; the root
+`go.mod` requires `github.com/tingly-dev/tingly-infer v0.1.0` (commit
+`df239fd`) and `gui/wails3/go.mod` carries it as an indirect requirement. There
+is no `replace`, symlink or `/infer` ignore entry any more; a fresh checkout
+builds from the module proxy. Upgrading is a normal `go get
+github.com/tingly-dev/tingly-infer@<tag>` plus `go mod tidy` in both modules.
 
-```sh
-# in the tingly-box checkout (/infer is git-ignored)
-ln -s /path/to/tingly-infer ./infer
-```
-
-Because the committed replace points at `./infer`, a fresh checkout of this
-branch must create that symlink before `go build` / `go test`; `go.work.sum`
-for the transitive dependencies is git-ignored and regenerated. Once the repo
-is public, pin a module version and remove the symlink requirement.
+*Before that* the branch used `require ... v0.0.0-00010101000000-000000000000`
++ `replace ... => ./infer` with a git-ignored local symlink; the spike below
+was run that way.
 
 **Spike results** (2026-12-25, TB `5cf7e8e16`, infer main `7bce72d`, Linux
 amd64, Go 1.27.3, scratch copy with the symlink and a stub import in
@@ -351,8 +346,8 @@ amd64, Go 1.27.3, scratch copy with the symlink and a stub import in
    runtime installer, isolation on by default.
 4. **P3 Embeddings.** 5. **P4 Images/edit.** 6. **P5 Speech/OCR/TTS** and
    Apple native capabilities.
-5. After tingly-infer is public: replace the symlink/replace with a pinned
-   module version, drop the experiment branch dependency, keep the contract
+5. After tingly-infer is public (done: `v0.1.0`): replace the symlink/replace
+   with a pinned module version, drop the experiment branch dependency, keep the contract
    tests.
 
 Each phase is additive and can ship behind the local provider being absent by
@@ -401,8 +396,7 @@ default; no existing provider or scenario changes behavior.
   exported scripted backend from infer is optional.
 - **Standalone config parser** (`cmd/tingly-infer`) is not importable; TB
   uses `infer.ModelConfig` directly rather than the service YAML.
-- **Module publication:** no public module version exists yet; the symlink +
-  `go.mod replace` setup is the temporary link.
+- **Module publication:** done: `v0.1.0` is the pinned version (§9).
 
 ## 14. P1 implementation on the local branch (2026-12-25)
 
@@ -414,11 +408,9 @@ default; no existing provider or scenario changes behavior.
 What the first local-only implementation covers (verified end to end on this
 machine with Qwen2.5-0.5B Instruct Q8_0 on GoInfer CPU):
 
-- **Wiring:** `go.mod` requires `github.com/tingly-dev/tingly-infer` and
-  replaces it with the relative path `./infer`; `/infer` is gitignored. The
-  symlink is local setup (`ln -s /path/to/tingly-infer ./infer`), and the
-  committed relative `replace` means any checkout of this branch needs that
-  symlink until the module is published. `go mod tidy` bumped the root
+- **Wiring:** `go.mod` requires `github.com/tingly-dev/tingly-infer`
+  (first through a `./infer` symlink + `replace`, now the published `v0.1.0`,
+  §9). `go mod tidy` bumped the root
   module to `go 1.27.0` (infer's minimum) and `go.work` was raised to match;
   the GitHub workflows still pin Go 1.26 and must follow in the integration
   PR. `go.sum` gained infer's transitive modules; `go.work.sum` stays
@@ -457,7 +449,6 @@ machine with Qwen2.5-0.5B Instruct Q8_0 on GoInfer CPU):
 Reproduce the live check:
 
 ```sh
-ln -sfn /path/to/tingly-infer ./infer   # already present in this worktree
 # config.json: {"local_inference":{"models":[{"id":"qwen2.5-0.5b","path":"/abs/qwen2.5-0.5b-instruct-q8_0.gguf","context":2048,"queue":4}]}}
 tb --config-dir "$CFG" provider add "Local" "infer://local" "local" anthropic
 tb --config-dir "$CFG" rule add --scenario openai   --request-model local-chat --provider Local --model qwen2.5-0.5b

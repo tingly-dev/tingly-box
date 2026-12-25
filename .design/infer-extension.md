@@ -514,7 +514,7 @@ the fix; nothing auto-routes traffic to a local model without the user saying
 | `server.go` builds manager at startup | moves to `server_infer.go`, lazy and flag-gated |
 | `cli/tingly-box/main.go` `infer.MaybeRunWorker()` | stays, as `tinfer.MaybeRunWorker()` |
 | `internal/client/local_anthropic_test.go`, `servertest/local_inference_test.go` | renamed `infer_anthropic_test.go`, `infer_test.go`; the live test stays the gateway test, a second one drives `/api/v1/infer/...` end to end |
-| `go.mod` replace → `./infer` symlink | stays until tingly-infer is published; then a pinned version (G6); the root `./infer` symlink is easy to confuse with `internal/infer`, so L0 may move it to `./.deps/tingly-infer`. The root `replace` does not reach `gui/wails3` (its own module imports `internal/client`), so `go-deps` fails there (`unknown revision 000000000000`) until that module gets the same `replace` or infer is published |
+| `go.mod` replace → `./infer` symlink | replaced by the published module: root and `gui/wails3` require `github.com/tingly-dev/tingly-infer v0.1.0` (`df239fd`, the same tree as the snapshot the branch was built against); no `replace`, symlink or `/infer` ignore entry |
 
 ### 6.1 L0 status (2026-12-25, local branch)
 
@@ -662,8 +662,8 @@ All decided by the user (2026-12-25: the name, then "按文档默认" for the re
 - **G5 catalog metadata for UI**: tags such as "tool use", "thinking",
   context length and a sort/recommendation hint per RAM tier would let TB stop
   hard-coding the recommendation rule.
-- **G6 publishing**: a tagged, fetchable tingly-infer module (or private
-  proxy) to drop the symlink + `replace`.
+- **G6 publishing**: done (2026-12-25): `v0.1.0` is public and pinned; the
+  symlink + `replace` are gone.
 - From local-inference.md §13: exported media block types, Prefix/Identity
   helpers for gateway use.
 
