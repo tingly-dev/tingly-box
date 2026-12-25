@@ -50,7 +50,7 @@ func ListAgentInfo() []AgentInfo {
 		{
 			Type:        AgentTypeOpenCode,
 			Name:        "OpenCode",
-			Description: "OpenCode IDE extension",
+			Description: "OpenCode client",
 			ConfigFiles: []string{
 				openCodeConfigPath,
 			},

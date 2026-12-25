@@ -1,64 +1,50 @@
 package agent
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/tingly-dev/tingly-box/internal/config"
 )
 
-func TestGenerateOpenCodeScript_Windows(t *testing.T) {
-	configBaseURL := "http://localhost:12580/tingly/opencode"
-	apiKey := "test-api-key"
-	modelsJSON := `{"tingly/cc-default":{"name":"tingly/cc-default"}}`
+func TestOpenCodePreviewMatchesApplyAndScripts(t *testing.T) {
+	home := useHome(t)
+	cfg := &config.Config{ModelToken: "test-$key-'quoted'-\"value\""}
+	const baseURL = "http://localhost:12580"
+	preview, err := PreviewOpenCode(cfg, baseURL)
+	require.NoError(t, err)
+	result, err := ApplyOpenCode(cfg, baseURL)
+	require.NoError(t, err)
+	require.True(t, result.Success, result.Message)
+	data, err := os.ReadFile(filepath.Join(home, ".config", "opencode", "opencode.json"))
+	require.NoError(t, err)
+	require.JSONEq(t, preview.ConfigJSON, string(data))
+	require.Contains(t, preview.ConfigJSON, baseURL+"/tingly/opencode")
+	require.Contains(t, preview.ConfigJSON, "test-$key")
 
-	script := generateOpenCodeScript(configBaseURL, apiKey, modelsJSON, "windows")
-
-	if script == "" {
-		t.Fatal("expected script to be non-empty")
-	}
-
-	// Check for Windows-specific markers
-	if !strings.Contains(script, "# PowerShell") {
-		t.Error("expected Windows script to contain PowerShell marker")
-	}
-
-	if !strings.Contains(script, "node -e @\"") {
-		t.Error("expected Windows script to contain node -e @")
-	}
-
-	if !strings.Contains(script, configBaseURL) {
-		t.Error("expected script to contain base URL")
-	}
-
-	if !strings.Contains(script, apiKey) {
-		t.Error("expected script to contain API key")
-	}
+	require.Contains(t, preview.ScriptWin, "# PowerShell")
+	require.Contains(t, preview.ScriptWin, "node -e @'\n")
+	require.Contains(t, preview.ScriptWin, "const generated = "+preview.ConfigJSON+";")
+	require.Contains(t, preview.ScriptUnix, "# Bash")
+	require.Contains(t, preview.ScriptUnix, "node -e '")
+	unescaped := strings.ReplaceAll(preview.ScriptUnix, "'\\''", "'")
+	require.Contains(t, unescaped, "const generated = "+preview.ConfigJSON+";")
 }
 
-func TestGenerateOpenCodeScript_Unix(t *testing.T) {
-	configBaseURL := "http://localhost:12580/tingly/opencode"
-	apiKey := "test-api-key"
-	modelsJSON := `{"tingly/cc-default":{"name":"tingly/cc-default"}}`
-
-	script := generateOpenCodeScript(configBaseURL, apiKey, modelsJSON, "unix")
-
-	if script == "" {
-		t.Fatal("expected script to be non-empty")
-	}
-
-	// Check for Unix-specific markers
-	if !strings.Contains(script, "# Bash") {
-		t.Error("expected Unix script to contain Bash marker")
-	}
-
-	if !strings.Contains(script, "node -e '") {
-		t.Error("expected Unix script to contain node -e '")
-	}
-
-	if !strings.Contains(script, configBaseURL) {
-		t.Error("expected script to contain base URL")
-	}
-
-	if !strings.Contains(script, apiKey) {
-		t.Error("expected script to contain API key")
-	}
+func TestCodexAPIKeyPreviewMatchesApply(t *testing.T) {
+	home := useHome(t)
+	cfg := &config.Config{ModelToken: "test-key"}
+	preview, err := PreviewCodex(cfg, "http://localhost:12580", CodexApply{AuthMode: CodexAuthAPIKey})
+	require.NoError(t, err)
+	result, err := ApplyCodexAuth(CodexAuthAPIKey, cfg.GetModelToken(), nil)
+	require.NoError(t, err)
+	require.True(t, result.Success, result.Message)
+	data, err := os.ReadFile(filepath.Join(home, ".codex", "auth.json"))
+	require.NoError(t, err)
+	require.JSONEq(t, preview.AuthJSON, string(data))
+	require.JSONEq(t, `{"OPENAI_API_KEY":"test-key"}`, preview.AuthJSON)
 }

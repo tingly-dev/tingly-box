@@ -13,27 +13,20 @@ import (
 type OpenCodePreview struct{ ConfigJSON, ScriptWin, ScriptUnix string }
 
 func PreviewOpenCode(cfg *config.Config, baseURL string) (OpenCodePreview, error) {
-	configBaseURL := openCodeEndpoint(baseURL)
-	apiKey := cfg.GetModelToken()
-	payload, models := OpenCodeConfig(cfg, baseURL)
-	data, err := json.MarshalIndent(payload, "", "  ")
+	data, err := json.MarshalIndent(OpenCodeConfig(cfg, baseURL), "", "  ")
 	if err != nil {
 		return OpenCodePreview{}, fmt.Errorf("Failed to generate config JSON: %w", err)
 	}
-	modelsJSON, err := json.Marshal(models)
-	if err != nil {
-		return OpenCodePreview{}, fmt.Errorf("Failed to marshal models: %w", err)
-	}
+	configJSON := string(data)
 	return OpenCodePreview{
-		ConfigJSON: string(data),
-		ScriptWin:  generateOpenCodeScript(configBaseURL, apiKey, string(modelsJSON), "windows"),
-		ScriptUnix: generateOpenCodeScript(configBaseURL, apiKey, string(modelsJSON), "unix"),
+		ConfigJSON: configJSON,
+		ScriptWin:  generateOpenCodeScript(configJSON, "windows"),
+		ScriptUnix: generateOpenCodeScript(configJSON, "unix"),
 	}, nil
 }
 
-// generateOpenCodeScript generates a setup script for OpenCode configuration
-// modelsJSON is a JSON string of the models map
-func generateOpenCodeScript(configBaseURL, apiKey, modelsJSON, platform string) string {
+// Both setup scripts embed the same generated settings shown in the preview.
+func generateOpenCodeScript(configJSON, platform string) string {
 	nodeCode := fmt.Sprintf(`const fs = require("fs");
 const path = require("path");
 const os = require("os");
@@ -47,19 +40,7 @@ if (!fs.existsSync(configDir)) {
     fs.mkdirSync(configDir, { recursive: true });
 }
 
-const models = %s;
-
-const newProvider = {
-    "tingly-box": {
-        "name": "tingly-box",
-        "npm": "@ai-sdk/anthropic",
-        "options": {
-            "baseURL": "%s",
-            "apiKey": "%s"
-        },
-        "models": models
-    }
-};
+const generated = %s;
 
 let existingConfig = {};
 if (fs.existsSync(configPath)) {
@@ -70,18 +51,19 @@ if (fs.existsSync(configPath)) {
 // Merge providers
 const newConfig = {
     ...existingConfig,
-    "$schema": existingConfig["$schema"] || "https://opencode.ai/config.json",
+    "$schema": existingConfig["$schema"] || generated["$schema"],
     "provider": {
         ...(existingConfig.provider || {}),
-        ...newProvider
+        ...generated.provider
     }
 };
 
 fs.writeFileSync(configPath, JSON.stringify(newConfig, null, 2));
-console.log("OpenCode config written to", configPath);`, modelsJSON, configBaseURL, apiKey)
+console.log("OpenCode config written to", configPath);`, configJSON)
 
 	if platform == "windows" {
-		return "# PowerShell - Run in PowerShell\nnode -e @\"\n" + nodeCode + "\n\"@"
+		// A literal here-string keeps PowerShell from expanding $schema or user values.
+		return "# PowerShell - Run in PowerShell\nnode -e @'\n" + nodeCode + "\n'@"
 	}
 	// Unix - escape single quotes
 	escapedCode := strings.ReplaceAll(nodeCode, "'", "'\\''")
@@ -107,7 +89,7 @@ func PreviewCodex(cfg *config.Config, baseURL string, req CodexApply) (CodexPrev
 	preview := CodexPreview{ConfigTOML: string(data), Models: models}
 	// Hybrid preserves the native login and embeds the gateway token in TOML.
 	if req.AuthMode != CodexAuthHybrid {
-		auth, err := json.MarshalIndent(map[string]string{"OPENAI_API_KEY": apiKey}, "", "  ")
+		auth, err := json.MarshalIndent(CodexAuthFile{APIKey: &apiKey}, "", "  ")
 		if err != nil {
 			return CodexPreview{}, fmt.Errorf("Failed to render auth: %w", err)
 		}

@@ -7,10 +7,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
-// The Codex, OpenCode, Amp and dsh applies, one each for the Web UI and the CLI
-// (`agent apply`), the way ApplyMainClaudeCodeSettings is for Claude Code:
-// what goes in comes from the rules and the request, the files are written by
-// internal/config.
+// The Web UI and CLI share the rule resolution and file writers below.
 
 // ScenarioRuleModels returns the request_models of every active rule under
 // the scenario, deduplicated and in declaration order.
@@ -151,17 +148,15 @@ func ApplyCodex(cfg *serverconfig.Config, baseURL string, req CodexApply) (*Code
 
 // ---- OpenCode ----
 
-// OpenCodeConfig is the opencode.json provider config for baseURL and the
-// model entries in it.
-func OpenCodeConfig(cfg *serverconfig.Config, baseURL string) (payload OpenCodeConfigPayload, models map[string]OpenCodeModel) {
-	models = BuildOpenCodeModels(ScenarioRuleModels(cfg, typ.ScenarioOpenCode))
-	return BuildOpenCodeConfig(openCodeEndpoint(baseURL), cfg.GetModelToken(), models), models
+// OpenCodeConfig builds the provider payload shared by preview and apply.
+func OpenCodeConfig(cfg *serverconfig.Config, baseURL string) OpenCodeConfigPayload {
+	models := BuildOpenCodeModels(ScenarioRuleModels(cfg, typ.ScenarioOpenCode))
+	return BuildOpenCodeConfig(openCodeEndpoint(baseURL), cfg.GetModelToken(), models)
 }
 
 // ApplyOpenCode merges tb's provider into ~/.config/opencode/opencode.json.
 func ApplyOpenCode(cfg *serverconfig.Config, baseURL string) (*ApplyResult, error) {
-	payload, _ := OpenCodeConfig(cfg, baseURL)
-	return ApplyOpenCodeConfig(payload)
+	return ApplyOpenCodeConfig(OpenCodeConfig(cfg, baseURL))
 }
 
 // ---- dsh ----

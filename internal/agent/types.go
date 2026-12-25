@@ -128,10 +128,8 @@ type RestoreAgentResult struct {
 	Message string
 }
 
-// Generated configuration files
-
-// These types describe the parts of external configuration files generated
-// by tingly-box. Writers merge them into maps to preserve unrelated fields.
+// Generated file types are grouped by tool. Writers keep existing documents
+// as maps so unrelated settings survive a merge.
 
 // Claude Code
 
