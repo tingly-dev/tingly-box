@@ -19,15 +19,15 @@ import { useTranslation } from 'react-i18next';
 import DialogHeader from '@tingly/ui/components/DialogHeader';
 import Surface from '@tingly/ui/components/Surface';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import { remoteHostsApi } from '@/features/remoteHosts/api';
+import { remoteHostsApi } from './api';
 import type {
     RemoteAuth,
     RemoteHostInput,
     RemoteHostStatus,
     RemoteSSHConfigHost,
     RemoteTestResult,
-} from '@/features/remoteHosts/types';
-import { RemoteStateLabel } from '@/features/remoteHosts/RemoteStateLabel';
+} from './types';
+import { RemoteStateLabel } from './RemoteStateLabel';
 
 interface Props {
     open: boolean;

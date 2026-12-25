@@ -61,7 +61,7 @@ const ProjectsNav = lazy(() => import('@/pages/projects/ProjectsNav'));
 // Team's Remote tree, under its own rows (.design/team-remote-hosts.md §4):
 // the same Projects sidebar section, so lazy for the same reason.
 // oxlint-disable-next-line no-restricted-imports
-const TeamRemoteNav = lazy(() => import('@/pages/remoteHosts/TeamRemoteNav'));
+const TeamRemoteNav = lazy(() => import('@/features/remoteHosts/TeamRemoteNav'));
 
 const IconLibraryPhoto = tablerMui(TablerLibraryPhoto);
 const IconWriting = tablerMui(TablerWriting);

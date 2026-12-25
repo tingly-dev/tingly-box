@@ -20,8 +20,8 @@ import { useTranslation } from 'react-i18next';
 import DialogHeader from '@tingly/ui/components/DialogHeader';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { Folder, FolderOpen, Users } from '@/components/icons';
-import { remoteHostsApi } from '@/features/remoteHosts/api';
-import type { RemoteHostStatus, RemoteProject, RemoteProjectRef, RemoteTeamRef } from '@/features/remoteHosts/types';
+import { remoteHostsApi } from './api';
+import type { RemoteHostStatus, RemoteProject, RemoteProjectRef, RemoteTeamRef } from './types';
 
 interface Props {
     host: RemoteHostStatus | null;

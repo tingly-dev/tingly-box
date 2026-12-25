@@ -12,7 +12,7 @@ import StatusDot from '@tingly/ui/components/StatusDot';
 import { useRemoteHosts, useRemoteHostsFlag } from '@/features/remoteHosts/useRemoteHosts';
 import { remoteStateTone } from '@/features/remoteHosts/RemoteStateLabel';
 import type { RemoteHostStatus } from '@/features/remoteHosts/types';
-import RemoteHostDialog from '@/pages/remoteHosts/RemoteHostDialog';
+import RemoteHostDialog from '@/features/remoteHosts/RemoteHostDialog';
 
 interface ProjectsNavProps {
     onNavigate?: () => void;

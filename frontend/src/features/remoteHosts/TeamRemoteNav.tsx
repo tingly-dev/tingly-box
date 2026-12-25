@@ -11,9 +11,9 @@ import { ProjectsHostProvider, ProjectsSidebar, type ProjectsSidebarSection } fr
 import StatusDot from '@tingly/ui/components/StatusDot';
 import { Users } from '@/components/icons';
 import { useTeamContext } from '@/contexts/TeamContext';
-import { useRemoteHosts } from '@/features/remoteHosts/useRemoteHosts';
-import { remoteStateTone } from '@/features/remoteHosts/RemoteStateLabel';
-import type { RemoteHostStatus } from '@/features/remoteHosts/types';
+import { useRemoteHosts } from './useRemoteHosts';
+import { remoteStateTone } from './RemoteStateLabel';
+import type { RemoteHostStatus } from './types';
 import { teamPath } from '@/utils/team';
 import RemoteHostDialog from './RemoteHostDialog';
 import { projectsHost } from '@/pages/projects/projectsHost';

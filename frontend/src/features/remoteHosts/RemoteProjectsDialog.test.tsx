@@ -1,13 +1,13 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import RemoteProjectsDialog from './RemoteProjectsDialog';
-import { remoteHostsApi } from '@/features/remoteHosts/api';
-import type { RemoteHostStatus } from '@/features/remoteHosts/types';
+import { remoteHostsApi } from './api';
+import type { RemoteHostStatus } from './types';
 
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }));
-vi.mock('@/features/remoteHosts/api', () => ({
+vi.mock('./api', () => ({
     remoteHostsApi: { projects: vi.fn(), setProjects: vi.fn() },
 }));
 afterEach(() => {
