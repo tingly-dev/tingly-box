@@ -1,7 +1,7 @@
-import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Stack, Tooltip, Typography } from '@mui/material';
-import { CheckCircle as CheckCircleIcon, ContentCopy as ContentCopyIcon } from '@/components/icons';
+import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
+import { CheckCircle as CheckCircleIcon } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
-import { useCopyFeedback } from '@tingly/ui/hooks/useCopyFeedback';
+import CopyIconButton from '@tingly/ui/components/CopyIconButton';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
@@ -39,7 +39,6 @@ const Step: React.FC<{ n: number; done: boolean; active: boolean; loading?: bool
  */
 export const ProfileSetupDialog: React.FC<ProfileSetupDialogProps> = ({ open, onClose, command, providerConnected, launched, onConnectProvider }) => {
     const { t } = useTranslation();
-    const { copied, copy } = useCopyFeedback(1500);
     const providerDone = providerConnected === true;
     const launchDone = launched === true;
     const firstOpen = !providerDone ? 1 : !launchDone ? 2 : 0;
@@ -73,11 +72,7 @@ export const ProfileSetupDialog: React.FC<ProfileSetupDialogProps> = ({ open, on
                             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.75 }}>{t('agentSetup.profile.step2Hint')}</Typography>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, maxWidth: 640, px: 1.5, py: 0.5, borderRadius: radius.card, bgcolor: 'action.hover' }}>
                                 <Typography variant="body2" sx={{ fontFamily: fontMono, fontSize: fontSizes.md, flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{command}</Typography>
-                                <Tooltip title={copied ? t('common.copied', { defaultValue: 'Copied' }) : t('agentSetup.profile.copy')}>
-                                    <IconButton size="small" aria-label={t('agentSetup.profile.copy')} onClick={() => copy(command)}>
-                                        <ContentCopyIcon fontSize="small" />
-                                    </IconButton>
-                                </Tooltip>
+                                <CopyIconButton value={command} label={t('agentSetup.profile.copy')} copiedLabel={t('common.copied', { defaultValue: 'Copied' })} />
                             </Box>
                         </Box>
                     )}
