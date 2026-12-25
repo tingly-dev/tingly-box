@@ -226,7 +226,7 @@ All of `pages/` and the domain code in `components/` moved with plain `git mv`, 
 
 ### 5.3 Components and cleanup (2026-12-25)
 
-The rule: shared layers (`components`, `hooks`, `utils`, `services`, `contexts`, `constants`, `types`) do not depend on a domain. A shared-layer file that imports a domain is domain code, so it moves into that domain. A domain file that several domains render, and that holds no business logic, moves to `components/`. Dead code is found with `scripts/find-unused.mjs`, which reads the TypeScript checker's import graph.
+The rule (checked by `scripts/check-feature-boundaries.mjs`, with the open exceptions below allowlisted): shared layers (`components`, `hooks`, `utils`, `services`, `contexts`, `constants`, `types`) do not depend on a domain. A shared-layer file that imports a domain is domain code, so it moves into that domain. A domain file that several domains render, and that holds no business logic, moves to `components/`. Dead code is found with `scripts/find-unused.mjs`, which reads the TypeScript checker's import graph.
 
 What moved and what was removed:
 
