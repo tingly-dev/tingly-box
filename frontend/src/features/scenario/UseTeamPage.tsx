@@ -1,5 +1,5 @@
 import CardGrid from '@/components/CardGrid.tsx';
-import ProviderConfigCard from '@/components/ProviderConfigCard.tsx';
+import ProviderConfigCard from './components/ProviderConfigCard.tsx';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
 import {
     Alert, Box, Button, CircularProgress, Dialog, DialogActions,

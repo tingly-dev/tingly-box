@@ -6,7 +6,7 @@ import { SHELL_ROUTES } from '@/routes/shellRoutes';
 import { lazy, type ComponentType } from 'react';
 import { createRoutesFromElements, Navigate, Route, useLocation, type RouteObject } from 'react-router-dom';
 import ProtectedRoute from './ProtectedRoute';
-import ExperimentalFeatureGate, { RemoteHostGate } from '@/components/ExperimentalFeatureGate';
+import ExperimentalFeatureGate, { RemoteHostGate } from './ExperimentalFeatureGate';
 import Layout from '@/layout/Layout';
 // Login is the only pre-auth screen — it's reachable before ProtectedRoute
 // can even evaluate, so it stays eager. Everything else, HelpPage included,

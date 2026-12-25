@@ -11,7 +11,7 @@ import { matchRoutes, Navigate, type RouteObject } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { appRoutes as routes } from './appRoutes';
 import { SHELL_ROUTES } from './shellRoutes';
-import ExperimentalFeatureGate from '@/components/ExperimentalFeatureGate';
+import ExperimentalFeatureGate from './ExperimentalFeatureGate';
 // Read through Vite (?raw) rather than node:fs so the suite needs no
 // @types/node, same as i18n/locales/tKeyCoverage.test.ts.
 import appMenuGo from '../../../gui/wails3/appmenu.go?raw';

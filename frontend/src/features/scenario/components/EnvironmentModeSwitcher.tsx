@@ -1,5 +1,5 @@
 import { Laptop as LaptopIcon } from '@/components/icons';
-import { ChoiceToggle } from './ChoiceToggle';
+import { ChoiceToggle } from '@/components/ChoiceToggle';
 import React from 'react';
 import DockerOriginal from 'devicons-react/icons/DockerOriginal';
 

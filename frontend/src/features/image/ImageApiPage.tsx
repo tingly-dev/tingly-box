@@ -1,5 +1,5 @@
 import CardGrid from "@/components/CardGrid.tsx";
-import ProviderConfigCard from "@/components/ProviderConfigCard.tsx";
+import ProviderConfigCard from "@/features/scenario/components/ProviderConfigCard.tsx";
 import ImageGenQuickStartDialog from "./components/ImageGenQuickStartDialog";
 import { Box, Button, Stack } from '@mui/material';
 import { useState } from 'react';

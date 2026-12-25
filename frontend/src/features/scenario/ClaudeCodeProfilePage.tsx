@@ -10,7 +10,7 @@ import { isCredentialProvider } from './utils/providers';
 import ScenarioPageSkeleton from './components/ScenarioPageSkeleton';
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH, agentPageHeaderSx } from './components/ScenarioCardHeader';
 import PluginFeatures from '@/features/routing/PluginFeatures';
-import ProviderConfigCard from "@/components/ProviderConfigCard.tsx";
+import ProviderConfigCard from "./components/ProviderConfigCard.tsx";
 import { useSlotRouting } from "./hooks/useSlotRouting";
 import { useLaunchCommand } from "./hooks/useLaunchCommand";
 import { LaunchCommandActions } from "./components/ClaudeCodeLaunchCommandRow";
