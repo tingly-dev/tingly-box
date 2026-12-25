@@ -28,9 +28,14 @@ const sessions = [
 // A working directory's groups: ready folds into idle, archived is its own.
 const groups = [{ key: 'waiting', label: 'Waiting' }, { key: 'working', label: 'Working' }, { key: 'idle', label: 'Done' }, { key: 'archived', label: 'Archived', collapsed: true }];
 const groupOf = (s: Thread) => (s.archived_at ? 'archived' : s.status === 'ready' ? 'idle' : s.status);
-const show = (over: Partial<React.ComponentProps<typeof ThreadsView>> = {}) => render(
-    <ThreadsView scope="folder-1" threads={sessions} onOpen={vi.fn()} groups={groups} groupOf={groupOf} countLabel={(n) => `${n} sessions`} empty="none" {...over} />,
+const view = (over: Partial<React.ComponentProps<typeof ThreadsView>> = {}) => (
+    <ThreadsView scope="folder-1" threads={sessions} onOpen={vi.fn()} groups={groups} groupOf={groupOf} countLabel={(n) => `${n} sessions`} empty="none" {...over} />
 );
+/** Renders the view; `search` re-renders it with the page's search query, as the Overview's field passes it. */
+const show = (over: Partial<React.ComponentProps<typeof ThreadsView>> = {}) => {
+    const r = render(view(over));
+    return { ...r, search: (query: string) => r.rerender(view({ ...over, query })) };
+};
 
 describe('ThreadsView with a working directory\'s groups', () => {
     it('has the toolbar a project has: the count, the tasks chip and List | Board', () => {
@@ -165,13 +170,12 @@ describe('ThreadsView with the select mode', () => {
 
     it.each(['list', 'board'])('toggles just the matching group and preserves other picks on the %s', (view) => {
         const bulk = { resolve: vi.fn(), archive: vi.fn() };
-        show({ bulk, threads: [
+        const { search } = show({ bulk, threads: [
             th('a', 'API 缓存', 'waiting'), th('b', 'api 文档', 'waiting'), th('c', 'UI', 'waiting'),
             th('d', 'API 客户端', 'working'), th('e', 'API 历史', 'ready'), th('f', 'API 存档', 'ready', { archived_at: '2026-10-01' }),
         ], groups: groups.filter((g) => g.key !== 'idle') });
         fireEvent.click(screen.getByRole('button', { name: `overview.view.${view}` }));
-        const search = screen.getByRole('textbox', { name: 'overview.searchThreads' });
-        fireEvent.change(search, { target: { value: '  Pi ' } });
+        search('  Pi ');
         expect(screen.queryByText('UI')).not.toBeInTheDocument();
         expect(screen.queryByText('API 历史')).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'overview.select' }));
@@ -192,13 +196,13 @@ describe('ThreadsView with the select mode', () => {
 
     it('clears hidden picks, handles no matches and cancels without acting', () => {
         const bulk = { resolve: vi.fn(), archive: vi.fn() };
-        show({ bulk });
+        const { search } = show({ bulk });
         fireEvent.click(screen.getByRole('button', { name: 'overview.select' }));
         fireEvent.click(screen.getByRole('button', { name: 'overview.selectAll' }));
-        fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Approve npm test' } });
+        search('Approve npm test');
         expect(screen.getByText('overview.noMatches')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'overview.bulkArchive' })).toBeDisabled();
-        fireEvent.click(screen.getByRole('button', { name: 'overview.clearSearch' }));
+        search('');
         expect(screen.getByText('overview.selectedCount:0')).toBeInTheDocument();
         fireEvent.click(screen.getByText('Dark mode'));
         fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }));

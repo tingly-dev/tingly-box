@@ -1,15 +1,17 @@
 import { BookmarkList } from '../BookmarkList';
 import { useEffect, useMemo, useState, type ComponentProps } from 'react';
-import { Box, Tab, Tabs } from '@mui/material';
+import { Box, IconButton, Tab, Tabs, type BoxProps } from '@mui/material';
+import { SearchField } from '@tingly/ui/components/SearchField';
 import { useTranslation } from 'react-i18next';
 import type { Thread } from '../../client';
 import { ConfirmDialog } from '@tingly/ui';
 import { needsUser } from './threadStatus';
 import { threadOps } from './threadOps';
-import { ThreadsView } from '../workspace/ThreadsView';
+import { threadMatches, ThreadsView } from '../workspace/ThreadsView';
+import { Close } from '../icons';
 import { Library } from './Library';
-import { isOpenLink, ProjectLinks, projectLinks } from './ProjectLinks';
-import { BySwitch, useThreadsBy } from '../workspace/ViewSwitch';
+import { isOpenLink, linkMatches, ProjectLinks, projectLinks } from './ProjectLinks';
+import { BySwitch, useThreadsBy, type ThreadsBy } from '../workspace/ViewSwitch';
 import { useNotify } from '../../hooks/useNotify';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { NeedsYouView, needsYouCount } from './NeedsYouView';
@@ -62,8 +64,19 @@ export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, 
     const countBadge = waiting > 0 && (
         <Box component="span" aria-hidden sx={{ px: 0.75, minWidth: 18, borderRadius: radius.pill, bgcolor: 'warning.main', color: 'warning.contrastText', fontSize: fontSizes.micro, fontWeight: 600, lineHeight: '18px', textAlign: 'center' }}>{waiting}</Box>
     );
-    const openLinks = useMemo(() => projectLinks(threads, coordinator).filter(isOpenLink).length, [threads, coordinator]);
-    const bySwitch = <BySwitch by={by} onChange={setBy} threads={threads.length} links={openLinks} />;
+    // One search for both views of the tab (`.design/projects-threads-tab.md`): switching keeps it, and each count says how many it matches.
+    const [query, setQuery] = useState('');
+    const term = query.trim().toLowerCase();
+    const openLinks = useMemo(() => projectLinks(threads, coordinator).filter((r) => isOpenLink(r) && linkMatches(r, term)).length, [threads, coordinator, term]);
+    const threadCount = term ? threads.filter((th) => threadMatches(th, term)).length : threads.length;
+    const bySwitch = <BySwitch by={by} onChange={setBy} threads={threadCount} links={openLinks} />;
+    // A view, once shown, stays mounted while the tab is open: switching back finds its scroll, folds and picks as they were.
+    const [shown, setShown] = useState<Set<ThreadsBy>>(() => new Set([by]));
+    if (tab === 'threads' && !shown.has(by)) setShown(new Set([...shown, by]));
+    const searchLabel = by === 'links' ? t('overview.searchLinks') : t('overview.searchThreads');
+    const viewBox = (v: ThreadsBy): BoxProps => (v === by
+        ? { sx: { height: '100%' } }
+        : { 'aria-hidden': true, sx: { position: 'absolute', inset: 0, visibility: 'hidden' } });
     const runBulk = async () => {
         if (!bulk) return;
         setActing(true);
@@ -105,15 +118,35 @@ export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, 
             <Box sx={{ flex: 1, minHeight: 0, ...((tab === 'library' || tab === 'files' || tab === 'bookmarks') && { overflowY: 'auto', overflowX: 'hidden' }) }}>
                 {tab === 'needs' && needs ? (
                     <NeedsYouView {...needs} threads={threads} onOpen={onOpen} />
-                ) : tab === 'threads' && by === 'links' ? (
-                    <ProjectLinks projectId={projectId} threads={threads} coordinator={coordinator} onOpen={onOpen} lead={bySwitch} />
                 ) : tab === 'threads' ? (
-                    <ThreadsView lead={bySwitch} scope={projectId} threads={threads} selectedId={selectedId} onOpen={onOpen} onTasks={onTasks}
-                        countLabel={(count) => t('overview.threadCount', { count })} empty={t('overview.noThreads')}
-                        bulk={{
-                            resolve: (ids) => setBulk({ action: 'resolve', ids }),
-                            archive: (ids) => setBulk({ action: 'archive', ids }),
-                        }} />
+                    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+                        <Box sx={{ flexShrink: 0, px: 1.5, pt: 0.75 }}>
+                            <SearchField fullWidth value={query} placeholder={searchLabel} onChange={(e) => setQuery(e.target.value)}
+                                slotProps={{
+                                    htmlInput: { 'aria-label': searchLabel },
+                                    input: { endAdornment: query && (
+                                        <IconButton size="small" edge="end" aria-label={t('overview.clearSearch')} onClick={() => setQuery('')}><Close fontSize="small" /></IconButton>
+                                    ) },
+                                }} />
+                        </Box>
+                        <Box sx={{ flex: 1, minHeight: 0, position: 'relative' }}>
+                            {shown.has('threads') && (
+                                <Box {...viewBox('threads')}>
+                                    <ThreadsView lead={bySwitch} scope={projectId} threads={threads} selectedId={selectedId} onOpen={onOpen} onTasks={onTasks} query={query}
+                                        countLabel={(count) => t('overview.threadCount', { count })} empty={t('overview.noThreads')}
+                                        bulk={{
+                                            resolve: (ids) => setBulk({ action: 'resolve', ids }),
+                                            archive: (ids) => setBulk({ action: 'archive', ids }),
+                                        }} />
+                                </Box>
+                            )}
+                            {shown.has('links') && (
+                                <Box {...viewBox('links')}>
+                                    <ProjectLinks projectId={projectId} threads={threads} coordinator={coordinator} onOpen={onOpen} lead={bySwitch} query={query} />
+                                </Box>
+                            )}
+                        </Box>
+                    </Box>
                 ) : tab === 'bookmarks' ? (
                     <BookmarkList project={projectId} onNavigate={onBookmark} />
                 ) : tab === 'files' ? (

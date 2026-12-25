@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { Kanban, ViewList } from '../icons';
 import { radius } from '@tingly/ui/theme/radius';
-import { fontSizes } from '@tingly/ui/theme/fonts';
+import { pillSegments } from '../project/pillStyle';
 
 /** A list, or a board with a lane per status. */
 export type ThreadsView = 'list' | 'board';
@@ -63,14 +63,14 @@ export function useThreadsBy(asked?: ThreadsBy, remember = true): [ThreadsBy, (v
     }];
 }
 
-/** The Threads | Issues & PRs switch, each with its count, at the start of the tab's toolbar. */
+/** The Threads | Issues & PRs switch, each with its count, at the start of the tab's toolbar: two
+ * views of one set, so one joined segmented control (the Detailed | Concise pill), not two tab-like buttons. */
 export function BySwitch({ by, onChange, threads, links }: { by: ThreadsBy; onChange: (v: ThreadsBy) => void; threads: number; links: number }) {
     const { t } = useTranslation('projects');
-    const button = (value: ThreadsBy, label: string) => (
-        <ToggleButton value={value} sx={{ px: 1, py: 0.25, border: 0, borderRadius: radius.row, fontSize: fontSizes.sm, textTransform: 'none', whiteSpace: 'nowrap', color: 'text.secondary', '&.Mui-selected': { color: 'text.primary', bgcolor: 'action.selected' } }}>{label}</ToggleButton>
-    );
+    const button = (value: ThreadsBy, label: string) => <ToggleButton value={value}>{label}</ToggleButton>;
     return (
-        <ToggleButtonGroup exclusive size="small" value={by} aria-label={t('overview.by.label')} onChange={(_, v: ThreadsBy | null) => v && onChange(v)} sx={{ gap: 0.25 }}>
+        <ToggleButtonGroup exclusive size="small" value={by} aria-label={t('overview.by.label')} onChange={(_, v: ThreadsBy | null) => v && onChange(v)}
+            sx={[pillSegments('.MuiToggleButton-root'), { '& .MuiToggleButton-root': { height: 26, px: 1 } }]}>
             {button('threads', t('overview.by.threads', { count: threads }))}
             {button('links', t('overview.by.links', { count: links }))}
         </ToggleButtonGroup>
