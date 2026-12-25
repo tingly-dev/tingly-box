@@ -3,7 +3,7 @@ import { useCallback, useEffect } from 'react';
 import { Alert, Box, Button } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
-import { useRuleManagement } from '@/pages/scenario/hooks/useRuleManagement';
+import { useRuleManagement } from '@/features/scenario/hooks/useRuleManagement';
 import { useNotify } from '@/hooks/useNotify';
 import ImageGenPlaygroundCard from './components/ImageGenPlaygroundCard';
 import { useImageProfiles, useImageProfilesReady } from './imageProfileStore';

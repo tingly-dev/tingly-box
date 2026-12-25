@@ -28,7 +28,7 @@ import { RemoteStateLabel } from './RemoteStateLabel';
 import type { RemoteProject } from './types';
 import RemoteHostDialog from './RemoteHostDialog';
 import RemoteProjectsDialog from './RemoteProjectsDialog';
-import DuplicateDialog from '@/pages/scenario/components/DuplicateDialog';
+import DuplicateDialog from '@/features/scenario/components/DuplicateDialog';
 import { useTeamContext } from '@/contexts/TeamContext';
 import { teamPath } from '@/utils/team';
 

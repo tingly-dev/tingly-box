@@ -11,10 +11,10 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import ConfigRow from '@/components/ConfigRow';
-import CreateSharingKeyButton from '@/pages/scenario/components/CreateSharingKeyButton';
+import CreateSharingKeyButton from './CreateSharingKeyButton';
 import type { SharingKey } from '@/features/team/SharingKeysTable';
 import { keyRef } from '@/utils/sharingKey';
-import type { SharingKeyTableActions } from '@/pages/scenario/hooks/useSharingKeyActions';
+import type { SharingKeyTableActions } from '@/features/scenario/hooks/useSharingKeyActions';
 import type { Team } from '@/types/team';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH } from './ScenarioCardHeader';

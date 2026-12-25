@@ -16,7 +16,7 @@ import ModelSelectDialog, { type ProviderSelectTabOption } from '@/features/mode
 import { Add } from '@/components/icons';
 import { api } from '@/services/api';
 import type { Provider } from '@/types/provider';
-import { resolveRuleName } from '@/pages/scenario/hooks/useTemplatePageRules';
+import { resolveRuleName } from '@/features/scenario/hooks/useTemplatePageRules';
 import { findDirectRule, imageModelOptions, type ImageModelOption } from './imageModelRules';
 import { ModelPickerDialog } from '@/features/model-select/ModelPickerDialog';
 
