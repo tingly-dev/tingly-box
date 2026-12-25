@@ -11269,6 +11269,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "description": "Filter by the Team recorded at request time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -11299,6 +11308,15 @@
             "in": "path",
             "description": "Resource ID",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "description": "Filter by the Team recorded at request time",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -12723,6 +12741,15 @@
             "schema": {
               "type": "integer"
             }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "description": "Filter by the Team recorded at request time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -13806,6 +13833,47 @@
               "application/json": {
                 "schema": {
                   "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usage/team-activity": {
+      "get": {
+        "tags": [
+          "usage"
+        ],
+        "summary": "Latest Team request and request/error counts since start_time",
+        "description": "Latest Team request and request/error counts since start_time",
+        "operationId": "apiV1UsageTeam-activityGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "description": "RFC3339 start time",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamActivity"
                 }
               }
             }
@@ -15736,6 +15804,48 @@
         }
       }
     },
+    "/api/v2/teams/{team_id}/http-logs": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "HTTP access logs recorded for this team",
+        "description": "HTTP access logs recorded for this team",
+        "operationId": "apiV2TeamsTeam_idHttp-logsGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum number of entries",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamHTTPLogs"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v2/teams/{team_id}/keys": {
       "get": {
         "tags": [
@@ -17360,6 +17470,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ScenarioFlagResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/usage/activity": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Latest request and counts since start_time for this team",
+        "description": "Latest request and counts since start_time for this team",
+        "operationId": "apiV2TeamsTeam_idUsageActivityGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "description": "RFC3339 start time",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamActivity"
                 }
               }
             }
@@ -25353,6 +25505,10 @@
             "format": "int64",
             "description": "Field status"
           },
+          "team_id": {
+            "type": "string",
+            "description": "Field team_id"
+          },
           "time": {
             "type": "string",
             "format": "date-time",
@@ -25470,6 +25626,10 @@
             "type": "integer",
             "format": "int64",
             "description": "Field status"
+          },
+          "team_id": {
+            "type": "string",
+            "description": "Field team_id"
           },
           "time": {
             "type": "string",
@@ -31096,6 +31256,30 @@
           "size"
         ]
       },
+      "TeamActivity": {
+        "type": "object",
+        "properties": {
+          "error_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field error_count"
+          },
+          "last_request_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field last_request_at"
+          },
+          "request_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field request_count"
+          }
+        },
+        "required": [
+          "request_count",
+          "error_count"
+        ]
+      },
       "TeamDuplicateRequest": {
         "type": "object",
         "properties": {
@@ -31105,6 +31289,28 @@
             "example": "Research copy"
           }
         }
+      },
+      "TeamHTTPLogs": {
+        "type": "object",
+        "properties": {
+          "logs": {
+            "type": "array",
+            "description": "Field logs",
+            "items": {
+              "type": "object",
+              "additionalProperties": {}
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field total"
+          }
+        },
+        "required": [
+          "total",
+          "logs"
+        ]
       },
       "TeamInfo": {
         "type": "object",
@@ -33240,6 +33446,10 @@
             "type": "boolean",
             "description": "Field streamed",
             "example": true
+          },
+          "team_id": {
+            "type": "string",
+            "description": "Team recorded at request time"
           },
           "timestamp": {
             "type": "string",

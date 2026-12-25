@@ -58,6 +58,7 @@ export default function AgentUsagePanel({ scenario }: { scenario: string }) {
     }
 
     const summary = computeUsageSummary(stats);
+    const query: Record<string, string> = scope.teamId ? { user: scope.key } : { scenario };
     const today = t('dashboard.overview.range.today');
 
     return (
@@ -112,7 +113,7 @@ export default function AgentUsagePanel({ scenario }: { scenario: string }) {
                 </Typography>
                 <Button
                     component={RouterLink}
-                    to={`/dashboard/today?scenario=${encodeURIComponent(scenario)}`}
+                    to={`/dashboard/today?${new URLSearchParams(query)}`}
                     variant="outlined"
                     size="small"
                 >

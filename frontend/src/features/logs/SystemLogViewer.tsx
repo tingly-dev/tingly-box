@@ -143,11 +143,11 @@ const SystemLogViewer = ({ getLogs, active }: SystemLogViewerProps) => {
 
     // Fetch only on mount / refresh — sorting is derived client-side below.
     useEffect(() => {
-        loadLogs();
+        if (active !== false) loadLogs();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [limit]);
+    }, [limit, active]);
 
-    useAutoRefresh(autoRefresh, loadLogs, [limit]);
+    useAutoRefresh(autoRefresh && active !== false, loadLogs, [limit]);
 
     // Client-side sort — re-sorts the already-fetched rows instead of
     // refetching from the network on every sort change.

@@ -209,7 +209,7 @@ function UsageScope({ teamId }: { teamId?: string }) {
         : viewMode === 'account'
         ? {
             label: t('dashboard.userUsage.registeredUsers', { defaultValue: 'Registered users' }),
-            value: String(rows.length),
+            value: String(rows.filter(row => row.key_id).length),
             hint: t('dashboard.userUsage.activeUsers', {
                 count: activeAccounts,
                 defaultValue: `${activeAccounts} active in this period`,

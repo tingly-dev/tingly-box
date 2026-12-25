@@ -107,8 +107,6 @@ export function useDashboardData({
     const [selectedProvider, setSelectedProvider] = useState<string>('all');
     const [selectedModel, setSelectedModel] = useState<string>('all');
     const [selectedUser, setSelectedUser] = useState<string>(initialUser);
-    // A deep-linked key is only judged missing once the key list has loaded.
-    const [identitiesLoaded, setIdentitiesLoaded] = useState(false);
     const [selectedScenario, setSelectedScenario] = useState<string>(initialScenario);
     const [scenarioOptions, setScenarioOptions] = useState<ScenarioOption[]>([]);
     // Bumped on manual refresh so the fixed-window activity heatmap refetches too.
@@ -194,7 +192,6 @@ export function useDashboardData({
                     { userId: MAIN_ACCOUNT_USER_ID, label: t('dashboard.overview.mainAccount', { defaultValue: 'Main account' }), type: 'owner', enabled: true },
                     ...sharingKeys,
                 ]);
-                setIdentitiesLoaded(true);
             }
         } catch (error) {
             console.error('Failed to load dashboard filter options:', error);
@@ -282,21 +279,13 @@ export function useDashboardData({
         }
     }, [timeRange]);
 
-    // Reset a selection only when it disappears from the configured metadata
-    // (a deleted provider / sharing key). Checking against the already-filtered
-    // stats used to wipe BOTH provider and model back to "all" whenever a
-    // combination simply had no data in the selected range.
+    // Keep historical team/key IDs even after deletion. Resetting the
+    // account here would silently widen a scoped link to every account.
     useEffect(() => {
         if (selectedProvider !== 'all' && providers.length > 0 && !providers.some((p) => p.uuid === selectedProvider)) {
             setSelectedProvider('all');
         }
-        const scopedTeam = teamScopeId(selectedUser);
-        if (scopedTeam
-            ? teams.length > 0 && !teams.some((team) => team.id === scopedTeam)
-            : selectedUser !== 'all' && identitiesLoaded && !usageIdentities.some((identity) => identity.userId === selectedUser)) {
-            setSelectedUser('all');
-        }
-    }, [providers, usageIdentities, identitiesLoaded, teams, selectedProvider, selectedUser]);
+    }, [providers, selectedProvider]);
 
     useEffect(() => {
         if (autoRefresh) {
@@ -401,9 +390,12 @@ export function useDashboardData({
 
     // The account column of the request table: a key's name (with its Team), or
     // the shortened id of a key that no longer exists.
-    const accountLabel = (userId: string): string => {
+    const accountLabel = (userId: string, recordedTeamId?: string): string => {
         const identity = usageIdentities.find((i) => i.userId === userId);
-        return identity ? identityLabel(identity) : shortenUserId(userId);
+        const label = identity?.type === 'owner'
+            ? identityLabel(identity)
+            : identity?.label ?? shortenUserId(userId);
+        return usageAccountLabel(label, recordedTeamId, teams);
     };
 
     const scopedUserId = identityQuery(selectedUser).user_id;

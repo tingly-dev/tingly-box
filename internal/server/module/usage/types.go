@@ -114,6 +114,7 @@ type UsageRecordsQuery struct {
 
 // UsageRecordResponse represents a single usage record
 type UsageRecordResponse struct {
+	TeamID           string  `json:"team_id,omitempty" description:"Team recorded at request time"`
 	ID               uint    `json:"id" example:"1"`
 	ProviderUUID     string  `json:"provider_uuid" example:"uuid-123"`
 	ProviderName     string  `json:"provider_name" example:"openai"`

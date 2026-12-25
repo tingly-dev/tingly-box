@@ -233,6 +233,7 @@ func (h *Handler) GetRecords(c *gin.Context) {
 			Scenario:         r.Scenario,
 			RuleUUID:         r.RuleUUID,
 			UserID:           r.UserID,
+			TeamID:           r.TeamID,
 			RequestModel:     r.RequestModel,
 			Timestamp:        r.Timestamp.Format(time.RFC3339),
 			InputTokens:      r.InputTokens,
@@ -374,4 +375,24 @@ func parseTimeQuery(c *gin.Context, key string, defaultValue time.Time) time.Tim
 
 func intPtr(v int) *int {
 	return &v
+}
+
+// GetTeamActivity reads the Team page header by request-time ownership.
+func (h *Handler) GetTeamActivity(c *gin.Context) {
+	if h.usageStore == nil {
+		apierr.Message(c, http.StatusServiceUnavailable, "Usage store not available")
+		return
+	}
+	teamID := c.Query("team_id")
+	start, err := time.Parse(time.RFC3339, c.Query("start_time"))
+	if teamID == "" || err != nil {
+		apierr.Message(c, http.StatusBadRequest, "team_id and RFC3339 start_time are required")
+		return
+	}
+	activity, err := h.usageStore.GetTeamActivity(teamID, start, time.Now())
+	if err != nil {
+		apierr.Message(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, activity)
 }

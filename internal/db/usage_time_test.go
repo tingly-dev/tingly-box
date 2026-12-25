@@ -186,3 +186,18 @@ func TestUsageTimeInclusiveRollupEnd(t *testing.T) {
 		})
 	}
 }
+
+func TestTeamActivityIndexUpgrade(t *testing.T) {
+	store, err := NewUsageStore(t.TempDir())
+	require.NoError(t, err)
+	defer store.Close()
+	db := store.db
+	require.NoError(t, db.Exec("DROP INDEX idx_team_timestamp_utc").Error)
+	require.NoError(t, db.Exec("CREATE INDEX idx_team ON usage_records(team_id)").Error)
+	require.NoError(t, migrateUsageTime(db))
+	require.False(t, db.Migrator().HasIndex(&UsageRecord{}, "idx_team"))
+	var plan []struct{ Detail string }
+	require.NoError(t, db.Raw("EXPLAIN QUERY PLAN SELECT timestamp FROM usage_records WHERE team_id=? AND "+usageTimeSQL+" <= ? ORDER BY "+usageTimeSQL+" DESC, id DESC LIMIT 1", "t", "2030-01-01").Scan(&plan).Error)
+	require.Len(t, plan, 1)
+	require.Contains(t, plan[0].Detail, "idx_team_timestamp_utc")
+}

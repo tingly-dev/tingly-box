@@ -41,6 +41,7 @@ export interface UsageRecord {
     scenario: string;
     rule_uuid?: string;
     user_id?: string;
+    team_id?: string;
     request_model?: string;
     timestamp: string;
     input_tokens: number;
@@ -99,7 +100,7 @@ interface TableSectionProps {
     onStatusFilterChange: (s: 'all' | 'success' | 'error') => void;
     onPageChange: (p: number) => void;
     onRowsPerPageChange: (r: number) => void;
-    accountLabel?: (userId: string) => string;
+    accountLabel?: (userId: string, teamId?: string) => string;
 }
 
 function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading, onStatusFilterChange, onPageChange, onRowsPerPageChange, accountLabel }: TableSectionProps) {
@@ -179,7 +180,7 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
                                 {accountLabel && (
                                     <TableCell>
                                         <Typography sx={{ fontSize: fontSizes.md, whiteSpace: 'nowrap' }}>
-                                            {r.user_id ? accountLabel(r.user_id) : '-'}
+                                            {r.user_id ? accountLabel(r.user_id, r.team_id) : '-'}
                                         </Typography>
                                     </TableCell>
                                 )}
@@ -332,7 +333,7 @@ interface RequestsViewProps {
     /** Time window + dashboard filters the table pages through. */
     queryParams?: RecordsQueryParams | null;
     /** Names the account (key) that sent each request; adds an Account column. */
-    accountLabel?: (userId: string) => string;
+    accountLabel?: (userId: string, teamId?: string) => string;
 }
 
 export default function RequestsView({ queryParams, accountLabel }: RequestsViewProps) {

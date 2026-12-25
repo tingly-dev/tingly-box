@@ -285,11 +285,11 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario, active
 
     // Reload whenever the filters change (and on mount).
     useEffect(() => {
-        loadRequests({ flush: true });
+        if (active !== false) loadRequests({ flush: true });
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [scenario, limit]);
+    }, [scenario, limit, active]);
 
-    useAutoRefresh(autoRefresh, () => loadRequests({ silent: true }), [scenario, limit]);
+    useAutoRefresh(autoRefresh && active !== false, () => loadRequests({ silent: true }), [scenario, limit]);
 
     const showHeld = useCallback((scrollToTop: boolean) => {
         showList(reconcile(shownRef.current, latestRef.current), 0);
