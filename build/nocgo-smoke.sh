@@ -5,8 +5,8 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 ext=$(go env GOEXE)
-CGO_ENABLED=1 go test ./internal/sqlite
-CGO_ENABLED=0 go test ./internal/sqlite
+CGO_ENABLED=1 go test github.com/tingly-dev/puresqlite/gorm/sqlite
+CGO_ENABLED=0 go test github.com/tingly-dev/puresqlite/gorm/sqlite
 CGO_ENABLED=1 go build -o "$tmp/cgo$ext" ./cli/tingly-box
 CGO_ENABLED=0 go build -o "$tmp/nocgo$ext" ./cli/tingly-box
 
