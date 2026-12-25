@@ -10,7 +10,7 @@ interface EmptyStateAction {
     variant?: 'contained' | 'outlined' | 'text';
 }
 
-interface EmptyStateProps {
+export interface EmptyStateProps {
     title: ReactNode;
     description?: ReactNode;
     icon?: ReactNode;

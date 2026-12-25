@@ -2,7 +2,7 @@ import { Close } from '../icons';
 import { Box, DialogTitle, IconButton } from '@mui/material';
 import { type ReactNode } from 'react';
 
-interface DialogHeaderProps {
+export interface DialogHeaderProps {
     title: ReactNode;
     titleId: string;
     closeLabel: string;

@@ -97,9 +97,6 @@ export default defineConfig(({ mode, command }) => {
         // Memory optimization for build process
         optimizeDeps: {
             // Pre-bundle large dependencies to reduce build memory.
-            // @mui/icons-material is NOT listed: the app only ever imports it as
-            // a type (see components/icons/tablerMui.tsx), so it's a devDependency
-            // with no runtime module to pre-bundle.
             include: [
                 'react',
                 'react-dom',

@@ -9,7 +9,7 @@ import type { FC } from 'react';
 import { Z_INDEX } from '../theme/zIndex';
 import { radius } from '../theme/radius';
 
-interface CoachMarkProps {
+export interface CoachMarkProps {
     open: boolean;
     anchorEl: HTMLElement | null;
     title: string;

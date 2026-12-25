@@ -8,7 +8,7 @@ export const triStateOf = (values: boolean[]): TriState => {
   return on === 0 ? 'off' : on === values.length ? 'on' : 'mixed';
 };
 
-interface TriStateSwitchProps extends Omit<SwitchProps, 'checked' | 'onChange'> {
+export interface TriStateSwitchProps extends Omit<SwitchProps, 'checked' | 'onChange'> {
   state: TriState;
   /** A mixed group turns fully on when clicked, the same as a tri-state checkbox. */
   onChange: (on: boolean) => void;

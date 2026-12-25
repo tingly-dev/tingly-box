@@ -26,7 +26,7 @@
     "@fontsource-variable/inter": "^5.3.2",
     "@lobehub/icons-static-svg": "^1.107.0",
     "@mui/material": "^9.6.0",
-    "@tabler/icons-react": "^3.59.0",
+    "@tabler/icons-react": "^3.62.0",
     "@tingly-dev/tingly-design": "0.261224.1022",
     "@tingly/mannequin": "workspace:*",
     "@tingly/projects": "workspace:*",
@@ -49,7 +49,6 @@
     "uuid": "^14.0.3"
   },
   "devDependencies": {
-    "@mui/icons-material": "^9.6.0",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.4",

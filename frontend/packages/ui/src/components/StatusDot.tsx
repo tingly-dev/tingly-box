@@ -2,7 +2,7 @@ import { Box } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import { getStatusColor, type StatusTone } from '../theme/status';
 
-interface StatusDotProps {
+export interface StatusDotProps {
   tone: StatusTone;
   /** Diameter in px. */
   size?: number;

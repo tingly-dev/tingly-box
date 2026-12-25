@@ -3,7 +3,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import { radius } from '../theme/radius';
 
-interface SurfaceProps {
+export interface SurfaceProps {
   children: ReactNode;
   variant?: 'plain' | 'outlined' | 'soft';
   padding?: number | string | { xs?: number | string; sm?: number | string; md?: number | string };

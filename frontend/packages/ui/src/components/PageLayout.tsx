@@ -12,7 +12,7 @@ type TimerId = ReturnType<typeof setTimeout>;
 // pop the indicator in and immediately back out.
 const LOADING_SHOW_DELAY_MS = 200;
 
-interface PageLoadingProps {
+export interface PageLoadingProps {
   minHeight?: number;
 }
 
@@ -41,7 +41,7 @@ interface NotificationConfig {
   onClose?: () => void;
 }
 
-interface PageLayoutProps {
+export interface PageLayoutProps {
   loading: boolean;
   children: React.ReactNode;
   loadingMinHeight?: number;

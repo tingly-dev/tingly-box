@@ -2,7 +2,7 @@ import { Box, Typography } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 
-interface PageHeaderProps {
+export interface PageHeaderProps {
   title: ReactNode;
   subtitle?: ReactNode;
   icon?: ReactNode;

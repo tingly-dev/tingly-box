@@ -17,7 +17,7 @@
   "sideEffects": false,
   "peerDependencies": {
     "@mui/material": "^9.6.0",
-    "@tabler/icons-react": "^3.59.0",
+    "@tabler/icons-react": "^3.62.0",
     "react": "^19.3.1"
   }
 }
