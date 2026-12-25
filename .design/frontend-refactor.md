@@ -183,8 +183,12 @@ Rules (user-accepted):
 2. **Shared UI that belongs to no domain goes in `components/`.** Business logic stays in its domain, and other domains use it through the entry.
 3. **One domain per branch/PR, least-dependent first.** The large `agents` (was `pages/scenario`) domain goes last.
 
+Two phases (user, 2026-12-25):
+1. **Layout first.** Each domain is a plain `git mv`, plus the import rewrites needed to build. Content stays as it is, so the diffs stay small and the PRs stay maintainable.
+2. **Then entries.** Each domain gets its `index.ts`, its outside imports switch to the entry, and it joins the check.
+
 Enforcement: `scripts/check-feature-boundaries.mjs` runs in `pnpm lint`.
-- It checks every folder under `features/` that has an `index.ts`, so a domain becomes checked the moment its entry lands.
+- It checks the domains listed in its `CHECKED`. In phase 2 a domain is added there once its imports go through the entry.
 - Shared layers may not import a `*Page.tsx`.
 - An entry may not re-export one.
 - The oxlint ban on `@/pages/*` stays until `pages/` is empty.

@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // Domain boundaries in frontend/src (`.design/frontend-refactor.md` §5).
 //
-// A domain is a folder under src/features/ with an index.ts(x): its public entry. For such a
+// A domain is a folder under src/features/; its index.ts(x) is its public entry. For a checked
 // domain, code outside it may import only that entry, never an internal file:
 //   - except the route table (src/routes/) lazily importing a `*Page.tsx` route entry;
 //   - test files are exempt (they mock internals).
 // A domain entry must not re-export a `*Page.tsx` file, so pages stay lazy. Shared layers (the
 // folders below SHARED) must not import a `*Page.tsx` file at all.
 //
-// Folders under features/ without an index are not migrated yet and are not checked.
+// Only the domains in CHECKED are enforced: the layout moves come first (plain git mv), and a
+// domain joins CHECKED once its outside imports go through its entry.
 //
 //   node scripts/check-feature-boundaries.mjs
 import fs from 'node:fs';
@@ -17,6 +18,7 @@ import path from 'node:path';
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const src = path.join(root, 'src');
 const features = path.join(src, 'features');
+const CHECKED = ['logs'];
 const SHARED = ['components', 'hooks', 'utils', 'services', 'contexts', 'constants', 'types', 'styles', 'layout', 'shell', 'host', 'theme', 'i18n'];
 
 const walk = (dir, out = []) => {
@@ -42,7 +44,7 @@ const resolveSpec = (importer, spec) => {
 const entryOf = (domain) => ['index.ts', 'index.tsx'].map((n) => path.join(features, domain, n)).find(isFile);
 const domains = new Map();
 for (const d of fs.readdirSync(features, { withFileTypes: true })) {
-    if (!d.isDirectory()) continue;
+    if (!d.isDirectory() || !CHECKED.includes(d.name)) continue;
     const entry = entryOf(d.name);
     if (entry) domains.set(d.name, entry);
 }
