@@ -126,6 +126,14 @@ the existing UI, keep the change contained). The two open questions took the
 recommended, smaller answers: `tingly-infer-mlx` appears only once the catalog
 has MLX models; removing a model's files waits for L3 (the endpoint exists).
 
+Loading (asked by the user, kept as is): `max_loaded` stays `0` (no count
+limit). Models load on their first request and share one instance; an idle
+model unloads after its `keep_alive` (5m, set at install) or earlier when a
+load hits memory pressure (least recently released idle model first); a busy
+model is never unloaded. When nothing can be unloaded tingly-infer answers
+`ErrBusy`, TB returns 429, and failover moves to the rule's next service or
+tier.
+
 ## 1. Goal
 
 A user with no model files and no native libraries opens **Infer**,
