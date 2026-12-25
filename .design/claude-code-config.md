@@ -256,7 +256,7 @@ Both spellings, and `default`, are the slot's **fixed names** (§5.4). The `fabl
 existing configs, copying the opus rule's services, flags, load-balancing tactic
 and active state (only when the opus rule exists, and never over a rule that
 already answers to that name). With no active fable rule — a profile created
-earlier, or the rule switched off — `GenerateCCEnv`, the tbclient env and the
+earlier, or the rule switched off — `GenerateCCEnv`, the default env (`agent.ClaudeCodeDefaultEnv`) and the
 quick config point the fable alias at the default tier instead of the
 unroutable bare tier name. Claude Code also treats
 `ANTHROPIC_DEFAULT_FABLE_MODEL` as the model ID it recognizes as Fable for
@@ -489,7 +489,7 @@ write and cleanup paths reject a symlink at the computed profile directory so
 profile operations cannot escape `~/.tingly-box/claude/`.
 
 **When the file is rebuilt (decided 2026-12-17):** at launch is enough —
-`tingly-box profile`, Projects threads, @cc and tbclient all materialize before
+`tingly-box profile`, Projects threads and @cc all materialize before
 `claude` starts, so a new session always gets the current rules. Profile
 create, duplicate, rename/mode change and override save also rebuild it. Editing
 a profile's rules (rename, provider, 1M, slot split) does **not**: the file on

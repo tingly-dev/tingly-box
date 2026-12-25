@@ -10,7 +10,7 @@ but Cursor (`scenarioRegistry.tsx` `DEFAULT_HIDDEN`).
 
 - **Backend:** `typ.ScenarioWorkBuddy = "workbuddy"`, OpenAI transport,
   registered in `BuiltinScenarios()` / `scenario_registry.go`; endpoint
-  `/tingly/workbuddy` (`tbclient`). Route mounting is generic
+  `/tingly/workbuddy`. Route mounting is generic
   (`/tingly/:scenario[/v1]/...`), so nothing else is needed.
 - **Frontend:** `UseWorkBuddyPage` (`AgentPage` descriptor, guide-type setup),
   `WorkBuddyConfigModal`, nav entry, `/agent/workbuddy` route, `workbuddy`

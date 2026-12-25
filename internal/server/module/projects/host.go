@@ -10,7 +10,6 @@ import (
 	tbagent "github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/server/module/statusline"
-	"github.com/tingly-dev/tingly-box/internal/tbclient"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 	projectsapp "github.com/tingly-dev/tingly-box/projects"
 	"github.com/tingly-dev/tingly-box/remote/agent"
@@ -22,7 +21,6 @@ import (
 // too, and the model names Projects offers are the ones that scenario routes.
 type Host struct {
 	cfg *config.Config
-	cc  *tbclient.TBClientImpl
 	// routes resolves each listed model to the real model behind it via the
 	// status line's own PreviewRoute; nil leaves the list as the bare ids.
 	routes *statusline.Handler
@@ -36,7 +34,7 @@ var _ projectsapp.Host = (*Host)(nil)
 var _ projectsapp.CommandSource = (*Host)(nil)
 
 func NewHost(cfg *config.Config) *Host {
-	return &Host{cfg: cfg, cc: tbclient.NewTBClient(cfg)}
+	return &Host{cfg: cfg}
 }
 
 // WithRoutePreview names the status line's route preview, so the model list
@@ -52,7 +50,7 @@ func (h *Host) WithRoutePreview(routes *statusline.Handler) *Host {
 // would route it to, so an alias can be shown with the real model it stands
 // for.
 func (h *Host) Models(context.Context) ([]projectsapp.Model, error) {
-	def := h.cc.ClaudeCodeDefaultModel()
+	def := tbagent.ClaudeCodeDefaultModel(h.cfg)
 	out := []projectsapp.Model{{ID: def, DisplayName: def}}
 	seen := map[string]bool{def: true}
 	for _, rule := range h.cfg.GetRequestConfigs() {

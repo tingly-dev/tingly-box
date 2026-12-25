@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	tbagent "github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/server/module"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -73,7 +74,7 @@ func TestHostModels(t *testing.T) {
 	models, err := h.Models(context.Background())
 	require.NoError(t, err)
 	require.NotEmpty(t, models)
-	assert.Equal(t, h.cc.ClaudeCodeDefaultModel(), models[0].ID)
+	assert.Equal(t, tbagent.ClaudeCodeDefaultModel(cfg), models[0].ID)
 	ids := map[string]int{}
 	for _, m := range models {
 		ids[m.ID]++
@@ -89,7 +90,7 @@ func TestHostThreadEnvPointsAtTheGateway(t *testing.T) {
 	cfg := newConfig(t)
 	h := NewHost(cfg)
 	env, model := h.ThreadEnv(context.Background())
-	assert.Equal(t, h.cc.ClaudeCodeDefaultModel(), model)
+	assert.Equal(t, tbagent.ClaudeCodeDefaultModel(cfg), model)
 	joined := strings.Join(env, "\n")
 	assert.Contains(t, joined, "/tingly/claude_code")
 	assert.Contains(t, joined, cfg.GetModelToken())
