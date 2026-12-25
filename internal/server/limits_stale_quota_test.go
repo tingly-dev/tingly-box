@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/ai/quota"
 	"github.com/tingly-dev/tingly-box/internal/config"
+	"github.com/tingly-dev/tingly-box/internal/db"
 	"github.com/tingly-dev/tingly-box/internal/limits"
 	"github.com/tingly-dev/tingly-box/internal/routing"
 )
@@ -48,7 +48,7 @@ func TestLimitsQuotaPercentIgnoresReadingKeptPastARefusal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := quota.NewGormStore(filepath.Join(t.TempDir(), "quota.db"), logrus.New())
+	store, err := db.NewQuotaStore(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

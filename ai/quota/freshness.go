@@ -8,7 +8,7 @@ import (
 )
 
 // A failed fetch keeps the last good reading so people can still look at it
-// (see GormStore.Save). That reading is for display only: routing, limits,
+// (see LatestAfterSave). That reading is for display only: routing, limits,
 // the relay to another box and anything an agent reads must not take it as
 // current quota. Freshness is the one verdict every reader goes by.
 // See .design/quota-freshness.md.
