@@ -275,6 +275,13 @@ func ApplyCursorCompatContentNormalization(req *openai.ChatCompletionNewParams) 
 		flattened, _ := flattenRichContent(contentParts)
 		msgMap["content"] = flattened
 
+		// Variant-level extra fields (e.g. reasoning_content) must be restored
+		// after the union round-trip below, which drops unknown fields.
+		var assistantExtras map[string]any
+		if req.Messages[i].OfAssistant != nil {
+			assistantExtras = req.Messages[i].OfAssistant.ExtraFields()
+		}
+
 		updatedBytes, err := json.Marshal(msgMap)
 		if err != nil {
 			continue
@@ -282,6 +289,9 @@ func ApplyCursorCompatContentNormalization(req *openai.ChatCompletionNewParams) 
 		var updated openai.ChatCompletionMessageParamUnion
 		if err := json.Unmarshal(updatedBytes, &updated); err != nil {
 			continue
+		}
+		if assistantExtras != nil && updated.OfAssistant != nil {
+			updated.OfAssistant.SetExtraFields(assistantExtras)
 		}
 		req.Messages[i] = updated
 	}

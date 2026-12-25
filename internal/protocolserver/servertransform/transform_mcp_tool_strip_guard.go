@@ -190,10 +190,17 @@ func stripOpenAIChatDisabledMCP(req *openai.ChatCompletionNewParams, enabled map
 			}
 		}
 
+		var assistantExtras map[string]any
+		if msg.OfAssistant != nil {
+			assistantExtras = msg.OfAssistant.ExtraFields()
+		}
 		converted, err := mapToOpenAIMessageParam(m)
 		if err != nil {
 			out = append(out, msg)
 			continue
+		}
+		if assistantExtras != nil && converted.OfAssistant != nil {
+			converted.OfAssistant.SetExtraFields(assistantExtras)
 		}
 		out = append(out, converted)
 		for _, rc := range removedCalls {
