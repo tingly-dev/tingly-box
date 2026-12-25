@@ -95,3 +95,16 @@ it('does not show old totals or treat a failed provider load as an empty range',
     await waitFor(() => expect(result.current.error).toBe('provider failed'));
     expect(result.current.rows).toEqual([]);
 });
+
+it('keeps usage from removed keys in the recorded team without counting them as registered', async () => {
+    vi.mocked(api.getUsageStats).mockImplementation(async params => ({data: params?.group_by === 'team_user' ? [
+        {key: 'a', user_id: 'removed', request_count: 7},
+        {key: 'b', user_id: 'removed', request_count: 11},
+    ] : []}));
+    const {result} = renderHook(() => useUserUsageData('today', 'a'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.rows.find(row => row.user_id === 'removed')).toMatchObject({
+        team_id: 'a', request_count: 7, enabled: false, key_id: '',
+    });
+    expect(result.current.teamRoster.find(team => team.key === 'a')?.request_count).toBe(7);
+});

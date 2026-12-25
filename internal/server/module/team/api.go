@@ -80,6 +80,8 @@ var (
 	tgPolicies     = target{http.MethodGet, "/api/v1/limit-policies"}
 	tgPolicySet    = target{http.MethodPut, "/api/v1/limit-policies/:kind/:ref"}
 	tgLimitsStatus = target{http.MethodGet, "/api/v1/limits/status"}
+	tgActivity     = target{http.MethodGet, "/api/v1/usage/team-activity"}
+	tgHTTPLogs     = target{http.MethodGet, "/api/v1/system/logs"}
 	tgUsageRecords = target{http.MethodGet, "/api/v1/usage/records"}
 	tgUsageStats   = target{http.MethodGet, "/api/v1/usage/stats"}
 	tgUsageSeries  = target{http.MethodGet, "/api/v1/usage/timeseries"}
@@ -104,7 +106,7 @@ var allTargets = []target{
 	tgScenario, tgScenarioSet, tgFlags, tgStringFlag, tgStringSet,
 	tgKeys, tgKeyCreate, tgKeyDelete, tgKeyEnable, tgKeyDisable, tgKeyMove, tgKeyGrant, tgKeyRevoke, tgKeyRegen,
 	tgPolicies, tgPolicySet, tgLimitsStatus,
-	tgUsageRecords, tgUsageStats, tgUsageSeries, tgUsagePerf, tgRequests, tgRequest, tgTrace,
+	tgUsageRecords, tgUsageStats, tgUsageSeries, tgUsagePerf, tgActivity, tgHTTPLogs, tgRequests, tgRequest, tgTrace,
 	tgProviders, tgProvider, tgModels, tgModelsFetch, tgQuota, tgQuotaRefresh, tgMCPConfig, tgWebTool,
 }
 
@@ -493,11 +495,12 @@ func (a *API) setKeyLimit(c *gin.Context) {
 
 // --- usage and logs --------------------------------------------------------------
 
-// inScope runs tg with the Team's scenario as the only scope filter.
+// inScope selects the team recorded on the request. Routing scenarios
+// (team:<id>) are not the public scenario logged on /tingly/team.
 func (a *API) inScope(tg target) func(*gin.Context) {
 	return func(c *gin.Context) {
-		if s, ok := a.scenario(c); ok {
-			setQuery(c, "scenario", s, "team_id", "")
+		if team, ok := a.team(c); ok {
+			setQuery(c, "scenario", "", "team_id", team.ID)
 			a.run(c, tg)
 		}
 	}
@@ -519,7 +522,7 @@ func (a *API) members(tg target) func(*gin.Context) {
 			}
 			teamID = team.ID
 		}
-		if tg == tgUsageStats && !memberGroupBys[c.Query("group_by")] {
+		if tg == tgUsageStats && !memberGroupBys[c.Request.URL.Query().Get("group_by")] {
 			apierr.Message(c, http.StatusBadRequest, "group_by must be team_user, user, model or provider")
 			return
 		}
@@ -530,10 +533,11 @@ func (a *API) members(tg target) func(*gin.Context) {
 
 // teamRequest reads a request record and checks it was the Team's.
 func (a *API) teamRequest(c *gin.Context) (*captured, string, bool) {
-	s, ok := a.scenario(c)
+	team, ok := a.team(c)
 	if !ok {
 		return nil, "", false
 	}
+	setQuery(c, "scenario", "", "team_id", team.ID)
 	setParams(c, "id", c.Param("request_id"))
 	rec := a.capture(c, tgRequest)
 	if rec.status != http.StatusOK {
@@ -541,10 +545,10 @@ func (a *API) teamRequest(c *gin.Context) (*captured, string, bool) {
 		return nil, "", false
 	}
 	var detail struct {
-		Scenario string `json:"scenario"`
-		TraceID  string `json:"trace_id"`
+		TeamID  string `json:"team_id"`
+		TraceID string `json:"trace_id"`
 	}
-	if json.Unmarshal(rec.body.Bytes(), &detail) != nil || detail.Scenario != s {
+	if json.Unmarshal(rec.body.Bytes(), &detail) != nil || detail.TeamID != team.ID {
 		apierr.Message(c, http.StatusNotFound, "request not found in this team")
 		return nil, "", false
 	}

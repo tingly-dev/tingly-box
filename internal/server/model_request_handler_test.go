@@ -12,6 +12,8 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tingly-dev/tingly-box/internal/config"
+	"github.com/tingly-dev/tingly-box/internal/db"
 	"github.com/tingly-dev/tingly-box/internal/obs"
 )
 
@@ -261,4 +263,57 @@ func TestGetModelRequests_FailoverSummary(t *testing.T) {
 			assert.Equal(t, "", r.FailoverPath)
 		}
 	}
+}
+
+func TestTeamLogFilters(t *testing.T) {
+	cfg, err := config.NewConfig(config.WithConfigDir(t.TempDir()))
+	require.NoError(t, err)
+	defer cfg.StoreManager().Close()
+	ml, err := obs.NewMultiLogger(obs.DefaultMultiLoggerConfig(t.TempDir()))
+	require.NoError(t, err)
+	defer ml.Close()
+	h := NewWebHandler(WebDeps{Config: cfg, MultiLogger: ml})
+	for _, u := range []db.UsageRecord{
+		{TeamID: "a", TraceID: "old"},
+		{TeamID: "a", TraceID: "mixed"},
+		{TeamID: "b", TraceID: "mixed"},
+	} {
+		require.NoError(t, cfg.StoreManager().Usage().RecordUsage(&u))
+	}
+	emitModelStage(h, "legacy", "upstream", logrus.InfoLevel)
+	for _, r := range []struct{ id, team, trace string }{
+		{"legacy", "", "old"}, {"direct", "a", ""}, {"other", "b", "old"}, {"unknown", "", ""}, {"ambiguous", "", "mixed"},
+	} {
+		emitHTTP(h, logrus.Fields{"request_id": r.id, "scenario": "team", "team_id": r.team, "trace_id": r.trace, "status": 200})
+	}
+	router := gin.New()
+	router.GET("/requests", h.GetModelRequests)
+	router.GET("/requests/:id", h.GetModelRequestDetail)
+	router.GET("/system/logs", h.GetSystemLogs)
+	get := func(path string, status int) []byte {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		require.Equal(t, status, w.Code, w.Body.String())
+		return w.Body.Bytes()
+	}
+	var list ModelRequestsResponse
+	require.NoError(t, json.Unmarshal(get("/requests?team_id=a", 200), &list))
+	require.Equal(t, 2, list.Total)
+	require.ElementsMatch(t, []string{"direct", "legacy"}, []string{list.Requests[0].RequestID, list.Requests[1].RequestID})
+	var detail ModelRequestDetail
+	require.NoError(t, json.Unmarshal(get("/requests/legacy?team_id=a", 200), &detail))
+	require.Len(t, detail.Events, 2)
+	get("/requests/legacy?team_id=b", 404)
+	get("/requests/other?team_id=a", 404)
+	get("/requests/unknown?team_id=a", 404)
+	get("/requests/ambiguous?team_id=a", 404)
+	var logs SystemLogsResponse
+	require.NoError(t, json.Unmarshal(get("/system/logs?team_id=a&limit=1", 200), &logs))
+	require.Len(t, logs.Logs, 1)
+	require.Equal(t, "direct", logs.Logs[0].Fields["request_id"])
+	require.NoError(t, json.Unmarshal(get("/system/logs?team_id=a", 200), &logs))
+	require.Len(t, logs.Logs, 2)
+	require.Equal(t, "legacy", logs.Logs[1].Fields["request_id"])
+	require.NoError(t, json.Unmarshal(get("/requests?scenario=team", 200), &list))
+	require.Equal(t, 5, list.Total)
 }

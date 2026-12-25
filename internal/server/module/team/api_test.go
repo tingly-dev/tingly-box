@@ -73,17 +73,21 @@ func newAPIFixture(t *testing.T) *apiFixture {
 
 	// The rest echo what they were given.
 	for _, tg := range []target{tgScenario, tgScenarioSet, tgFlags, tgStringSet, tgUsageStats,
-		tgUsageSeries, tgUsagePerf, tgUsageRecords, tgKeyRegen, tgRequests, tgTrace, tgPolicies, tgPolicySet, tgProvider} {
+		tgUsageSeries, tgUsagePerf, tgUsageRecords, tgHTTPLogs, tgActivity, tgKeyRegen, tgRequests, tgTrace, tgPolicies, tgPolicySet, tgProvider} {
 		router.Handle(tg.method, tg.path, echo)
 	}
 	// Request records: "mine" is the fixture Team's, anything else another scope's.
 	f := &apiFixture{router: router, cfg: cfg, tokens: sm.APIToken()}
 	router.GET("/api/v1/requests/:id", func(c *gin.Context) {
-		scenario := "openai"
+		teamID := "other"
 		if c.Param("id") == "mine" {
-			scenario = string(db.TeamScenario(f.team))
+			teamID = f.team
 		}
-		c.JSON(http.StatusOK, gin.H{"request_id": c.Param("id"), "scenario": scenario, "trace_id": "tr-" + c.Param("id")})
+		if c.Query("team_id") != f.team {
+			c.AbortWithStatus(400)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"request_id": c.Param("id"), "scenario": "team", "team_id": teamID, "trace_id": "tr-" + c.Param("id")})
 	})
 
 	api := NewAPI(APIDeps{Teams: sm.Team(), Tokens: sm.APIToken(), Config: cfg, Router: router})
@@ -230,12 +234,18 @@ func TestAPI_ScopeComesFromThePath(t *testing.T) {
 	if e.Params["scenario"] != scope || e.Params["flag"] != "web_tool" {
 		t.Fatalf("string flag: %+v", e)
 	}
+	for _, path := range []string{"/usage/activity", "/http-logs"} {
+		e = f.echo(t, http.MethodGet, team+path+"?scenario=team&team_id=x", "")
+		if got := e.Query["team_id"]; len(got) != 1 || got[0] != f.team || e.Query["scenario"] != nil {
+			t.Fatalf("%s scope: %+v", path, e.Query)
+		}
+	}
 	e = f.echo(t, http.MethodGet, team+"/usage/stats?group_by=model&scenario=openai&team_id=x", "")
-	if got := e.Query["scenario"]; len(got) != 1 || got[0] != scope || e.Query["team_id"] != nil || e.Query["group_by"][0] != "model" {
+	if got := e.Query["team_id"]; len(got) != 1 || got[0] != f.team || e.Query["scenario"] != nil || e.Query["group_by"][0] != "model" {
 		t.Fatalf("usage query: %+v", e.Query)
 	}
 	e = f.echo(t, http.MethodGet, "/api/v2/teams/"+db.DefaultTeamID+"/requests?limit=5", "")
-	if got := e.Query["scenario"]; len(got) != 1 || got[0] != string(typ.ScenarioTeam) {
+	if got := e.Query["team_id"]; len(got) != 1 || got[0] != db.DefaultTeamID || e.Query["scenario"] != nil {
 		t.Fatalf("default team scope: %+v", e.Query)
 	}
 

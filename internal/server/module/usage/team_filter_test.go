@@ -46,8 +46,8 @@ func TestTeamIDFiltersEveryDashboardEndpoint(t *testing.T) {
 
 	query := url.Values{
 		"team_id":    {"team-platform"},
-		"start_time": {now.Add(-time.Hour).Format(time.RFC3339)},
-		"end_time":   {now.Add(time.Hour).Format(time.RFC3339)},
+		"start_time": {now.Add(-time.Hour).In(time.FixedZone("client", -7*3600)).Format(time.RFC3339)},
+		"end_time":   {now.Add(time.Hour).In(time.FixedZone("client", -7*3600)).Format(time.RFC3339)},
 	}
 	get := func(path string, extra url.Values) map[string]any {
 		q := url.Values{}
@@ -86,6 +86,7 @@ func TestTeamIDFiltersEveryDashboardEndpoint(t *testing.T) {
 		body := get("/usage/records", nil)
 		rows := body["data"].([]any)
 		require.Len(t, rows, 1)
+		require.Equal(t, "team-platform", rows[0].(map[string]any)["team_id"])
 		require.Equal(t, "key-platform", rows[0].(map[string]any)["user_id"])
 	})
 	t.Run("performance", func(t *testing.T) {
@@ -119,4 +120,54 @@ func TestTeamUserStatsKeepRequestTimeOwnershipAcrossPages(t *testing.T) {
 		totals[row.Key] += row.InputTokens
 	}
 	require.Equal(t, map[string]int64{"a": 20, "b": 10, "": 10}, totals)
+}
+
+func TestTeamActivity(t *testing.T) {
+	sm, err := db.NewStoreManager(t.TempDir())
+	require.NoError(t, err)
+	defer sm.Close()
+	now := time.Now().Truncate(time.Second)
+	for _, r := range []db.UsageRecord{
+		{TeamID: db.DefaultTeamID, Scenario: "team", Timestamp: now.Add(-time.Minute), Status: "success"},
+		{TeamID: "a", Scenario: "team", Timestamp: now.Add(-2 * time.Hour), Status: "error"},
+		{TeamID: "a", Scenario: "team:a", Timestamp: now.Add(-3 * time.Hour), Status: "success"},
+		{TeamID: "a", Scenario: "team", Timestamp: now.Add(-48 * time.Hour), Status: "error"},
+		{TeamID: "b", Scenario: "team", Timestamp: now.Add(-30 * time.Hour), Status: "error"},
+	} {
+		require.NoError(t, sm.Usage().RecordUsage(&r))
+	}
+	router := gin.New()
+	router.GET("/activity", NewHandler(sm.Usage()).GetTeamActivity)
+	for _, query := range []string{"?team_id=a", "?start_time=2026-01-01T00:00:00Z", "?team_id=a&start_time=invalid"} {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/activity"+query, nil))
+		require.Equal(t, http.StatusBadRequest, w.Code)
+	}
+	for _, tc := range []struct {
+		team             string
+		requests, errors int64
+		ago              time.Duration
+	}{
+		{"a", 2, 1, 2 * time.Hour},
+		{"b", 0, 0, 30 * time.Hour},
+		{db.DefaultTeamID, 1, 0, time.Minute},
+		{"unused", 0, 0, 0},
+	} {
+		t.Run(tc.team, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			q := url.Values{"team_id": {tc.team}, "start_time": {now.Add(-24 * time.Hour).UTC().Format(time.RFC3339)}}
+			router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/activity?"+q.Encode(), nil))
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			var got db.TeamActivity
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+			require.Equal(t, tc.requests, got.RequestCount)
+			require.Equal(t, tc.errors, got.ErrorCount)
+			if tc.ago == 0 {
+				require.Nil(t, got.LastRequestAt)
+			} else {
+				require.NotNil(t, got.LastRequestAt)
+				require.True(t, got.LastRequestAt.Equal(now.Add(-tc.ago)))
+			}
+		})
+	}
 }

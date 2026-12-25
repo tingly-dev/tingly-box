@@ -115,18 +115,22 @@ export function createTeamApiHandlers(all: () => RequestHandler[]) {
         http.get(`${base}/:teamId/members/usage/:kind`, ({ request, params }) =>
             borrow(request, { path: `/api/v1/usage/${p(params, 'kind')}`, query: { team_id: p(params, 'teamId') }, keep: ['scenario'] })),
 
+        http.get(`${base}/:teamId/http-logs`, ({ request, params }) =>
+            borrow(request, { path: '/api/v1/system/logs', query: { team_id: p(params, 'teamId') } })),
+        http.get(`${base}/:teamId/usage/activity`, ({ request, params }) =>
+            borrow(request, { path: '/api/v1/usage/team-activity', query: { team_id: p(params, 'teamId') } })),
         // Usage and request logs
         http.get(`${base}/:teamId/usage/:kind`, ({ request, params }) =>
-            borrow(request, { path: `/api/v1/usage/${p(params, 'kind')}`, query: { scenario: scenarioOf(p(params, 'teamId')) } })),
+            borrow(request, { path: `/api/v1/usage/${p(params, 'kind')}`, query: { team_id: p(params, 'teamId') } })),
         http.get(`${base}/:teamId/requests`, ({ request, params }) =>
-            borrow(request, { path: '/api/v1/requests', query: { scenario: scenarioOf(p(params, 'teamId')) } })),
+            borrow(request, { path: '/api/v1/requests', query: { team_id: p(params, 'teamId') } })),
         http.get(`${base}/:teamId/requests/:requestId/trace`, async ({ request, params }) => {
-            const detail = await read(`/api/v1/requests/${p(params, 'requestId')}`)
+            const detail = await read(`/api/v1/requests/${p(params, 'requestId')}?team_id=${p(params, 'teamId')}`)
             if (!detail?.trace_id) return HttpResponse.json({ error: 'request has no trace' }, { status: 404 })
             return borrow(request, { path: `/api/v1/traces/${detail.trace_id}` })
         }),
         http.get(`${base}/:teamId/requests/:requestId`, ({ request, params }) =>
-            borrow(request, { path: `/api/v1/requests/${p(params, 'requestId')}` })),
+            borrow(request, { path: `/api/v1/requests/${p(params, 'requestId')}`, query: { team_id: p(params, 'teamId') } })),
 
         // Provider catalog
         http.get(`${base}/catalog/providers`, ({ request }) => borrow(request, { path: '/api/v2/providers' })),

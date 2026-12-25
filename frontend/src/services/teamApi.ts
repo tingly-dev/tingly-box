@@ -84,6 +84,14 @@ export const teamApi = {
         })),
 
     // Usage and request logs
+    getActivity: (teamId: string, query: Query) =>
+        controlApi((client, headers) => client.GET('/api/v2/teams/{team_id}/usage/activity', {
+            headers, params: {path: {team_id: teamId}, query: clean(query) as any},
+        })),
+    getHTTPLogs: (teamId: string, query: Query) =>
+        controlApi((client, headers) => client.GET('/api/v2/teams/{team_id}/http-logs', {
+            headers, params: {path: {team_id: teamId}, query: clean(query) as any},
+        })),
     getUsageRecords: (teamId: string, query?: Query) =>
         controlApi((client, headers) => client.GET('/api/v2/teams/{team_id}/usage/records', {
             headers, params: {path: {team_id: teamId}, query: clean(query) as any},

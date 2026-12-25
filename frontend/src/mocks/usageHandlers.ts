@@ -114,7 +114,29 @@ const mockRequestEvents: Record<string, Array<{ offset: number; source: string; 
     ],
 }
 
+// Keep request-time ownership stable when a mock key moves or is deleted.
+export const mockTeamRequests = mockSharingKeys.map(key => ({
+    request_id: 'req-' + key.user_id, team_id: key.team_id, scenario: 'team',
+    request_model: key.user_id === 'user-design' ? 'claude-sonnet-5' : 'gpt-5.6-sol',
+    method: 'POST', path: '/tingly/team/v1/chat/completions',
+    status: 200, latency_ms: 1250, has_error: false, event_count: 1,
+}))
+for (const req of mockTeamRequests) {
+    mockRequestEvents[req.request_id] = [{ offset: 0, source: 'http', level: 'info', message: req.path, fields: req }]
+}
+
 export const usageHandlers: RequestHandler[] = [
+    http.get('/api/v1/usage/team-activity', ({ request }) => {
+        const teamID = new URL(request.url).searchParams.get('team_id')
+        const active = mockTeamRequests.some(row => row.team_id === teamID)
+        if (!active) return HttpResponse.json({ request_count: 0, error_count: 0 })
+        return HttpResponse.json({
+            last_request_at: new Date(Date.now() - 120000).toISOString(),
+            request_count: teamID === defaultMockTeamID ? 1256 : 1884,
+            error_count: teamID === defaultMockTeamID ? 4 : 13,
+        })
+    }),
+
     http.get('/api/v1/usage/stats', ({ request }) => {
         const url = new URL(request.url)
         const groupBy = url.searchParams.get('group_by')
@@ -502,9 +524,11 @@ export const usageHandlers: RequestHandler[] = [
         const provider = url.searchParams.get('provider')
         const status = url.searchParams.get('status')
         const now = Date.now()
-        const filtered = mockModelRequests.filter((r) =>
+        const teamID = url.searchParams.get('team_id')
+        const filtered = [...mockModelRequests, ...mockTeamRequests].filter((r) =>
+            (!teamID || ('team_id' in r && r.team_id === teamID)) &&
             (!scenario || r.scenario === scenario) &&
-            (!provider || r.provider === provider) &&
+            (!provider || ('provider' in r && r.provider === provider)) &&
             (!status || String(r.status) === status),
         )
         return HttpResponse.json({
@@ -515,9 +539,12 @@ export const usageHandlers: RequestHandler[] = [
             })),
         })
     }),
-    http.get('/api/v1/requests/:id', ({ params }) => {
+
+    http.get('/api/v1/requests/:id', ({ params, request }) => {
+        const teamID = new URL(request.url).searchParams.get('team_id')
         const id = String(params.id)
-        const summary = mockModelRequests.find((r) => r.request_id === id)
+        const summary = [...mockModelRequests, ...mockTeamRequests].find(r =>
+            r.request_id === id && (!teamID || ('team_id' in r && r.team_id === teamID)))
         if (!summary) {
             return HttpResponse.json({ error: 'request not found' }, { status: 404 })
         }
@@ -531,6 +558,7 @@ export const usageHandlers: RequestHandler[] = [
             })),
         })
     }),
+
     http.get('/api/v1/traces/:traceId', ({ params }) => {
         const traceId = String(params.traceId)
         const spans = mockTraceSpans[traceId]

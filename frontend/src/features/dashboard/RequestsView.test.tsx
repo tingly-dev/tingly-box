@@ -19,10 +19,10 @@ const params = { start_time: 's', end_time: 'e', provider: 'all', model: 'all', 
 describe('RequestsView', () => {
     it('lists a whole Team by team_id and names the account of each request', async () => {
         vi.mocked(teamApi.memberUsageRecords).mockResolvedValue({
-            data: [{ id: 1, user_id: 'user-ci', provider_uuid: 'p', provider_name: 'OpenAI', model: 'gpt', scenario: 'team', timestamp: new Date().toISOString(), input_tokens: 1, output_tokens: 1, total_tokens: 2, cache_read_tokens: 0, status: 'success', latency_ms: 10, streamed: false }],
+            data: [{ id: 1, user_id: 'user-ci', team_id: 'team-p', provider_uuid: 'p', provider_name: 'OpenAI', model: 'gpt', scenario: 'team', timestamp: new Date().toISOString(), input_tokens: 1, output_tokens: 1, total_tokens: 2, cache_read_tokens: 0, status: 'success', latency_ms: 10, streamed: false }],
             meta: { total: 1 },
         });
-        render(<RequestsView queryParams={{ ...params, user: 'team:team-p' }} accountLabel={(id) => (id === 'user-ci' ? 'Platform CI' : id)} />);
+        render(<RequestsView queryParams={{ ...params, user: 'team:team-p' }} accountLabel={(id, owner) => (id === 'user-ci' && owner === 'team-p' ? 'Platform CI' : id)} />);
         await waitFor(() => expect(teamApi.memberUsageRecords).toHaveBeenCalled());
         const [teamId, query] = vi.mocked(teamApi.memberUsageRecords).mock.calls[0];
         expect(teamId).toBe('team-p');

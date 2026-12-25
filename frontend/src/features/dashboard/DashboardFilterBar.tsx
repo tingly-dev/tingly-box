@@ -127,7 +127,10 @@ export default function DashboardFilterBar({
     const scopedTeamId = teamScopeId(selectedUser);
     const scopedKey = scopedTeamId && identityQuery(selectedUser).user_id;
     const scopedTeam = scopedTeamId && !scopedKey ? teams.find((team) => team.id === scopedTeamId) : undefined;
-    // Sharing keys grouped by Team; Teams without keys are skipped, and keys
+    // A key selected inside a team stays scoped to that team's recorded usage.
+    const keyValue = (identity: UsageIdentity) => scopedTeamId && scopedTeamId === identity.teamId
+        ? teamScopeValue(scopedTeamId, identity.userId) : identity.userId;
+    // Keep the current Team selectable even if its last key was removed. Keys
     // whose Team isn't known (yet) stay selectable in a trailing group.
     const sharingKeyGroups = useMemo(() => {
         const { groups, unmatched } = groupByTeam(
@@ -140,6 +143,9 @@ export default function DashboardFilterBar({
             ...(unmatched.length > 0 ? [{ team: null, items: unmatched }] : []),
         ];
     }, [usageIdentities, teams]);
+    const historicalScope = selectedUser !== 'all' &&
+        !sharingKeyGroups.some(group => group.team && teamScopeValue(group.team.id) === selectedUser) &&
+        !usageIdentities.some(identity => keyValue(identity) === selectedUser);
 
     // The selected agent stays selectable even when this range has no usage
     // for it (a link from an agent page can land on a quiet one).
@@ -277,7 +283,7 @@ export default function DashboardFilterBar({
                             sx={SELECT_SX}
                         >
                             <MenuItem value="all">{t('dashboard.overview.allIdentities', { defaultValue: 'All accounts' })}</MenuItem>
-                            {scopedKey && <MenuItem value={selectedUser}>{selectedIdentityLabel}</MenuItem>}
+                            {historicalScope && <MenuItem value={selectedUser}>{selectedIdentityLabel}</MenuItem>}
                             {usageIdentities.filter((identity) => identity.type === 'owner').map((identity) => (
                                 <MenuItem key={identity.userId} value={identity.userId}>
                                     {identity.label}
@@ -296,7 +302,7 @@ export default function DashboardFilterBar({
                                     </MenuItem>,
                                 ] : []),
                                 ...group.items.map((identity) => (
-                                    <MenuItem key={identity.userId} value={identity.userId} sx={group.team ? { pl: 3.5 } : undefined}>
+                                    <MenuItem key={identity.userId} value={keyValue(identity)} sx={group.team ? { pl: 3.5 } : undefined}>
                                         <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 2, width: '100%' }}>
                                             <Typography variant="body2" noWrap>
                                                 {identity.type === 'owner' ? identityLabel(t, identity) : usageAccountLabel(identity.label, identity.teamId, teams)}{!identity.enabled ? t('dashboard.overview.disabledSuffix', { defaultValue: ' (disabled)' }) : ''}

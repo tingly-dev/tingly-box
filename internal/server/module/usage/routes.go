@@ -1,6 +1,7 @@
 package usage
 
 import (
+	"github.com/tingly-dev/tingly-box/internal/db"
 	"github.com/tingly-dev/tingly-box/internal/middleware"
 	"github.com/tingly-dev/tingly-box/internal/server/module"
 	"github.com/tingly-dev/tingly-box/swagger"
@@ -11,6 +12,13 @@ var _ module.Module = (*Handler)(nil)
 
 func (h *Handler) RegisterRoutes(rt *module.Routes) {
 	router := rt.V1
+	router.GET("/usage/team-activity", h.GetTeamActivity,
+		swagger.WithTags("usage"),
+		swagger.WithDescription("Latest Team request and request/error counts since start_time"),
+		swagger.WithQueryConfig("team_id", swagger.QueryParamConfig{Name: "team_id", Type: "string", Required: true}),
+		swagger.WithQueryConfig("start_time", swagger.QueryParamConfig{Name: "start_time", Type: "string", Required: true, Description: "RFC3339 start time"}),
+		swagger.WithResponseModel(db.TeamActivity{}),
+	)
 	// GET /api/v1/usage/stats - Get aggregated usage statistics
 	router.GET("/usage/stats", h.GetStats,
 		swagger.WithMiddleware(middleware.Gzip()),

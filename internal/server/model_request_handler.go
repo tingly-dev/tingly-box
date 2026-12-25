@@ -35,6 +35,7 @@ type ModelRequestSummary struct {
 	RequestID    string    `json:"request_id"`
 	Time         time.Time `json:"time"`
 	Scenario     string    `json:"scenario,omitempty"`
+	TeamID       string    `json:"team_id,omitempty"`
 	RequestModel string    `json:"request_model,omitempty"`
 	RoutedModel  string    `json:"routed_model,omitempty"`
 	Provider     string    `json:"provider,omitempty"`
@@ -105,6 +106,13 @@ func (h *WebHandler) GetModelRequests(c *gin.Context) {
 		return
 	}
 
+	if teamID := c.Query("team_id"); teamID != "" {
+		if err := h.filterTeamGroups(groups, teamID); err != nil {
+			apierr.Message(c, http.StatusInternalServerError, "Failed to resolve request teams")
+			return
+		}
+	}
+
 	summaries := make([]ModelRequestSummary, 0, len(groups))
 	for _, g := range groups {
 		if !g.hasModel {
@@ -157,6 +165,13 @@ func (h *WebHandler) GetModelRequestDetail(c *gin.Context) {
 	if err != nil {
 		apierr.Message(c, http.StatusInternalServerError, "Failed to read request history")
 		return
+	}
+	if teamID := c.Query("team_id"); teamID != "" && groups[id] != nil {
+		groups = map[string]*requestGroup{id: groups[id]}
+		if err := h.filterTeamGroups(groups, teamID); err != nil {
+			apierr.Message(c, http.StatusInternalServerError, "Failed to resolve request team")
+			return
+		}
 	}
 	g, ok := groups[id]
 	if !ok {
@@ -267,6 +282,7 @@ func applyToSummary(g *requestGroup, entry obs.LogEntry, level logrus.Level) {
 		// The access log is emitted once per request at completion; use it as
 		// the canonical timestamp and transport metadata.
 		g.summary.Time = entry.Time
+		g.summary.TeamID = stringField(data, "team_id")
 		if v := intField(data["status"]); v != 0 {
 			g.summary.Status = v
 			if v >= 400 {
@@ -378,4 +394,37 @@ func latencyMs(v interface{}) int64 {
 	default:
 		return 0
 	}
+}
+
+// Only the HTTP envelope carries the authenticated team. Keep the entire
+// timeline for a matching request, never a mix of reused correlation IDs.
+func (h *WebHandler) filterTeamGroups(groups map[string]*requestGroup, teamID string) error {
+	envelopes := make(map[string]map[string]interface{})
+	var legacy []string
+	for id, g := range groups {
+		for _, e := range g.events {
+			if e.Source != string(obs.LogSourceHTTP) {
+				continue
+			}
+			if _, exists := envelopes[id]; exists {
+				delete(groups, id)
+				break
+			}
+			envelopes[id] = e.Fields
+			if trace := legacyTeamTrace(e.Fields); trace != "" {
+				legacy = append(legacy, trace)
+			}
+		}
+	}
+	owners, err := h.legacyTeamOwners(legacy)
+	if err != nil {
+		return err
+	}
+	for id := range groups {
+		groups[id].summary.TeamID = logTeam(envelopes[id], owners)
+		if groups[id].summary.TeamID != teamID {
+			delete(groups, id)
+		}
+	}
+	return nil
 }

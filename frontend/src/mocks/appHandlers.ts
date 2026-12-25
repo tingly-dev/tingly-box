@@ -1,6 +1,8 @@
 // The app itself: health, version, status, system logs, auth tokens, UI prefs.
 import { HttpResponse, type RequestHandler, http } from 'msw'
 
+import { mockTeamRequests } from './usageHandlers'
+
 const mockSystemLogs = [
     { time: '', level: 'info', message: 'tingly-box server started on :8080', fields: { component: 'server' } },
     { time: '', level: 'info', message: 'loaded 4 providers from config', fields: { component: 'config' } },
@@ -87,7 +89,10 @@ export const appHandlers: RequestHandler[] = [
         const url = new URL(request.url)
         const limit = Number(url.searchParams.get('limit')) || 100
         const now = Date.now()
-        const logs = mockSystemLogs.slice(0, limit).map((l, i) => ({
+        const teamID = url.searchParams.get('team_id')
+        const source = teamID ? mockTeamRequests.filter(r => r.team_id === teamID)
+            .map(fields => ({level: 'info', message: fields.path, fields})) : mockSystemLogs
+        const logs = source.slice(0, limit).map((l, i) => ({
             ...l,
             time: new Date(now - i * 1500).toISOString(),
         }))
