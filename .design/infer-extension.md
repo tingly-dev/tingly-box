@@ -1,4 +1,4 @@
-# Local Models extension: full tingly-infer integration plan
+# Infer extension: full tingly-infer integration plan
 
 > Status: **plan, not implemented** (TEP-3393, issue
 > [#3393](https://github.com/tingly-dev/tingly-box/issues/3393); local branch
@@ -14,7 +14,7 @@
 
 ## 1. Goal
 
-A user with no model files and no native libraries opens **Local models**,
+A user with no model files and no native libraries opens **Infer**,
 sees what fits this machine, clicks Install, watches progress, clicks
 "Use for Claude Code" (or any scenario), and the gateway serves that scenario
 from the in-process model. Every step is reversible from the same page:
@@ -26,15 +26,15 @@ advanced option), and any change to tingly-infer from this TEP (gaps in §11).
 
 ## 2. The template: how Design is plugged in
 
-| Concern | Design today | Local models (this plan) |
+| Concern | Design today | Infer (this plan) |
 |---|---|---|
 | Engine | External Go module `tingly-design/go` (`sdk.Handler`, `sdk.Options`) | External Go module `tingly-infer` (`infer.Manager`, `setup`, `catalog`) |
-| TB backend adapter | `internal/server/module/design` (auth cookie, render, agent) + `server_design.go` (`mountDesign`, lazy `sync.OnceValues` open) | `internal/localinfer` (service) + `internal/server/module/localmodels` (HTTP adapter) |
-| Switch | `_global.design` scenario flag (`constant.ExtensionDesign`, `KnownExtensionBoolFlags`); routes 403 when off; long streams rechecked every second | `_global.local_models` (`constant.ExtensionLocalModels`), same gating and stream recheck |
+| TB backend adapter | `internal/server/module/design` (auth cookie, render, agent) + `server_design.go` (`mountDesign`, lazy `sync.OnceValues` open) | `internal/infer` (service) + `internal/server/module/infer` (HTTP adapter) |
+| Switch | `_global.design` scenario flag (`constant.ExtensionDesign`, `KnownExtensionBoolFlags`); routes 403 when off; long streams rechecked every second | `_global.infer` (`constant.ExtensionInfer`), same gating and stream recheck |
 | Side effects before enable | none (home untouched until enabled) | none: no dirs, no catalog host probe writes, no engine |
 | Capabilities | `health.backendCapabilities` drives the UI | `GET /health` → `capabilities` drives the UI |
-| Frontend engine | npm `@tingly-dev/tingly-design` (subpaths `/contract`, `/kinds`, `react/portal`) | workspace package `@tingly/local-models` (`frontend/packages/local-models`) |
-| TB frontend host | `pages/design/*`, `features/design/{client,EnableDesign}`, routes in `appRoutes.tsx`, sidebar in `useActivityItems.tsx`, `ExperimentalFeatureGate feature="design"` | `pages/local-models/*` thin wrappers, same route/sidebar/gate pattern |
+| Frontend engine | npm `@tingly-dev/tingly-design` (subpaths `/contract`, `/kinds`, `react/portal`) | workspace package `@tingly/infer` (`frontend/packages/infer`) |
+| TB frontend host | `pages/design/*`, `features/design/{client,EnableDesign}`, routes in `appRoutes.tsx`, sidebar in `useActivityItems.tsx`, `ExperimentalFeatureGate feature="design"` | `pages/infer/*` thin wrappers, same route/sidebar/gate pattern |
 
 Two differences are deliberate:
 
@@ -45,37 +45,64 @@ Two differences are deliberate:
    and notifications, its own i18n namespace), so it can move out later without
    touching the host.
 2. **No separate session cookie.** Design needs one because its editor loads
-   assets and EventSource URLs that cannot carry headers. Local models uses
+   assets and EventSource URLs that cannot carry headers. Infer uses
    TB's normal `Authorization: Bearer` user token on every call and streams
    progress with `fetch` + `ReadableStream`, as `@tingly/projects` already does
    (`packages/projects/src/client/stream.ts`).
+
+## 2.1 Naming: everything is `infer`
+
+Decided by the user (2026-12-25): the extension is called **infer**, after
+TB's habit of naming a feature by its engine, and every piece lives under an
+`infer` namespace.
+
+| Piece | Name |
+|---|---|
+| Service package | `internal/infer` (package `infer`) |
+| HTTP adapter | `internal/server/module/infer` (imported as `infermodule`) + `internal/server/server_infer.go` |
+| Routes | `/api/v1/infer/...` (`/api/v1/infer/models`, `/api/v1/infer/catalog`, `/api/v1/infer/jobs/{id}/events`, …); swagger tag `infer` |
+| Global switch | `_global.infer` (`constant.ExtensionInfer = "infer"`, added to `KnownExtensionBoolFlags`); `ExperimentalFeature` value `'infer'` |
+| Config section | `infer` in config.json (`Config.Infer`); P1's `local_inference` is read once and rewritten as `infer` |
+| Provider | name **Infer**, `api_base` `infer://local`, constant `ai.InferBase`, predicate `Provider.IsInfer()` (P1 `LocalInferenceBase` / `IsLocal` / `typ.NativeInferBase` renamed) |
+| Request client | `internal/client/infer_anthropic.go` (`InferEngine`, `inferAnthropicClient`, `ClientPool.SetInferEngine`) |
+| Frontend package | `@tingly/infer` in `frontend/packages/infer`; i18n namespace `infer`; exports `InferHostProvider`, `InferPage`, `InferModelPage`, `EnableInfer` |
+| Host pages and routes | `frontend/src/pages/infer/*`; routes `/infer`, `/infer/:id` |
+| UI entry | **Infer** (subtitle "Local models" / 本地模型 so the purpose is clear at a glance) |
+| Tests | `internal/infer/*_test.go`, `internal/server/module/infer/*_test.go`, live `internal/servertest/infer_test.go` |
+
+**Import clash.** The upstream library's package is also `infer`
+(`github.com/tingly-dev/tingly-infer`). Inside `internal/infer`, and anywhere
+both appear, the upstream import is aliased `tinfer`
+(`tinfer "github.com/tingly-dev/tingly-infer"`); TB code outside the package
+imports TB's `internal/infer` unaliased, and the adapter module as
+`infermodule`. `cli/tingly-box/main.go` uses `tinfer.MaybeRunWorker()`.
 
 ## 3. Module boundary
 
 ```
 TB core (unchanged in shape)                 Extension (new, switchable)
 ──────────────────────────                   ─────────────────────────────────────
-ai.Provider.IsLocal / infer://local          internal/localinfer        Service: catalog, host,
-client.ClientPool local dispatch  ◀─engine── │                          install jobs, engine lifecycle,
-client/local_anthropic.go (request path)     │                          config, provider/rule sync
-protocol.HTTPStatusError                     internal/server/module/localmodels
-auth, routing, rules, usage, scenarios       │                          routes under /api/v1/local-models
-cli main: infer.MaybeRunWorker()             frontend/packages/local-models  @tingly/local-models
-config.json local_inference section          frontend/src/pages/local-models host wrappers
+ai.Provider.IsInfer / infer://local          internal/infer                Service: catalog, host,
+client.ClientPool infer dispatch  ◀─engine── │                              install jobs, engine lifecycle,
+client/infer_anthropic.go (request path)     │                              config, provider/rule sync
+protocol.HTTPStatusError                     internal/server/module/infer  routes under /api/v1/infer/...
+auth, routing, rules, usage, scenarios       frontend/packages/infer       @tingly/infer
+cli main: tinfer.MaybeRunWorker()            frontend/src/pages/infer      host wrappers
+config.json `infer` section
 ```
 
 What stays in TB core and why:
 
-- **Request path** (`client/local_anthropic.go`, `ClientPool` dispatch,
+- **Request path** (`client/infer_anthropic.go`, `ClientPool` dispatch,
   `HTTPStatusError`). Requests must keep flowing through auth, rules, usage
   and protocol conversion like any provider; the extension only supplies the
   engine. When the extension is off, the pool returns a typed 503
-  "Local models is turned off" instead of a nil engine.
-- **Worker entry** (`infer.MaybeRunWorker()` first in `main`). Isolation
+  "Infer is turned off" instead of a nil engine.
+- **Worker entry** (`tinfer.MaybeRunWorker()` first in `main`). Isolation
   workers re-exec the TB binary; this must run before anything else whether or
   not the extension is enabled.
-- **Config section** `local_inference` (persisted by `internal/config`); its
-  schema and validation belong to `internal/localinfer`.
+- **Config section** `infer` (persisted by `internal/config`); its
+  schema and validation belong to `internal/infer`.
 
 The extension never imports server internals; the module adapter injects
 what the service needs through small interfaces (§4.6).
@@ -86,17 +113,17 @@ what the service needs through small interfaces (§4.6).
 
 | Path | Role |
 |---|---|
-| `internal/localinfer/config.go` | `Config` v2 (§4.4), validation, migration from P1 `path` entries |
-| `internal/localinfer/service.go` | `Service`: owns the catalog, detected host, job registry, engine; `Start/Stop`; every mutating method serialized by one mutex |
-| `internal/localinfer/installer.go` | `Installer` interface over `setup` (`Plan`, `Ensure`, `Doctor`, `Remove`) so tests swap a fake; the real one is a 20-line pass-through |
-| `internal/localinfer/jobs.go` | install jobs: one per catalog name, cancel, event ring buffer, terminal state |
-| `internal/localinfer/engine.go` | `Engine` holder: lazily builds `infer.Manager`, `Reload` on change, `Status`, `Unload`, `Close`; implements `client.LocalEngine` |
-| `internal/localinfer/routes.go` | provider + rule sync ("Use for…") through injected `ProviderStore` / `RuleStore` |
-| `internal/localinfer/errors.go` | error codes + hints (§4.7) |
-| `internal/server/module/localmodels/` | gin handlers + swagger routes; flag gate; stream helper |
-| `internal/server/server_localmodels.go` | builds the service lazily on first enabled request (like `openDesign`), hands its engine to `ClientPool`, closes on shutdown |
+| `internal/infer/config.go` | `Config` v2 (§4.4), validation, migration from P1 `path` entries |
+| `internal/infer/service.go` | `Service`: owns the catalog, detected host, job registry, engine; `Start/Stop`; every mutating method serialized by one mutex |
+| `internal/infer/installer.go` | `Installer` interface over `setup` (`Plan`, `Ensure`, `Doctor`, `Remove`) so tests swap a fake; the real one is a 20-line pass-through |
+| `internal/infer/jobs.go` | install jobs: one per catalog name, cancel, event ring buffer, terminal state |
+| `internal/infer/engine.go` | `Engine` holder: lazily builds `tinfer.Manager`, `Reload` on change, `Status`, `Unload`, `Close`; implements `client.InferEngine` |
+| `internal/infer/routes.go` | provider + rule sync ("Use for…") through injected `ProviderStore` / `RuleStore` |
+| `internal/infer/errors.go` | error codes + hints (§4.7) |
+| `internal/server/module/infer/` | gin handlers + swagger routes; flag gate; stream helper |
+| `internal/server/server_infer.go` | builds the service lazily on first enabled request (like `openDesign`), hands its engine to `ClientPool.SetInferEngine`, closes on shutdown |
 
-### 4.2 HTTP API (`/api/v1/local-models`, user auth, 403 when the flag is off)
+### 4.2 HTTP API (`/api/v1/infer`, user auth, 403 when the flag is off)
 
 | Method & path | Purpose | Notes |
 |---|---|---|
@@ -140,12 +167,12 @@ emits types; the stream endpoint is documented but called with raw `fetch`.
   shutdown cancels all jobs the same way; jobs are not persisted — the next
   Install resumes from disk, which is what the user sees anyway.
 
-### 4.4 Configuration (config.json `local_inference`, v2)
+### 4.4 Configuration (config.json `infer`, v2)
 
 ```json
 {
-  "local_inference": {
-    "dir": "",              // empty → <TB config dir>/models (not ~/.tingly-infer)
+  "infer": {
+    "dir": "",              // empty → <TB config dir>/infer (open question 3)
     "endpoint": "",         // HF mirror; empty → HF_ENDPOINT
     "offline": false,
     "profile": "",          // empty → detected
@@ -170,7 +197,7 @@ emits types; the stream endpoint is documented but called with raw `fetch`.
 
 ### 4.5 Provider and rules
 
-- One provider, **Local models** (`api_base: infer://local`, `api_style:
+- One provider, **Infer** (`api_base: infer://local`, `api_style:
   anthropic`, `source: builtin`), created on the first successful install and
   deleted with the last model. Its model list is the engine's `IDs()`.
 - "Use for…" writes rules through `usecase.NewRuleUseCase` (the path the
@@ -190,14 +217,14 @@ emits types; the stream endpoint is documented but called with raw `fetch`.
 - **Hot reload**: install, uninstall, settings and profile changes call
   `infer.Manager.Reload(ctx, configs, maxLoaded)`; idle models swap, models
   with leases drain first (infer's reload policy). `ClientPool` holds a
-  `func() LocalEngine` from the service, so no pool rebuild is needed.
+  `func() InferEngine` from the service, so no pool rebuild is needed.
 - **Disable** (flag off): unload all models and close the manager; files,
-  config and provider stay; local requests get 503 with a "turn Local models
+  config and provider stay; local requests get 503 with a "turn Infer
   on" hint; the UI shows the in-place enable card (like `EnableDesign`).
 - **Shutdown**: cancel jobs, `Manager.Close()`.
-- Injected dependencies (`module/localmodels` → service):
+- Injected dependencies (`module/infer` → service):
   `ConfigStore` (load/save section), `ProviderStore`, `RuleStore`,
-  `Flag func() bool`, `Logger`. No gin types in `internal/localinfer`.
+  `Flag func() bool`, `Logger`. No gin types in `internal/infer`.
 
 ### 4.7 Errors (code → HTTP → hint shown by the UI)
 
@@ -216,20 +243,20 @@ Error bodies follow TB's `apierr` shape with `code`, `message`, `hint`.
 
 ## 5. Frontend
 
-### 5.1 Package `@tingly/local-models` (`frontend/packages/local-models`)
+### 5.1 Package `@tingly/infer` (`frontend/packages/infer`)
 
 ```
 src/
   embed.ts                 exports for the host (below)
-  host/LocalModelsHost.tsx LocalModelsHostProvider: fetch, navigate, notify, scenarios, routes
-  client/                  openapi-typescript types for /api/v1/local-models + stream.ts
+  host/InferHost.tsx InferHostProvider: fetch, navigate, notify, scenarios, routes
+  client/                  openapi-typescript types for /api/v1/infer + stream.ts
   state/                   useHealth, useCatalog, useModels, useJob (SWR-style polling + stream)
-  pages/LocalModelsPage.tsx    Discover + Installed in one page
+  pages/InferPage.tsx    Discover + Installed in one page
   pages/ModelPage.tsx          one model: status, settings, routes, test, uninstall
   components/ CatalogCard, RamFitBadge, InstallDialog, InstallProgress, JobToast,
               UseForDialog, TestChatPanel, ModelStatusChip, MemoryBar,
-              SettingsDrawer, EmptyState, ErrorHint, EnableLocalModels
-  i18n/{en,zh,ru}.ts       namespace `localModels`
+              SettingsDrawer, EmptyState, ErrorHint, EnableInfer
+  i18n/{en,zh,ru}.ts       namespace `infer`
 ```
 
 `package.json` mirrors `@tingly/projects` (`exports`: `.`, `./locales/*`,
@@ -239,20 +266,20 @@ it versions with TB until the API stabilizes.
 
 ### 5.2 Host wiring in TB
 
-- `frontend/src/pages/local-models/{LocalModelsPage,ModelPage}.tsx`: wrap the
-  package pages in `LocalModelsHostProvider` with TB's `api` fetch, `useNotify`,
+- `frontend/src/pages/infer/{InferPage,ModelPage}.tsx`: wrap the
+  package pages in `InferHostProvider` with TB's `api` fetch, `useNotify`,
   router and the scenario list.
-- Routes `/local-models`, `/local-models/:id` in `appRoutes.tsx`, lazy, inside
-  `ExperimentalFeatureGate feature="local_models"` (add the value to the gate
+- Routes `/infer`, `/infer/:id` in `appRoutes.tsx`, lazy, inside
+  `ExperimentalFeatureGate feature="infer"` (add the value to the gate
   and `parseExperimentalFeature`).
 - Sidebar: an entry under 智能网关 next to Credentials (`useActivityItems.tsx`),
   with a small badge while a job runs; the Credentials page shows the Local
   models provider card linking to the extension instead of a generic edit form.
-- Settings → Experimental: the `local_models` toggle like Design.
+- Settings → Experimental: the `infer` toggle like Design.
 
 ### 5.3 Flow and states
 
-1. **Off**: page shows `EnableLocalModels` (title, one line, Enable). No
+1. **Off**: page shows `EnableInfer` (title, one line, Enable). No
    modal, deep links land here.
 2. **Empty (enabled, nothing installed)**: host card (CPU/GPU profile, RAM,
    free disk) and a "Recommended for this computer" row: the best `ok` chat
@@ -294,21 +321,22 @@ the fix; nothing auto-routes traffic to a local model without the user saying
 
 | P1 (commit `9ba996551`) | Becomes |
 |---|---|
-| `internal/localinfer/localinfer.go` `Config`, `ModelConfig`, `New` | split into `config.go` (v2 + P1 `path` form), `engine.go` (manager holder with `Reload`); `New` replaced by `Service` |
-| `internal/client/local_anthropic.go` | stays (request path); gains the "extension off" 503 and later Prefix/Identity wiring from local-inference.md §5 |
-| `client.ClientPool.SetLocalInference(engine, err)` | `SetLocalEngine(func() LocalEngine)` so reloads/disable need no pool rebuild |
-| `ai.Provider.IsLocal`, `LocalInferenceBase`, `typ.NativeInferBase` | stay |
-| `protocol.HTTPStatusError` | stays |
-| `server.go` builds manager at startup | moves to `server_localmodels.go`, lazy and flag-gated |
-| `cli/tingly-box/main.go` `MaybeRunWorker` | stays |
-| `servertest/local_inference_test.go` | stays as the live gateway test; a second live test drives the extension API end to end |
-| `go.mod` replace → `./infer` symlink | stays until tingly-infer is published; then a pinned version (Q3) |
+| `internal/localinfer/` (`localinfer.go`: `Config`, `ModelConfig`, `New`) | moves to `internal/infer/`; split into `config.go` (v2 + P1 `path` form), `engine.go` (manager holder with `Reload`); `New` replaced by `Service`; upstream import aliased `tinfer` |
+| `config.Config.LocalInference` (`local_inference`) | `config.Config.Infer` (`infer`); old key read once and migrated |
+| `internal/client/local_anthropic.go` (`LocalEngine`, `localAnthropicClient`, `localOpenAIClient`, `localStreamDecoder`, `localUpstreamError`) | renamed `infer_anthropic.go` (`InferEngine`, `inferAnthropicClient`, …); same request path, plus the "extension off" 503 and later Prefix/Identity wiring from local-inference.md §5 |
+| `client.ClientPool.SetLocalInference(engine, err)` | `SetInferEngine(func() InferEngine)` so reloads/disable need no pool rebuild |
+| `ai.LocalInferenceBase`, `Provider.IsLocal`, `typ.NativeInferBase` | `ai.InferBase` (`infer://local`), `Provider.IsInfer`; `typ.NativeInferBase` dropped (one constant) |
+| `protocol.HTTPStatusError` | stays (generic) |
+| `server.go` builds manager at startup | moves to `server_infer.go`, lazy and flag-gated |
+| `cli/tingly-box/main.go` `infer.MaybeRunWorker()` | stays, as `tinfer.MaybeRunWorker()` |
+| `internal/client/local_anthropic_test.go`, `servertest/local_inference_test.go` | renamed `infer_anthropic_test.go`, `infer_test.go`; the live test stays the gateway test, a second one drives `/api/v1/infer/...` end to end |
+| `go.mod` replace → `./infer` symlink | stays until tingly-infer is published; then a pinned version (G6); the root `./infer` symlink is easy to confuse with `internal/infer`, so L0 may move it to `./.deps/tingly-infer` |
 
 ## 7. Phases, milestones, acceptance
 
 | Phase | Scope | Accept when |
 |---|---|---|
-| **L0 refactor** | Service/engine/config v2, `SetLocalEngine`, lazy start, flag constant, P1 behaviour unchanged | P1 unit + live tests pass; `CGO_ENABLED=0 go build ./...`; enabling with an empty config creates nothing on disk |
+| **L0 rename + refactor** | `internal/localinfer` → `internal/infer`, all P1 names → infer (§2.1), Service/engine/config v2 with `local_inference` migration, `SetInferEngine`, lazy start, `ExtensionInfer`; P1 behaviour unchanged | P1 unit + live tests pass; `CGO_ENABLED=0 go build ./...`; enabling with an empty config creates nothing on disk |
 | **L1 backend API** | catalog/plan/health, install jobs + stream, cancel/resume, doctor, uninstall, provider+rule sync, errors | fake-Hub tests (below) green; live: install `smollm2-135m` from a clean dir via curl, test, Use for `anthropic`, uninstall |
 | **L2 frontend MVP** | package skeleton, Enable card, Discover/Install/Progress/Use for/Test/Uninstall, host routes + sidebar + gate, en/zh | vitest for components/state; ui-preview screenshots of every state in mock mode; one-click flow works on a real server |
 | **L3 operate** | ModelPage status/memory/load/unload, lifecycle settings, Settings drawer (mirror/offline/profile/dir), doctor/repair, job badge | reload under load keeps in-flight requests; profile switch re-Ensures runtime |
@@ -317,20 +345,20 @@ the fix; nothing auto-routes traffic to a local model without the user saying
 
 ## 8. Test plan
 
-- **Backend unit** (`internal/localinfer`): fake `Installer` for job state
+- **Backend unit** (`internal/infer`): fake `Installer` for job state
   machine (queued→running→succeeded/failed/canceled, singleflight, cancel,
   replay `after`), config v2 + migration, error mapping table; real `setup`
   against infer's in-memory Hub (`hubtest` is internal to infer, so TB uses an
   `httptest` server serving the same HF URL layout + a test catalog via
   `setup.PlanFromCatalog`) for download, resume after cancel, offline hit/miss,
   digest mismatch never overwrites.
-- **Module** (`module/localmodels`): flag off → 403 on every route and
+- **Module** (`module/infer`): flag off → 403 on every route and
   running streams closed within 1 s; auth required; swagger routes registered.
 - **Routes sync**: rule creation, conflict response, uninstall removes only
   tagged rules.
 - **Frontend**: vitest + msw for `useJob` stream parsing/reconnect,
   `InstallProgress`, `UseForDialog` conflict path, empty/error states;
-  `routes.contract.test.tsx` and gate tests extended for `/local-models`.
+  `routes.contract.test.tsx` and gate tests extended for `/infer`.
 - **E2E (gated, `TINGLY_INFER_E2E=1`)**: clean temp dir → install
   `smollm2-135m` (or reuse a warm HF cache) → test chat → Use for scenario →
   gateway request via Anthropic and OpenAI → uninstall → dir clean.
@@ -345,19 +373,34 @@ custom user auth it stays off, as Design does (single-admin assumption).
 
 ## 10. Open questions for the user
 
-1. **Name and placement**: "Local models" under 智能网关 next to Credentials,
-   or a top-level workspace entry like Design?
-2. **Default off?** Plan: off behind `_global.local_models` like Design.
-   Alternatively on by default since nothing happens until Install.
-3. **Install dir**: TB's own `<config dir>/models` (isolated, removable with
-   TB) or share `~/.tingly-infer` with the standalone CLI (no double download)?
-   HF cache is shared either way.
-4. **Auto-routing after install**: plan asks via "Use for…" only. Should the
-   first install also offer to become the fallback for the default scenario?
-5. **Manual GGUF**: keep the P1 `path` form only in config.json, or also add
-   an "Add local file" UI in L3?
-6. **Frontend package home**: in TB's workspace (plan), or should
-   tingly-infer eventually publish its own UI package like tingly-design?
+Decided: the name (§2.1). Still open, each with the recommendation this plan
+assumes until the user decides:
+
+1. **Entry placement**: under 智能网关 next to Credentials, or a top-level
+   workspace entry like Design?
+   *Recommend:* under 智能网关. A local model is a provider the gateway routes
+   to, the user's next step is always "Use for a scenario", and the rail stays
+   short; revisit if image/speech workspaces start using Infer directly.
+2. **Default on or off**: off behind `_global.infer` like Design, or on?
+   *Recommend:* off, enabled in place from the Infer entry or Experimental.
+   It costs one click, and the engine plus worker re-exec stay out of every
+   install that never uses local models.
+3. **Install dir**: TB's own `<TB config dir>/infer` or the standalone
+   CLI's `~/.tingly-infer`?
+   *Recommend:* TB's own dir (removable with TB, no surprise writes into
+   another tool's tree, one TB instance per dir). The HF cache is shared either
+   way, so a model already pulled by the CLI does not download twice
+   (pending G4); the Settings drawer can point at `~/.tingly-infer` for users
+   who want one tree.
+4. **Fallback offer after install**: only "Use for…", or also offer to become
+   the fallback of the default scenario?
+   *Recommend:* only "Use for…", with "Add as fallback" as one option in that
+   same dialog. Nothing reroutes traffic unless the user picks it.
+5. **Manual GGUF UI**: keep the P1 `path` form only in config.json, or add an
+   "Add local file" UI?
+   *Recommend:* config only through L2, "Add local file" (path + optional
+   runtime) in L3 for users with their own GGUFs; it skips install/uninstall
+   and shows as Manual.
 
 ## 11. Infer-side gaps (follow-ups, do not change infer here)
 
