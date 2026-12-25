@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { reviveAsset } from './assetStore';
-import { base64DataUrlToBlob } from '../components/imageGenSession';
+import { base64DataUrlToBlob } from '@/features/image/components/imageGenSession';
 import type { ImageAsset } from './assetTypes';
 
 const asset = (over: Partial<ImageAsset>): ImageAsset => ({ id: 'a', src: '', name: 'a.png', createdAt: 1, ...over });

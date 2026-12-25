@@ -32,7 +32,7 @@ import { fetchBlob } from '@tingly/vision';
 import { useCopyFeedback } from '@tingly/ui/hooks/useCopyFeedback';
 import { api } from '@/services/api';
 import { downloadImage, slugify } from '@/utils/download';
-import { isPromptFile, partitionDroppedFiles, readPromptFile } from '@/pages/image/utils/promptFile';
+import { isPromptFile, partitionDroppedFiles, readPromptFile } from '@/features/image/utils/promptFile';
 import ImageSliceDialog from './ImageSliceDialog';
 import ImageGenGalleryDialog from './ImageGenGalleryDialog';
 import ImageGenLightbox from './ImageGenLightbox';
@@ -47,19 +47,19 @@ import { ImageOutputControls } from './ImageOutputControls';
 import { imageModelOptions } from './imageModelRules';
 import MaskEditorDialog from './MaskEditorDialog';
 import SketchCanvasDialog from './SketchCanvasDialog';
-import { createImageProfile, removeImageProfile, updateImageProfile } from '../../../features/image/imageProfileStore';
-import { DEFAULT_DRAWING_ID, newPromptId, type ImageProfile, type ProfilePrompt } from '../../../features/image/imageProfileTypes';
+import { createImageProfile, removeImageProfile, updateImageProfile } from '@/features/image/imageProfileStore';
+import { DEFAULT_DRAWING_ID, newPromptId, type ImageProfile, type ProfilePrompt } from '@/features/image/imageProfileTypes';
 import { PromptEditorCopyButton, PromptEditorField, PromptPanelField } from './PromptFields';
 import { usePromptFilled, usePromptStore } from './usePromptStore';
-import ProfilePromptTabs from '../profiles/ProfilePromptTabs';
-import { deriveLabel } from '../profiles/promptLabel';
+import ProfilePromptTabs from '@/features/image/profiles/ProfilePromptTabs';
+import { deriveLabel } from '@/features/image/profiles/promptLabel';
 import { dropProfileSession } from './useImageGenRuns';
-import AssetPickerDialog from '../library/AssetPickerDialog';
+import AssetPickerDialog from '@/features/image/library/AssetPickerDialog';
 import { readClipboardImages } from './clipboardImages';
-import { useSnippets } from '../library/assetStore';
-import type { ImageAsset } from '../library/assetTypes';
+import { useSnippets } from '@/features/image/library/assetStore';
+import type { ImageAsset } from '@/features/image/library/assetTypes';
 import type { ReferenceImage } from './ImageGenReferenceImages';
-import { PromptAssistant } from '../prompt/PromptAssistant';
+import { PromptAssistant } from '@/features/image/prompt/PromptAssistant';
 import BatchDialog from './BatchDialog';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 
@@ -76,7 +76,7 @@ import type {
     NativeImageOutput,
     Quality,
     SelectedImage,
-} from '../../../features/image/ImageGenPlayground.types';
+} from '@/features/image/ImageGenPlayground.types';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { IMAGE_PROFILE_INTRO_SEEN_KEY } from '@/utils/onboardingFlags';
 

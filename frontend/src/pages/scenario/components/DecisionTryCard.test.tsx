@@ -9,7 +9,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => (
     'decisionTry.examplePredicate': 'Is it urgent?', 'decisionTry.exampleScore': 'How urgent?', 'decisionTry.exampleLevels': 'low\nmedium\nhigh',
 }[key] ?? key) }) }));
 vi.mock('@/features/probe/runProbe', () => ({ runProbe: vi.fn(), formatLatency: (ms: number) => `${ms}ms` }));
-vi.mock('@/pages/image/components/ImageModelPicker', () => ({ default: () => null }));
+vi.mock('@/features/image/components/ImageModelPicker', () => ({ default: () => null }));
 
 const rule: Rule = { uuid: 'rule-1', scenario: 'decisions', request_model: 'decision-model', active: true };
 

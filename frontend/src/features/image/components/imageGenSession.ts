@@ -12,7 +12,7 @@ import type {
     ImportedImage,
     Quality,
     SelectedImage,
-} from '../../../features/image/ImageGenPlayground.types';
+} from '@/features/image/ImageGenPlayground.types';
 
 export const formatBytes = (bytes: number): string => (bytes >= 1024 * 1024
     ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`

@@ -6,7 +6,7 @@ import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useRuleManagement } from '@/pages/scenario/hooks/useRuleManagement';
 import { useNotify } from '@/hooks/useNotify';
 import ImageGenPlaygroundCard from './components/ImageGenPlaygroundCard';
-import { useImageProfiles, useImageProfilesReady } from '../../features/image/imageProfileStore';
+import { useImageProfiles, useImageProfilesReady } from './imageProfileStore';
 
 const scenario = 'imagegen';
 const WORKBENCH_MIN_HEIGHT = 600;

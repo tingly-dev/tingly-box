@@ -5,8 +5,8 @@ import { useNavigate } from 'react-router-dom';
 import { Close } from '@/components/icons';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 
-const IdeaPage = lazy(() => import('../IdeaToPromptPage'));
-const PicturePage = lazy(() => import('../ImageToPromptPage'));
+const IdeaPage = lazy(() => import('@/features/image/IdeaToPromptPage'));
+const PicturePage = lazy(() => import('@/features/image/ImageToPromptPage'));
 
 type Mode = 'idea' | 'picture';
 interface Editing {

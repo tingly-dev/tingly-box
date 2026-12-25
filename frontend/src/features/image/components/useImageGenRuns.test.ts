@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/services/modelApi', () => ({
     getOpenAIClient: async () => ({ images: { generate: mocks.generate, edit: mocks.edit } }),
 }));
-vi.mock('@/pages/image/utils/playgroundSession', () => ({
+vi.mock('@/features/image/utils/playgroundSession', () => ({
     loadPlaygroundSession: async () => ({
         runs: [{ id: 'old', prompt: 'sea', images: [], createdAt: 1 }],
         imports: [{ id: 'sunset', name: 'sunset.png', createdAt: 2 }],
