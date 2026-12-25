@@ -1,4 +1,4 @@
-import { ContentCopy as CopyIcon, Check as CheckIcon } from '@/components/icons';
+import { ContentCopy as CopyIcon, Check as CheckIcon } from './icons';
 import { Box, IconButton, Typography } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import React from 'react';

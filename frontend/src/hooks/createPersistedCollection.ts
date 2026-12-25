@@ -12,7 +12,7 @@
 import { useEffect } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { useLocalStorage } from './useLocalStorage';
-import { createEventSystem } from '../utils/eventSystem';
+import { createEventSystem } from '@/utils/eventSystem';
 
 export interface PersistedCollection<T extends Record<string, any>, P> {
   data: T;

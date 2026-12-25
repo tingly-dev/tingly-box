@@ -6,7 +6,7 @@ import i18n from '@/i18n';
 import { NotificationProvider } from '@/contexts/NotificationContext';
 import { TeamProvider } from '@/contexts/TeamContext';
 import { handlers } from '@/mocks/handlers';
-import DashboardPage from '@/features/dashboard/DashboardPage';
+import DashboardPage from '../DashboardPage';
 import SystemCredentialsPage from '@/features/credential/SystemCredentialsPage';
 import UserUsagePage from './UserUsagePage';
 

@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_DRAWING_ID } from '@/features/image/imageProfileTypes';
+import { DEFAULT_DRAWING_ID } from '../imageProfileTypes';
 import { dropProfileSession, useImageGenRuns } from './useImageGenRuns';
 
 const mocks = vi.hoisted(() => ({
@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/services/modelApi', () => ({
     getOpenAIClient: async () => ({ images: { generate: mocks.generate, edit: mocks.edit } }),
 }));
-vi.mock('@/features/image/utils/playgroundSession', () => ({
+vi.mock('../utils/playgroundSession', () => ({
     loadPlaygroundSession: async () => ({
         runs: [{ id: 'old', prompt: 'sea', images: [], createdAt: 1 }],
         imports: [{ id: 'sunset', name: 'sunset.png', createdAt: 2 }],

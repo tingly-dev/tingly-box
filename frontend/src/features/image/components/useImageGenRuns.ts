@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'r
 import { useTranslation } from 'react-i18next';
 import { extensionForMime, fetchBlob } from '@tingly/vision';
 import { getOpenAIClient } from '@/services/modelApi';
-import { loadPlaygroundSession, savePlaygroundSession } from '@/features/image/utils/playgroundSession';
-import { DEFAULT_DRAWING_ID } from '@/features/image/imageProfileTypes';
-import { ensureDefaultDrawing, useImageProfilesReadFailed, useImageProfilesReady } from '@/features/image/imageProfileStore';
+import { loadPlaygroundSession, savePlaygroundSession } from '../utils/playgroundSession';
+import { DEFAULT_DRAWING_ID } from '../imageProfileTypes';
+import { ensureDefaultDrawing, useImageProfilesReadFailed, useImageProfilesReady } from '../imageProfileStore';
 import { defaultDrawing, reviveSessionBlobs, toSessionImage } from './imageGenSession';
 import { readImageSize } from './useImageGenRefs';
 import type { ReferenceImage } from './ImageGenReferenceImages';
-import type { Endpoint, GenerationRun, ImageReasoningEffort, ImportedImage, NativeImageOutput, Quality, ReferenceMask } from '@/features/image/ImageGenPlayground.types';
+import type { Endpoint, GenerationRun, ImageReasoningEffort, ImportedImage, NativeImageOutput, Quality, ReferenceMask } from '../ImageGenPlayground.types';
 
 const IMAGE_SCENARIO = 'imagegen';
 

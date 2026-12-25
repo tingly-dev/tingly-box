@@ -1,5 +1,5 @@
-import api from '@/services/api.ts';
-import {isProviderCatalogLoading, getServiceProvidersSync} from '@/services/serviceProviders';
+import api from './api';
+import {isProviderCatalogLoading, getServiceProvidersSync} from './serviceProviders';
 import React from 'react';
 
 /**

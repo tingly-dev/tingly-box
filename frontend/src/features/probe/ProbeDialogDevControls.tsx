@@ -1,7 +1,7 @@
 import React from 'react';
 import { IconButton, Tooltip } from '@mui/material';
 import { CheckCircle as CheckIcon, Error as ErrorIcon } from '@/components/icons';
-import type { ProbeResult } from '@/types/probe.ts';
+import type { ProbeResult } from '@/types/probe';
 
 // ProbeDevControls: dev-only "simulate success/failure" affordance so the
 // result panel can be eyeballed without a live backend. Split out of

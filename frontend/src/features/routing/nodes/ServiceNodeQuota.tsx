@@ -14,7 +14,7 @@ import {
     quotaToWindows,
     tightestWindow,
 } from '@/types/quota';
-import NodeTooltip from '@/components/graph/NodeTooltip.tsx';
+import NodeTooltip from '@/components/graph/NodeTooltip';
 import { NOT_CURRENT_OPACITY, isQuotaCurrent } from '@/features/credential/quotaFreshness';
 
 /**

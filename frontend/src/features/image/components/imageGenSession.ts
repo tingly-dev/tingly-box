@@ -1,4 +1,4 @@
-import { DEFAULT_DRAWING_ID, type ImageProfile } from '@/features/image/imageProfileTypes';
+import { DEFAULT_DRAWING_ID, type ImageProfile } from '../imageProfileTypes';
 // The Image Playground's session logic, kept out of the components that render
 // it: what a result renders from, how the reference row reorders, which tiles
 // the overview shows and what a downloaded file is called. All pure, so the
@@ -12,7 +12,7 @@ import type {
     ImportedImage,
     Quality,
     SelectedImage,
-} from '@/features/image/ImageGenPlayground.types';
+} from '../ImageGenPlayground.types';
 
 export const formatBytes = (bytes: number): string => (bytes >= 1024 * 1024
     ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`

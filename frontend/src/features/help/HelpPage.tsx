@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Button, Stack } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import CardGrid from '@/components/CardGrid.tsx';
+import CardGrid from '@/components/CardGrid';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
-import { CollapsibleCard } from '@/components/CollapsibleCard.tsx';
-import { ShortcutCard, shouldShowShortcutCard } from './ShortcutCard.tsx';
-import { ProvidersCard } from './ProvidersCard.tsx';
+import { CollapsibleCard } from '@/components/CollapsibleCard';
+import { ShortcutCard, shouldShowShortcutCard } from './ShortcutCard';
+import { ProvidersCard } from './ProvidersCard';
 import { EntryGuideDialog } from '@/features/routing/tier/EntryGuideDialog';
 import { TierGuideDialog } from '@/features/routing/tier/TierGuideDialog';
 import TeamGuideDialog from '@/features/team/TeamGuideDialog';

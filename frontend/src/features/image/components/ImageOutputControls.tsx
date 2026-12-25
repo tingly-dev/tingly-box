@@ -1,6 +1,6 @@
 import { Box, MenuItem, TextField } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import type { NativeImageOutput } from '@/features/image/ImageGenPlayground.types';
+import type { NativeImageOutput } from '../ImageGenPlayground.types';
 
 interface Props {
     output?: NativeImageOutput;

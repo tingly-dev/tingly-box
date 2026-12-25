@@ -9,8 +9,8 @@ import type { ActivityItem, RailSection } from './types';
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? key }),
 }));
-vi.mock('../contexts/VersionContext', () => ({ useVersion: () => ({ currentVersion: 'test' }) }));
-vi.mock('../contexts/HealthContext', () => ({ useHealth: () => ({ isHealthy: true, showDisconnectDialog: () => {} }) }));
+vi.mock('@/contexts/VersionContext', () => ({ useVersion: () => ({ currentVersion: 'test' }) }));
+vi.mock('@/contexts/HealthContext', () => ({ useHealth: () => ({ isHealthy: true, showDisconnectDialog: () => {} }) }));
 vi.mock('./useSidebarCollapsed', () => ({ useSidebarCollapsed: () => ({ collapsed: false, toggle: () => {} }) }));
 vi.mock('@/hooks/useOneTimeTip', () => ({ useOneTimeTip: () => ({ dismissed: true, dismiss: () => {} }) }));
 vi.mock('./PreferencesMenu', () => ({ PreferencesMenu: () => null }));

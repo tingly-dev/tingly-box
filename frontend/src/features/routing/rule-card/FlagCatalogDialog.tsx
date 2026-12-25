@@ -34,13 +34,13 @@ import {
 } from '@/components/icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { FlagSpec, RuleFlags } from '@/features/routing/RoutingGraphTypes';
+import type { FlagSpec, RuleFlags } from '../RoutingGraphTypes';
 import type { Provider } from '@/types/provider';
 import type { ProviderSelectTabOption } from '@/features/model-select/ModelSelectDialog';
 import ModelSelectDialog from '@/features/model-select/ModelSelectDialog';
 import { getFlagValue, setFlagValue, flagDefault, enumInactive, isFlagActive, localizeFlagSpec, normalizeEnumForStorage, headersValue, multiEnumValues, customMultiEnumValues, withCustomMultiEnumValues, thinkingEffortOptionAllowed, toggleMultiEnumValue, flagToBool, flagToInt, flagToString, flagToServiceRef } from './flagHelpers';
 import { makeCategoryMeta, type CategoryMeta } from './catalogGrouping';
-import HeadersEditor from '@/features/routing/flags/HeadersEditor';
+import HeadersEditor from '../flags/HeadersEditor';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { alpha } from '@mui/material/styles';
 import { radius } from '@tingly/ui/theme/radius';

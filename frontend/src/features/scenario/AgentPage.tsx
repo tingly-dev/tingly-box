@@ -4,14 +4,14 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import PageHeader from '@tingly/ui/components/PageHeader';
 import PageLayout from '@tingly/ui/components/PageLayout';
-import ProviderConfigCard from './components/ProviderConfigCard.tsx';
+import ProviderConfigCard from './components/ProviderConfigCard';
 import { ScenarioLogDialog } from '@/features/logs';
 import type { EnvironmentMode } from './components/EnvironmentModeSwitcher';
 import { transformUrlByMode } from '@/utils/tokenUtils';
 import { type ClientConfigTool, useClientConfigStatus } from './hooks/useClientConfigStatus';
 import { ScenarioPageModalProvider } from './ScenarioPageContext';
 import { useContext1MToggle } from './hooks/useContext1MToggle';
-import { useScenarioPageInternal } from './hooks/useScenarioPageInternal.ts';
+import { useScenarioPageInternal } from './hooks/useScenarioPageInternal';
 import { useSlotRouting } from './hooks/useSlotRouting';
 import { useAgentObservation } from './hooks/useAgentObservation';
 import { EntryGuideDialog } from '@/features/routing/tier/EntryGuideDialog';
@@ -19,13 +19,13 @@ import { AgentInstallRow } from './components/AgentInstallRow';
 import AgentAccessSection, { useAccessExpanded } from './components/AgentAccessSection';
 import AgentStatusRow, { AgentLogButton } from './components/AgentStatusRow';
 import { type AgentApplyResult, type AgentInstallAction, hasModelOnAnyRule, hasRenamedRule } from './components/agentSetup';
-import type { Rule } from '@/features/routing/RoutingGraphTypes.ts';
+import type { Rule } from '@/features/routing/RoutingGraphTypes';
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH, ScenarioCardHeader, agentPageHeaderSx } from './components/ScenarioCardHeader';
 import PluginFeatures from '@/features/routing/PluginFeatures';
 import ScenarioPageSkeleton from './components/ScenarioPageSkeleton';
 import ClaudeCodeLaunchCommandRow from './components/ClaudeCodeLaunchCommandRow';
 import ClaudeCodeUseProfile from './components/ClaudeCodeUseProfile';
-import TemplatePage from './components/TemplatePage.tsx';
+import TemplatePage from './components/TemplatePage';
 
 /**
  * How an agent's client gets pointed at the gateway. The header button's

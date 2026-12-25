@@ -8,7 +8,7 @@ import {
     Typography,
 } from '@mui/material';
 import { useEffect, useState } from 'react';
-import ModelSelectDialog from '@/features/model-select/ModelSelectDialog.tsx';
+import ModelSelectDialog from '@/features/model-select/ModelSelectDialog';
 import type { Provider } from '@/types/provider';
 
 interface ModelListDialogProps {

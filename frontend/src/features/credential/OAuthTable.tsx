@@ -1,14 +1,14 @@
-import {CredentialCards} from "./CredentialCards";
-import {ProxySwitch, type ProxyControl} from "./ProxySwitch";
-import {ApiStyleBadge} from "@/components/ApiStyleBadge.tsx";
-import ModelListDialog from "./ModelListDialog";
+import {CredentialCards} from './CredentialCards';
+import {ProxySwitch, type ProxyControl} from './ProxySwitch';
+import {ApiStyleBadge} from '@/components/ApiStyleBadge';
+import ModelListDialog from './ModelListDialog';
 import {
     exportProviderAsBase64ToClipboard,
     exportProviderAsJsonlToClipboard,
-} from "@/features/routing/rule-card/utils";
-import {QuotaCell} from "./QuotaCell";
-import type {RedeemOutcome} from "./useProviderQuota";
-import {ProviderLabel} from "@/components/ProviderLogo";
+} from '@/features/routing/rule-card/utils';
+import {QuotaCell} from './QuotaCell';
+import type {RedeemOutcome} from './useProviderQuota';
+import {ProviderLabel} from '@/components/ProviderLogo';
 import ConfirmPopover from "@tingly/ui/components/ConfirmPopover";
 import {
     ContentCopy,
@@ -38,12 +38,12 @@ import {
     Tooltip,
     Typography,
 } from "@mui/material";
-import type {ProviderQuota} from "@/types/quota";
+import type {ProviderQuota} from '@/types/quota';
 import {useTranslation} from "react-i18next";
 import React, {useCallback, useState} from "react";
-import {useDeleteConfirm} from "@/hooks/useDeleteConfirm";
-import {useRowOverflowMenu} from "@/hooks/useRowOverflowMenu";
-import type {Provider} from "@/types/provider";
+import {useDeleteConfirm} from '@/hooks/useDeleteConfirm';
+import {useRowOverflowMenu} from '@/hooks/useRowOverflowMenu';
+import type {Provider} from '@/types/provider';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { tableFrameSx } from '@tingly/ui/theme/table';

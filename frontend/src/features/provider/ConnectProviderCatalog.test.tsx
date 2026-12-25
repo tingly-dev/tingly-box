@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ProviderListContent } from './ConnectProviderDialog';
 
-vi.mock('@/services/api.ts', () => ({
+vi.mock('@/services/api', () => ({
     default: {
         getProviderCatalogs: async () => ({
             success: true,

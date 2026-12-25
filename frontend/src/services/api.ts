@@ -7,7 +7,7 @@
 // fetchUIAPI helper, user-auth-token management) remain defined here.
 import * as botApi from './botApi';
 import * as modelApi from './modelApi';
-import {getApiBaseUrl} from '../utils/protocol';
+import {getApiBaseUrl} from '@/utils/protocol';
 import {
     controlApi,
     getControlApiClient as getClient,

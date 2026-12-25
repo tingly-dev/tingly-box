@@ -1,6 +1,6 @@
 import React from 'react';
 import { ProbeDialog } from './ProbeDialog';
-import type { ProbeTargetType } from '@/types/probe.ts';
+import type { ProbeTargetType } from '@/types/probe';
 
 // ProbeMenu used to pop a mode-picker menu before opening the dialog. The
 // mode/scope selection now lives inside the dialog itself, so this is a thin

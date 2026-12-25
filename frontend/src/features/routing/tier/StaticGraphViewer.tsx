@@ -1,8 +1,8 @@
 import { Box, type SxProps } from '@mui/material';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { UnifiedRoutingGraph } from '@/features/routing/UnifiedRoutingGraph';
-import type { ConfigRecord } from '@/features/routing/RoutingGraphTypes';
+import { UnifiedRoutingGraph } from '../UnifiedRoutingGraph';
+import type { ConfigRecord } from '../RoutingGraphTypes';
 import { TIER_DIAGRAM_DATA } from './diagrams';
 
 export interface StaticGraphViewerProps {

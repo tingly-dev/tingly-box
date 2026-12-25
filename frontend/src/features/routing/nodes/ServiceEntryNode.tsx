@@ -9,7 +9,7 @@ import {
     PROVIDER_NODE_STYLES,
     SMART_NODE_STYLES,
     StyledSmartNodeWrapper,
-} from '@/components/graph/styles.tsx';
+} from '@/components/graph/styles';
 
 /** As tall as a "wide" ActionAddNode, like the add / turn-off controls. */
 const ENTRY_NODE_HEIGHT = 34;

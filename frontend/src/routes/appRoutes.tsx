@@ -2,7 +2,7 @@
 // rendering anything: routes.contract.test.ts walks it to check that every
 // path another surface links to (Wails tray, legacy redirects) lands on a
 // real page instead of falling through to the catch-all.
-import { SHELL_ROUTES } from '@/routes/shellRoutes';
+import { SHELL_ROUTES } from './shellRoutes';
 import { lazy, type ComponentType } from 'react';
 import { createRoutesFromElements, Navigate, Route, useLocation, type RouteObject } from 'react-router-dom';
 import ProtectedRoute from './ProtectedRoute';

@@ -17,8 +17,8 @@ import {
 } from '@mui/material';
 import {useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import api from "@/services/api.ts";
-import {getOAuthRedirectPath} from "@/utils/protocol";
+import api from '@/services/api';
+import {getOAuthRedirectPath} from '@/utils/protocol';
 import {FALLBACK_OAUTH_PROVIDERS, type OAuthProvider} from './oauth/fallbackProviders';
 import OAuthAuthorizationDialog, {type OAuthAuthorizationData} from './oauth/OAuthAuthorizationDialog';
 import WorkBuddyConnectionNote from './oauth/WorkBuddyConnectionNote';

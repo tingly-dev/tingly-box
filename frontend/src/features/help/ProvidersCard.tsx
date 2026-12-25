@@ -12,7 +12,7 @@ import {
 import ConnectAIDialogs from '@/features/provider/ConnectAIDialogs';
 import { ProviderListContent } from '@/features/provider/ConnectProviderDialog';
 import { useProviderDialog } from '@/features/provider/useProviderDialog';
-import { useNotify } from '@/hooks/useNotify.ts';
+import { useNotify } from '@/hooks/useNotify';
 
 /**
  * ProvidersCard — browse the provider catalog and connect one. This is what

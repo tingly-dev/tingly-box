@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useScopeApi } from '@/services/scopeApi';
-import type { ConfigRecord, Rule, SmartRouting } from '@/features/routing/RoutingGraphTypes';
+import type { ConfigRecord, Rule, SmartRouting } from '../RoutingGraphTypes';
 import {
     ruleToConfigRecord,
     isConfigRecordReadyForSave,

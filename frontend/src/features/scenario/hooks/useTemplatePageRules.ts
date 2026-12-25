@@ -1,5 +1,5 @@
-import type { Rule } from '@/features/routing/RoutingGraphTypes.ts';
-import type { ProviderModelsDataByUuid } from '@/types/provider.ts';
+import type { Rule } from '@/features/routing/RoutingGraphTypes';
+import type { ProviderModelsDataByUuid } from '@/types/provider';
 import { useCallback, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { useScopeApi } from '@/services/scopeApi';

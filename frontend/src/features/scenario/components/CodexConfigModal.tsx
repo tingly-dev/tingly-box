@@ -11,7 +11,7 @@ import { writeFileScripts } from './config/writeFileScripts';
 import { useAppliedPrefs } from './config/useAppliedPrefs';
 import { useDebouncedPreview } from './config/useDebouncedPreview';
 import { api } from '@/services/api';
-import { useScenarioPageModal } from '@/features/scenario/ScenarioPageContext';
+import { useScenarioPageModal } from '../ScenarioPageContext';
 import { radius } from '@tingly/ui/theme/radius';
 
 interface CodexConfigModalProps {

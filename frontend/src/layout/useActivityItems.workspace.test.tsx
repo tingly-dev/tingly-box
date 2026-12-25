@@ -11,7 +11,7 @@ vi.mock('react-i18next', () => ({
 }));
 let enableDesign = false;
 let remote = { enableRemoteHosts: false, enableTeamRemoteHosts: false };
-vi.mock('../contexts/FeatureFlagsContext', () => ({
+vi.mock('@/contexts/FeatureFlagsContext', () => ({
     useFeatureFlags: () => ({ skillIde: false, enableGuardrails: false, enableProjects: true, enableDesign, ...remote }),
 }));
 vi.mock('./useProjectsWaiting', () => ({ useProjectsWaiting: () => false }));

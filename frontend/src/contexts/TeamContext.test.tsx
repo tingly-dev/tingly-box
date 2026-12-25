@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/services/api';
-import { TeamProvider, useTeamContext } from '@/contexts/TeamContext';
+import { TeamProvider, useTeamContext } from './TeamContext';
 
 vi.mock('@/services/api', () => ({ api: { listTeams: vi.fn() } }));
 

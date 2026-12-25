@@ -5,8 +5,8 @@ import ConfigRow from '@/components/ConfigRow';
 import { ChoiceToggle } from '@/components/ChoiceToggle';
 import { ContentCopy as ContentCopyIcon, Terminal as TerminalIcon } from '@/components/icons';
 import { copyableTextStyle } from '@/styles/textStyles';
-import type { LaunchCommandMode } from '@/features/scenario/hooks/useLaunchCommand';
-import { useLaunchCommand } from '@/features/scenario/hooks/useLaunchCommand';
+import type { LaunchCommandMode } from '../hooks/useLaunchCommand';
+import { useLaunchCommand } from '../hooks/useLaunchCommand';
 
 /** Copy + npx / global switch for a launch command row. */
 export const LaunchCommandActions: React.FC<{

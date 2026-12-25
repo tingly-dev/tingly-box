@@ -1,5 +1,5 @@
-import type { ConfigRecord, Rule, RuleFlagsApi, SmartRouting } from '@/features/routing/RoutingGraphTypes';
-import type { Limits } from '@/features/routing/limits/LimitsEditor';
+import type { ConfigRecord, Rule, RuleFlagsApi, SmartRouting } from '../RoutingGraphTypes';
+import type { Limits } from '../limits/LimitsEditor';
 import { flagsToApi } from './flagHelpers';
 import { normalizeConfigRecordTiers, normalizeProviderTiers } from './utils';
 

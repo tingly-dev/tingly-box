@@ -16,7 +16,7 @@ import {
 import {useEffect, useState} from 'react';
 import WorkBuddyConnectionNote from './WorkBuddyConnectionNote';
 import QoderConnectionNote from './QoderConnectionNote';
-import api from "@/services/api.ts";
+import api from '@/services/api';
 import { fontMono } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 

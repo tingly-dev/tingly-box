@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getTotalTokens } from '@/features/dashboard';
-import type { TimeSeriesData, AggregatedStat } from '@/features/dashboard';
+import { getTotalTokens } from '.';
+import type { TimeSeriesData, AggregatedStat } from '.';
 import api from '@/services/api';
 import { loadUsageTokens } from './usageTokens';
 import { useLocalTeams } from '@/contexts/TeamContext';

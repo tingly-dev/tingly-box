@@ -33,7 +33,7 @@ import {PLATFORM_BRAND_ICONS} from '@/constants/platformGuides';
 import {writeToClipboard} from '@tingly/ui/utils/clipboard';
 import {useTranslation} from 'react-i18next';
 import {EntityLabel, aliasOrName, bareId} from '@tingly/ui';
-import {useEntityLabels} from '@/features/bots/entity/useEntityLabels';
+import {useEntityLabels} from '../entity/useEntityLabels';
 import { radius } from '@tingly/ui/theme/radius';
 
 // BotNotifyGroup is one bot's panel on the IM Notify page: a header (name +

@@ -4,7 +4,7 @@
 // routing scenario from it, so nothing here sends a scenario. Answers are the
 // same as the scenario-based routes these replace (the server runs the same
 // handlers), so callers keep their parsing.
-import {getApiBaseUrl} from '../utils/protocol';
+import {getApiBaseUrl} from '@/utils/protocol';
 import {coalescedFetch} from './coalescedFetch';
 import {controlApi, getControlApiClient, getControlApiHeaders} from './openapi';
 import {readCached} from './readCache';

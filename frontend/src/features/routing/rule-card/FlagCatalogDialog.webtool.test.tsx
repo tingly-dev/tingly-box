@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flagsToApi } from './flagHelpers';
 import FlagCatalogDialog from './FlagCatalogDialog';
-import type { FlagSpec } from '@/features/routing/RoutingGraphTypes';
+import type { FlagSpec } from '../RoutingGraphTypes';
 
 const getWebToolSetup = vi.fn();
 const updateWebToolSetup = vi.fn();

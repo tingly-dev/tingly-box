@@ -5,8 +5,8 @@
 //
 // Paths are relative to frontend/. A folder moves with everything in it. Import specifiers in
 // src/ (static, dynamic, side-effect, vi.mock / vi.importActual) are rewritten only where the
-// importer or the target moved: same-folder and child targets stay relative ('./x'), anything
-// else becomes an '@/…' alias. Unchanged imports are left byte-for-byte. Moves use `git mv` so
+// importer or the target moved, in the style scripts/check-import-paths.mjs checks: relative
+// inside one area, '@/…' across areas. Unchanged imports are left byte-for-byte. Moves use `git mv` so
 // history follows. Docs and config that mention moved paths are not touched; grep for them.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -68,18 +68,25 @@ const resolveSpec = (importer, spec) => {
     return null;
 };
 
-const formatSpec = (importerNew, targetNew, suffix, query, wasAlias) => {
+// Same style as scripts/check-import-paths.mjs: relative inside one area (a features/<domain>
+// or one shared folder), '@/' across areas, no .ts/.tsx extension.
+const areaOf = (file) => {
+    const rel = path.relative(src, file).split(path.sep);
+    if (rel[0] === '..' ) return '<outside>';
+    if (rel.length === 1) return '<src>';
+    return rel[0] === 'features' ? `features/${rel[1]}` : rel[0];
+};
+const formatSpec = (importerNew, targetNew, suffix, query) => {
     let target = targetNew;
     if (suffix && target.endsWith(suffix)) target = target.slice(0, -suffix.length);
-    const dir = path.dirname(importerNew);
-    let rel = path.relative(dir, target).split(path.sep).join('/');
-    const inSrc = !path.relative(src, target).startsWith('..');
-    if (!rel.startsWith('..') && rel !== '') return `./${rel}${query}`;
-    if (inSrc && (wasAlias || rel.startsWith('..'))) {
-        return `@/${path.relative(src, target).split(path.sep).join('/')}${query}`;
+    target = target.replace(/(\.d)?\.tsx?$/, '');
+    if (areaOf(importerNew) === areaOf(targetNew) || areaOf(targetNew) === '<outside>') {
+        let rel = path.relative(path.dirname(importerNew), target).split(path.sep).join('/');
+        if (rel === '') rel = '.';
+        else if (!rel.startsWith('.')) rel = `./${rel}`;
+        return `${rel}${query}`;
     }
-    if (rel === '') rel = '.';
-    return `${rel}${query}`;
+    return `@/${path.relative(src, target).split(path.sep).join('/')}${query}`;
 };
 
 const SPEC_RE = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\bvi\.(?:mock|doMock|unmock|importActual|importMock)\s*(?:<[^>]*>)?\(\s*|\brequire\s*\(\s*)(['"])([^'"\n]+)\2/g;
@@ -95,7 +102,7 @@ for (const file of walk(src)) {
         if (!r) return whole;
         const targetNew = newPath(r.file);
         if (targetNew === r.file && importerNew === file) return whole;
-        const next = formatSpec(importerNew, targetNew, r.suffix, r.query, spec.startsWith('@/'));
+        const next = formatSpec(importerNew, targetNew, r.suffix, r.query);
         if (next === spec) return whole;
         edits++;
         return `${lead}${quote}${next}${quote}`;

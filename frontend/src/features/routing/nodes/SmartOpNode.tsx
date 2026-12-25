@@ -10,16 +10,16 @@ import {
     Stack,
     Typography,
 } from '@mui/material';
-import NodeTooltip from '@/components/graph/NodeTooltip.tsx';
+import NodeTooltip from '@/components/graph/NodeTooltip';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { SmartRouting, SmartOp } from '@/features/routing/RoutingGraphTypes.ts';
-import { formatTimeRange } from '@/features/routing/rule-card/timeRange.ts';
+import type { SmartRouting, SmartOp } from '../RoutingGraphTypes';
+import { formatTimeRange } from '../rule-card/timeRange';
 import {
     NODE_LAYER_STYLES,
     StyledSmartNodePrimary,
     StyledSmartNodeWrapper,
-} from '@/components/graph/styles.tsx';
+} from '@/components/graph/styles';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 

@@ -7,7 +7,7 @@ import AILogViewer, {
     type ModelRequestDetail,
     type ModelRequestSummary,
     type RequestFilters,
-} from './AILogViewer.tsx';
+} from './AILogViewer';
 import { type TraceDetail } from './RequestJourney';
 import { getControlApiClient, getControlApiHeaders } from '@/services/openapi';
 import { useScopeApi } from '@/services/scopeApi';

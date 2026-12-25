@@ -15,7 +15,7 @@ import {
     LabelList,
 } from 'recharts';
 import { useTheme } from '@mui/material/styles';
-import { getThemeChartStyles } from '@/features/dashboard/chartStyles';
+import { getThemeChartStyles } from '../chartStyles';
 import { ChartWrapper, LegendItem, CustomTooltip, LowCacheSummaryChip, LowCacheMark } from './components';
 import {
     formatChartData,
