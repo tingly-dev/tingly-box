@@ -11,7 +11,7 @@ import { api, unwrap, type Attachment, type Project, type components } from '../
 import { IM_SIDEBAR_ANCHOR_ID } from '../components/ProjectsSidebar';
 import { useChannelBindings } from '../components/im/useImBindings';
 import { ProjectCard } from '../components/project/ProjectCard';
-import { ThreadStateMark } from '../components/project/threadStatus';
+import { ThreadStateMark } from '../components/project/threads/threadStatus';
 import { uploadAttachments } from '../components/attachments';
 import { AddWorkdirDialog } from '../components/workdir/AddWorkdirDialog';
 import { NewSessionView } from '../components/workdir/NewSessionView';

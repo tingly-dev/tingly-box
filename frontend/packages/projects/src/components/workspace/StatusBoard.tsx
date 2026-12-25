@@ -3,7 +3,7 @@ import { Box, Collapse } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Thread } from '../../client';
 import type { ReactNode } from 'react';
-import { needsUser, STATUS_ORDER } from '../project/threadStatus';
+import { needsUser, STATUS_ORDER } from '../project/threads/threadStatus';
 import type { GroupFold, StatusGroup } from './StatusGroups';
 import { GROUP_INDENT, GroupHeader, useFoldTimeout } from './StatusGroups';
 import { ThreadCard } from './StatusColumns';

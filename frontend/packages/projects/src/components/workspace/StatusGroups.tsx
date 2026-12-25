@@ -6,7 +6,7 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { mobile } from '@tingly/ui/theme/mobile';
 import { radius } from '@tingly/ui/theme/radius';
 import { ListRow } from '../ListRow';
-import { ThreadStateMark } from '../project/threadStatus';
+import { ThreadStateMark } from '../project/threads/threadStatus';
 import { pinRevealSx } from './PinStar';
 
 /** One group of the list: what needs the user comes first. */

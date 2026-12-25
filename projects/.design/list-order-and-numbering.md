@@ -30,7 +30,7 @@
 - 字段：每个线程一行 `Thread.Seq`，`projects/internal/db/models.go:197-198` 写明“从 1 编号、永不复用；0 是主线程”。
 - 分配：`Store.CreateThread` 在事务里算 `COALESCE(MAX(seq),0)+1` 赋给新线程（`projects/internal/db/projects.go:284-296`）；主线程（`AgentLLM`）不分配，保持 0。
 - 迁移：老库在 `projects/internal/db/migrate.go:313-339` 按 `created_at,rowid` 给每个项目补号，已有号不覆盖。
-- 展示 / 引用：Web 用 `ThreadNumber` / `NumberedTitle` 显示 `#{seq}`（`frontend/packages/projects/src/components/project/threadStatus.tsx:97-104`）；IM 的 `#N`、`/session N` 用 `threadBySeq` 按 `Seq` 查（`projects/internal/project/address.go:39-50`）；协调者用 `threadName`（`#N + id 前缀`）命名、`findThread` 解析（`projects/internal/project/coordinator.go:648-677`）；决策卡、GitHub 事件也带 `seq`（`projects/internal/project/decision.go:225`、`links_events.go:322`）。
+- 展示 / 引用：Web 用 `ThreadNumber` / `NumberedTitle` 显示 `#{seq}`（`frontend/packages/projects/src/components/project/threads/threadStatus.tsx:97-104`）；IM 的 `#N`、`/session N` 用 `threadBySeq` 按 `Seq` 查（`projects/internal/project/address.go:39-50`）；协调者用 `threadName`（`#N + id 前缀`）命名、`findThread` 解析（`projects/internal/project/coordinator.go:648-677`）；决策卡、GitHub 事件也带 `seq`（`projects/internal/project/decision.go:225`、`links_events.go:322`）。
 - 在 resolve / archive / reopen / rename 时**不写 `Seq`**：`Resolve`（`threads.go:1737`）、`ArchiveSession`（`threads.go:1792`）、`RestoreSession`（`threads.go:1813`）、`Reopen`（`threads.go:1836`）都只改状态 / 时间戳。编号在生命周期内稳定，这一点是对的。
 
 所以 `#N` 的语义是**项目内创建序号**，不是行 id、也不是列表位置。这个语义要保留。
