@@ -120,76 +120,6 @@ type ForkProjectResponse struct {
 	LibraryCopy rt.LibraryCopyStatus `json:"library_copy"`
 }
 
-// UpdateProjectRequest changes the fields that are set.
-type UpdateProjectRequest struct {
-	Name                 *string             `json:"name,omitempty"`
-	Goal                 *string             `json:"goal,omitempty"`
-	Instructions         *string             `json:"instructions,omitempty"`
-	Repos                *[]string           `json:"repos,omitempty"`
-	Directories          *[]rt.DirectorySpec `json:"directories,omitempty"`
-	PrimaryRepoPath      *string             `json:"primary_repo_path,omitempty"`
-	PrimaryDirectoryMode *rt.DirectorySpec   `json:"primary_directory_mode,omitempty"`
-	CoordinatorProfile   *string             `json:"coordinator_profile,omitempty"`
-	ThreadProfile        *string             `json:"thread_profile,omitempty"`
-	CoordinatorModel     *string             `json:"coordinator_model,omitempty"`
-	ThreadModel          *string             `json:"thread_model,omitempty"`
-	CoordinatorEffort    *string             `json:"coordinator_effort,omitempty" enum:",low,medium,high,max"`
-	ThreadEffort         *string             `json:"thread_effort,omitempty" enum:",low,medium,high,max"`
-	// CoordinatorAutoAnswer is when the coordinator answers its own decision
-	// card with the recommended option without the user: off, delay,
-	// delay:<minutes> or now. Empty is off (the default).
-	CoordinatorAutoAnswer *string `json:"coordinator_auto_answer,omitempty"`
-	// DecisionExpiryHours closes a decision card still waiting after this many
-	// hours, as expired (kept in the conversation). 0 is off (the default);
-	// at most 720.
-	DecisionExpiryHours *int `json:"decision_expiry_hours,omitempty"`
-	// ThreadAutoAnswer is the auto-answer setting new threads start with
-	// (off, delay, delay:<minutes> or now); empty keeps a thread's default.
-	ThreadAutoAnswer *string `json:"thread_auto_answer,omitempty"`
-	// AutoStartRequests lets proposals a thread asked for start without the
-	// user, as running slots free. Off by default.
-	AutoStartRequests *bool `json:"auto_start_requests,omitempty"`
-	// SkillsRepoOff and SkillsHomeOff stop the composer from offering the
-	// skills in a thread's working directory and in the user's home directory.
-	SkillsRepoOff *bool `json:"skills_repo_off,omitempty"`
-	SkillsHomeOff *bool `json:"skills_home_off,omitempty"`
-	// PromptSuggestions has the coordinator and threads suggest the user's
-	// next prompt after each turn, shown in the composer. Off by default.
-	PromptSuggestions    *bool   `json:"prompt_suggestions,omitempty"`
-	ThreadPermissionMode *string `json:"thread_permission_mode,omitempty" enum:"default,acceptEdits,auto,bypassPermissions"`
-	// ThreadSandbox is the runtime threads run in: empty on the host, or a name
-	// from /projects/runtime's sandboxes.
-	ThreadSandbox *string `json:"thread_sandbox,omitempty"`
-	// ThreadMemoryBytes, ThreadTasks and ThreadCPU (thousandths of a core) limit
-	// what one thread may use in a sandbox; zero removes that limit. When set:
-	// memory at least 512 MiB, tasks at least 64, CPU at least 100.
-	ThreadMemoryBytes *int64 `json:"thread_memory_bytes,omitempty"`
-	ThreadTasks       *int   `json:"thread_tasks,omitempty"`
-	ThreadCPU         *int   `json:"thread_cpu,omitempty"`
-	// GitHubAuto are the groups of GitHub actions threads' tools may do
-	// without a card (publish, rewrite, others, close, merge); any other call
-	// asks. The whole list is replaced. Only the owner sets it, here.
-	GitHubAuto *[]string `json:"github_auto,omitempty"`
-	// ThreadGitHubAccess is the setting GitHubAuto replaced, still taken: allow
-	// turns publish on, ask turns every group off.
-	ThreadGitHubAccess *string `json:"thread_github_access,omitempty" enum:"ask,allow"`
-	DisableWorktree    *bool   `json:"disable_worktree,omitempty"`
-	// NotifyPRConflicts wakes the coordinator when a thread's PR enters merge
-	// conflicts (it asks the user on a decision card). Off by default: the
-	// conflict shows on the thread's card, with a Resolve button.
-	NotifyPRConflicts *bool `json:"notify_pr_conflicts,omitempty"`
-	// MaxRunningThreads is how many threads of the project may run at once;
-	// the rest wait. 1..100; a new project starts at 4.
-	MaxRunningThreads *int  `json:"max_running_threads,omitempty"`
-	Starred           *bool `json:"starred,omitempty"`
-	Paused            *bool `json:"paused,omitempty"`
-	Archived          *bool `json:"archived,omitempty"`
-	// Config changes the project's wide config (db.ProjectConfig): the
-	// notification preferences today. Only the settings it names change; an
-	// unknown setting, kind or channel is a 400.
-	Config *db.ConfigPatch `json:"config,omitempty"`
-}
-
 // RecoverCoordinatorRequest resolves an interrupted input after reviewing its effects.
 type RecoverCoordinatorRequest struct {
 	InputID string `json:"input_id" binding:"required"`
@@ -392,7 +322,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithResponseModel(ProjectDefaultsResponse{}))
 	api.PATCH("/projects/defaults", h.updateDefaults, tag,
 		swagger.WithDescription("Change the project defaults: the settings part of a project's PATCH, checked the same way. Fields that belong to one project (name, goal, instructions, directories, star, pause, archive) are a 400. Existing projects do not change."),
-		swagger.WithRequestModel(UpdateProjectRequest{}),
+		swagger.WithRequestModel(rt.UpdateProjectRequest{}),
 		swagger.WithResponseModel(ProjectDefaultsResponse{}))
 	api.DELETE("/projects/defaults", h.resetDefaults, tag,
 		swagger.WithDescription("Forget the project defaults: new projects start from the built-in values again"),
@@ -448,7 +378,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Confirm the preview and reset this project's workers without interrupting turns."), swagger.WithRequestModel(db.ThreadModelReset{}), swagger.WithResponseModel(db.ThreadModelReset{}))
 	api.PATCH("/projects/:id", h.update, tag,
 		swagger.WithDescription("Update project settings; pause, resume, archive, unarchive, star. A folder has no repos or thread model: setting either on a folder is a 400."),
-		swagger.WithRequestModel(UpdateProjectRequest{}),
+		swagger.WithRequestModel(rt.UpdateProjectRequest{}),
 		swagger.WithResponseModel(db.Project{}))
 	api.DELETE("/projects/:id", h.delete, tag,
 		swagger.WithDescription("Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched: GET /projects/{id}/leftovers lists what is left there. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true."),
@@ -799,7 +729,7 @@ func (h *Handler) writeDefaults(c *gin.Context) {
 func (h *Handler) getDefaults(c *gin.Context) { h.writeDefaults(c) }
 
 func (h *Handler) updateDefaults(c *gin.Context) {
-	var req UpdateProjectRequest
+	var req rt.UpdateProjectRequest
 	if !apierr.Bind(c, &req) {
 		return
 	}
@@ -1070,7 +1000,7 @@ func (h *Handler) threadModelReset(c *gin.Context) {
 }
 
 func (h *Handler) update(c *gin.Context) {
-	var req UpdateProjectRequest
+	var req rt.UpdateProjectRequest
 	if !apierr.Bind(c, &req) {
 		return
 	}
@@ -1237,7 +1167,7 @@ func (h *Handler) update(c *gin.Context) {
 // what both a project's PATCH and the project defaults take
 // (.design/project-defaults.md). It returns a status and a message when a
 // value is refused, and 0 when all of them were applied.
-func (h *Handler) applySettings(ctx context.Context, p *db.Project, req UpdateProjectRequest) (int, string) {
+func (h *Handler) applySettings(ctx context.Context, p *db.Project, req rt.UpdateProjectRequest) (int, string) {
 	for _, item := range []struct {
 		in  *string
 		out *string
@@ -2059,7 +1989,7 @@ func (h *Handler) usage(c *gin.Context) {
 }
 
 // validQuotas is why the per-thread limits in req are not acceptable, or "".
-func validQuotas(req UpdateProjectRequest) string {
+func validQuotas(req rt.UpdateProjectRequest) string {
 	if v := req.ThreadMemoryBytes; v != nil && *v != 0 && *v < rt.MinThreadMemoryBytes {
 		if *v < 0 {
 			return "thread memory limit cannot be negative"
