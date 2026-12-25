@@ -17,6 +17,7 @@ export interface ServiceProvider {
     api_doc: string;
     model_doc: string;
     pricing_doc: string;
+    image_models?: string[];
     base_url_openai?: string;
     base_url_anthropic?: string;
     api_style?: string; // Explicit protocol ("openai" | "anthropic" | "google"); cloud templates set this
@@ -310,4 +311,9 @@ export function useProviderCatalogs(enabled = true): UniqueProvider[] {
 // Reactive accessor for cloud-credential provider catalog entries (Cloud picker section).
 export function useCloudProviders(enabled = true): UniqueProvider[] {
     return useProviderSelector(getCloudProviders, enabled);
+}
+
+// Keep the raw catalog identity stable for consumers that index by endpoint.
+export function useProviderCatalogEntries(enabled: boolean) {
+    return useProviderSelector(getServiceProvidersSync, enabled);
 }

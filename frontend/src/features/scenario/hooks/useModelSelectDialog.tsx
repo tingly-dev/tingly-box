@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useCallback, useRef, useState } from 'react';
 import type { Provider } from '@/types/provider';
 import ModelSelectDialog, { type ProviderSelectTabOption } from '@/features/model-select/ModelSelectDialog';
+import { useImageCatalog } from '@/features/model-select/useImageCatalog';
 import { ModelPickerDialog } from '@/features/model-select/ModelPickerDialog';
 import type { ConfigRecord, Rule } from '@/features/routing/RoutingGraphTypes';
 import { v4 as uuidv4 } from 'uuid';
@@ -19,6 +20,7 @@ export interface ModelSelectOptions {
 }
 
 export interface UseModelSelectDialogOptions {
+    scenario?: string;
     providers: Provider[];
     rules: Rule[];
     onRuleChange?: (updatedRule: Rule) => void;
@@ -50,6 +52,7 @@ export const useModelSelectDialog = (options: UseModelSelectDialogOptions) => {
 
     // Dialog state
     const [open, setOpen] = useState(false);
+    const preferredModels = useImageCatalog(open && options.scenario === 'imagegen');
     const [mode, setMode] = useState<'edit' | 'add' | 'create-rule'>('add');
     const [editingServiceUuid, setEditingServiceUuid] = useState<string | null>(null);
     const [currentRuleUuid, setCurrentRuleUuid] = useState<string | null>(null);
@@ -347,6 +350,7 @@ export const useModelSelectDialog = (options: UseModelSelectDialogOptions) => {
         >
             <ModelSelectDialog
                 key={dialogKey}
+                preferredModels={preferredModels}
                 providers={providers}
                 selectedProvider={getSelectedProvider()}
                 selectedModel={getSelectedModel()}

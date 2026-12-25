@@ -141,6 +141,7 @@ export default {
       "chooseFirst": "Choose a model to start",
       "chooseAnother": "Choose another model…",
       "chooserTitle": "Choose an image model",
+      "catalog": "Image models",
       "yourRules": "Your rules",
       "addFailed": "Could not use {{model}}: {{error}}"
     },

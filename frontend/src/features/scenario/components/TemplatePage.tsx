@@ -191,6 +191,7 @@ const TemplatePage: React.FC<TemplatePageProps> = (props) => {
         ModelSelectDialog,
         isOpen: modelSelectDialogOpen,
     } = useModelSelectDialog({
+        scenario,
         providers,
         rules,
         onRuleChange: handleRuleChange,

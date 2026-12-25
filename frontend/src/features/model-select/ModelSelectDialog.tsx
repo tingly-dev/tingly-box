@@ -24,6 +24,7 @@ export interface ProviderSelectTabOption {
 
 interface ModelSelectTabProps {
     providers: Provider[];
+    preferredModels?: (provider: Provider) => string[];
     selectedProvider?: string; // This is now UUID
     selectedModel?: string;
     activeTab?: string; // Provider UUID
@@ -43,6 +44,7 @@ interface ModelSelectTabProps {
 
 function ModelSelectTabInner({
     providers,
+    preferredModels,
     selectedProvider,
     selectedModel,
     activeTab: externalActiveTab,
@@ -266,6 +268,7 @@ function ModelSelectTabInner({
                 return (
                     <ModelsPanel
                         provider={currentProvider}
+                        preferredModels={preferredModels?.(currentProvider)}
                         modelsLoading={modelsLoading}
                         selectedProvider={selectedProvider}
                         selectedModel={selectedModel}
