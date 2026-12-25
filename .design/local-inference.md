@@ -6,7 +6,7 @@
 > through a local symlink). This document is the ADR for the TEP; the issue
 > carries the short version. See §14 for what the P1 branch does and does not
 > cover. The full product plan (extension, install/setup flow, frontend
-> package, phases) is [local-models-extension.md](./local-models-extension.md).
+> package, phases) is [infer-extension.md](./infer-extension.md).
 > Counterpart: `github.com/tingly-dev/tingly-infer` (private repository, root
 > package `infer`; referenced at main `7bce72d`, 2026-12-25). Its design notes
 > are `NATIVE.md` and `.design/{packages,gateway-usage,prefix,lifecycle,setup}.md`.
@@ -405,6 +405,11 @@ default; no existing provider or scenario changes behavior.
   `go.mod replace` setup is the temporary link.
 
 ## 14. P1 implementation on the local branch (2026-12-25)
+
+> Names below are the P1 ones. The user renamed the feature to **infer**
+> (`internal/infer`, `/api/v1/infer/...`, `_global.infer`, config `infer`,
+> `@tingly/infer`); the mapping is in
+> [infer-extension.md §6](./infer-extension.md#6-mapping-the-p1-code).
 
 What the first local-only implementation covers (verified end to end on this
 machine with Qwen2.5-0.5B Instruct Q8_0 on GoInfer CPU):
