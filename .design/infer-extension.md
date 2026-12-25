@@ -230,7 +230,8 @@ emits types; the stream endpoint is documented but called with raw `fetch`.
 - **Hot reload**: install, uninstall, settings and profile changes call
   `infer.Manager.Reload(ctx, configs, maxLoaded)`; idle models swap, models
   with leases drain first (infer's reload policy). `ClientPool` holds a
-  `func() InferEngine` from the service, so no pool rebuild is needed.
+  the `Service` itself (`SetInferEngine(svc)`): one long-lived object that
+  swaps models inside, so no pool rebuild is needed.
 - **Disable** (flag off): unload all models and close the manager; files,
   config and provider stay; local requests get 503 with a "turn Infer
   on" hint; the UI shows the in-place enable card (like `EnableDesign`).
@@ -365,13 +366,29 @@ the fix; nothing auto-routes traffic to a local model without the user saying
 | `internal/localinfer/` (`localinfer.go`: `Config`, `ModelConfig`, `New`) | moves to `internal/infer/`; split into `config.go` (v2 + P1 `path` form), `engine.go` (manager holder with `Reload`); `New` replaced by `Service`; upstream import aliased `tinfer` |
 | `config.Config.LocalInference` (`local_inference`) | `config.Config.Infer` (`infer`); old key read once and migrated |
 | `internal/client/local_anthropic.go` (`LocalEngine`, `localAnthropicClient`, `localOpenAIClient`, `localStreamDecoder`, `localUpstreamError`) | renamed `infer_anthropic.go` (`InferEngine`, `inferAnthropicClient`, …); same request path, plus the "extension off" 503 and later Prefix/Identity wiring from local-inference.md §5 |
-| `client.ClientPool.SetLocalInference(engine, err)` | `SetInferEngine(func() InferEngine)` so reloads/disable need no pool rebuild |
+| `client.ClientPool.SetLocalInference(engine, err)` | `SetInferEngine(InferEngine)`, given the long-lived `*infer.Service`, so reloads/disable need no pool rebuild (done in L0) |
 | `ai.LocalInferenceBase`, `Provider.IsLocal`, `typ.NativeInferBase` | `ai.InferBase` (`infer://local`), `Provider.IsInfer`; `typ.NativeInferBase` dropped (one constant) |
 | `protocol.HTTPStatusError` | stays (generic) |
 | `server.go` builds manager at startup | moves to `server_infer.go`, lazy and flag-gated |
 | `cli/tingly-box/main.go` `infer.MaybeRunWorker()` | stays, as `tinfer.MaybeRunWorker()` |
 | `internal/client/local_anthropic_test.go`, `servertest/local_inference_test.go` | renamed `infer_anthropic_test.go`, `infer_test.go`; the live test stays the gateway test, a second one drives `/api/v1/infer/...` end to end |
 | `go.mod` replace → `./infer` symlink | stays until tingly-infer is published; then a pinned version (G6); the root `./infer` symlink is easy to confuse with `internal/infer`, so L0 may move it to `./.deps/tingly-infer`. The root `replace` does not reach `gui/wails3` (its own module imports `internal/client`), so `go-deps` fails there (`unknown revision 000000000000`) until that module gets the same `replace` or infer is published |
+
+### 6.1 L0 status (2026-12-25, local branch)
+
+Done: `internal/infer` (`Config` v2 with `catalog` or `path` per model,
+`Validate`, option layering over what setup resolved; `Service` with
+`Apply`/`Start`/`States`/`Chat`/`IDs`/`Close`, models reloaded in place,
+`SetupResolver` resolving catalog models with `setup.Plan` +
+`setup.Ensure(Offline)`, a failing model reported and left out);
+`client/infer_anthropic.go` (`InferEngine`, `inferAnthropicClient`, …);
+`ClientPool.SetInferEngine`; `ai.InferBase` / `Provider.IsInfer`
+(`typ.NativeInferBase` removed); config `infer` with `local_inference` moved
+on load and dropped on save (`retiredConfigKeys`); `server_infer.go`;
+`tinfer` alias in `main`; `gui/wails3/go.mod` gets the same local `replace`.
+Still as P1: the service starts when `infer.models` is non-empty (the
+`_global.infer` gate arrives with the API in L1, since adding the flag also
+needs the frontend power-up row).
 
 ## 7. Phases, milestones, acceptance
 
