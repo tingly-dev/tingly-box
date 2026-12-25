@@ -119,13 +119,13 @@ script/ci/run frontend-lint go-projects --dry-run
 - **一个检查一个脚本**，名字即检查：`frontend-lint`、`go-projects`、`boundary-remote`…… 第 2 行是一句话说明，
   `# CI:` 写哪个 workflow job 调它，`# paths:` 写 `run changed` 匹配的路径。
 - **本地和 CI 一样跑**：差异只通过环境变量：`CI`（GitHub 自动设置：报错变成 `::error::`，不做本地修补）、
-  `CI_WORKERS`（vitest worker 数，本地默认 4）、`CI_DRY_RUN` / `--dry-run`（只打印命令）、`CI_CACHE_DIR`。
+  `CI_WORKERS`（vitest worker 数；本地默认随空闲核数变化，见下文“并行”）、`CI_SHARD`（vitest `--shard`，CI 拆 job 用）、`CI_DRY_RUN` / `--dry-run`（只打印命令）、`CI_CACHE_DIR`。
 - **CI 专属的留在 YAML**：checkout（含 submodules）、setup-go / setup-node 与缓存、`sudo apt-get`、
   secrets / OIDC、matrix、artifact、`$GITHUB_STEP_SUMMARY`、跳过逻辑（`gate`）。
 - **处理已知的本地坑**：`libs/*` submodule 为空时，Go 检查把锁定的提交浅拉到 `CI_CACHE_DIR/libs`，
   生成一个外置 go.work 用 `replace` 指过去（不改工作树；仓库 go.work 里指向 `./libs/<name>` 的 replace
   原地改写成锁定副本，每个模块只留一条，否则 Go 报 “conflicting replacements”；由 `go-workspace` 检查兜底）；跑 Go 测试、catalog、swagger 时 HOME 指向临时目录
-  （保留 Go 的缓存和 env 文件），不碰真实的 `~/.tingly-box`；vitest 本地限 4 个 worker；`node_modules`
+  （保留 Go 的缓存和 env 文件），不碰真实的 `~/.tingly-box`；vitest 本地 worker 数按空闲核数取 2–8；`node_modules`
   是软链时提示 “Denied ID”；本地 Go 版本与 go.work 不同时提示；本地 `GOCACHE`/`GOMODCACHE` 落在检出目录里时提示
   （那是每个 worktree 一份的重复缓存，应使用主机共享的缓存）。
 - actionlint / shellcheck 按固定版本下载（本地和 CI 同一版本），PATH 上版本一致时直接用。
@@ -136,9 +136,9 @@ script/ci/run frontend-lint go-projects --dry-run
 
 | Workflow / job | 检查 | 脚本 | 状态 | 依赖 GitHub 的部分（留在 YAML） |
 |---|---|---|---|---|
-| `verify-frontend` compile-frontend | 安装 + `gen:api`、typecheck、build、`@tingly/projects` typecheck/test/build、vitest、lint（oxlint + style-literal + api-array） | `setup/frontend.sh`、`frontend-typecheck` / `-build` / `-projects` / `-test` / `-lint` | 现在 | setup-node、corepack、pnpm store 缓存 |
+| `verify-frontend`（static + tests 矩阵：2 个套件 × 2 分片） | 安装 + `gen:api`；static：typecheck、build、lint（oxlint + 四个 node 脚本）；projects：`@tingly/projects` 的 vitest 分片，typecheck/build 只在分片 1；unit：主前端 vitest 分片 | `setup/frontend.sh`、`frontend-typecheck` / `-build` / `-lint`、`frontend-projects` / `-test`（`CI_SHARD=K/2`） | 现在 | setup-node、corepack、pnpm store 缓存、matrix |
 | `build-frontend`（发版） | typecheck、build | `frontend-typecheck`、`frontend-build` | 现在 | 删 dev 文件、上传 `frontend-dist` |
-| `verify-ci` | actionlint（含 run: 的 shellcheck）、shellcheck `.github/scripts`；Go 模块 tidy 与 workspace 覆盖、空 `libs/*` 时生成的 go.work；Go 依赖许可证 allowlist 与 notices 新鲜度 | `ci-lint`、`go-deps`、`go-workspace`、`go-license`（另有检查 `script/ci`） | 现在 | — |
+| `verify-ci` | actionlint（含 run: 的 shellcheck）、shellcheck `.github/scripts`；runner 与 lib.sh 辅助函数的自测（`ci-lib`）；Go 模块 tidy 与 workspace 覆盖、空 `libs/*` 时生成的 go.work；Go 依赖许可证 allowlist 与 notices 新鲜度 | `ci-lint`、`ci-lib`、`go-deps`、`go-workspace`、`go-license`（另有检查 `script/ci`） | 现在 | — |
 | `verify-repo`（每个 PR，无 paths 过滤） | 同一目录下只差大小写的路径：任意文件/目录同名（`README.md`/`readme.md`、`Docs/`/`docs/`），以及代码文件去掉最后一个扩展名（`.d.ts` 算一个）后的导入名（`Button.tsx`/`button.ts`、`foo.test.ts`/`Foo.test.tsx`）。只看 `git ls-files`，所以 node_modules、未入库的生成 client、`libs/*` submodule 内容天然不在范围内；可传目录限定范围（递归），全仓约 0.15s；`--self-test` 先用临时 git 仓库 fixture 验证规则（CI 带上） | `case-collisions`（`paths: *`，`run changed` 总会跑） | 现在 | — |
 | `daily` compile-cli / compile-gui | `go build` + `go vet` cli / gui | `compile-cli`、`compile-gui` | 现在 | GTK4/WebKitGTK 的 apt 安装 |
 | `daily` test-projects / remote / sandbox | 边界检查、vet、`test -race`；sandbox 还断言 bubblewrap 一致性测试没被跳过 | `boundary-*`、`go-projects` / `go-remote` / `go-sandbox` | 现在 | bubblewrap/passt/nftables 安装、sysctl |
@@ -226,6 +226,14 @@ note 列写明：
 - 两个 build（主前端 `frontend/dist`、Projects `packages/projects/dist`）写不同目录，且包之间按源码导入
   （exports 指向 `src/`），互不读对方的产物。
 - `--dry-run` 一次一个，按顺序打印每个检查的命令。
+- **最长的先跑**（2026-12-25）：每个检查结束后把耗时记到 `CI_CACHE_DIR/durations/<mode>/<name>`，下一次按
+  上次耗时从长到短启动，短的填空隙；没有记录的（新检查、第一次）排最前，保持原来的字母序。汇总表仍按原顺序。
+  跳过的不记。只影响启动顺序，跑哪些检查、退出码都不变。
+- **vitest worker 随负载**（2026-12-25）：本机常有多个线程同时跑（load 70–120），固定 4 个 worker 在空闲时
+  浪费核（4 → 8 worker，主前端套件 219s → 119s），在满载时又太多（随机超时）。现在默认
+  `clamp((nproc − 1 分钟 load) / (2 × 同时跑的测试检查数), 2, 8)`，测试检查数由 `run` 通过 `CI_WORKER_SHARE`
+  传入（不超过 `-j`）；`CI_WORKERS` 照旧精确覆盖，CI 里仍用 vitest 自己的默认。选中的值写进汇总的 note。
+  `ci-lib` 检查用假负载和 fixture 检查测这些规则、失败/跳过/`--stop` 的退出码和启动顺序。
 
 实测（同一台机器、同样的探针改动，`run changed HEAD`；“之前”= `--full -j 1`，即上一版的行为）：
 
@@ -233,6 +241,16 @@ note 列写明：
 |---|---|---|---|
 | 一个 Go 文件（`internal/loadbalance`） | 7:23（go-root 423s） | 6:57（瓶颈仍是 go-root） | 2:52（go-root `-short` 171s） |
 | 一行 `frontend/src/utils/datetime.ts` | 4:24（frontend-test 172s、typecheck 65s） | 2:46 | 1:07（tsc 首次全量 60s），之后 0:18（vitest 6 个相关文件 17s、tsc 9s） |
+
+### PR 上的前端检查拆成并行 job（2026-12-25）
+
+`verify-frontend` 原来是一个 job 串行五步，7–10 分钟，其中两个 vitest 套件占约 85%（GitHub runner 4 vCPU，
+各 160–290s）。现在拆成 static（typecheck、build、lint）和 tests 矩阵（`frontend-projects` / `frontend-test` × 2 分片）共五个 job 并行，vitest 用
+`CI_SHARD=K/N` → `--shard=K/N` 按文件分片；`frontend-projects` 的 typecheck 和 build 只在分片 1 跑。每个 job
+多一次 checkout + setup-frontend（缓存热时约 15s），公开仓库的 Linux runner 免费，换来墙钟约 3 分钟。`main`
+没有 required checks，job 名变了不影响合并。没选：同一个 job 内并行（4 vCPU 已被 vitest 的 worker 吃满）；
+CI 缓存 tsbuildinfo（CI 恒为完整模式，且不再手写 `actions/cache`）；`isolate: false`、happy-dom、tsgo
+（风险或新依赖，见 `.research/ci-frontend-parallel.md`）。
 
 ### 按包选择 Go 测试（第三步，2026-12-17）
 

@@ -62,8 +62,10 @@ is none.
 
 ### Parallel, logs and the summary
 
-Checks run `-j N` at a time (default 3, or `CI_JOBS`); each one's output goes to
-its own log under `$TMPDIR/tingly-box-ci.*/<name>.log`. Before they start, `run`
+Checks run `-j N` at a time (default 3, or `CI_JOBS`), the longest first (by the
+time each took last run in this mode, kept in `CI_CACHE_DIR/durations/`; checks
+with no recorded time go first); each one's output goes to its own log under
+`$TMPDIR/tingly-box-ci.*/<name>.log`. Before they start, `run`
 sets up what they share once (the Go workspace and the frontend install), so
 parallel checks never install or fetch at the same time. A failed check's log
 (its last 200 lines) is printed when it ends. `--dry-run` runs one check at a
@@ -127,7 +129,7 @@ workflow installs what the check needs.
 | `run` | Entry: `list`, `changed [BASE]`, `all`, or check names |
 | `checks/<name>.sh` | One check. Line 2 is its summary; `# CI:` names the workflow job that runs it; `# paths:` the globs `run changed` matches (`*` crosses `/`, `!glob` excludes, a later glob takes a file back in); optional `# covered-by:` |
 | `setup/frontend.sh` | `pnpm install --frozen-lockfile` + `pnpm gen:api`; the `setup-frontend` action runs it in CI, the frontend checks run it locally when `frontend/node_modules` is missing |
-| `lib.sh` | Shared helpers: `x`/`xin` (print, then run unless `--dry-run`), `die`, `skip`, `note`, `quick` and the quick-mode flags (`go_short`, `vitest_scope`, `tsc_flags`), `go_workspace`, `isolate_home`, `frontend_ready`, `tool` |
+| `lib.sh` | Shared helpers: `x`/`xin` (print, then run unless `--dry-run`), `die`, `skip`, `note`, `quick` and the quick-mode flags (`go_short`, `vitest_scope`, `tsc_flags`), `workers_flag` / `worker_budget`, `vitest_shard` / `first_shard`, `go_workspace`, `isolate_home`, `frontend_ready`, `tool`. `checks/ci-lib.sh` tests the runner and these helpers |
 
 ## Environment
 
@@ -138,7 +140,8 @@ workflow installs what the check needs.
 | `CI_MODE=full` | Same as `--full`; quick is the local default, CI is always full |
 | `CI_JOBS=N` | How many checks `run` runs at a time (default 3; `-j N` wins) |
 | `CI_BASE` | The ref quick mode compares with (default `origin/main`) |
-| `CI_WORKERS=N` | vitest `--maxWorkers`. Default 4 locally (a full run flakes on a busy machine), the tool's own default in CI |
+| `CI_WORKERS=N` | vitest `--maxWorkers`, exactly. Locally the default follows the host: half the cores the 1-minute load leaves free, split between the test checks `run` runs side by side, within 2..8 (noted in the summary). The tool's own default in CI |
+| `CI_SHARD=K/N` | `frontend-test` / `frontend-projects`: run shard K of N of the vitest files (`--shard`); `frontend-projects` runs its typecheck and build in shard 1 only. `verify-frontend.yml` runs 2 shards of each as separate jobs |
 | `CI_CACHE_DIR` | CI state only: downloaded tools, pinned `libs/*` copies, generated go.work and TypeScript build info. Default `${XDG_CACHE_HOME:-~/.cache}/tingly-box-ci` |
 | `GOCACHE`, `GOMODCACHE`, `pnpm_config_store_dir` | Set these independently to override the Go build cache, Go module cache or pnpm store. Otherwise the tools use the host's settings, even when `CI_CACHE_DIR` is set. |
 | `SANDBOX_CONFORMANCE=0` | `go-sandbox`: ok with a warning, instead of skipped, when the bubblewrap conformance suite skips |
@@ -155,8 +158,9 @@ workflow installs what the check needs.
 - **`~/.tingly-box`**: the Go test checks, `catalog-check` and `openapi-diff`
   run with `HOME` set to a scratch dir (Go's caches and env file are kept), so
   nothing boots against your real data.
-- **Busy machine**: vitest runs with 4 workers locally. Under `-j`, `frontend-test`
-  and `frontend-projects` can run side by side; if tests time out, use `-j 1` or
+- **Busy machine**: the vitest worker count follows the free cores (2 on a
+  saturated host, up to 8 on an idle one), shared when `frontend-test` and
+  `frontend-projects` run side by side. If tests still time out, use `-j 1` or
   `CI_WORKERS=2`.
 - **Symlinked `frontend/node_modules`**: warned about (vitest fails with
   “Denied ID”); run `script/ci/setup/frontend.sh` to install in the tree.
