@@ -105,7 +105,7 @@ func changeOf(threadID string, before db.ThreadLink, after *db.ThreadLink) *PRCh
 // NotifyPRConflicts on and was not told about the same PR within
 // conflictWakeGap. Otherwise the conflict is the card's (thread-events.md §11).
 // A told change stamps the record. The caller holds l.transitions.
-func (l *Links) capConflicts(ch *PRChange) {
+func (l *Service) capConflicts(ch *PRChange) {
 	if ch == nil || ch.Kind != EventPRConflicts {
 		return
 	}
@@ -128,7 +128,7 @@ func (l *Links) capConflicts(ch *PRChange) {
 
 // notifiesConflicts reports whether the project of a thread wakes its
 // coordinator about conflicts.
-func (l *Links) notifiesConflicts(threadID string) bool {
+func (l *Service) notifiesConflicts(threadID string) bool {
 	t, err := l.store.GetThread(threadID)
 	if err != nil {
 		return false
@@ -138,7 +138,7 @@ func (l *Links) notifiesConflicts(threadID string) bool {
 }
 
 // deliver hands changes to whoever tells the coordinator; nils are skipped.
-func (l *Links) deliver(changes ...*PRChange) {
+func (l *Service) deliver(changes ...*PRChange) {
 	var out []PRChange
 	for _, c := range changes {
 		if c != nil {

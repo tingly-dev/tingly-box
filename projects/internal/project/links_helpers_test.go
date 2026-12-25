@@ -265,7 +265,7 @@ func (g *fakeGitHub) set(n int, mod func(*github.Item)) {
 type linksFixture struct {
 	*toolsFixture
 	gh     *fakeGitHub
-	links  *links.Links
+	links  *links.Service
 	clock  *time.Time
 	remote string
 	repo   string

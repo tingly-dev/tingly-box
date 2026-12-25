@@ -71,7 +71,7 @@ func isByUser(ctx context.Context) bool { v, _ := ctx.Value(userActsKey{}).(bool
 // puts it to the user on a. A call that is never automatic is always put to
 // the user, and "allow for this thread" then remembers only its exact target
 // (a.Key as the caller set it); any other remembers its groups.
-func (l *Links) gate(ctx context.Context, t *db.Thread, g gateCall, a Approval) error {
+func (l *Service) gate(ctx context.Context, t *db.Thread, g gateCall, a Approval) error {
 	if isByUser(ctx) {
 		return nil
 	}
@@ -112,7 +112,7 @@ func (l *Links) gate(ctx context.Context, t *db.Thread, g gateCall, a Approval) 
 // authorize puts a to the user and returns nil only when they allow it. A
 // refusal is an error the model reads as the user's decision, not a failure to
 // retry; nothing has been changed when it returns one.
-func (l *Links) authorize(ctx context.Context, t *db.Thread, a Approval) error {
+func (l *Service) authorize(ctx context.Context, t *db.Thread, a Approval) error {
 	if l.Approve == nil {
 		return errors.New("this needs the user's approval, and there is no way to ask for it here: " + a.Reason)
 	}

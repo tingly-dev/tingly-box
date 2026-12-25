@@ -125,7 +125,7 @@ type Threads struct {
 
 	// links opens a thread's merge request; it is read when needed because the
 	// service may swap its GitHub.
-	links  func() *links.Links
+	links  func() *links.Service
 	store  *db.Store
 	layout Layout
 	hub    *Hub
@@ -2253,7 +2253,7 @@ type MergeSpec struct {
 // ErrBadMergeMethod is a merge asked for with a method that is neither of the two.
 var ErrBadMergeMethod = errors.New(`method must be "squash" or "merge_request"`)
 
-// Merge merges a thread's branch on GitHub the way spec says (Links.Merge does
+// Merge merges a thread's branch on GitHub the way spec says (links.Service.Merge does
 // the GitHub side; the thread's merge tool calls the same). A squash records
 // the branch merged; a merge request leaves it as it is: the branch is not
 // merged until the PR is. Neither closes the thread: whether anything is left
@@ -2282,7 +2282,7 @@ func (m *Threads) Merge(ctx context.Context, threadID string, spec MergeSpec) (*
 		}
 		return m.markMerged(threadID, fmt.Sprintf("PR #%d was already squash-merged into %s: %s", k.Number, t.BaseBranch, k.URL))
 	}
-	var l *links.Links
+	var l *links.Service
 	if m.links != nil {
 		l = m.links()
 	}
@@ -2859,7 +2859,7 @@ func (p *threadPrompter) OnApproval(ctx context.Context, req agentboot.ApprovalR
 // approval prompt anyway (a permission mode or a profile rule the settings
 // file does not outrank): the tools are allowed as grantBuiltinTools says. The
 // ones that write to GitHub ask on their own card when the project says so
-// (Links.gate), so answering here never skips the user.
+// (links.Service.gate), so answering here never skips the user.
 func (m *Threads) builtinToolAllowed(threadID, tool string) bool {
 	if !strings.HasPrefix(tool, builtinToolsRule+"__") {
 		return false

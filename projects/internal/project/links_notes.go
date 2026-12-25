@@ -68,8 +68,8 @@ func linksDetail(ls []db.ThreadLink, now time.Time) string {
 
 // newLinks is NewLinks with the approvals naming the tools by their Projects
 // MCP rule (githubToolRule).
-func newLinks(store *db.Store, gh github.Client, changed func(threadID string)) *links.Links {
-	l := links.NewLinks(store, gh, changed)
+func newLinks(store *db.Store, gh github.Client, changed func(threadID string)) *links.Service {
+	l := links.New(store, gh, changed)
 	l.ToolRule = githubToolRule
 	return l
 }

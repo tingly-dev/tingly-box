@@ -89,7 +89,7 @@ func prOf(t *db.Thread, number int) (db.ThreadLink, error) {
 	return db.ThreadLink{}, fmt.Errorf("#%d is not one of this thread's PRs", number)
 }
 
-func (m *Threads) linksOrNil() *links.Links {
+func (m *Threads) linksOrNil() *links.Service {
 	if m.links == nil {
 		return nil
 	}
@@ -99,7 +99,7 @@ func (m *Threads) linksOrNil() *links.Links {
 // prDiffSource finds one of a thread's open PRs and where its diff is read:
 // the checkout when it holds both branches (dir), else GitHub when that read
 // is switched on (links), else errNoLocalRefs.
-func (m *Threads) prDiffSource(ctx context.Context, threadID string, number int) (t *db.Thread, k db.ThreadLink, links *links.Links, err error) {
+func (m *Threads) prDiffSource(ctx context.Context, threadID string, number int) (t *db.Thread, k db.ThreadLink, links *links.Service, err error) {
 	if t, err = m.store.GetThread(threadID); err != nil {
 		return nil, k, nil, err
 	}

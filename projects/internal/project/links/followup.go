@@ -34,14 +34,14 @@ func unsettled(k *db.ThreadLink) bool {
 // push) takes the mark off the card without anyone polling. One reading per
 // FollowUpsDue is a copy of the pending follow-up readings: when each
 // thread's is due.
-func (l *Links) FollowUpsDue() map[string]time.Time {
+func (l *Service) FollowUpsDue() map[string]time.Time {
 	l.followMu.Lock()
 	defer l.followMu.Unlock()
 	return maps.Clone(l.followDue)
 }
 
 // thread is pending at a time; calls before it is due join it. Run makes it.
-func (l *Links) FollowUp(threadID string) {
+func (l *Service) FollowUp(threadID string) {
 	l.followMu.Lock()
 	defer l.followMu.Unlock()
 	if _, ok := l.followDue[threadID]; !ok {
@@ -51,7 +51,7 @@ func (l *Links) FollowUp(threadID string) {
 
 // AfterTurn follows a thread's turn with a reading when it has a PR the card
 // may show wrong; a thread without one costs nothing.
-func (l *Links) AfterTurn(threadID string) {
+func (l *Service) AfterTurn(threadID string) {
 	links, err := l.store.ThreadLinks(threadID)
 	if err != nil {
 		return
@@ -66,7 +66,7 @@ func (l *Links) AfterTurn(threadID string) {
 
 // FollowUps makes the readings that are due: each thread's unsettled PRs,
 // one request each, skipped while GitHub's request budget is low.
-func (l *Links) FollowUps(ctx context.Context) {
+func (l *Service) FollowUps(ctx context.Context) {
 	now := l.Now()
 	var due []string
 	l.followMu.Lock()

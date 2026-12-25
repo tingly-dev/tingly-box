@@ -194,7 +194,7 @@ func TestGetThreadShowsLinksToTheCoordinator(t *testing.T) {
 }
 
 // No Projects tool asks through a permission rule: the GitHub tools ask on
-// their own card from the project's settings (Links.gate). Only the native
+// their own card from the project's settings (links.Service.gate). Only the native
 // SendMessage asks, which the approval prompt answers (native_channel.go).
 func TestBuiltinToolPermissionRules(t *testing.T) {
 	m := &Threads{layout: Layout{Root: t.TempDir()}, engine: renderEngine()}

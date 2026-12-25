@@ -18,12 +18,12 @@ import (
 // written per tool name. .design/github-tools.md has the rules; the rules for
 // the writing ones are written by grantGitHubTools.
 // Whether a call of the tools that write to GitHub needs the user is decided by
-// the tool itself, from the project's GitHub settings (GitHubGroups, Links.gate).
+// the tool itself, from the project's GitHub settings (links.GitHubGroups, links.Service.gate).
 
 // followed has every GitHub call of a thread followed by a reading of its
-// unsettled PRs (Links.followUp): a call may have pushed, or may come after a
+// unsettled PRs (links.Service.FollowUp): a call may have pushed, or may come after a
 // push, and the card's conflict mark should follow GitHub without a poller.
-func followed[T any](l *links.Links, fn func(ctx context.Context, t *db.Thread, in T) (string, error)) func(context.Context, *db.Thread, T) (string, error) {
+func followed[T any](l *links.Service, fn func(ctx context.Context, t *db.Thread, in T) (string, error)) func(context.Context, *db.Thread, T) (string, error) {
 	return func(ctx context.Context, t *db.Thread, in T) (string, error) {
 		out, err := fn(ctx, t, in)
 		l.FollowUp(t.ID)

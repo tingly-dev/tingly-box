@@ -220,7 +220,7 @@ func mergeFixtureWith(t *testing.T, script func(turn *enginetest.Turn) error) (*
 	gh := newFakeGitHub()
 	gh.gitURL = remote
 	l := newLinks(f.store, gh, f.threads.republish)
-	f.threads.links = func() *links.Links { return l }
+	f.threads.links = func() *links.Service { return l }
 	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Title: "Add feature", Task: "add feature.txt"})
 	require.NoError(t, err)
 	f.report(t)

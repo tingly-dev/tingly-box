@@ -73,7 +73,7 @@ func githubToolRule(tool string) string { return builtinToolsRule + "__" + tool 
 //
 // Whether a GitHub tool's call needs the user is not a rule: the tool decides
 // it from the project's GitHub settings and asks on its own card
-// (Links.gate), which can name what the call does and holds in every
+// (links.Service.gate), which can name what the call does and holds in every
 // permission mode. A rule on the tool's name would only add a second card.
 // Nothing here touches the Bash rules: `gh pr create`, `gh pr merge` and
 // `gh issue create` stay on the ask list of autoGitRules.

@@ -99,7 +99,7 @@
 ### 4.1 一条路径
 
 ```
-GitHub ──Links.Sweep / Links.Merge（工具合并）──▶ 比较新旧记录
+GitHub ──links.Service.Sweep / links.Service.Merge（工具合并）──▶ 比较新旧记录
                                                   │ 只有 E1、E2、E3 的“转变”才算事件
                                                   ▼
                                        factsOf(thread, change)   发出时读事实，不下结论
@@ -170,7 +170,7 @@ Thread now: status=ready running=no
 - **只发转变**：
   - merged、closed 是终态，每个 PR 只会读到一次；
   - conflicts 只在“进入”时发：从别的值变成 `conflicts` 才算，之后一直是 `conflicts` 不再发；离开后再进入，才再发一次。
-- **工具合并不重复**：线程用 `merge` 工具合并时，`Links.Merge` 直接把记录写成 merged，事件从那里发出；Sweep 之后不会再读到这条记录。
+- **工具合并不重复**：线程用 `merge` 工具合并时，`links.Service.Merge` 直接把记录写成 merged，事件从那里发出；Sweep 之后不会再读到这条记录。
 - **按项目合并**：一次 Sweep 里同一项目的事件合成一条输入（“2 PRs merged, 1 has conflicts: …”），只唤醒协调者一次。含 E3 的那条整体带 `needs_user`。
 - **频率上限**：Sweep 本身每分钟最多读 20 条；GitHub 额度不足时暂停（已有）。conflicts 来回变化时，同一个 PR 30 分钟内最多一次。
 
@@ -207,7 +207,7 @@ Thread now: status=ready running=no
 
 | PR | 内容 | 测试 |
 |---|---|---|
-| 1 | 告知类 E1、E2：`applyReading` 和 `Links.Merge` 检测 merged / closed 的转变 → 线程系统事件（含 `factsOf`）+ 协调者输入 `source=github`（按项目合并）；resolved / 归档线程、暂停项目只记录；协调者提示词里告知类的部分 | 假 GitHub 改状态 → Sweep → 断言线程事件、协调者输入（`coordtest` 脚本化协调者）；一个 PR 只唤醒一次；同一 Sweep 两个 PR 只唤醒一次；resolved 线程不唤醒；工具合并与 Sweep 不重复；harness 不变量：`github` 事件不改变线程状态 |
+| 1 | 告知类 E1、E2：`applyReading` 和 `links.Service.Merge` 检测 merged / closed 的转变 → 线程系统事件（含 `factsOf`）+ 协调者输入 `source=github`（按项目合并）；resolved / 归档线程、暂停项目只记录；协调者提示词里告知类的部分 | 假 GitHub 改状态 → Sweep → 断言线程事件、协调者输入（`coordtest` 脚本化协调者）；一个 PR 只唤醒一次；同一 Sweep 两个 PR 只唤醒一次；resolved 线程不唤醒；工具合并与 Sweep 不重复；harness 不变量：`github` 事件不改变线程状态 |
 | 2 | 需要用户交互的 E3：`conflicts` 的进入 / 离开检测、30 分钟上限、`needs_user` 信封、提示词“必须 request_decision”、本轮既没发卡也没回复时回退到 IM 折叠行、协调者离线时的 IM 折叠行 | 进入发一次、保持不发、离开只记录、再进入再发；协调者发了决策卡；协调者 `no_update` 时 IM 收到兜底；协调者离线时 IM 收到一行 |
 
 两个 PR 都基于 #2733（依赖 `markMerged` 和“合并不关闭”），堆叠在它上面；不改前端（线程事件和决策卡已有显示）。
@@ -226,9 +226,9 @@ Thread now: status=ready running=no
 
 ## 8 第 1 步：已实现什么（E1、E2）
 
-代码：`internal/project/links_events.go`（检测、事实、协调者输入）；接线在 `links.go`、`coordinator.go`、`service.go`。
+代码：`internal/project/links/events.go`（检测）、`internal/project/links_events.go`（事实、协调者输入）；接线在 `internal/project/links/links.go`、`coordinator.go`、`service.go`。
 
-- **检测**：`Links.applyReading` 在读取前从库里取记录的旧状态（不信调用者手里的副本），在同一把锁里写新状态；线程**自己开的** PR（`role=opened`）从 open 变成 merged / closed 才算（`prTransition`）。Sweep、手动刷新（含项目刷新）、`view` 都走这里。`Links.Merge`（`merge` 工具）在写入 merged 记录时用同一函数；之后的 Sweep / 刷新读到的旧状态已是 merged，不再触发。
+- **检测**：`Links.applyReading` 在读取前从库里取记录的旧状态（不信调用者手里的副本），在同一把锁里写新状态；线程**自己开的** PR（`role=opened`）从 open 变成 merged / closed 才算（`prTransition`）。Sweep、手动刷新（含项目刷新）、`view` 都走这里。`links.Service.Merge`（`merge` 工具）在写入 merged 记录时用同一函数；之后的 Sweep / 刷新读到的旧状态已是 merged，不再触发。
 - **事实**（`factsOf`）：线程状态、是否有一轮在跑、PR 分支上 origin 没有的提交数（`refs/remotes/origin/<head>..<head>`，读不出来就省略）、线程其他开着的 PR 及其 base、`Uncommitted`（线程行里最近一轮的值）。线程里记一行 `EvSystem`，例如 `PR #11 was merged into main. Since then: 0 new commits · PR #12 still open (base tp/work) · no uncommitted changes.`；负载里带 `github`（kind）、`item`、发出时的 `status` 和 `resolved`，供 harness 不变量使用。
 - **唤醒**：报告类型 `github`（`Report.Events`）经 `Coordinator.onReport` 保存为协调者输入，同一个 Sweep 内同一项目的事件合成一条输入；`merge` 工具一次调用一条。渲染时每个事件一个 `<event trust="relay" source="github" kind="pr_merged|pr_closed" thread id item at>`，正文是带标题的一句话加 `Thread now: status=… commits_after_merge=…（closed 为 unpushed_commits）open_prs=#12(base=tp/work) uncommitted=no running=no`；标题是 GitHub 的文字，按 relay 转义。check-in 和 `no_update` 与其他线程报告相同。
 - **只记录**：线程已 resolved / 归档（线程里记，不进协调者）；项目暂停 / 归档（`onReport` 的离线分支，只写对话，不唤醒）；Merge 对话框合并（`MergeInput.Silent`，线程里已有 `markMerged` 的说明）。

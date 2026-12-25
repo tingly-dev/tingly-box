@@ -23,7 +23,7 @@ type prFilesEntry struct {
 }
 
 // PRFiles lists a PR's files from GitHub, kept for prFilesCacheFor.
-func (l *Links) PRFiles(ctx context.Context, t *db.Thread, number int) ([]github.File, error) {
+func (l *Service) PRFiles(ctx context.Context, t *db.Thread, number int) ([]github.File, error) {
 	lc, err := l.resolve(ctx, t)
 	if err != nil {
 		return nil, err
