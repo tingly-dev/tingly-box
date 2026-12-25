@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import { api } from '@/services/api.ts';
-import AccessControl from '@/pages/system/AccessControl';
+import AccessControl from './AccessControl';
 
 vi.mock('@/services/api.ts', () => ({
     api: { getUserAuthTokenInfo: vi.fn(), getToken: vi.fn(), getMCPToken: vi.fn(), resetModelToken: vi.fn(), resetMCPToken: vi.fn(), resetUserToken: vi.fn() },
