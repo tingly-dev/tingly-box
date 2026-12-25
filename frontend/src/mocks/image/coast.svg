@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="640" height="720" viewBox="0 0 640 720">
+  <!-- 海岸 · 夕照 -->
+  <rect width="640" height="720" fill="#FCEDCF"/>
+  <circle cx="320" cy="273" r="160" fill="#F56640"/>
+  <g fill="#FCEDCF">
+    <rect x="80" y="302" width="210" height="6"/>
+    <rect x="410" y="276" width="130" height="5"/>
+    <rect x="220" y="316" width="128" height="3"/>
+  </g>
+  <!-- 远山与海面 -->
+  <path fill="#74B4A9"
+    d="M0 204 Q94 220 200 319 T460 350 L640 255
+       V530 H0Z"/>
+  <path fill="#258587"
+    d="M640 232 Q540 247 465 342 T180 414
+       L0 388 V720 H640Z"/>
+  <path fill="#113D52"
+    d="M0 270 Q70 263 130 365 T340 447 H0Z"/>
+  <path fill="#FBD7A1"
+    d="M80 448 H535 L337 462 L435 468 L191 489
+       L338 469 L267 463 L405 456Z"/>
+  <!-- 白帆 -->
+  <path fill="#FFF6DB"
+    d="M395 490 L395 350 L320 490Z
+       M405 490 L405 382 Q449 439 445 490Z"/>
+  <path fill="#102C43" d="M313 500 H460 L434 519 H337Z"/>
+  <path fill="#115968"
+    d="M0 470 Q150 562 375 551 T640 488 V720 H0Z"/>
+  <path fill="#102C43"
+    d="M0 529 Q264 702 640 514 V720 H0Z"/>
+  <g fill="none" stroke="#102C43" stroke-width="5">
+    <path d="M341 178 q20 0 29 16 q6 -19 28 -24"/>
+    <path d="M399 151 q12 0 19 12 q5 -13 18 -15"/>
+  </g>
+  <text x="320" y="665" text-anchor="middle"
+    font-family="serif" font-size="29" letter-spacing="12"
+    fill="#FCEDCF">S E T O</text>
+</svg>
