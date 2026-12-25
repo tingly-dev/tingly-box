@@ -1,8 +1,8 @@
-import CardGrid from '@/components/CardGrid';
+import CardGrid from '@tingly/ui/components/CardGrid';
 import { parseExperimentalFeature, sanitizeFeatureReturnPath } from '@/routes/ExperimentalFeatureGate';
 import GlobalExperimentalFeatures from './GlobalExperimentalFeatures';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
-import UnifiedCard from '@/components/UnifiedCard';
+import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import { Stack, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useSearchParams } from 'react-router-dom';

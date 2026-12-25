@@ -18,7 +18,7 @@ import {
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
-import UnifiedCard from '@/components/UnifiedCard';
+import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import { CopyIconButton } from '@tingly/ui/components/CopyIconButton';
 import { Add, Close, DeleteOutline, Download, Edit } from '@/components/icons';
 import { api } from '@/services/api';

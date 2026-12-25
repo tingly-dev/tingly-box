@@ -2,7 +2,7 @@
  * Global notification store — a framework-agnostic singleton that any code
  * (components, hooks, contexts, plain modules) can push notifications into.
  *
- * Rendering is handled by NotificationProvider (see components/NotificationProvider.tsx),
+ * Rendering is handled by NotificationProvider (see components/feedback/NotificationProvider.tsx),
  * which subscribes to this store and renders a stacked, antd-style toast list.
  */
 

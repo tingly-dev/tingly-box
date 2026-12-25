@@ -24,7 +24,7 @@ import { tableFrameSx } from '@tingly/ui/theme/table';
 import { SectionTitle } from './SectionTitle';
 import { SecretValueModal } from './SecretValueModal';
 import { TokenResetSuccessAlert } from './TokenResetSuccessAlert';
-import { useRowOverflowMenu } from '@/hooks/useRowOverflowMenu';
+import { useRowOverflowMenu } from '@tingly/ui/hooks/useRowOverflowMenu';
 import { useNotify } from '@/hooks/useNotify';
 import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/services/api';

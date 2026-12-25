@@ -4,7 +4,7 @@ import BotConfigDialog from './BotConfigDialog';
 import EmptyState from '@tingly/ui/components/EmptyState';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
 import CollapsibleGuide from './CollapsibleGuide';
-import UnifiedCard from '@/components/UnifiedCard';
+import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import { useBotList } from './useBotList';
 import { useBotToggle } from './useBotToggle';
 import { useNotify } from '@/hooks/useNotify';

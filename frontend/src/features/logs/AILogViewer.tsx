@@ -28,7 +28,7 @@ import { formatLatency } from '@/features/probe/runProbe';
 import RequestJourney, { type TraceDetail } from './RequestJourney';
 import { holdNew, reconcile, sameRow } from './logHold';
 import { useAutoRefresh } from '@/hooks/useAutoRefresh';
-import { useTableSort } from '@/hooks/useTableSort';
+import { useTableSort } from '@tingly/ui/hooks/useTableSort';
 import { formatLogTime } from '@/utils/datetime';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
@@ -236,7 +236,7 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario, active
     const latestRef = useRef<ModelRequestSummary[]>([]);
     const expandedIdRef = useRef<string | null>(null);
     // Sorting is client-side only — never triggers a refetch.
-    const { sortField, sortOrder, handleSort } = useTableSort<SortField>('time');
+    const { sortField, sortOrder, handleSort } = useTableSort<SortField>('time', ['time']);
 
     const isReading = () => expandedIdRef.current != null || (tableContainerRef.current?.scrollTop ?? 0) > HOLD_SCROLL_PX;
 

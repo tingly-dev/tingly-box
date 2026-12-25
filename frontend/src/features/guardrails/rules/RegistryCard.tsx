@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Alert, Box, Button, Chip, List, ListItem, Stack, Typography } from '@mui/material';
 import { ArticleOutlined, Refresh } from '@/components/icons';
-import UnifiedCard from '@/components/UnifiedCard';
+import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import type { GuardrailsPolicy, RegistryPolicyEntry } from './types';
 import { radius } from '@tingly/ui/theme/radius';
 

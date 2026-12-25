@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Box, Button, Chip, Tooltip } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import ConfigRow from '@/components/ConfigRow';
+import ConfigRow from '@tingly/ui/components/ConfigRow';
 import { api } from '@/services/api';
 import { notify } from '@/utils/notify';
 
