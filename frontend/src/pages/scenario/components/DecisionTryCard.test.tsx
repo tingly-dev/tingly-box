@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Rule } from '@/components/RoutingGraphTypes';
+import type { Rule } from '@/features/routing/RoutingGraphTypes';
 import { runProbe } from '@/features/probe/runProbe';
 import DecisionTryCard from './DecisionTryCard';
 

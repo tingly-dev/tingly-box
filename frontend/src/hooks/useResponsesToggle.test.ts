@@ -4,7 +4,7 @@ import type {Mock} from 'vitest';
 import {useResponsesToggle} from './useResponsesToggle';
 import {runProbe} from '@/features/probe/runProbe';
 import {notify} from '@/utils/notify';
-import type {ConfigProvider, ConfigRecord} from '@/components/RoutingGraphTypes';
+import type {ConfigProvider, ConfigRecord} from '@/features/routing/RoutingGraphTypes';
 
 vi.mock('@/features/probe/runProbe');
 vi.mock('@/utils/notify', () => ({

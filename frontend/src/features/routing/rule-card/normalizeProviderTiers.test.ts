@@ -1,5 +1,5 @@
 import { normalizeConfigRecordTiers, normalizeProviderTiers } from './utils';
-import type { ConfigRecord } from '@/components/RoutingGraphTypes';
+import type { ConfigRecord } from '@/features/routing/RoutingGraphTypes';
 
 describe('normalizeProviderTiers', () => {
     it('compacts gaps while preserving relative order', () => {

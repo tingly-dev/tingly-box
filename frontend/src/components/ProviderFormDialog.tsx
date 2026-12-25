@@ -18,8 +18,8 @@ import VerificationResultPanel from '@/components/provider-form-dialog/Verificat
 import {type VerificationResult, runProviderProbe, beginProbeRun, type ProbeRun} from '@/components/provider-form-dialog/probe';
 import {PlayerStop} from '@/components/icons';
 import ProviderIcon from '@/components/ProviderIcon';
-import AccountLimitsSection from '@/components/limits/AccountLimitsSection';
-import type {Limits} from '@/components/limits/LimitsEditor';
+import AccountLimitsSection from '@/features/routing/limits/AccountLimitsSection';
+import type {Limits} from '@/features/routing/limits/LimitsEditor';
 import {isHttpUrl} from '@/components/provider-form-dialog/validation';
 import ProviderExportButton from '@/components/ProviderExportButton';
 import ProviderFormLayout, {ProviderIdentityFields, ProviderFormSection} from '@/components/provider-form-dialog/ProviderFormLayout';

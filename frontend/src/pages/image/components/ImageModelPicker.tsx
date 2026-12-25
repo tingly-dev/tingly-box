@@ -11,7 +11,7 @@ import {
     Typography,
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import type { Rule } from '@/components/RoutingGraphTypes';
+import type { Rule } from '@/features/routing/RoutingGraphTypes';
 import ModelSelectDialog, { type ProviderSelectTabOption } from '@/features/model-select/ModelSelectDialog';
 import { Add } from '@/components/icons';
 import { api } from '@/services/api';

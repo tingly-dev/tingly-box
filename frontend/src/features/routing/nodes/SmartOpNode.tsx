@@ -13,8 +13,8 @@ import {
 import NodeTooltip from './NodeTooltip.tsx';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { SmartRouting, SmartOp } from '../RoutingGraphTypes.ts';
-import { formatTimeRange } from '../rule-card/timeRange.ts';
+import type { SmartRouting, SmartOp } from '@/features/routing/RoutingGraphTypes.ts';
+import { formatTimeRange } from '@/features/routing/rule-card/timeRange.ts';
 import {
     NODE_LAYER_STYLES,
     StyledSmartNodePrimary,

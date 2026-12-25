@@ -10,8 +10,8 @@ import {
     graphNodeHoverStyles,
     MODEL_NODE_STYLES,
     NODE_LAYER_STYLES,
-} from '@/components/nodes/styles';
-import type { FlagSpec, RuleFlags, VisionProxyServiceRef } from '@/components/RoutingGraphTypes';
+} from '@/features/routing/nodes/styles';
+import type { FlagSpec, RuleFlags, VisionProxyServiceRef } from '@/features/routing/RoutingGraphTypes';
 import { getFlagValue, headersValue, isFlagActive, localizeFlagSpec } from './flagHelpers';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';

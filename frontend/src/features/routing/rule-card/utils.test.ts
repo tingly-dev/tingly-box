@@ -1,4 +1,4 @@
-import type { ConfigProvider } from '@/components/RoutingGraphTypes';
+import type { ConfigProvider } from '@/features/routing/RoutingGraphTypes';
 import { normalizeProviderTiers } from './utils';
 
 function provider(uuid: string, tier?: number): ConfigProvider {

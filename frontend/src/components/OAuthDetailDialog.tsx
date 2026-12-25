@@ -12,8 +12,8 @@ import {api} from '@/services/api';
 import ProviderFormLayout, {ProviderIdentityFields, ProviderFormSection} from './provider-form-dialog/ProviderFormLayout';
 import ProtocolSlot from './provider-form-dialog/ProtocolSlot';
 import ProxyUrlField from './provider-form-dialog/ProxyUrlField';
-import AccountLimitsSection from './limits/AccountLimitsSection';
-import type {Limits} from './limits/LimitsEditor';
+import AccountLimitsSection from '@/features/routing/limits/AccountLimitsSection';
+import type {Limits} from '@/features/routing/limits/LimitsEditor';
 import {isHttpUrl} from './provider-form-dialog/validation';
 import {fontMono} from '@tingly/ui/theme/fonts';
 

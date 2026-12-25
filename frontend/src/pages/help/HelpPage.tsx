@@ -6,8 +6,8 @@ import { PageLayout } from '@tingly/ui/components/PageLayout';
 import { CollapsibleCard } from '@/components/CollapsibleCard.tsx';
 import { ShortcutCard, shouldShowShortcutCard } from '@/pages/help/ShortcutCard.tsx';
 import { ProvidersCard } from '@/pages/help/ProvidersCard.tsx';
-import { EntryGuideDialog } from '@/components/tier/EntryGuideDialog';
-import { TierGuideDialog } from '@/components/tier/TierGuideDialog';
+import { EntryGuideDialog } from '@/features/routing/tier/EntryGuideDialog';
+import { TierGuideDialog } from '@/features/routing/tier/TierGuideDialog';
 import TeamGuideDialog from '@/components/TeamGuideDialog';
 import { FEEDBACK_URL } from '@/layout/links';
 

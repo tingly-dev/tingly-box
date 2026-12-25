@@ -2,7 +2,7 @@ import { Box, Button, Popover, Typography } from '@mui/material';
 import { Extension as ExtensionIcon } from '@/components/icons';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type { FlagSpec, RuleFlags } from '@/components/RoutingGraphTypes';
+import type { FlagSpec, RuleFlags } from '@/features/routing/RoutingGraphTypes';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { RulePluginsList } from './RulePluginsCard';
 

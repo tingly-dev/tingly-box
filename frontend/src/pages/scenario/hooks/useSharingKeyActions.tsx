@@ -21,8 +21,8 @@ import { actionable, keyRef } from '@/utils/sharingKey';
 import type { Team } from '@/types/team';
 import TeamKeyScopeAlert from '@/components/TeamKeyScopeAlert';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
-import PolicyLimitsDialog from '@/components/limits/PolicyLimitsDialog';
-import { keyLimitStore } from '@/components/limits/usePolicyDraft';
+import PolicyLimitsDialog from '@/features/routing/limits/PolicyLimitsDialog';
+import { keyLimitStore } from '@/features/routing/limits/usePolicyDraft';
 import { teamHost } from '@/utils/team';
 
 export type SharingKeyTableActions = Pick<

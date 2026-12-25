@@ -10,7 +10,7 @@ import PageHeader from '@tingly/ui/components/PageHeader';
 import { ScenarioLogDialog } from '@/features/logs';
 import { AgentStatusRow, AgentLogButton } from '@/pages/scenario/components/AgentStatusRow';
 import AgentAccessSection, { useAccessExpanded } from '@/pages/scenario/components/AgentAccessSection';
-import PluginFeatures from '@/components/PluginFeatures';
+import PluginFeatures from '@/features/routing/PluginFeatures';
 import { useAgentObservation } from '@/pages/scenario/hooks/useAgentObservation';
 import ScenarioPageSkeleton from '@/pages/scenario/components/ScenarioPageSkeleton';
 import TemplatePage from '@/pages/scenario/components/TemplatePage.tsx';

@@ -20,12 +20,12 @@ import {
     Extension as ExtensionIcon,
 } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
-import { isWildcardModelName } from '@/components/rule-card/utils';
+import { isWildcardModelName } from './rule-card/utils';
 import { notify } from '@/utils/notify';
 import { writeToClipboard } from '@tingly/ui/utils/clipboard';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import type {OpenAIEndpointSelection} from '@/hooks/useResponsesToggle';
-import {LimitsChip, type LimitField} from '@/components/rule-card/LimitsChip';
+import {LimitsChip, type LimitField} from './rule-card/LimitsChip';
 import { radius } from '@tingly/ui/theme/radius';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 

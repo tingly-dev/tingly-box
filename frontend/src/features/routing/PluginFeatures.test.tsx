@@ -10,7 +10,7 @@ const getProviders = vi.hoisted(() => vi.fn());
 const getWebToolSetup = vi.hoisted(() => vi.fn());
 const updateWebToolSetup = vi.hoisted(() => vi.fn());
 
-vi.mock('../services/api', () => ({
+vi.mock('@/services/api', () => ({
     api: { getScenarioStringFlag, getScenarioFlags, setScenarioStringFlag, getScenarioConfig, getProviders, getWebToolSetup, updateWebToolSetup },
 }));
 // The MCP profile list comes from the shared store; the sidebar loads it app-wide.

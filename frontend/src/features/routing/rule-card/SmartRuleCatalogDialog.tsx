@@ -30,7 +30,7 @@ import {
 } from '@/components/icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import type { SmartOp, SmartRouting } from '@/components/RoutingGraphTypes';
+import type { SmartOp, SmartRouting } from '@/features/routing/RoutingGraphTypes';
 import {
     DEFAULT_TIME_RANGE,
     formatTimeRange,

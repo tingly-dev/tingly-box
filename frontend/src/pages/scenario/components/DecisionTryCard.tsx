@@ -3,7 +3,7 @@ import { Alert, Box, Button, CircularProgress, LinearProgress, Stack, Tab, Tabs,
 import { PlayArrow } from '@/components/icons';
 import { toggleButtonGroupStyle } from '@/styles/toggleStyles';
 import { useTranslation } from 'react-i18next';
-import type { Rule } from '@/components/RoutingGraphTypes';
+import type { Rule } from '@/features/routing/RoutingGraphTypes';
 import type { ProbeResult } from '@/types/probe';
 import { runProbe, formatLatency } from '@/features/probe/runProbe';
 import { CollapsibleCard } from '@/components/CollapsibleCard';

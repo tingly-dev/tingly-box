@@ -11,7 +11,7 @@ import {
     exportProviderAsBase64ToClipboard,
     exportProviderAsJsonlToClipboard,
     type ExportFormat,
-} from '@/components/rule-card/utils';
+} from '@/features/routing/rule-card/utils';
 
 interface ProviderExportButtonProps {
     providerUuid: string;

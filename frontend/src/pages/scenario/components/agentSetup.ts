@@ -1,4 +1,4 @@
-import { SPOTLIGHT_ADD_MODEL_EVENT } from '@/components/nodes/ActionAddNode';
+import { SPOTLIGHT_ADD_MODEL_EVENT } from '@/features/routing/nodes/ActionAddNode';
 
 export interface AgentApplyResult {
     success: boolean;

@@ -2,7 +2,7 @@ import OAuthDetailDialog from '@/components/OAuthDetailDialog';
 import ProviderFormDialog, { type EnhancedProviderFormData } from '@/components/ProviderFormDialog';
 import { isCloudAuthType } from '@/components/cloud/cloudCredentialSchema';
 import { api } from '@/services/api';
-import { compactLimits, type Limits } from '@/components/limits/LimitsEditor';
+import { compactLimits, type Limits } from '@/features/routing/limits/LimitsEditor';
 import type { Provider } from '@/types/provider';
 import { type FormEvent, useCallback, useMemo, useState } from 'react';
 

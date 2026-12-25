@@ -2,7 +2,7 @@ import { Box, Chip, CircularProgress, Popover, Stack, ToggleButton, ToggleButton
 import { alpha, type Theme } from '@mui/material/styles';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ConfigRow } from './ConfigRow';
+import { ConfigRow } from '@/components/ConfigRow';
 import { VisionProxyControl, MCPProfileControl, MCPProfileSettingsLink, mcpChipLabel, mcpProfileMissing, MCP_PROFILE_FLAG, supportsMCPProfile } from './flags';
 import { useScopedMCPProfiles } from '@/features/mcp/profileStore';
 import { useScopeApi } from '@/features/scenario/scopeApi';

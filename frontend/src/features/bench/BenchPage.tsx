@@ -4,9 +4,9 @@ import { HelpOutline, PlayArrow as RunIcon, TestPipe as BenchIcon } from '@/comp
 import { useTranslation } from 'react-i18next';
 import PageHeader from '@tingly/ui/components/PageHeader';
 import api from '@/services/api';
-import type { FlagSpec, RuleFlagsApi } from '@/components/RoutingGraphTypes';
-import FlagCatalogDialog from '@/components/rule-card/FlagCatalogDialog';
-import { apiToFlags, flagsToApi } from '@/components/rule-card/flagHelpers';
+import type { FlagSpec, RuleFlagsApi } from '@/features/routing/RoutingGraphTypes';
+import FlagCatalogDialog from '@/features/routing/rule-card/FlagCatalogDialog';
+import { apiToFlags, flagsToApi } from '@/features/routing/rule-card/flagHelpers';
 import type { Provider } from '@/types/provider';
 import type { ProbeResult } from '@/types/probe';
 import { runProbe } from '@/features/probe/runProbe';

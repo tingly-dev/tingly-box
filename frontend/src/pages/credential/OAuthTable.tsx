@@ -5,7 +5,7 @@ import ModelListDialog from "@/components/ModelListDialog";
 import {
     exportProviderAsBase64ToClipboard,
     exportProviderAsJsonlToClipboard,
-} from "@/components/rule-card/utils";
+} from "@/features/routing/rule-card/utils";
 import {QuotaCell} from "@/components/credential/QuotaCell";
 import type {RedeemOutcome} from "@/hooks/useProviderQuota";
 import {ProviderLabel} from "@/components/ProviderLogo";

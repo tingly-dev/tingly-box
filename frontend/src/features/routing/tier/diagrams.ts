@@ -1,4 +1,4 @@
-import type { ConfigRecord } from '@/components/RoutingGraphTypes';
+import type { ConfigRecord } from '@/features/routing/RoutingGraphTypes';
 import type { Provider } from '@/types/provider';
 
 /**

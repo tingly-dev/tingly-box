@@ -2,25 +2,25 @@ import { useCallback, useEffect, useState } from 'react';
 import { isEmptyLimits, type Limits } from './limits/LimitsEditor';
 import { useScopeApi, type ScopeApi } from '@/features/scenario/scopeApi';
 import type { Provider, ProviderModelsDataByUuid, ProviderModelData } from '@/types/provider';
-import type { ConfigRecord, FlagSpec, Rule, RuleFlags } from '@/components/RoutingGraphTypes';
+import type { ConfigRecord, FlagSpec, Rule, RuleFlags } from './RoutingGraphTypes';
 import {
     useRuleCardExpanded,
     useRuleCardData,
     useRuleAutoSave,
     useRuleExport,
     useSmartRoutingHandlers,
-} from '@/components/rule-card/useRuleCardHooks';
-import { RuleCardDeleteDialog, RuleFlagEditDialog } from '@/components/rule-card/dialogs';
-import UnifiedRoutingGraph from '@/components/UnifiedRoutingGraph';
-import SmartRuleCatalogDialog from '@/components/rule-card/SmartRuleCatalogDialog';
-import GraphSettingsMenu from '@/components/GraphSettingsMenu';
+} from './rule-card/useRuleCardHooks';
+import { RuleCardDeleteDialog, RuleFlagEditDialog } from './rule-card/dialogs';
+import UnifiedRoutingGraph from './UnifiedRoutingGraph';
+import SmartRuleCatalogDialog from './rule-card/SmartRuleCatalogDialog';
+import GraphSettingsMenu from './GraphSettingsMenu';
 import { QuickProbeButton } from '@/features/probe';
 import { Box } from '@mui/material';
-import RulePluginsPopover from '@/components/rule-card/RulePluginsPopover';
-import FlagCatalogDialog from '@/components/rule-card/FlagCatalogDialog';
-import { formatRuleFlags, parseRuleFlags } from '@/components/rule-card/utils';
-import { flagDefault, isFlagActive, setFlagValue } from '@/components/rule-card/flagHelpers';
-import { formatModelNameWithContext1M } from '@/components/rule-card/modelNameUtils';
+import RulePluginsPopover from './rule-card/RulePluginsPopover';
+import FlagCatalogDialog from './rule-card/FlagCatalogDialog';
+import { formatRuleFlags, parseRuleFlags } from './rule-card/utils';
+import { flagDefault, isFlagActive, setFlagValue } from './rule-card/flagHelpers';
+import { formatModelNameWithContext1M } from './rule-card/modelNameUtils';
 import { useProviderEditDialog } from '@/hooks/useProviderEditDialog';
 
 // Flag catalog, fetched once per session for each scope (the scenario routes,

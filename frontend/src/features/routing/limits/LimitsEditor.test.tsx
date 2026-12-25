@@ -2,8 +2,8 @@ import {fireEvent, render, screen} from '@testing-library/react';
 import {useState} from 'react';
 import {describe, expect, it, vi} from 'vitest';
 import LimitsEditor, {compactLimits, isEmptyLimits, type Limits} from './LimitsEditor';
-import {buildRuleUpdatePayload} from '@/components/rule-card/ruleUpdatePayload';
-import type {ConfigRecord} from '@/components/RoutingGraphTypes';
+import {buildRuleUpdatePayload} from '@/features/routing/rule-card/ruleUpdatePayload';
+import type {ConfigRecord} from '@/features/routing/RoutingGraphTypes';
 
 vi.mock('@/services/api', () => ({api: {getLimitsStatus: vi.fn().mockResolvedValue({success: true, data: []})}}));
 vi.mock('react-i18next', () => ({

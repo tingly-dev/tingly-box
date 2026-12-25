@@ -8,7 +8,7 @@ import {
 } from '@mui/material';
 import {Delete, Duplicate, Edit, HelpOutline, Info as IconInfo, Speed as IconLimits} from '@/components/icons';
 import DuplicateDialog from '@/pages/scenario/components/DuplicateDialog';
-import TeamLimitsDialog from '@/components/limits/TeamLimitsDialog';
+import TeamLimitsDialog from '@/features/routing/limits/TeamLimitsDialog';
 import {suggestTeamCopyName} from '@/pages/scenario/utils/copyName';
 import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -21,7 +21,7 @@ import AgentStatusRow, {AgentLogButton} from './components/AgentStatusRow';
 import {useAgentObservation} from '@/pages/scenario/hooks/useAgentObservation';
 import ScenarioPageSkeleton from './components/ScenarioPageSkeleton';
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH, agentPageHeaderSx } from './components/ScenarioCardHeader';
-import PluginFeatures from '@/components/PluginFeatures';
+import PluginFeatures from '@/features/routing/PluginFeatures';
 import TemplatePage from './components/TemplatePage.tsx';
 import TeamKeysOverview, {useTeamKeysOverviewExpanded} from './components/TeamKeysOverview';
 import {useSharingKeyActions} from '@/pages/scenario/hooks/useSharingKeyActions';

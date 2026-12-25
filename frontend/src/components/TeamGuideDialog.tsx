@@ -19,7 +19,7 @@ import {
 import { Close as CloseIcon } from '@/components/icons';
 import React, { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { GuideLanguageToggle } from '@/components/tier/GuideLanguageToggle';
+import { GuideLanguageToggle } from '@/features/routing/tier/GuideLanguageToggle';
 
 export interface TeamGuideDialogProps {
     open: boolean;

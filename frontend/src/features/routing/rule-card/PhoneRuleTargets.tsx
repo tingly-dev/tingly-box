@@ -12,11 +12,11 @@ import {
     Warning as WarningIcon,
 } from '@/components/icons';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
-import LimitsDialog from '@/components/limits/LimitsDialog';
-import type { Limits } from '@/components/limits/LimitsEditor';
+import LimitsDialog from '@/features/routing/limits/LimitsDialog';
+import type { Limits } from '@/features/routing/limits/LimitsEditor';
 import { ProviderLabel } from '@/components/ProviderLogo';
-import type { ConfigProvider, ConfigRecord, SmartOp } from '@/components/RoutingGraphTypes';
-import { formatTimeRange } from '@/components/rule-card/timeRange';
+import type { ConfigProvider, ConfigRecord, SmartOp } from '@/features/routing/RoutingGraphTypes';
+import { formatTimeRange } from './timeRange';
 import type { Provider } from '@/types/provider';
 import { fontMono } from '@tingly/ui/theme/fonts';
 import { mobile } from '@tingly/ui/theme/mobile';

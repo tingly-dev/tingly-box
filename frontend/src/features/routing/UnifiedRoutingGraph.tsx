@@ -3,7 +3,7 @@ import type { Limits } from './limits/LimitsEditor';
 import {alpha, styled} from '@mui/material/styles';
 import React, {useEffect, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
-import {EntryGuideDialog} from '@/components/tier/EntryGuideDialog';
+import {EntryGuideDialog} from './tier/EntryGuideDialog';
 import {
     getRouteGraphActiveColor,
     PROVIDER_NODE_STYLES,
@@ -11,7 +11,7 @@ import {
     routeGraphQuietSx,
     SMART_NODE_STYLES,
     SMALL_NODE_STYLES,
-} from '@/components/nodes/styles';
+} from './nodes/styles';
 import {
     ActionAddNode,
     ArrowNode,
@@ -20,16 +20,16 @@ import {
     ServiceNode,
     SmartOpNode,
     TierNode,
-} from '@/components/nodes';
-import ModelRequestHeader from '@/components/ModelRequestHeader';
-import type { LimitField } from '@/components/rule-card/LimitsChip';
-import {TierGuideDialog} from '@/components/tier/TierGuideDialog';
-import type {Provider} from '../types/provider';
+} from './nodes';
+import ModelRequestHeader from './ModelRequestHeader';
+import type { LimitField } from './rule-card/LimitsChip';
+import {TierGuideDialog} from './tier/TierGuideDialog';
+import type {Provider} from '@/types/provider';
 import type {ConfigRecord} from './RoutingGraphTypes';
 import {useResponsesToggle} from '@/hooks/useResponsesToggle';
 import { overlay } from '@tingly/ui/theme/overlay';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
-import { PhoneRuleTargets } from '@/components/rule-card/PhoneRuleTargets';
+import { PhoneRuleTargets } from './rule-card/PhoneRuleTargets';
 
 // Routing mode controls display behavior
 export type RoutingMode = 'smart' | 'direct' | 'auto';

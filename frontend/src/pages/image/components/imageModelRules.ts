@@ -1,4 +1,4 @@
-import type { Rule } from '@/components/RoutingGraphTypes';
+import type { Rule } from '@/features/routing/RoutingGraphTypes';
 
 // The Playground picks a provider · model, not a rule (.design/image-workspace.md).
 // Every run still goes through an imagegen rule on /tingly/imagegen;

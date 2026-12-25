@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Rule } from '@/components/RoutingGraphTypes';
+import type { Rule } from '@/features/routing/RoutingGraphTypes';
 import { directService, findDirectRule, imageModelOptions } from './imageModelRules';
 
 const rule = (request_model: string, services: Rule['services'], extra: Partial<Rule> = {}): Rule => ({

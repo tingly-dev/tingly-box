@@ -2,8 +2,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { PhoneShellContext } from '@tingly/ui/hooks/usePhoneShell';
-import UnifiedRoutingGraph from '@/components/UnifiedRoutingGraph';
-import type { ConfigRecord } from '@/components/RoutingGraphTypes';
+import UnifiedRoutingGraph from '@/features/routing/UnifiedRoutingGraph';
+import type { ConfigRecord } from '@/features/routing/RoutingGraphTypes';
 import type { Provider } from '@/types/provider';
 import { PhoneRuleTargets } from './PhoneRuleTargets';
 

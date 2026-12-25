@@ -9,7 +9,7 @@ import { useAgentObservation } from '@/pages/scenario/hooks/useAgentObservation'
 import { isCredentialProvider } from '@/pages/scenario/utils/providers';
 import ScenarioPageSkeleton from './components/ScenarioPageSkeleton';
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH, agentPageHeaderSx } from './components/ScenarioCardHeader';
-import PluginFeatures from '@/components/PluginFeatures';
+import PluginFeatures from '@/features/routing/PluginFeatures';
 import ProviderConfigCard from "@/components/ProviderConfigCard.tsx";
 import { useSlotRouting } from "@/pages/scenario/hooks/useSlotRouting";
 import { useLaunchCommand } from "@/pages/scenario/hooks/useLaunchCommand";

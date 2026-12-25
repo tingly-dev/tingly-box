@@ -1,6 +1,6 @@
 import { renderHook, act } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import type { Rule } from '@/components/RoutingGraphTypes.ts';
+import type { Rule } from '@/features/routing/RoutingGraphTypes.ts';
 import { useTemplatePageRules } from './useTemplatePageRules';
 
 const { createRule } = vi.hoisted(() => ({ createRule: vi.fn() }));
