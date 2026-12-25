@@ -13,7 +13,7 @@ import type { Conversation } from '../client';
 import { THEME_MODE_VALUES, ThemeModeIcon } from '../theme/modes';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import { endProjectDrag, startProjectDrag } from '../components/workspace/projectDrag';
+import { endProjectDrag, startProjectDrag } from '../components/project/projectDrag';
 import { splitIds } from '../utils/splitView';
 
 export const SIDEBAR_WIDTH = 272;

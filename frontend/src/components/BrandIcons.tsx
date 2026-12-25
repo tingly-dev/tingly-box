@@ -51,6 +51,8 @@ import LMStudioSvg from '@lobehub/icons-static-svg/icons/lmstudio.svg?url';
 import VllmSvg from '@lobehub/icons-static-svg/icons/vllm-color.svg?url';
 import VercelSvg from '@lobehub/icons-static-svg/icons/vercel.svg?url';
 import CloudflareSvg from '@lobehub/icons-static-svg/icons/cloudflare-color.svg?url';
+import HuaweiCloudSvg from '@lobehub/icons-static-svg/icons/huaweicloud-color.svg?url';
+import LongCatSvg from '@lobehub/icons-static-svg/icons/longcat-color.svg?url';
 
 // Single-colour twins of the brand-colour icons, for surfaces that stay
 // black and white (the routing graph).
@@ -88,6 +90,8 @@ import VertexAIMonoSvg from '@lobehub/icons-static-svg/icons/vertexai.svg?url';
 import VllmMonoSvg from '@lobehub/icons-static-svg/icons/vllm.svg?url';
 import ClaudeMonoSvg from '@lobehub/icons-static-svg/icons/claude.svg?url';
 import CloudflareMonoSvg from '@lobehub/icons-static-svg/icons/cloudflare.svg?url';
+import HuaweiCloudMonoSvg from '@lobehub/icons-static-svg/icons/huaweicloud.svg?url';
+import LongCatMonoSvg from '@lobehub/icons-static-svg/icons/longcat.svg?url';
 
 import DingTalkSvg from '@/assets/icons/dingtalk.svg?url';
 import DiscordSvg from '@/assets/icons/discord.svg?url';
@@ -265,6 +269,8 @@ export const Amd = createBrandIcon(AmdSvg, 'AMD', false, true);
 export const Lemonade = createBrandIcon(LemonadeSvg, 'Lemonade');
 export const Vercel = createBrandIcon(VercelSvg, 'Vercel', false, true);
 export const Cloudflare = createBrandIcon(CloudflareSvg, 'Cloudflare', false, false, CloudflareMonoSvg);
+export const HuaweiCloud = createBrandIcon(HuaweiCloudSvg, 'Huawei Cloud', false, false, HuaweiCloudMonoSvg);
+export const LongCat = createBrandIcon(LongCatSvg, 'LongCat', false, false, LongCatMonoSvg);
 export const TypeSafe = createBrandIcon(TypeSafePng, 'TypeSafe AI');
 export const Runcrate = createBrandIcon(RuncratePng, 'Runcrate');
 export const CloudGPU = createBrandIcon(CloudGPUSvg, 'CloudGPU');

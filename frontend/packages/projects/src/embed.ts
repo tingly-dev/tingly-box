@@ -29,13 +29,13 @@ export {
     type ProjectsSidebarRow,
     type ProjectsSidebarSection,
 } from './components/ProjectsSidebar';
-export { WorkspaceLayout, useWorkspacePane, type WorkspacePane } from './components/workspace/WorkspaceLayout';
+export { WorkspaceLayout, useWorkspacePane, type WorkspacePane } from './components/panes/WorkspaceLayout';
 export { Composer, type ComposerProps } from './components/Composer';
 export { ControlTooltip } from './components/ControlTooltip';
 export { composerPickerLabelSx, composerPickerMenuProps } from './components/composerPicker';
 export { TailText, keepTailChars } from './components/TailText';
-export { StatusGroups, StatusHeading, type StatusGroup, type StatusRow } from './components/workspace/StatusGroups';
+export { StatusGroups, StatusHeading, type StatusGroup, type StatusRow } from './components/project/threads/StatusGroups';
 export { timeAgo } from './utils/format';
 export { groupHref, pickGroup } from './utils/folderGroups';
 // For the cards a host adds to the thread rail (`SessionSlots.railCards`).
-export { Fact, RailCard } from './components/project/infoRail';
+export { Fact, RailCard } from './components/project/threads/infoRail';

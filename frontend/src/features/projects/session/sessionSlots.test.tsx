@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import ProjectPage, { forgetProjectDetails } from '@projects/pages/ProjectPage';
-import { ProjectSettingsDialog } from '@projects/components/project/ProjectSettingsDialog';
+import { ProjectSettingsDialog } from '@projects/components/project/settings/ProjectSettingsDialog';
 import { ProjectsHostProvider } from '@projects/host/ProjectsHost';
 import { sessionSlots } from './sessionSlots';
 
@@ -16,13 +16,13 @@ vi.mock('@projects/hooks/useProjectEvents', () => ({ useProjectEvents: vi.fn() }
 vi.mock('@projects/hooks/useProjectList', () => ({ useProjectList: () => ({ all: [] }) }));
 vi.mock('@projects/hooks/useTranscript', () => ({ useTranscript: () => ({ events: [], apply: vi.fn(), edit: vi.fn(), catchUp: vi.fn(async () => undefined), subagents: {} }) }));
 // The coordinator's message box, reduced to where its picker sits.
-vi.mock('@projects/components/project/ConversationPane', () => ({
+vi.mock('@projects/components/project/conversation/ConversationPane', () => ({
     ConversationPane: ({ modelControl }: { modelControl: React.ReactNode }) => (
         <div data-testid="coordinator">{modelControl}</div>
     ),
 }));
 vi.mock('@projects/components/project/OverviewPane', () => ({ OverviewPane: () => null }));
-vi.mock('@projects/components/workspace/WorkspaceLayout', () => ({ useWorkspacePane: () => ({ narrow: false, reveal: vi.fn() }), WorkspaceLayout: ({ main }: { main: React.ReactNode }) => <>{main}</> }));
+vi.mock('@projects/components/panes/WorkspaceLayout', () => ({ useWorkspacePane: () => ({ narrow: false, reveal: vi.fn() }), WorkspaceLayout: ({ main }: { main: React.ReactNode }) => <>{main}</> }));
 vi.mock('./QuotaCard', () => ({ default: () => null }));
 vi.mock('./SessionQuotaRing', () => ({ default: () => null }));
 vi.mock('@tingly/projects', async (actual) => ({

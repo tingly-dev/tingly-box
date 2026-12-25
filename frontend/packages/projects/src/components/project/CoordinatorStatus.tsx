@@ -10,9 +10,9 @@ import { formatTokens, shortModel } from '../../utils/format';
 import { contextFill } from '../../utils/usage';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { mobile, safeAreaBottom } from '@tingly/ui/theme/mobile';
-import { ComposerStrip } from './ComposerStrip';
-import { pill } from './LinkItem';
-import { Fact, StatusCard, UsageCard, shortSession } from './infoRail';
+import { ComposerStrip } from './conversation/ComposerStrip';
+import { pill } from './links/LinkItem';
+import { Fact, StatusCard, UsageCard, shortSession } from './threads/infoRail';
 
 interface Props {
     project: Project;

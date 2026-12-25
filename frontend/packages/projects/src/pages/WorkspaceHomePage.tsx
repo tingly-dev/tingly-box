@@ -11,14 +11,14 @@ import { api, unwrap, type Attachment, type Project, type components } from '../
 import { IM_SIDEBAR_ANCHOR_ID } from '../components/ProjectsSidebar';
 import { useChannelBindings } from '../components/im/useImBindings';
 import { ProjectCard } from '../components/project/ProjectCard';
-import { ThreadStateMark } from '../components/project/threadStatus';
+import { ThreadStateMark } from '../components/project/threads/threadStatus';
 import { uploadAttachments } from '../components/attachments';
 import { AddWorkdirDialog } from '../components/workdir/AddWorkdirDialog';
 import { NewSessionView } from '../components/workdir/NewSessionView';
 import { projectTarget, targetProjectId } from '../components/workdir/FolderPicker';
 import { loadPermissionModes } from '../components/workdir/PermissionModeSelect';
-import { LearnPanel, type LearnStep } from '../components/workspace/LearnPanel';
-import { RecentThreads } from '../components/workspace/RecentThreads';
+import { LearnPanel, type LearnStep } from '../components/home/LearnPanel';
+import { RecentThreads } from '../components/home/RecentThreads';
 import { useNotify } from '../hooks/useNotify';
 import { useProjectList } from '../hooks/useProjectList';
 import { needsUser, useRecentThreads } from '../hooks/useRecentThreads';

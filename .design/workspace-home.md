@@ -28,7 +28,7 @@ Entering Workspace (the rail item, the Power-ups menu) opens `/workspace`. From 
   The card opens the same project and toggles the same shared star
   as in Projects. Recent still lists individual threads and pending decisions, not another set of project cards.
 - **Two tabs**, **Recent** and **Learn**:
-  - **Recent** (`components/workspace/RecentThreads.tsx`, `hooks/useRecentThreads.ts`): every open thread across every
+  - **Recent** (`components/home/RecentThreads.tsx`, `hooks/useRecentThreads.ts`): every open thread across every
     project and folder (statuses `waiting`, `failed`, `working`, `ready`; main threads, archived, resolved and idle
     left out), one line each — state mark, title, a badge naming its project or folder (icon by kind), for a thread
     that waits the line it asks, and when it last moved. A project whose coordinator has decision cards waiting is one
@@ -40,7 +40,7 @@ Entering Workspace (the rail item, the Power-ups menu) opens `/workspace`. From 
     (a waiting coordinator counts once);
     it filters the list to those threads. This replaces the old **Needs you** block (approvals answered in place on
     the home): the user had hardly used it, and it filled the first screen.
-  - **Learn** (`components/workspace/LearnPanel.tsx`): **Get started**, four steps ticked off by the data — open a
+  - **Learn** (`components/home/LearnPanel.tsx`): **Get started**, four steps ticked off by the data — open a
     folder and give Claude a first task (done once a folder has a thread) · come back for the result (a thread ready or
     resolved) · make a project (one exists) · bind a chat (host with IM; a binding exists). The first open step is
     expanded with one line on why and the one solid button; the others are a title and a quiet text button (done is

@@ -6,7 +6,7 @@
 import {
     activityBottomItemMinHeight,
     activityContainerPaddingY,
-    activityIconSize,
+    navIconSize,
     activityItemGap,
     activityItemMinHeight,
     activityItemPaddingX,
@@ -92,7 +92,7 @@ export const activityItemSx = (extra?: Record<string, unknown>) => ({
     borderRadius: activityItemRadius,
     cursor: 'pointer',
     // One icon size for every rail entry, whatever size the item passed.
-    '& .MuiListItemIcon-root .MuiSvgIcon-root': { fontSize: activityIconSize },
+    '& .MuiListItemIcon-root .MuiSvgIcon-root': { fontSize: navIconSize },
     ...extra,
 });
 /** Keyboard focus on a rail entry: a ring in the text colour, not an accent. */

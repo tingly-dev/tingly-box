@@ -16,7 +16,7 @@ import { useProjectsHost } from '../host/ProjectsHost';
 import { BookmarksMenu } from './BookmarksMenu';
 import { NavTree } from './NavTree';
 import { ICON_SLOT_SX, StatusDots, statusWords, VISUALLY_HIDDEN } from './StatusDots';
-import { endProjectDrag, startProjectDrag, type DraggedProject } from './workspace/projectDrag';
+import { endProjectDrag, startProjectDrag, type DraggedProject } from './project/projectDrag';
 import { splitIds } from '../utils/splitView';
 
 /** One row of a sidebar section: a place the user can open. */

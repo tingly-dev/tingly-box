@@ -16,7 +16,7 @@ import type { notify } from '@tingly/ui/utils/notify';
 import { api, isFolder, unwrap, type ProjectSummary, type Thread, type ThreadEvent } from '../client';
 import { getProjectList as listRows, subscribeProjectList } from '../hooks/projectListStore';
 import type { ProjectEvent } from '../hooks/useProjectEvents';
-import { isOpenDecision, parsePayload, type DecisionPayload } from '../components/project/decision';
+import { isOpenDecision, parsePayload, type DecisionPayload } from '../components/project/conversation/decision';
 import { readLocal, writeLocal } from '../utils/storage';
 import { paneLocation } from '../utils/splitView';
 import { notificationPermission, showBrowserNotification, type BrowserNotification } from './browser';
