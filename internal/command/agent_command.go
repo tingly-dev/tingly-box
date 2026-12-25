@@ -37,6 +37,7 @@ type AgentApplyFlagCmdKong struct {
 	AgentType  string `kong:"arg,optional,help='Agent type (cc/claude-code, oc/opencode, codex, dsh)'"`
 	Provider   string `kong:"flag,name='provider',help='Provider UUID (optional, uses routing rule if not specified)'"`
 	Model      string `kong:"flag,name='model',help='Model name (optional, uses routing rule if not specified)'"`
+	Unified    bool   `kong:"flag,name='unified',default='true',hidden,help='Deprecated and ignored: Claude Code has no modes, use slots'"`
 	StatusLine bool   `kong:"flag,name='status-line',help='Install status line integration (claude-code only)'"`
 	Yes        bool   `kong:"flag,name='yes',short='y',help='Skip the confirmation prompt'"`
 	Preview    bool   `kong:"flag,name='preview',help='Preview without applying'"`

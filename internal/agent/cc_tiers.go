@@ -40,13 +40,18 @@ type ClaudeCodeTier struct {
 	Model string
 }
 
+// ClaudeCodeTiers is what a Claude Code env offers. Unified means every
+// tier requests the same model; Tiers then holds just the default.
+type ClaudeCodeTiers struct {
+	Unified bool
+	Tiers   []ClaudeCodeTier
+}
+
 // ClaudeCodeTiersFromEnv reads the tiers from the env Claude Code is given
 // (GenerateRoutingEnv's output, the main env or a profile's settings file), so
 // they are exactly what the process will request. The "[1m]" marker is
 // dropped: Claude Code strips it before sending, so the gateway never sees it.
-// The default is always first. If all aliases request the same model, only
-// the default is returned.
-func ClaudeCodeTiersFromEnv(env map[string]string) []ClaudeCodeTier {
+func ClaudeCodeTiersFromEnv(env map[string]string) ClaudeCodeTiers {
 	model := func(alias string) string {
 		return strings.TrimSuffix(env[claudeCodeTierEnvKeys[alias]], serverconfig.Context1MSuffix)
 	}
@@ -56,22 +61,21 @@ func ClaudeCodeTiersFromEnv(env map[string]string) []ClaudeCodeTier {
 	if def == "" {
 		def = model("sonnet")
 	}
-	tiers := []ClaudeCodeTier{{Model: def}}
-	hasDistinctModel := false
+	out := ClaudeCodeTiers{Unified: true, Tiers: []ClaudeCodeTier{{Alias: "", Model: def}}}
 	for _, alias := range ClaudeCodeTierAliases {
 		m := model(alias)
 		if m == "" {
 			continue
 		}
 		if m != def {
-			hasDistinctModel = true
+			out.Unified = false
 		}
-		tiers = append(tiers, ClaudeCodeTier{Alias: alias, Model: m})
+		out.Tiers = append(out.Tiers, ClaudeCodeTier{Alias: alias, Model: m})
 	}
-	if !hasDistinctModel {
-		return tiers[:1]
+	if out.Unified {
+		out.Tiers = out.Tiers[:1]
 	}
-	return tiers
+	return out
 }
 
 // ReadClaudeCodeSettingsEnv returns the env block of a Claude Code settings

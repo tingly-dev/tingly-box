@@ -25,7 +25,7 @@ func newApplyTestConfig(t *testing.T) (*serverconfig.Config, string) {
 	return cfg, "main"
 }
 
-func TestApplyClaudeCodeRules_PreservesSplitSubagent(t *testing.T) {
+func TestApplyClaudeCodeRules_UnifiedKeepsSlots(t *testing.T) {
 	cfg, provider := newApplyTestConfig(t)
 	_, err := cfg.SetClaudeCodeSlot(typ.ScenarioClaudeCode, "subagent", true)
 	require.NoError(t, err)

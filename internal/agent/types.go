@@ -8,6 +8,7 @@ type ApplyAgentRequest struct {
 	AgentType         aiagent.AgentType
 	Provider          string
 	Model             string
+	Unified           bool // Deprecated and ignored. Claude Code uses rule slots.
 	InstallStatusLine bool // Claude Code only
 }
 
