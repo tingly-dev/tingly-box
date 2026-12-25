@@ -448,7 +448,7 @@ export function Library({ projectId, source = 'library', refreshKey: askedKey, f
                 </Tooltip>
                 {!dirs && (
                     <Tooltip title={t('library.addHint', { limit: uploadLimitLabel() })}>
-                        <Button size="small" startIcon={<UploadFile />} onClick={() => input.current?.click()} sx={{ height: 28, py: 0 }}>{t('library.add')}</Button>
+                        <IconButton size="small" aria-label={t('library.add')} onClick={() => input.current?.click()} sx={{ width: 28, height: 28, color: 'text.secondary' }}><UploadFile fontSize="small" /></IconButton>
                     </Tooltip>
                 )}
             </Box>
