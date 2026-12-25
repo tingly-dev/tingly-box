@@ -17,10 +17,10 @@ import {
 } from '@mui/material';
 import React, {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {api} from '../../services/api';
+import {api} from '@/services/api';
 import {getServiceProvider} from '@/services/serviceProviders';
 import ProviderIcon from '@/components/ProviderIcon';
-import ProxyUrlField from '@/components/provider-form-dialog/ProxyUrlField';
+import ProxyUrlField from '@/features/provider/provider-form-dialog/ProxyUrlField';
 import {getCloudFields, buildCloudApiBase, validateCloudFields, requiredCloudFieldsFilled, cloudFieldLabel, type CloudField} from './cloudCredentialSchema';
 
 interface CloudProviderDialogProps {

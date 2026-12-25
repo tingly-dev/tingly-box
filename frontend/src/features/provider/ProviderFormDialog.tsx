@@ -8,21 +8,21 @@ import {
 } from '@mui/material';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {type UniqueProvider, useProviderCatalogs} from '../services/serviceProviders';
-import {api} from '../services/api';
-import ApiKeyField from '@/components/provider-form-dialog/ApiKeyField';
-import KeyNameField from '@/components/provider-form-dialog/KeyNameField';
-import ProtocolSlot, {type ProtocolSlotData, type ProtocolKind} from '@/components/provider-form-dialog/ProtocolSlot';
-import ProxyUrlField from '@/components/provider-form-dialog/ProxyUrlField';
-import VerificationResultPanel from '@/components/provider-form-dialog/VerificationResultPanel';
-import {type VerificationResult, runProviderProbe, beginProbeRun, type ProbeRun} from '@/components/provider-form-dialog/probe';
+import {type UniqueProvider, useProviderCatalogs} from '@/services/serviceProviders';
+import {api} from '@/services/api';
+import ApiKeyField from './provider-form-dialog/ApiKeyField';
+import KeyNameField from './provider-form-dialog/KeyNameField';
+import ProtocolSlot, {type ProtocolSlotData, type ProtocolKind} from './provider-form-dialog/ProtocolSlot';
+import ProxyUrlField from './provider-form-dialog/ProxyUrlField';
+import VerificationResultPanel from './provider-form-dialog/VerificationResultPanel';
+import {type VerificationResult, runProviderProbe, beginProbeRun, type ProbeRun} from './provider-form-dialog/probe';
 import {PlayerStop} from '@/components/icons';
 import ProviderIcon from '@/components/ProviderIcon';
 import AccountLimitsSection from '@/features/routing/limits/AccountLimitsSection';
 import type {Limits} from '@/features/routing/limits/LimitsEditor';
-import {isHttpUrl} from '@/components/provider-form-dialog/validation';
-import ProviderExportButton from '@/components/ProviderExportButton';
-import ProviderFormLayout, {ProviderIdentityFields, ProviderFormSection} from '@/components/provider-form-dialog/ProviderFormLayout';
+import {isHttpUrl} from './provider-form-dialog/validation';
+import ProviderExportButton from './ProviderExportButton';
+import ProviderFormLayout, {ProviderIdentityFields, ProviderFormSection} from './provider-form-dialog/ProviderFormLayout';
 import { radius } from '@tingly/ui/theme/radius';
 
 export interface EnhancedProviderFormData {

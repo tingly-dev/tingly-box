@@ -7,7 +7,7 @@ import { KeyboardArrowUp as KeyboardArrowUpIcon } from '@/components/icons';
 import {useNavigate} from 'react-router-dom';
 import EmptyState from '@tingly/ui/components/EmptyState';
 import RuleCard from '@/features/routing/RuleCard.tsx';
-import ConnectAIDialogs from '@/components/ConnectAIDialogs';
+import ConnectAIDialogs from '@/features/provider/ConnectAIDialogs';
 import {useScopeApi} from '@/features/scenario/scopeApi';
 import UnifiedCard from '@/components/UnifiedCard';
 import { EntryGuideDialog } from '@/features/routing/tier/EntryGuideDialog';

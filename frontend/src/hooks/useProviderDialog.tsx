@@ -1,8 +1,8 @@
 import { useState, useCallback } from 'react';
 import { api } from '../services/api';
-import type { EnhancedProviderFormData } from '@/components/ProviderFormDialog';
-import type { ConnectSelection } from '@/components/ConnectProviderDialog';
-import type { ImportResultItem } from '@/components/ImportModal';
+import type { EnhancedProviderFormData } from '@/features/provider/ProviderFormDialog';
+import type { ConnectSelection } from '@/features/provider/ConnectProviderDialog';
+import type { ImportResultItem } from '@/features/provider/ImportModal';
 import { useProviderEditDialog } from './useProviderEditDialog';
 
 interface UseProviderDialogOptions {

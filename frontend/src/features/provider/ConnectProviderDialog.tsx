@@ -19,8 +19,8 @@ import {
 import React, {useMemo, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useInRouterContext, useNavigate} from 'react-router-dom';
-import {type UniqueProvider, useProviderCatalogs, useCloudProviders, searchProviders} from '../services/serviceProviders';
-import ProviderIcon from './ProviderIcon';
+import {type UniqueProvider, useProviderCatalogs, useCloudProviders, searchProviders} from '@/services/serviceProviders';
+import ProviderIcon from '@/components/ProviderIcon';
 import {FALLBACK_OAUTH_PROVIDERS, type OAuthProvider} from './oauth/fallbackProviders';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';

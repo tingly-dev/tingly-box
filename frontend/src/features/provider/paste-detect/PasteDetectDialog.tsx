@@ -8,7 +8,7 @@ import {
 } from '@mui/material';
 import {ArrowBack, Close} from '@/components/icons';
 import PasteDetectPanel from './PasteDetectPanel';
-import type {EnhancedProviderFormData} from '@/components/ProviderFormDialog';
+import type {EnhancedProviderFormData} from '@/features/provider/ProviderFormDialog';
 import {emptyForm} from '@/hooks/useProviderDialog';
 
 // Dialog shell for the Connect AI "Paste & detect" path. Wraps the shared

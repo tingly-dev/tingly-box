@@ -1,6 +1,6 @@
 import api from "@/services/api.ts";
 import React from "react";
-import {isCloudAuthType} from "@/components/cloud/cloudCredentialSchema";
+import {isCloudAuthType} from "@/features/provider/cloud/cloudCredentialSchema";
 
 export interface ServiceProvider {
     id: string;

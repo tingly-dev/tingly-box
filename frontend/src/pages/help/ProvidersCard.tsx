@@ -9,8 +9,8 @@ import {
     DialogContentText,
     DialogTitle,
 } from '@mui/material';
-import ConnectAIDialogs from '@/components/ConnectAIDialogs';
-import { ProviderListContent } from '@/components/ConnectProviderDialog';
+import ConnectAIDialogs from '@/features/provider/ConnectAIDialogs';
+import { ProviderListContent } from '@/features/provider/ConnectProviderDialog';
 import { useProviderDialog } from '@/hooks/useProviderDialog';
 import { useNotify } from '@/hooks/useNotify.ts';
 

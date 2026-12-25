@@ -6,7 +6,7 @@ vi.mock('@/services/api.ts', () => ({
     default: {
         getProviderCatalogs: async () => ({
             success: true,
-            data: (await import('../../../internal/catalog/providers.json')).default.providers,
+            data: (await import('../../../../internal/catalog/providers.json')).default.providers,
         }),
     },
 }));

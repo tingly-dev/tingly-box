@@ -6,7 +6,7 @@ import {
 import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {Provider} from '@/types/provider';
-import ProviderExportButton from '@/components/ProviderExportButton';
+import ProviderExportButton from './ProviderExportButton';
 import {CopyIconButton} from '@tingly/ui/components/CopyIconButton';
 import {api} from '@/services/api';
 import ProviderFormLayout, {ProviderIdentityFields, ProviderFormSection} from './provider-form-dialog/ProviderFormLayout';

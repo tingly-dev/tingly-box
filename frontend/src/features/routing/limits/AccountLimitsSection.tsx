@@ -1,7 +1,7 @@
 import {Stack, Typography} from '@mui/material';
 import {useTranslation} from 'react-i18next';
 import {AdvancedSection} from '@/components/AdvancedSection';
-import {ProviderFormSection} from '@/components/provider-form-dialog/ProviderFormLayout';
+import {ProviderFormSection} from '@/features/provider/provider-form-dialog/ProviderFormLayout';
 import LimitsEditor, {type Limits} from './LimitsEditor';
 import LimitsLiveStatus from './LimitsLiveStatus';
 import {countLimits} from './limitsSummary';

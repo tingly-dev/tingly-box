@@ -3,7 +3,7 @@ import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/reac
 import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import i18n from '@/i18n';
 import ProviderFormDialog, {type EnhancedProviderFormData} from './ProviderFormDialog';
-import {api} from '../services/api';
+import {api} from '@/services/api';
 import {PROBE_TIMEOUT_MS} from './provider-form-dialog/probe';
 vi.mock('@/services/serviceProviders', () => ({useProviderCatalogs: () => []}));
 vi.mock('@/services/api', () => ({api: {getConfig: vi.fn().mockResolvedValue({data: {}}), probeProviderLightweight: vi.fn()}}));

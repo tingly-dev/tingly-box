@@ -1,9 +1,9 @@
-import CloudProviderDialog from '@/components/cloud/CloudProviderDialog';
-import ConnectProviderDialog from '@/components/ConnectProviderDialog';
-import ImportModal from '@/components/ImportModal';
-import OAuthDialog from '@/components/OAuthDialog';
-import PasteDetectDialog from '@/components/paste-detect/PasteDetectDialog';
-import ProviderFormDialog from '@/components/ProviderFormDialog';
+import CloudProviderDialog from './cloud/CloudProviderDialog';
+import ConnectProviderDialog from './ConnectProviderDialog';
+import ImportModal from './ImportModal';
+import OAuthDialog from './OAuthDialog';
+import PasteDetectDialog from './paste-detect/PasteDetectDialog';
+import ProviderFormDialog from './ProviderFormDialog';
 import type { UseProviderDialogReturn } from '@/hooks/useProviderDialog';
 
 // The complete "Connect AI" dialog stack, driven by useProviderDialog. Every

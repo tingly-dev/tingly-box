@@ -1,4 +1,4 @@
-import {OpenAI, Anthropic} from '../BrandIcons';
+import {OpenAI, Anthropic} from '@/components/BrandIcons';
 import {Box, Checkbox, FormControlLabel, Link, Stack, TextField, Typography} from '@mui/material';
 import {useTranslation} from 'react-i18next';
 import ProviderIcon from '@/components/ProviderIcon';

@@ -1,6 +1,6 @@
 import {Box} from '@mui/material';
 import { oauthBrandColors } from '@/theme/brand';
-import {Claude, Codex, Gemini, Google, Kimi, Qwen, Qoder, WorkBuddy, XAI, ZCode} from '../BrandIcons';
+import {Claude, Codex, Gemini, Google, Kimi, Qwen, Qoder, WorkBuddy, XAI, ZCode} from '@/components/BrandIcons';
 
 export interface OAuthProvider {
     id: string;
