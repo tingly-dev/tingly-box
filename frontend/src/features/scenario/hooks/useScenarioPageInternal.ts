@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useFunctionPanelData } from '@/features/scenario/useFunctionPanelData';
-import { useRuleManagement } from '@/pages/scenario/hooks/useRuleManagement';
-import { useScenarioPageData } from '@/pages/scenario/hooks/useScenarioPageData';
+import { useRuleManagement } from './useRuleManagement';
+import { useScenarioPageData } from './useScenarioPageData';
 
 /**
  * Combined hook for scenario pages that encapsulates common data fetching and state management.

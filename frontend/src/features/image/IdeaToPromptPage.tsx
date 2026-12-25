@@ -8,7 +8,7 @@ import { IconWriting } from '@tabler/icons-react';
 import UnifiedCard from '@/components/UnifiedCard';
 import { Palette, tablerMui } from '@/components/icons';
 import { useNotify } from '@/hooks/useNotify';
-import { useRuleManagement } from '@/pages/scenario/hooks/useRuleManagement';
+import { useRuleManagement } from '@/features/scenario/hooks/useRuleManagement';
 import ImageModelPicker from './components/ImageModelPicker';
 import { imageModelOptions } from './components/imageModelRules';
 import { saveSnippet } from './library/assetStore';

@@ -18,7 +18,7 @@ import { IconLibraryPhoto, IconPhotoScan } from '@tabler/icons-react';
 import UnifiedCard from '@/components/UnifiedCard';
 import { Close, ContentPaste, FileUpload, Palette, tablerMui } from '@/components/icons';
 import { useNotify } from '@/hooks/useNotify';
-import { useRuleManagement } from '@/pages/scenario/hooks/useRuleManagement';
+import { useRuleManagement } from '@/features/scenario/hooks/useRuleManagement';
 import ImageModelPicker from './components/ImageModelPicker';
 import ThumbImage from './ThumbImage';
 import { THUMB_EDGE_TILE } from './imageThumbnails';

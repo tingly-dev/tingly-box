@@ -100,6 +100,6 @@ No "restore" anywhere.
 
 `internal/config/cc_default_switch.go` (`UseProfileAsDefault`, tests in
 `cc_default_switch_test.go`), `internal/server/module/scenario/handler_default_switch.go`,
-`frontend/src/pages/scenario/components/ClaudeCodeUseProfile.tsx` (shown by
+`frontend/src/features/scenario/components/ClaudeCodeUseProfile.tsx` (shown by
 `AgentPage` when the descriptor sets `useProfileRow`, i.e. Claude Code's main
 page only).

@@ -28,7 +28,7 @@ on:
       - 'internal/server/module/rule/**'
       - 'ai/agent/**'
       - 'frontend/e2e/**'
-      - 'frontend/src/pages/scenario/**'
+      - 'frontend/src/features/scenario/**'
       - 'frontend/src/services/configApplyApi.ts'
       - 'frontend/src/services/profileApi.ts'
       - 'frontend/src/features/routing/UnifiedRoutingGraph.tsx'

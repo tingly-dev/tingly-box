@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from 'react';
 import { Box } from '@mui/material';
-import { useRuleManagement } from '@/pages/scenario/hooks/useRuleManagement';
+import { useRuleManagement } from '@/features/scenario/hooks/useRuleManagement';
 import { useNotify } from '@/hooks/useNotify';
 import ImageGenPlaygroundCard from './components/ImageGenPlaygroundCard';
 
