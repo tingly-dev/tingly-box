@@ -12,8 +12,11 @@
 # Quick mode is the default: go test -short, vitest only on the test files that
 # import a changed file, incremental tsc. --full runs what CI runs (CI itself
 # always does). Checks run in parallel, -j N at a time (default 3, or CI_JOBS),
-# each into its own log; a failed check's log is printed, and a table of status,
-# time and notes (quick-mode scope, skip reason, log) ends the run.
+# each into its own log, the longest first (by its last time, kept in
+# CI_CACHE_DIR/durations); a failed check's log is printed, and a table of
+# status, time and notes (quick-mode scope, skip reason, log) ends the run.
+# Test checks running side by side split the host's free cores between them
+# (CI_WORKERS overrides; see workers_flag in lib.sh).
 #
 # Flags: --full, --quick, -j N / --jobs N, --dry-run (print the commands, one
 # check at a time), --stop (stop at the first failure and kill the running
@@ -25,7 +28,7 @@ set -euo pipefail
 
 CI_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$CI_DIR/../.." && pwd)"
-CHECKS="$CI_DIR/checks"
+CHECKS="${CI_CHECKS_DIR:-$CI_DIR/checks}" # CI_CHECKS_DIR: ci-lib's fixture checks
 
 dry=() stop="" words=() mode="${CI_MODE:-quick}" jobs="${CI_JOBS:-3}"
 while [ $# -gt 0 ]; do
@@ -135,6 +138,30 @@ elif [ "${#dropped[@]}" -gt 0 ]; then
   for name in "${!dropped[@]}"; do echo "Left out $name: ${dropped[$name]} runs it too"; done
 fi
 
+# Longest first: start the checks in the order of how long they took last time
+# in this mode (kept in CI_CACHE_DIR/durations), so the short ones fill the
+# gaps instead of a long one starting last. Checks with no recorded time go
+# first, in their usual order (a first run is alphabetical).
+listed=("${selected[@]}") # the summary keeps this order
+durations="${CI_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/tingly-box-ci}/durations/$mode"
+known=() unknown=()
+for i in "${!selected[@]}"; do
+  name="${selected[$i]}"
+  t="$(cat "$durations/$name" 2>/dev/null || true)"
+  if [[ $t =~ ^[0-9]+$ ]]; then known+=("$t"$'\t'"$i"$'\t'"$name"); else unknown+=("$name"); fi
+done
+selected=("${unknown[@]}")
+if [ "${#known[@]}" -gt 0 ]; then
+  mapfile -t -O "${#selected[@]}" selected < <(printf '%s\n' "${known[@]}" | sort -t$'\t' -k1,1nr -k2,2n | cut -f3)
+fi
+
+# Test checks that run side by side share the host's free cores (workers_flag).
+share=0
+for name in "${selected[@]}"; do grep -q '^workers="$(workers_flag' "$CHECKS/$name.sh" && share=$((share + 1)); done
+[ "$share" -le "$jobs" ] || share=$jobs
+[ "$share" -ge 1 ] || share=1
+export CI_WORKER_SHARE="$share"
+
 logs="$(mktemp -d "${TMPDIR:-/tmp}/tingly-box-ci.XXXXXX")"
 echo "Checks ($mode mode, -j $jobs, logs in $logs): ${selected[*]}"
 
@@ -194,6 +221,10 @@ finish_check() {
   else
     status[$name]=FAIL notes[$name]="log: $f.log" failed=1
   fi
+  # Remember how long it took for the next run's order (a skip says nothing).
+  if [ "${#dry[@]}" -eq 0 ] && [ "${status[$name]}" != skip ] && mkdir -p "$durations" 2>/dev/null; then
+    echo "${took[$name]}" >"$durations/$name.$$" && mv -f "$durations/$name.$$" "$durations/$name" || true
+  fi
   if [ "${#dry[@]}" -gt 0 ]; then
     echo
     echo "━━ $name — $(describe "$name")"
@@ -242,7 +273,7 @@ wall=$((SECONDS - t0))
 echo
 printf '━━ Summary: %s mode, -j %s, %dm%02ds\n' "$mode" "$jobs" $((wall / 60)) $((wall % 60))
 printf '%-8s %-20s %6s  %s\n' status check time note
-for name in "${selected[@]}"; do
+for name in "${listed[@]}"; do
   printf '%-8s %-20s %5ss  %s\n' "${status[$name]}" "$name" "${took[$name]}" "${notes[$name]}"
 done
 for name in "${selected[@]}"; do

@@ -1,6 +1,6 @@
 ---
 date: 2026-12-25
-status: proposal (not implemented; waiting for the user's pick)
+status: A + B picked by the user and implemented (2026-12-25); results at the end
 ---
 
 # Frontend CI: where the time goes, and how to parallelize it
@@ -125,3 +125,50 @@ plan after the pick: the same check set in `--dry-run` before/after, a planted
 failing test and a planted type error fail their job / the run (exit 1), each
 shard's file list unions to the full suite (`vitest list --shard`), and
 before/after wall times on both sides.
+
+## Outcome (A + B implemented)
+
+The user picked A + B. What changed against the plan:
+
+- **A**: `verify-frontend.yml` runs 5 jobs: `static` (typecheck, build, lint),
+  `projects` × 2 shards, `unit` × 2 shards (`CI_SHARD=K/2` → `vitest --shard`).
+  `frontend-projects` runs its typecheck and build in shard 1 only.
+- **B**: `workers_flag` defaults to `clamp((nproc − load1) / (2 × share), 2, 8)`,
+  where `run` passes the number of test checks running side by side as
+  `CI_WORKER_SHARE` (at most `-j`); `CI_WORKERS` still overrides it. `run` starts
+  checks longest first by their last time in `CI_CACHE_DIR/durations/<mode>/`.
+- New `ci-lib` check (in `verify-ci.yml`): worker budget, `CI_SHARD` parsing,
+  and `run` against fixture checks (exit codes, skip, `--stop`, order, share).
+  A mutant `run` that always exits 0 fails it.
+
+### Verification
+
+- Shards cover the suite exactly: `vitest list --shard` gives 113 + 112 = 225
+  (app) and 78 + 77 = 155 (Projects) files, and the union of the shards equals
+  the unsharded list.
+- A planted failing test in each suite (both landed in shard 2/2), run as CI runs
+  it (`CI=true CI_SHARD=…`): `frontend-test 2/2` exit 1 (1 failed | 112 passed),
+  `frontend-projects 2/2` exit 1 (no typecheck/build, 1 failed | 77 passed),
+  `1/2` of both exit 0 (Projects shard 1 ran its typecheck and build).
+- The same plants plus a type error, locally through `script/ci/run changed
+  --full`: `frontend-test`, `frontend-projects` and `frontend-typecheck` FAIL,
+  the rest ok, the run exits 1.
+- `CI=true … --dry-run` of the five frontend checks prints the same commands on
+  main and on the branch (unsharded CI is unchanged); `run list` differs only by
+  `ci-lib`.
+
+### Before / after, local, `script/ci/run <checks> --full`, run back to back
+
+| Checks | main | branch | Load (start) |
+|---|---|---|---|
+| app (build, lint, test, typecheck) | 3m42s (test 222 s, 4 workers) | **1m49s** (test 109 s, 8 workers) | 6 → 10 |
+| all five (+ frontend-projects) | 3m46s (projects 226 s, test 220 s) | **2m19s** (projects 139 s, test 117 s, 8 workers each) | 14 → 25 |
+
+On a loaded host the budget drops toward 2 workers per check, so the run is then
+slower than with today's fixed 4, but should time out less often. That part is
+covered by `ci-lib`'s fake-load cases and was not measured at load 70+.
+
+### GitHub: confirm on the PR
+
+The job layout and the shard timings can only be seen on the PR's own run:
+expected ~3 min wall (setup ~15 s + the slowest shard), against 7–10 min before.
