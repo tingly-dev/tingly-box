@@ -320,11 +320,12 @@ export function useDashboardData({
                 case 'bearer_token': return t('dashboard.overview.authType.bearerToken', { defaultValue: 'Bearer Token' });
                 case 'basic_auth': return t('dashboard.overview.authType.basicAuth', { defaultValue: 'Basic Auth' });
                 case 'vmodel': return t('dashboard.overview.authType.vmodel', { defaultValue: 'Virtual Model' });
+                case 'infer': return 'Infer';
                 default: return authType || t('dashboard.overview.authType.other', { defaultValue: 'Other' });
             }
         };
 
-        const AUTH_TYPE_ORDER = ['oauth', 'api_key', 'bearer_token', 'basic_auth', 'vmodel'];
+        const AUTH_TYPE_ORDER = ['infer', 'oauth', 'api_key', 'bearer_token', 'basic_auth', 'vmodel'];
 
         const groups: Record<string, Provider[]> = {};
         providers

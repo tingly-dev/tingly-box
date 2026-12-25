@@ -52,7 +52,7 @@ export const appHandlers: RequestHandler[] = [
         return HttpResponse.json({
             success: true,
             valid: true,
-            flags: { skill_ide: true, guardrails: true, projects: true, design: true, remote_hosts: true, team_remote_hosts: true },
+            flags: { skill_ide: true, guardrails: true, projects: true, design: true, infer: true, remote_hosts: true, team_remote_hosts: true },
         })
     }),
     http.get('/api/v1/auth/token', () => {

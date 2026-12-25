@@ -4,6 +4,8 @@ import (
 	"context"
 	"sort"
 
+	"github.com/tingly-dev/tingly-box/ai"
+
 	"github.com/tingly-dev/tingly-infer/catalog"
 	"github.com/tingly-dev/tingly-infer/setup"
 )
@@ -37,6 +39,45 @@ func (SetupInstaller) Remove(ctx context.Context, plan *setup.ModelPlan, opts se
 	return setup.Remove(ctx, plan, opts)
 }
 func (SetupInstaller) Host() setup.Host { return setup.DetectHost() }
+
+// EngineModels lists the catalog models a builtin Infer provider offers
+// (.design/infer-extension.md §0.2): the chat models (cpu, gpu and vision
+// hardware) for llama. MLX has no catalog entries yet (§11 G7), so mlx lists
+// nothing.
+func EngineModels(engine string) ([]string, error) {
+	if engine != ai.InferEngineLlama {
+		return nil, nil
+	}
+	cat, err := catalog.Load()
+	if err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, m := range cat.Models {
+		switch m.Hardware {
+		case catalog.HardwareCPU, catalog.HardwareGPU, catalog.HardwareVision:
+			out = append(out, m.Name)
+		}
+	}
+	return out, nil
+}
+
+// EngineAvailable reports whether this host gets a builtin provider for the
+// engine: llama always; mlx only on macOS arm64 and only once the catalog has
+// models for it.
+func EngineAvailable(engine string, h setup.Host) bool {
+	switch engine {
+	case ai.InferEngineLlama:
+		return true
+	case ai.InferEngineMLX:
+		if h.GOOS != "darwin" || h.GOARCH != "arm64" {
+			return false
+		}
+		models, err := EngineModels(engine)
+		return err == nil && len(models) > 0
+	}
+	return false
+}
 
 // InferHost describes this machine for the UI.
 type InferHost struct {

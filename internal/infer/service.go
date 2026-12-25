@@ -308,6 +308,9 @@ func (s *Service) Chat(ctx context.Context, model string, msgs []tinfer.Message,
 	if err := s.ensureStarted(ctx); err != nil && errors.Is(err, ErrDisabled) {
 		return tinfer.Result{}, err
 	}
+	if !s.configured(model) {
+		return tinfer.Result{}, ErrNotInstalled
+	}
 	s.mu.RLock()
 	mgr, lastErr := s.mgr, s.lastErr
 	s.mu.RUnlock()
@@ -318,6 +321,22 @@ func (s *Service) Chat(ctx context.Context, model string, msgs []tinfer.Message,
 		return tinfer.Result{}, ErrNotConfigured
 	}
 	return mgr.Chat(ctx, model, msgs, opt, emit)
+}
+
+// configured reports whether model is one of the configured models.
+func (s *Service) configured(model string) bool {
+	for _, mc := range s.Config().Models {
+		if mc.ID == model {
+			return true
+		}
+	}
+	return false
+}
+
+// EngineAvailable reports whether this host gets the builtin provider of a
+// local engine (see the package function).
+func (s *Service) EngineAvailable(engine string) bool {
+	return EngineAvailable(engine, s.installer.Host())
 }
 
 // IDs returns the model IDs the engine serves.

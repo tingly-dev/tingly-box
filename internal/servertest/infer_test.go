@@ -59,7 +59,7 @@ func TestInferLive(t *testing.T) {
 	require.NoError(t, appConfig.AddProvider(&typ.Provider{
 		UUID:     "infer",
 		Name:     "Infer",
-		APIBase:  ai.InferBase,
+		APIBase:  ai.InferLlamaBase,
 		APIStyle: protocol.APIStyleAnthropic,
 		AuthType: typ.AuthTypeAPIKey,
 		Token:    "local",

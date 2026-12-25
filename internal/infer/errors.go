@@ -24,6 +24,7 @@ const (
 	CodeCanceled       = "canceled"
 	CodeInvalid        = "invalid"
 	CodeDisabled       = "disabled"
+	CodeNotInstalled   = "not_installed"
 	CodeInternal       = "internal"
 )
 
@@ -43,6 +44,11 @@ func newError(code, hint string, err error) *APIError {
 }
 
 // ErrDisabled is returned while the `_global.infer` switch is off.
+// ErrNotInstalled is returned by Chat for a model that is not installed yet;
+// the gateway answers 503 with the hint.
+var ErrNotInstalled = &APIError{Code: CodeNotInstalled, Message: "this local model is not installed",
+	Hint: "Install it from Model Select (tingly-infer-llama), then try again."}
+
 var ErrDisabled = &APIError{Code: CodeDisabled, Message: "Infer is turned off", Hint: "Turn Infer on in Power-ups or System → Experimental."}
 
 // classify maps an install, plan or remove failure to an Error.

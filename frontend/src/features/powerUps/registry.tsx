@@ -79,15 +79,15 @@ export const POWER_UPS: readonly PowerUpDef[] = [
         leavesPageWhenOff: true,
     },
     {
-        // Local models served in-process (.design/infer-extension.md); its
-        // page lives under the gateway nav.
+        // Local models served in-process (.design/infer-extension.md §0): on,
+        // it adds the builtin tingly-infer-* providers to Model Select, so its
+        // row opens the gateway, where models are picked.
         key: 'infer',
         icon: IconServer,
         name: 'Infer',
         descriptionKey: 'system.experimentalFeatures.enableInfer',
-        path: '/infer',
+        path: '/agent',
         stage: 'exp',
-        leavesPageWhenOff: true,
     },
     {
         key: 'guardrails',

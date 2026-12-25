@@ -337,6 +337,9 @@ const LayoutInner = ({ children }: LayoutProps) => {
 };
 
 const ProjectsNotifications = lazy(async () => ({ default: (await projectsShell()).ProjectsNotifications }));
+// Infer's install progress (Model Select cards start installs): lazy, and only
+// while the Infer switch is on.
+const InferJobsPanel = lazy(() => import('@/features/infer/InferJobsPanel'));
 // The phone shell is its own chunk: desktop never loads it.
 const MobileShell = lazy(() => import('@/shell/MobileShell'));
 
@@ -356,7 +359,7 @@ const Shell = ({ children }: LayoutProps) => {
 type LocationChange = (location: Pick<Location, 'pathname' | 'search'>) => void;
 
 const Layout = ({ children, onLocationChange }: LayoutProps & { onLocationChange?: LocationChange }) => {
-    const { enableProjects } = useFeatureFlags();
+    const { enableProjects, enableInfer } = useFeatureFlags();
     const { pathname, search } = useLocation();
     useEffect(() => {
         onLocationChange?.({ pathname, search });
@@ -366,6 +369,9 @@ const Layout = ({ children, onLocationChange }: LayoutProps & { onLocationChange
             <Shell>{children}</Shell>
             {enableProjects && pathname !== '/hub' && (
                 <Suspense fallback={null}><ProjectsNotifications /></Suspense>
+            )}
+            {enableInfer && pathname !== '/hub' && (
+                <Suspense fallback={null}><InferJobsPanel /></Suspense>
             )}
         </>
     );

@@ -42,7 +42,9 @@ func (stubInstaller) Doctor(context.Context, *setup.ModelPlan, setup.Options) (*
 func (stubInstaller) Remove(context.Context, *setup.ModelPlan, setup.Options) ([]string, error) {
 	return nil, nil
 }
-func (stubInstaller) Host() setup.Host { return setup.Host{GOOS: "linux", GOARCH: "amd64", Profile: "cpu"} }
+func (stubInstaller) Host() setup.Host {
+	return setup.Host{GOOS: "linux", GOARCH: "amd64", Profile: "cpu"}
+}
 
 type noResolve struct{}
 

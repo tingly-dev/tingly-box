@@ -34,26 +34,33 @@ This supersedes the page-based UX of §1 and §5 for the MVP. Mockups: the
 ### 0.1 What the user sees
 
 1. **Switch** (Power-ups / System → Experimental, already in L1): off by
-   default. Off: no Infer category, no engine; rules that already point at a
-   local model answer 503 "Infer is turned off" with the hint (L1 behaviour).
+   default. Off: no Infer category, no engine; the builtin providers are
+   disabled, so a rule that points at a local model behaves as with any
+   disabled provider (its other tiers serve; with none the gateway answers
+   400 "no service available"). Turning it back on restores them.
 2. **Model Select**: with the switch on, a group **Infer** is pinned first in
    the provider sidebar, above OAuth / API Key / Virtual, with fixed providers
    `tingly-infer-llama` and, only on macOS arm64, `tingly-infer-mlx`. Elsewhere
    mlx is **not shown** (not greyed out: a disabled row invites a click that
-   can never work). The group badge reads "Infer"; each row shows "n / m
-   installed".
-3. **Model cards**: the usual Model Select cards (name, 8 px corners), plus one
-   status line: size, RAM fit (`ok` / `tight` / `insufficient`), and the state:
-   - *not installed* → **Install** (one click, no dialog; an `insufficient`
-     model is dimmed and asks to confirm first);
-   - *installing* → progress bar, bytes, speed, ETA, **Pause**;
-   - *paused* → **Resume** (resumes the download);
-   - *failed* → the reason in one line + **Retry** (mirror/offline are backend
-     config in the MVP, so the line says what to check);
-   - *ready* → selectable like any model; it loads on the first request.
-   Only ready cards can be selected. Closing the dialog keeps installs running;
-   a small corner panel shows progress with Pause, and one toast says when a
-   model is ready.
+   can never work), and on a Mac it appears only once infer's catalog has MLX
+   models (G7). The group badge reads "Infer".
+3. **Model cards**: the unchanged Model Select card (same size and style as
+   every other provider's). An installed model has no extra text and selects
+   on click. Any other card uses the card's existing description line for one
+   short state: "Not installed", "Installing 40%", "Paused" or
+   "Install failed". Clicking it opens a small second dialog instead of
+   selecting:
+   - *not installed* → "Install {model}?": what installing means and the
+     size, a warning when RAM is `insufficient` (an info note when `tight`),
+     **Cancel** / **Install**;
+   - *installing* → progress bar, bytes, percent, speed, **Pause** / **Hide**;
+   - *paused* → **Resume** (continues the download);
+   - *failed* → the reason and hint in an alert + **Retry**.
+   When the install ends while that dialog is open, the model is selected and
+   the dialog closes. Hide (or closing Model Select) keeps installs running; a
+   small corner panel shows progress with Pause, and one toast says when a
+   model is ready (the first card design put all of this on the card and was
+   rejected as too busy and unstable in size).
 4. **Routing**: selecting a ready card writes the rule service exactly as for
    any provider (`provider = tingly-infer-llama`, `model = <catalog name>`).
    There is no "Use for…" screen: tiers already give local-first or
@@ -63,11 +70,11 @@ This supersedes the page-based UX of §1 and §5 for the MVP. Mockups: the
 
 | Piece | Change |
 |---|---|
-| Provider | new `ai.AuthTypeInfer = "infer"`; two builtin records with fixed UUIDs `infer-llama` (`APIBase infer://llama`) and `infer-mlx` (`infer://mlx`, created only on darwin/arm64), names `tingly-infer-llama` / `tingly-infer-mlx`, `Source builtin`, not editable or deletable. Created idempotently when the switch turns on; switching off sets `Enabled=false`, so Model Select (which lists enabled providers) drops the group and existing rules keep their provider id. Replaces L1's single lazily created `Infer` (`infer://local`) provider. |
-| Model list | `config.ResolveProviderModels` gets an Infer step next to the VModel one: the catalog's chat models for that engine (`cpu`/`gpu`/`vision` hardware for llama; MLX entries for mlx, see G7), never cached or fetched upstream. |
-| Card state | `GET /api/v1/infer/catalog` gains `engine` per entry and an `?engine=` filter; it already carries `installed`, `job`, `ram`. Model Select reads it once when the Infer group opens. |
+| Provider | new `ai.AuthTypeInfer = "infer"` (reserved: `POST /providers` refuses it); two builtin records with fixed UUIDs `infer-llama` (`APIBase infer://llama`) and `infer-mlx` (`infer://mlx`, only when `infer.EngineAvailable`: darwin/arm64 with MLX catalog models), names `tingly-infer-llama` / `tingly-infer-mlx`, `Source builtin`, so not editable or deletable. `server.syncInferProviders` runs at boot and from a new `config.RegisterScenarioFlagHook` when `_global.infer` changes: on creates or enables them, off sets `Enabled=false`, so Model Select (which lists enabled providers) drops the group and existing rules keep their provider id. Replaces L1's single lazily created `Infer` (`infer://local`) provider; the Credentials page and Claude Code's "provider connected" check skip `infer` like `vmodel`. |
+| Model list | `config.ResolveProviderModels` answers an Infer provider first with `infer.EngineModels(engine)`: the catalog's chat models (`cpu`/`gpu`/`vision` hardware) for llama, none for mlx yet (G7); source `infer`, never cached or fetched upstream. |
+| Card state | `GET /api/v1/infer/catalog` unchanged: it already carries `installed`, `job`, `ram` per model; the card looks its model up by name. Model Select reads it when an Infer provider's models show and after each install ends. |
 | Install | unchanged L1 jobs: `POST /infer/models/{id}/install`, `GET /infer/jobs/{id}/events` (SSE, `?after=`), `GET /infer/jobs` (pick up running jobs after a reload), `GET /infer/jobs/{id}`, `DELETE /infer/jobs/{id}` (pause). A finished install already adds the model to `infer.models`, so it serves at once. |
-| Request path | `Provider.IsInfer()` dispatch stays; the engine comes from the provider (`infer://llama` / `infer://mlx`), the model from the rule. A model that is not installed answers 503 "not installed" with a hint (new error code `not_installed`). |
+| Request path | `Provider.IsInfer()` dispatch stays (`Provider.InferEngine()` names the engine); the model comes from the rule. A model that is not configured answers 503 "this local model is not installed" with the hint to install it from Model Select (`infer.ErrNotInstalled`, code `not_installed`). |
 
 **L1 endpoints not used by the MVP UI** stay in code (tested, behind the same
 switch) but no screen calls them: `GET /infer/health`, `GET /infer/models`,
@@ -80,31 +87,28 @@ fields).
 
 ### 0.3 Frontend for the MVP (features layout, no package)
 
-The `@tingly/infer` package was for a page set of its own. The MVP adds a
-card variant and a progress panel to Model Select, which is host code, so the
-package is **dropped for now** (it can come back with the L3 pages). A small
-domain `features/infer/`:
+The `@tingly/infer` package was for a page set of its own. The MVP extends
+Model Select, which is host code, so the package is **dropped** (it can come
+back with the L3 pages). Changes, reusing what exists:
 
-| File | Role |
+| File | Change |
 |---|---|
-| `inferApi.ts` | typed `controlRequest` calls: catalog, install, job, jobs, pause |
-| `jobStore.ts`, `stream.ts` | one store per app, one SSE stream per running job, resume with `?after=` (from the L2 work) |
-| `InferModelCard.tsx` | the Model Select card for `auth_type === 'infer'` (states above) |
-| `InferJobsPanel.tsx` | the corner progress panel, lazy in `Layout` while the switch is on |
-| `index.ts` | `publicModules = ['InferModelCard', 'InferJobsPanel']` |
+| `features/model-select/ModelCard.tsx` | unchanged |
+| `features/model-select/InferModelCard.tsx` | a plain `ModelCard`; the state goes in its existing `description` line; a click on a model that is not installed opens `InferInstallDialog` instead of selecting |
+| `features/model-select/InferInstallDialog.tsx` | the second dialog (`DialogHeader`, `maxWidth="xs"`): confirm with size and RAM note, then progress with Pause / Hide, Resume, Retry with the error; selects the model when its install succeeds |
+| `features/model-select/ModelSelectDialog.tsx` | fetches the first tab's models when the dialog opens on it (it used to spin until a tab was clicked; Infer is now first) |
+| `features/model-select/ModelsPanel.tsx` | for `auth_type === 'infer'`: `InferModelCard` in the model grid; no custom-model card, recent/new/starred sections or Edit Provider |
+| `features/model-select/useProviderGroups.ts`, `AuthTypeBadge.tsx` | `infer` first, labelled "Infer" (also in the dashboard's provider filter) |
+| `features/infer/inferApi.ts` | typed `controlRequest` calls: catalog, install, jobs, job, pause; raw `fetch` for the event stream |
+| `features/infer/stream.ts`, `jobStore.ts` | one app-wide store, one SSE stream per running job, resume with `?after=` |
+| `features/infer/useInferCatalog.ts` | the catalog by model name, reloaded when an install ends |
+| `features/infer/InferJobsPanel.tsx` | corner progress panel (Pause / Resume / Retry) and the "installed" toast, lazy in `Layout` while the switch is on |
+| `features/powerUps/registry.tsx` | the Infer row opens `/agent` (where models are picked) and no longer closes a page when turned off |
 
-Model Select changes: `useProviderGroups` orders `infer` first;
-`AuthTypeBadge` labels it "Infer"; `ModelsPanel` renders `InferModelCard` for
-Infer providers and blocks selecting a card that is not ready. Strings go into
-the host locales (`src/i18n/locales/*`), no extra namespace. Mocks:
-`inferHandlers.ts` (catalog with engine, install, events, jobs, pause) and the
-two builtin providers in the provider mocks.
-
-The paused L2 commit `f1a8109b1` (wip) built the package and the page set.
-Once the MVP is approved it is reworked: the SSE parser, job store and
-progress row move into `features/infer`, the power-up row, flag, gate and
-locale wiring stay, and the pages, dialogs and `/infer` route are dropped or
-parked for L3.
+Strings are in the host locales (`infer.*` in `src/i18n/locales/*/app.ts`).
+Mocks: `mocks/inferHandlers.ts` (catalog, install, jobs, events, pause, with
+one installed, one paused and one failed model) and the builtin
+`tingly-infer-llama` in the provider fixtures.
 
 ### 0.4 Later or out of scope
 
@@ -115,15 +119,12 @@ profile, max loaded), Doctor/Repair, Load/Unload, the Test panel, the
 beyond chat models, and manual GGUF files (`path` entries stay config-only).
 §1 and §5 below describe that fuller UX and are kept as the L3 reference.
 
-### 0.5 Open questions for the user
+### 0.5 Settled with the user's "lgtm" (2026-12-25)
 
-1. **mlx on Macs**: infer's catalog has no MLX entries yet (G7). Show
-   `tingly-infer-mlx` on macOS arm64 with an empty "coming soon" state, or
-   create it only once the catalog has MLX models? (Recommended: only when
-   there are models.)
-2. **Removing a model**: the MVP has no uninstall. Add "Remove local files" to
-   the ready card's menu (one line, uses the existing endpoint), or leave it
-   for L3?
+The user approved §0 ("界面尽量扩展和复用现有的，可控的变更": extend and reuse
+the existing UI, keep the change contained). The two open questions took the
+recommended, smaller answers: `tingly-infer-mlx` appears only once the catalog
+has MLX models; removing a model's files waits for L3 (the endpoint exists).
 
 ## 1. Goal
 
@@ -495,6 +496,21 @@ on load and dropped on save (`retiredConfigKeys`); `server_infer.go`;
 Still as P1: the service starts when `infer.models` is non-empty (the
 `_global.infer` gate arrives with the API in L1, since adding the flag also
 needs the frontend power-up row).
+
+### 6.3 L2 status: the §0 MVP (2026-12-25, local branch)
+
+Done as §0.2/§0.3 describe. Checked on a real server with a fresh config and
+the pinned-revision HF cache: switch on → `tingly-infer-llama` (`infer`,
+builtin) appears first in Model Select with 12 catalog chat models; the
+`qwen2.5-0.5b` card reads "Not installed" → click → "Install qwen2.5-0.5b?"
+→ Install (progress in the dialog and the corner panel) → on success the
+dialog closed and the rule `qwen2.5-0.5b → tingly-infer-llama/qwen2.5-0.5b`
+was created on `anthropic`; `POST /tingly/anthropic/v1/messages` answered
+`1 2 3`. Switch off disables the
+provider (rule answers 400 "no service available"), on re-enables it (200),
+and both survive a restart. Fixed on the way: Model Select opened on its
+first provider without fetching its models when nothing was selected or used
+before (now fetched), which a fresh install with Infer on hits first.
 
 ### 6.2 L1 status (2026-12-25, local branch)
 

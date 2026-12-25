@@ -369,7 +369,27 @@ export const mockVirtualProviders = [
 const mockProviderLimits: Record<string, object> = {
     'mock-provider-anthropic': { max_concurrent: 4, max_tokens: 2000000, window_seconds: 18000, soft_percent: 80, quota_percent: 95 },
 }
+// The builtin Infer provider the Infer switch adds (.design/infer-extension.md
+// §0): its models are the catalog's chat models (inferHandlers.ts has their
+// install state). tingly-infer-mlx only exists on macOS arm64 with MLX models.
+export const mockInferLlamaModels = ['qwen2.5-0.5b', 'smollm2-135m', 'qwen3-0.6b', 'qwen3-4b', 'qwen3-8b', 'gemma-3-4b', 'llama-3.2-3b', 'phi-4-mini', 'qwen2.5-vl-3b']
+export const mockInferProviders = [
+    {
+        uuid: 'infer-llama',
+        name: 'tingly-infer-llama',
+        api_base: 'infer://llama',
+        api_style: 'anthropic',
+        auth_type: 'infer',
+        token: '',
+        enabled: true,
+        proxy_url: '',
+        api_base_openai: null,
+        api_base_anthropic: null,
+        source: 'builtin',
+    },
+]
 export const getMockProviders = () => [
+    ...mockInferProviders,
     ...mockStandardProviderCatalog.map(({ provider }) => provider),
     ...mockOAuthProviderCatalog.map(({ provider }) => provider),
     ...mockVirtualProviders,

@@ -169,7 +169,7 @@ const CredentialPage = () => {
     };
 
     const { apiKeyProviders, oauthProviders, credentialCounts } = useMemo(() => {
-        const apiKeys = sortCredentials(providers.filter((p: any) => p.auth_type !== 'oauth' && p.auth_type !== 'vmodel'), i18n.resolvedLanguage, sort, providerIconId);
+        const apiKeys = sortCredentials(providers.filter((p: any) => p.auth_type !== 'oauth' && p.auth_type !== 'vmodel' && p.auth_type !== 'infer'), i18n.resolvedLanguage, sort, providerIconId);
         const oauth = sortCredentials(providers.filter((p: any) => p.auth_type === 'oauth'), i18n.resolvedLanguage, sort, providerIconId);
         return { apiKeyProviders: apiKeys, oauthProviders: oauth, credentialCounts: { apiKeys: apiKeys.length, oauth: oauth.length, total: apiKeys.length + oauth.length } };
     }, [providers, i18n.resolvedLanguage, sort, providerCatalog]);
