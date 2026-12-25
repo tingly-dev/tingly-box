@@ -103,7 +103,7 @@ func (c *CodexClient) ResponsesNew(ctx context.Context, req responses.ResponseNe
 	applyCodexDefaultsToParams(&req)
 
 	// Call streaming API
-	stream := c.OpenAIClient.ResponsesNewStreaming(ctx, req)
+	stream := c.codexStream(ctx, req, false)
 	defer stream.Close()
 
 	// Parse streaming response and assemble into non-streaming Response
@@ -115,7 +115,7 @@ func (c *CodexClient) ResponsesNewStreaming(ctx context.Context, req responses.R
 	// Apply Codex-specific defaults to the request
 	applyCodexDefaultsToParams(&req)
 	// Call the base implementation
-	return c.OpenAIClient.ResponsesNewStreaming(ctx, req)
+	return c.codexStream(ctx, req, true)
 }
 
 // ImagesGenerate creates a new image generation request.
