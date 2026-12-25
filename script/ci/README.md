@@ -139,7 +139,8 @@ workflow installs what the check needs.
 | `CI_JOBS=N` | How many checks `run` runs at a time (default 3; `-j N` wins) |
 | `CI_BASE` | The ref quick mode compares with (default `origin/main`) |
 | `CI_WORKERS=N` | vitest `--maxWorkers`. Default 4 locally (a full run flakes on a busy machine), the tool's own default in CI |
-| `CI_CACHE_DIR` | Downloaded actionlint/shellcheck, pinned `libs/*` copies, the generated go.work. Default `${XDG_CACHE_HOME:-~/.cache}/tingly-box-ci`. When you set it (not on GitHub Actions), it is the host's shared cache: the checks also use `CI_CACHE_DIR/go` as `GOCACHE` and `CI_CACHE_DIR/pnpm` as the pnpm store |
+| `CI_CACHE_DIR` | CI state only: downloaded tools, pinned `libs/*` copies, generated go.work and TypeScript build info. Default `${XDG_CACHE_HOME:-~/.cache}/tingly-box-ci` |
+| `GOCACHE`, `GOMODCACHE`, `pnpm_config_store_dir` | Set these independently to override the Go build cache, Go module cache or pnpm store. Otherwise the tools use the host's settings, even when `CI_CACHE_DIR` is set. |
 | `SANDBOX_CONFORMANCE=0` | `go-sandbox`: ok with a warning, instead of skipped, when the bubblewrap conformance suite skips |
 
 ## Local pitfalls the scripts handle
@@ -162,7 +163,7 @@ workflow installs what the check needs.
 - **Go version**: a warning when the local Go differs from the go.work version CI uses.
 - **Go cache inside the checkout**: a warning when `GOCACHE` or `GOMODCACHE`
   points into the worktree (a per-worktree copy nobody shares); use the host's
-  shared cache instead (`go env -w`, or a shared `CI_CACHE_DIR`).
+  shared cache instead (unset the override or correct it with `go env -w`).
 
 `case-collisions` matches every path, so `run changed` always runs it (one
 `git ls-files`, ~0.15s on the whole repo); `verify-repo.yml` runs it with
