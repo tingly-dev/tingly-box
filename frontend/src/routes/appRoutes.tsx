@@ -18,7 +18,7 @@ import { dashboardPage, projectsPages, projectsShell } from './routeChunks';
 // Every route below this point is reached only after auth + navigation, so it
 // is lazy-loaded: each becomes its own chunk that downloads on first visit
 // instead of being bundled into the initial page load.
-const HelpPage = lazy(() => import('@/pages/help/HelpPage'));
+const HelpPage = lazy(() => import('@/features/help/HelpPage'));
 const VirtualModelsPage = lazy(() => import('@/pages/virtualModels/VirtualModelsPage'));
 const UseOpenAIPage = lazy(() => import('@/pages/scenario/UseOpenAIPage'));
 const UseAnthropicPage = lazy(() => import('@/pages/scenario/UseAnthropicPage'));
