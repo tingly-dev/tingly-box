@@ -13,6 +13,7 @@ import (
 	"github.com/openai/openai-go/v4/responses"
 	"github.com/tidwall/gjson"
 
+	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/ids"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -75,9 +76,7 @@ func (s *codexPolicyStream) Next() bool {
 		e := gjson.GetBytes(se.Event.Data, "error")
 		code, message = e.Get("code").String(), e.Get("message").String()
 	}
-	switch code {
-	case "cyber_policy", "bio_policy", "misalignment_policy_violation":
-	default:
+	if !protocol.IsCodexPolicyCode(code) {
 		return s.Stream.Err() == nil
 	}
 	s.block = &codexPolicyBlockError{api: &openai.Error{Code: code, Message: message, StatusCode: http.StatusBadRequest}}
