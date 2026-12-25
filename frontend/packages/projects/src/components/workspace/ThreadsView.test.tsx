@@ -440,8 +440,8 @@ describe('ThreadsView ordering inside a group', () => {
     });
 
     it('keeps pinned threads on top in pin order, whatever their update time', () => {
-        localStorage.setItem('tingly-project.overview.pinned.order', JSON.stringify(['old', 'mid']));
-        view();
+        // Pins live on the thread (pinned_at); the latest pin comes first.
+        view(list.map((x) => x.id === 'old' ? { ...x, pinned_at: '2026-10-02T00:00:00Z' } : x.id === 'mid' ? { ...x, pinned_at: '2026-10-01T00:00:00Z' } : x));
         expect(titles(screen.getByRole('region', { name: 'overview.pinned' }))).toEqual(['Old work', 'Mid work']);
         expect(titles(screen.getByRole('region', { name: 'overview.group.working' }))).toEqual(['New work', 'Zoned work']);
     });
