@@ -1,3 +1,5 @@
+import type { DesktopSession } from '../routes/desktopLogin';
+import { saveLoginReturn } from '../routes/returnLocation';
 import React, { createContext, useContext, useEffect, useState, useRef, type ReactNode } from 'react';
 import { setDesignProjects } from '@/features/design/projects';
 import { api } from '../services/api';
@@ -45,6 +47,7 @@ export const useAuth = () => {
 };
 
 interface AuthProviderProps {
+    session?: DesktopSession;
     children: ReactNode;
 }
 
@@ -105,15 +108,15 @@ const AuthPromptDialog: React.FC<{
     );
 };
 
-export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
-    const [token, setToken] = useState<string | null>(null);
-    const [isLoading, setIsLoading] = useState(true);
-    const [bootFlags, setBootFlags] = useState<BootFlags | null>(null);
+export const AuthProvider: React.FC<AuthProviderProps> = ({ children, session }) => {
+    const [token, setToken] = useState<string | null>(session?.token ?? null);
+    const [isLoading, setIsLoading] = useState(!session);
+    const [bootFlags, setBootFlags] = useState<BootFlags | null>(session?.flags ?? null);
     const [authPromptOpen, setAuthPromptOpen] = useState(false);
 
     // Track whether initialization is complete
     // This prevents showing the auth dialog during initial token validation
-    const isInitializingRef = useRef(true);
+    const isInitializingRef = useRef(!session);
 
     // Check both state and localStorage for authentication
     // This prevents race conditions where state hasn't updated yet but token is in storage
@@ -137,12 +140,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     const handleGoToLogin = () => {
         setAuthPromptOpen(false);
         // Save current location for redirect after login
-        const currentPath = window.location.pathname + window.location.search + window.location.hash;
-        sessionStorage.setItem('redirectAfterLogin', currentPath);
+        saveLoginReturn(window.location);
         window.location.href = '/login';
     };
 
     useEffect(() => {
+        if (session) return;
         const initializeAuth = async () => {
             try {
                 // Check if we're on the login page with a token path
@@ -208,7 +211,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         };
 
         initializeAuth();
-    }, []);
+    }, [session]);
 
     // Listen for auth failure events from API layer (401 responses)
     useEffect(() => {

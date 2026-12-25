@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net/url"
 	"sync"
 	"time"
 
@@ -42,7 +43,7 @@ var (
 // the wails IPC bridge, which has proven unreliable in these webviews — the
 // same reason the hub panel's actions call the HTTP nudge instead of the
 // bound method. A new window loads through /login/<token>?next=<path>
-// (Login.tsx hard-reloads after auth); a warm window navigates straight to
+// (the frontend validates before mounting the router); a warm window goes to
 // the path via SetURL, since it's already authenticated.
 //
 // Call it only once the app is running (see run.go): before app.Run(), Wails
@@ -54,7 +55,7 @@ func showMainWindow(app *application.App, tinglyService *services.TinglyService,
 	if WindowMain == nil {
 		target := path
 		if target == "" {
-			target = RouteAgent
+			target = RouteHome // Let the frontend reopen the last page.
 		}
 
 		saved := loadWindowState(windowStatePath)
@@ -74,7 +75,7 @@ func showMainWindow(app *application.App, tinglyService *services.TinglyService,
 			},
 			// No BackgroundColour: the translucent backdrop shows until the
 			// webview paints its own theme - neutral in light and dark mode.
-			URL:    fmt.Sprintf("/login/%s?next=%s", tinglyService.GetUserAuthToken(), target),
+			URL:    fmt.Sprintf("/login/%s?next=%s", url.PathEscape(tinglyService.GetUserAuthToken()), url.QueryEscape(target)),
 			Hidden: true,
 		}
 		if saved != nil {
@@ -90,12 +91,11 @@ func showMainWindow(app *application.App, tinglyService *services.TinglyService,
 		})
 		persistWindowStateOnChange(WindowMain)
 
-		WindowMain.Show()
-		// Always open maximised: the app's pages (rail + sidebar + rule
-		// graphs) need the room, and a smaller saved frame cut content off.
-		// The saved frame above is still applied first, so "restore down"
-		// returns to the size the user last chose.
+		// Position the hidden window first (macOS applies StartState before
+		// positioning). Maximise before mapping so the normal frame is only
+		// visible when the user explicitly restores it.
 		WindowMain.Maximise()
+		WindowMain.Show()
 		WindowMain.Focus()
 		return
 	}
