@@ -2,13 +2,13 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import { api } from '@/services/api';
-import { useBotList } from '@/pages/bots/useBotList';
+import { useBotList } from './useBotList';
 
 vi.mock('@/services/api', () => ({
     api: { getImBotSettingsList: vi.fn(), deleteImBotSetting: vi.fn(), restartImBot: vi.fn() },
     enrichBotsWithCapabilities: vi.fn(async (bots: unknown[]) => bots),
 }));
-vi.mock('@/components/entity/useEntityLabels', () => ({ useEntityLabels: () => ({ botText: (b: { alias?: string }) => b.alias ?? '' }) }));
+vi.mock('./entity/useEntityLabels', () => ({ useEntityLabels: () => ({ botText: (b: { alias?: string }) => b.alias ?? '' }) }));
 
 beforeAll(async () => { await i18n.changeLanguage('en'); });
 afterEach(cleanup);

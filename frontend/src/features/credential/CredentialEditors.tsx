@@ -7,14 +7,14 @@ import { Dialog, DialogContent } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import DialogHeader from '@tingly/ui/components/DialogHeader';
 import WebToolSettingsForm from '@/features/webtool/WebToolSettingsForm';
-import { BotConfigDialog } from '@/components/bot';
+import { BotConfigDialog } from '@/features/bots';
 import { useNotify } from '@/hooks/useNotify';
 import { remoteHostsApi } from '@/features/remoteHosts/api';
 import type { RemoteHostStatus } from '@/features/remoteHosts/types';
 import RemoteHostDialog from '@/pages/remoteHosts/RemoteHostDialog';
 import MCPSourceDrawer from '@/pages/mcp/MCPSourceDrawer';
 import { useMCPWorkspace } from '@/pages/mcp/useMCPWorkspace';
-import { useBotList } from '@/pages/bots/useBotList';
+import { useBotList } from '@/features/bots/useBotList';
 
 export type EditTarget =
     | { kind: 'webtool' }

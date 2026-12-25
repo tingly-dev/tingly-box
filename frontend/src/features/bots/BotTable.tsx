@@ -6,7 +6,7 @@ import ConfirmPopover from '@tingly/ui/components/ConfirmPopover';
 import {capabilityEnabled} from '@/types/bot';
 import type {BotSettings} from '@/types/bot';
 import {EntityLabel} from '@tingly/ui';
-import {useEntityLabels} from '@/components/entity/useEntityLabels';
+import {useEntityLabels} from './entity/useEntityLabels';
 import {
     Box,
     Chip,

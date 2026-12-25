@@ -2,7 +2,7 @@ import BotAuthForm from './BotAuthForm';
 import BotPlatformSelector from './BotPlatformSelector';
 import { api } from '@/services/api';
 import { BOT_PLATFORM_IDS, usePlatformGuide } from '@/constants/platformGuides';
-import GuideAction from '@/components/GuideAction';
+import GuideAction from './GuideAction';
 import type { BotPlatformConfig, BotSettings } from '@/types/bot';
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material';
 import { useCallback, useEffect, useState } from 'react';

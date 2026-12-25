@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Box, IconButton, Stack, TextField, Tooltip, useMediaQuery, useTheme } from '@mui/material';
 import { EntityLabel } from '@tingly/ui';
 import { Check, Close, Edit } from '@/components/icons';
-import type { EntityProps } from '@/components/entity/useEntityLabels';
+import type { EntityProps } from './entity/useEntityLabels';
 
 interface Props {
     label: EntityProps;

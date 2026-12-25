@@ -6,7 +6,7 @@ import { Box, IconButton, Stack, Switch, Tooltip } from '@mui/material';
 import { useCallback, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Delete as DeleteIcon, Settings as SettingsIcon, RestartAlt as RestartIcon } from '@/components/icons';
-import { useEntityLabels } from '@/components/entity/useEntityLabels';
+import { useEntityLabels } from './entity/useEntityLabels';
 import type { BotSettings } from '@/types/bot';
 import { PausedNotice } from './BotTable';
 

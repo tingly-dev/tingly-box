@@ -11,8 +11,8 @@ vi.mock('react-i18next', async (original) => ({...await original<typeof import('
 vi.mock('@/hooks/useNotify', () => ({useNotify: () => notify}));
 vi.mock('@/contexts/FeatureFlagsContext', () => ({useFeatureFlags: () => ({enableProjects: false})}));
 vi.mock('@/contexts/ProfileContext', () => ({useProfileContext: () => ({getProfiles: () => []})}));
-vi.mock('@/components/bot/BotConfigDialog', () => ({default: () => null}));
-vi.mock('@/components/bot/PairingCodePanel', () => ({default: () => null}));
+vi.mock('./BotConfigDialog', () => ({default: () => null}));
+vi.mock('./PairingCodePanel', () => ({default: () => null}));
 vi.mock('@/services/api', () => ({
     default: {getProviderCatalogs: async () => []},
     api: {getImBotSettingsList: vi.fn(), updateImBotSetting: vi.fn(), setBotCapability: vi.fn(),

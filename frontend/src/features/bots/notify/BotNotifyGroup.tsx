@@ -4,11 +4,11 @@ import {notify} from '@/utils/notify';
 import {capabilityEnabled, isPairingRequired} from '@/types/bot';
 import type {BotSettings, NotifyTarget} from '@/types/bot';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import {loadNotifyTargets} from '@/components/notify/notifyTargets';
-import NotifyTestDialog from '@/components/notify/NotifyTestDialog';
+import {loadNotifyTargets} from './notifyTargets';
+import NotifyTestDialog from './NotifyTestDialog';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
-import {CHAT_CAPABILITIES} from '@/components/notify/chatCapabilities';
-import useChatProbe, {type ChatCapability, type ChatProbeResult} from '@/components/notify/useChatProbe';
+import {CHAT_CAPABILITIES} from './chatCapabilities';
+import useChatProbe, {type ChatCapability, type ChatProbeResult} from './useChatProbe';
 import {ApiEntryNode, ArrowNode, ChatNode, ImBotNode, NodeContainer, graphRowStyles} from '@/features/routing/nodes';
 import {
     Alert,
@@ -29,7 +29,7 @@ import {PLATFORM_BRAND_ICONS} from '@/constants/platformGuides';
 import {writeToClipboard} from '@tingly/ui/utils/clipboard';
 import {useTranslation} from 'react-i18next';
 import {EntityLabel, aliasOrName, bareId} from '@tingly/ui';
-import {useEntityLabels} from '@/components/entity/useEntityLabels';
+import {useEntityLabels} from '@/features/bots/entity/useEntityLabels';
 import { radius } from '@tingly/ui/theme/radius';
 
 // BotNotifyGroup is one bot's panel on the IM Notify page: a header (name +

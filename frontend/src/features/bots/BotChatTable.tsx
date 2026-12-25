@@ -12,7 +12,7 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
-import { useEntityLabels } from '@/components/entity/useEntityLabels';
+import { useEntityLabels } from './entity/useEntityLabels';
 import type { BotSettings, NotifyTarget } from '@/types/bot';
 import { isPairingRequired } from '@/types/bot';
 import PairingCodePanel from './PairingCodePanel';

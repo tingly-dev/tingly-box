@@ -1,11 +1,11 @@
-import { useEntityLabels } from '@/components/entity/useEntityLabels';
-import { BotTable, BotConfigDialog } from '@/components/bot';
+import { useEntityLabels } from './entity/useEntityLabels';
+import { BotTable, BotConfigDialog } from '@/features/bots';
 import EmptyState from '@tingly/ui/components/EmptyState';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
-import CollapsibleGuide from '@/pages/bots/CollapsibleGuide';
+import CollapsibleGuide from './CollapsibleGuide';
 import UnifiedCard from '@/components/UnifiedCard';
-import { useBotList } from '@/pages/bots/useBotList';
-import { useBotToggle } from '@/pages/bots/useBotToggle';
+import { useBotList } from './useBotList';
+import { useBotToggle } from './useBotToggle';
 import { useNotify } from '@/hooks/useNotify';
 import { Add } from '@/components/icons';
 import { Box, Button, CircularProgress } from '@mui/material';

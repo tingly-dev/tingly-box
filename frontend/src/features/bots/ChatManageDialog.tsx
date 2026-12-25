@@ -15,7 +15,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Add, Check, Close, Edit, Folder, Security, Terminal } from '@/components/icons';
-import { useEntityLabels } from '@/components/entity/useEntityLabels';
+import { useEntityLabels } from './entity/useEntityLabels';
 import { PLATFORM_BRAND_ICONS } from '@/constants/platformGuides';
 import { ArrowNode, NODE_LAYER_STYLES, NodeContainer, StyledBotGraphNode, graphRowStyles, getBotGraphWarnBorderColor, getRouteGraphBorderColor } from '@/features/routing/nodes';
 import NodeTag from '@/features/routing/nodes/NodeTag';

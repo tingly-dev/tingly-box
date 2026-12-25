@@ -68,14 +68,14 @@ const ModelTestPage = lazy(() => import('@/features/probe/ModelTestPage'));
 const BenchPage = lazy(() => import('@/features/bench/BenchPage'));
 const RetiredRecordingsPage = lazy(() => import('@/pages/RetiredRecordingsPage'));
 const SkillPage = lazy(() => import('@/pages/prompt/SkillPage'));
-const TelegramPage = lazy(() => import('@/pages/bots/TelegramPage'));
-const FeishuPage = lazy(() => import('@/pages/bots/FeishuPage'));
-const LarkPage = lazy(() => import('@/pages/bots/LarkPage'));
-const DingTalkPage = lazy(() => import('@/pages/bots/DingTalkPage'));
-const WeixinPage = lazy(() => import('@/pages/bots/WeixinPage'));
-const WeComPage = lazy(() => import('@/pages/bots/WeComPage'));
-const QQPage = lazy(() => import('@/pages/bots/QQPage'));
-const BotOverviewPage = lazy(() => import('@/pages/bots/BotOverviewPage'));
+const TelegramPage = lazy(() => import('@/features/bots/TelegramPage'));
+const FeishuPage = lazy(() => import('@/features/bots/FeishuPage'));
+const LarkPage = lazy(() => import('@/features/bots/LarkPage'));
+const DingTalkPage = lazy(() => import('@/features/bots/DingTalkPage'));
+const WeixinPage = lazy(() => import('@/features/bots/WeixinPage'));
+const WeComPage = lazy(() => import('@/features/bots/WeComPage'));
+const QQPage = lazy(() => import('@/features/bots/QQPage'));
+const BotOverviewPage = lazy(() => import('@/features/bots/BotOverviewPage'));
 // Projects' pages come from @tingly/projects; this wrapper gives them Tingly
 // Box's fetch, routes and strings (.design/projects.md §3).
 // A Projects page in the host's wiring: the shell and the page are fetched

@@ -1,4 +1,4 @@
-import GuideDrawer from '@/components/GuideDrawer';
+import GuideDrawer from './GuideDrawer';
 import { HelpOutline } from '@/components/icons';
 import { Button } from '@mui/material';
 import type { ReactNode } from 'react';

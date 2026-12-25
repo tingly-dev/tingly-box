@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import type { ImBot, ImChat, ImChatInfo, ImHost } from '@tingly/projects';
 import { aliasOrName, bareId, entityText, shortId } from '@tingly/ui';
-import BotAccessDialog from '@/components/bot/BotAccessDialog';
+import BotAccessDialog from '@/features/bots/BotAccessDialog';
 import { PLATFORM_BRAND_ICONS, platformDisplayName } from '@/constants/platformGuides';
 import i18n from '@/i18n';
 import { listBotDirectChats, listBotGroups } from '@/services/botApi';

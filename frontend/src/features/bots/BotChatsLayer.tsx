@@ -3,7 +3,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { BotChatsProvider, ProjectsHostProvider, chatKey, imDestination, useBotChats } from '@tingly/projects';
 import { projectsHost } from '@/pages/projects/projectsHost';
-import type { BotChatBindings } from '@/components/bot/chatBindings';
+import type { BotChatBindings } from './chatBindings';
 import { BotChatsSlotContext, type BotChatsSlot } from './botChatsSlot';
 
 function Slot({ children }: { children: ReactNode }) {

@@ -2,9 +2,9 @@ import {Send as SendIcon} from '@/components/icons';
 import {api} from '@/services/api';
 import {notify} from '@/utils/notify';
 import {EntityLabel} from '@tingly/ui';
-import {useEntityLabels} from '@/components/entity/useEntityLabels';
+import {useEntityLabels} from '@/features/bots/entity/useEntityLabels';
 import type {NotifyTarget} from '@/types/bot';
-import {MARKDOWN_STRESS_BODY} from '@/components/notify/markdownStressBody';
+import {MARKDOWN_STRESS_BODY} from './markdownStressBody';
 import {
     Autocomplete,
     createFilterOptions,

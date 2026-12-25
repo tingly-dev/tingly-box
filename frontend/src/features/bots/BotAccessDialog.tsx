@@ -15,7 +15,7 @@ import type {RemoteAccess} from './useRemoteAccess';
 import {PRIVILEGED, remoteRows} from './chatAccessActions';
 import { fontMono } from '@tingly/ui/theme/fonts';
 import { EntityLabel } from '@tingly/ui';
-import { useEntityLabels } from '@/components/entity/useEntityLabels';
+import { useEntityLabels } from './entity/useEntityLabels';
 import { radius } from '@tingly/ui/theme/radius';
 
 interface Props {

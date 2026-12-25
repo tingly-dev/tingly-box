@@ -1,4 +1,4 @@
-import { useEntityLabels } from '@/components/entity/useEntityLabels';
+import { useEntityLabels } from './entity/useEntityLabels';
 import {
     ContentCopy as CopyIcon,
     Info as InfoIcon,

@@ -11,10 +11,10 @@ import {
     buildSample,
     type NotifyPayload,
     type SampleLang,
-} from '@/components/notify/notifySamples';
-import {loadNotifyTargets} from '@/components/notify/notifyTargets';
+} from './notifySamples';
+import {loadNotifyTargets} from './notifyTargets';
 import {EntityLabel} from '@tingly/ui';
-import {useEntityLabels} from '@/components/entity/useEntityLabels';
+import {useEntityLabels} from '@/features/bots/entity/useEntityLabels';
 import {api} from '@/services/api';
 import {fontMono, fontSizes} from '@tingly/ui/theme/fonts';
 import type {BotSettings, NotifyTarget} from '@/types/bot';

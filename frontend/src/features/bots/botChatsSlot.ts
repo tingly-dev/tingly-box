@@ -2,7 +2,7 @@
 // on; then BotChatsLayer (lazy, so @tingly/projects stays out of the bot
 // page's chunk) fills it from Projects' bindings and project directory.
 import { createContext, useContext } from 'react';
-import type { BotChatBindings } from '@/components/bot/chatBindings';
+import type { BotChatBindings } from './chatBindings';
 
 export interface BotChatsSlot {
     /** One bot's view of the bindings: where each of its chats is bound, and the bind dialog. */

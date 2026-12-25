@@ -3,7 +3,7 @@ import { imHost, refreshChatIndex } from './imHost';
 
 const m = vi.hoisted(() => ({ groupsFail: false, aliasOf123: 'Alice', bots: [{ uuid: 'bot', name: 'Bot', platform: 'telegram', enabled: true }] as { uuid: string; name: string; platform: string; enabled: boolean }[] }));
 
-vi.mock('@/components/bot/BotAccessDialog', () => ({ default: () => null }));
+vi.mock('@/features/bots/BotAccessDialog', () => ({ default: () => null }));
 vi.mock('@/constants/platformGuides', () => ({ PLATFORM_BRAND_ICONS: {}, platformDisplayName: (id: string) => id.charAt(0).toUpperCase() + id.slice(1) }));
 vi.mock('@/i18n', () => ({ default: { t: (_key: string, options: { defaultValue: string }) => options.defaultValue } }));
 vi.mock('@/services/imbotApi', () => ({ imbotApi: { getImBotSettingsList: async () => ({ success: true, settings: m.bots }) } }));

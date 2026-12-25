@@ -1,7 +1,7 @@
 import {api, enrichBotsWithCapabilities} from '@/services/api';
 import type {BotRuntimeStatus, BotSettings} from '@/types/bot';
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {useEntityLabels} from '@/components/entity/useEntityLabels';
+import {useEntityLabels} from './entity/useEntityLabels';
 import {useTranslation} from 'react-i18next';
 
 // useBotList is the single owner of the "load the ImBot list" operation plus
