@@ -15,14 +15,14 @@ import { useTranslation } from 'react-i18next';
 import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
 import { writeToClipboard } from '@tingly/ui/utils/clipboard';
-import type SharingKeysTable from '@/components/SharingKeysTable';
-import type { SharingKey } from '@/components/SharingKeysTable';
+import type SharingKeysTable from '@/features/team/SharingKeysTable';
+import type { SharingKey } from '@/features/team/SharingKeysTable';
 import { actionable, keyRef } from '@/utils/sharingKey';
 import type { Team } from '@/types/team';
-import TeamKeyScopeAlert from '@/components/TeamKeyScopeAlert';
+import TeamKeyScopeAlert from '@/features/team/TeamKeyScopeAlert';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
-import PolicyLimitsDialog from '@/components/limits/PolicyLimitsDialog';
-import { keyLimitStore } from '@/components/limits/usePolicyDraft';
+import PolicyLimitsDialog from '@/features/routing/limits/PolicyLimitsDialog';
+import { keyLimitStore } from '@/features/routing/limits/usePolicyDraft';
 import { teamHost } from '@/utils/team';
 
 export type SharingKeyTableActions = Pick<

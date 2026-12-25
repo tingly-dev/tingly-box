@@ -190,7 +190,7 @@ NULL 的 Sharing Key 自动回填为 `DefaultTeamID`，raw token 不轮换。
 | Frontend | `frontend/src/contexts/TeamContext.tsx` | Shared Team state |
 | Frontend | `frontend/src/pages/scenario/UseTeamPage.tsx` | Team workspace |
 | Frontend | `frontend/src/pages/scenario/components/TeamKeysOverview.tsx` | Team Key management (key card under the Team header) |
-| Frontend | `frontend/src/components/TeamKeyScopeAlert.tsx` | User-visible security contract |
+| Frontend | `frontend/src/features/team/TeamKeyScopeAlert.tsx` | User-visible security contract |
 
 Primary regression coverage:
 
@@ -271,8 +271,8 @@ check（或经窄接口传入，例如 `protocolserver.AccountPermissionReader`�
 
 回归覆盖：`internal/typ/account_permission_test.go`、`internal/db/api_token_store_test.go`、
 `internal/protocolserver/quota_test.go`、`internal/server/module/sharing/team_handler_test.go`、
-`frontend/src/components/AccountPermissionChips.test.tsx`、
-`frontend/src/components/AccountPermissionsButton.test.tsx`。
+`frontend/src/features/team/AccountPermissionChips.test.tsx`、
+`frontend/src/features/team/AccountPermissionsButton.test.tsx`。
 
 ## 14. Key 明文不进列表
 

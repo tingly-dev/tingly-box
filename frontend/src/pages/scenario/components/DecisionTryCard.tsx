@@ -3,11 +3,11 @@ import { Alert, Box, Button, CircularProgress, LinearProgress, Stack, Tab, Tabs,
 import { PlayArrow } from '@/components/icons';
 import { toggleButtonGroupStyle } from '@/styles/toggleStyles';
 import { useTranslation } from 'react-i18next';
-import type { Rule } from '@/components/RoutingGraphTypes';
+import type { Rule } from '@/features/routing/RoutingGraphTypes';
 import type { ProbeResult } from '@/types/probe';
-import { runProbe, formatLatency } from '@/components/probe/runProbe';
+import { runProbe, formatLatency } from '@/features/probe/runProbe';
 import { CollapsibleCard } from '@/components/CollapsibleCard';
-import ImageModelPicker from '@/pages/image/components/ImageModelPicker';
+import ImageModelPicker from '@/features/image/components/ImageModelPicker';
 import CodeBlock from '@/components/CodeBlock';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';

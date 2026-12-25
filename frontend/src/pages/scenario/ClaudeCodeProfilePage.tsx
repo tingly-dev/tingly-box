@@ -1,7 +1,7 @@
 import CardGrid from "@/components/CardGrid.tsx";
 import PageLayout from '@tingly/ui/components/PageLayout';
 import PageHeader from '@tingly/ui/components/PageHeader';
-import ScenarioLogDialog from '@/components/RuleLogDialog';
+import { ScenarioLogDialog } from '@/features/logs';
 import AgentStatusRow, { AgentLogButton } from './components/AgentStatusRow';
 import AgentAccessSection, { useAccessExpanded } from './components/AgentAccessSection';
 import ProfileSetupDialog from './components/ProfileSetupDialog';
@@ -9,7 +9,7 @@ import { useAgentObservation } from '@/pages/scenario/hooks/useAgentObservation'
 import { isCredentialProvider } from '@/pages/scenario/utils/providers';
 import ScenarioPageSkeleton from './components/ScenarioPageSkeleton';
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH, agentPageHeaderSx } from './components/ScenarioCardHeader';
-import PluginFeatures from '@/components/PluginFeatures';
+import PluginFeatures from '@/features/routing/PluginFeatures';
 import ProviderConfigCard from "@/components/ProviderConfigCard.tsx";
 import { useSlotRouting } from "@/pages/scenario/hooks/useSlotRouting";
 import { useLaunchCommand } from "@/pages/scenario/hooks/useLaunchCommand";

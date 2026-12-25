@@ -16,7 +16,7 @@ import { resolveActiveActivity } from './activeActivity';
 import { SidebarCollapsedProvider, useSidebarCollapsed } from './useSidebarCollapsed';
 import type { ActivityItem, LayoutProps, RailSection } from './types';
 import { resolveActiveSection, sectionChildren } from './railSections';
-import { FloatingStatusIndicators } from '../components/FloatingStatusIndicators';
+import { FloatingStatusIndicators } from './FloatingStatusIndicators';
 import { syncUiPrefs } from '../services/uiPrefs';
 import { useHiddenScenarios, usePinnedScenarios } from '@/features/scenario/scenarioRegistry';
 import { CoachMark } from '@tingly/ui';

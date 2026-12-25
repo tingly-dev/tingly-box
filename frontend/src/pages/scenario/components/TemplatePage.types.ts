@@ -1,4 +1,4 @@
-import type { Rule } from '@/components/RoutingGraphTypes.ts';
+import type { Rule } from '@/features/routing/RoutingGraphTypes.ts';
 import type { Provider } from '@/types/provider';
 
 /**

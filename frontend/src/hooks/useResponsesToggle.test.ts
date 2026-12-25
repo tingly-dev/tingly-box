@@ -2,11 +2,11 @@ import {act, renderHook, waitFor} from '@testing-library/react';
 import {vi} from 'vitest';
 import type {Mock} from 'vitest';
 import {useResponsesToggle} from './useResponsesToggle';
-import {runProbe} from '@/components/probe/runProbe';
+import {runProbe} from '@/features/probe/runProbe';
 import {notify} from '@/utils/notify';
-import type {ConfigProvider, ConfigRecord} from '@/components/RoutingGraphTypes';
+import type {ConfigProvider, ConfigRecord} from '@/features/routing/RoutingGraphTypes';
 
-vi.mock('@/components/probe/runProbe');
+vi.mock('@/features/probe/runProbe');
 vi.mock('@/utils/notify', () => ({
     notify: {success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn()},
 }));

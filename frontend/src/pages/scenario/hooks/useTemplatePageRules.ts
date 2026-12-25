@@ -1,4 +1,4 @@
-import type { Rule } from '@/components/RoutingGraphTypes.ts';
+import type { Rule } from '@/features/routing/RoutingGraphTypes.ts';
 import type { ProviderModelsDataByUuid } from '@/types/provider.ts';
 import { useCallback, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';

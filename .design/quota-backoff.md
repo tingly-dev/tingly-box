@@ -1,7 +1,7 @@
 # Quota 请求失败退避
 
 > 适用对象：改 `ai/quota/{manager,refresher}.go`、`internal/server/module/providerquota`、
-> `frontend/src/components/credential/QuotaCell.tsx` 的贡献者。
+> `frontend/src/features/credential/QuotaCell.tsx` 的贡献者。
 > 结构：现状（§1）→ 设计（§2–§5）→ 刻意不做的（§6）→ 通用性（§7）→ 实施（§8）→ 待定（§9）。
 > 状态：**已实现**（退避、失败保留上次读数、"下次自动重试"一行）。
 

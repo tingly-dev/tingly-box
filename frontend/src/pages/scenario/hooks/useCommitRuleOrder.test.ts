@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Rule } from '@/components/RoutingGraphTypes.ts';
+import type { Rule } from '@/features/routing/RoutingGraphTypes.ts';
 import { useCommitRuleOrder } from './useCommitRuleOrder';
 
 const { reorderRules } = vi.hoisted(() => ({ reorderRules: vi.fn() }));

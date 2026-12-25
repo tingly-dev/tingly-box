@@ -283,7 +283,7 @@ state).
   ([power-ups.md](./power-ups.md)).
 - `projects/` and `remote/` are unchanged. The remote tb needs no new code.
 - Frontend: the host list, host page and dialogs in Tingly Box's app
-  (`frontend/src/pages/remoteHosts/`); a remote project or folder is the
+  (`frontend/src/features/remoteHosts/`); a remote project or folder is the
   `@tingly/projects` page itself, reached by its `<host>~<id>` (D14). The Workspace
   sidebar gets a **Remote** section whose hosts are group headers
   (`ProjectsSidebar`'s `sections[].groups`).

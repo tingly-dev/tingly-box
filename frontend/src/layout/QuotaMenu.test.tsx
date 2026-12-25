@@ -15,7 +15,7 @@ vi.mock('@/hooks/useProviderQuota', () => ({
 }));
 vi.mock('@/utils/providerIcon', () => ({ useProviderIconId: () => () => undefined }));
 vi.mock('@/components/ProviderLogo', () => ({ ProviderLabel: () => null }));
-vi.mock('@/components/credential/QuotaCell', () => ({ QuotaCell: () => null }));
+vi.mock('@/features/credential/QuotaCell', () => ({ QuotaCell: () => null }));
 
 afterEach(() => {
     cleanup();

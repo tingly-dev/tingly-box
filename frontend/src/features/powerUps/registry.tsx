@@ -1,6 +1,6 @@
 // The power-up registry: one row per `_global` on/off flag, rendered by both
 // the gear's Power-ups menu (layout/PowerUpsMenu.tsx) and System →
-// Experimental (pages/system/GlobalExperimentalFeatures.tsx). A flag is added
+// Experimental (features/system/GlobalExperimentalFeatures.tsx). A flag is added
 // here once and shows in both, with the same name, icon and stage.
 // Page-free on purpose (frontend/CLAUDE.md): the layout imports it.
 // How to add one: .design/power-ups.md.

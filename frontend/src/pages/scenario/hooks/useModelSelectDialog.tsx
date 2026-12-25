@@ -2,12 +2,12 @@ import { Button, FormControlLabel, Switch, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { useCallback, useRef, useState } from 'react';
 import type { Provider } from '../../../types/provider';
-import ModelSelectDialog, { type ProviderSelectTabOption } from '@/components/ModelSelectDialog.tsx';
-import { ModelPickerDialog } from '@/components/model-select/ModelPickerDialog';
-import type { ConfigRecord, Rule } from '@/components/RoutingGraphTypes.ts';
+import ModelSelectDialog, { type ProviderSelectTabOption } from '@/features/model-select/ModelSelectDialog.tsx';
+import { ModelPickerDialog } from '@/features/model-select/ModelPickerDialog';
+import type { ConfigRecord, Rule } from '@/features/routing/RoutingGraphTypes.ts';
 import { v4 as uuidv4 } from 'uuid';
 import { useStableComponent } from '@/hooks/useStableComponent';
-import { buildRuleUpdatePayload } from '@/components/rule-card/ruleUpdatePayload';
+import { buildRuleUpdatePayload } from '@/features/routing/rule-card/ruleUpdatePayload';
 import { useScopeApi } from '@/features/scenario/scopeApi';
 
 export interface ModelSelectOptions {

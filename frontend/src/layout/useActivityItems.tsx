@@ -54,14 +54,12 @@ import { radius } from '@tingly/ui/theme/radius';
 
 // The Projects sidebar body carries @tingly/projects; lazy so the package stays
 // out of the eager bundle until the Projects item is open. With TeamRemoteNav
-// below, the only places the nav reaches into pages/, as lazy widgets rather
+// below, the only places the nav loads a domain's UI, as lazy widgets rather
 // than shared state.
-// oxlint-disable-next-line no-restricted-imports
-const ProjectsNav = lazy(() => import('@/pages/projects/ProjectsNav'));
+const ProjectsNav = lazy(() => import('@/features/projects/ProjectsNav'));
 // Team's Remote tree, under its own rows (.design/team-remote-hosts.md §4):
 // the same Projects sidebar section, so lazy for the same reason.
-// oxlint-disable-next-line no-restricted-imports
-const TeamRemoteNav = lazy(() => import('@/pages/remoteHosts/TeamRemoteNav'));
+const TeamRemoteNav = lazy(() => import('@/features/remoteHosts/TeamRemoteNav'));
 
 const IconLibraryPhoto = tablerMui(TablerLibraryPhoto);
 const IconWriting = tablerMui(TablerWriting);

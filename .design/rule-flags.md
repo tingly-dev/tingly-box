@@ -416,7 +416,7 @@ client UA 污染。**给 vendor 链新增 transport 时切勿引入 `ruleFlagTra
 ### Registry-driven 架构
 
 前端不再硬编码任何 per-flag switch/case。核心工具集中在
-`frontend/src/components/rule-card/flagHelpers.ts`：
+`frontend/src/features/routing/rule-card/flagHelpers.ts`：
 
 | Helper | 作用 |
 |--------|------|
@@ -539,7 +539,7 @@ Plugins Card 操作。
    └─ wire 序列化测试（仅对改字段名的 op 有意义）：marshal 前后断言
        JSON 顶层 key 出现/消失，挡 SDK omitzero tag 失效。
 
-5. frontend/src/components/RoutingGraphTypes.ts
+5. frontend/src/features/routing/RoutingGraphTypes.ts
    ├─ RuleFlags 接口加 camelCase 字段
    └─ RuleFlagsApi 接口加 snake_case 字段（与后端 json tag 对齐）
 
@@ -685,7 +685,7 @@ func (c *Config) GetEffectiveAffinity(rule *typ.Rule) time.Duration {
 - ~~**前端**：`PluginFeatures.tsx` 混合了多个 flag 的状态管理+渲染~~。
   **已完成**：拆分为独立子组件（`ThinkingEffortControl`、`RecordingV2Control`、
   `VisionProxyControl`、`PluginToggleButton`），均放在
-  `frontend/src/components/flags/`。`PluginFeatures` 自身缩减为薄编排层，
+  `frontend/src/features/routing/flags/`。`PluginFeatures` 自身缩减为薄编排层，
   一次 `Promise.all` 加载后将数据+回调传给各子组件。
 - ~~**前端**：Rule flag UI 各组件（RuleExtensionsCard、FlagCatalogDialog、
   useRuleCardHooks、utils）硬编码 per-flag switch/case~~。**已完成**：

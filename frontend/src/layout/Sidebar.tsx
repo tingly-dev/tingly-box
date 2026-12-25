@@ -38,7 +38,7 @@ import { ExperimentalLabel } from './ExperimentalLabel';
 import { GatewayHeading, useGatewayGroups } from './GatewayGroups';
 import { GroupedNav, hasGroupHeaders } from './GroupedNav';
 import type { NavItem } from './types';
-import { VersionDisplay } from '@/components/VersionDisplay';
+import { VersionDisplay } from './VersionDisplay';
 // Opened from the version line only: its own chunk, fetched on first open.
 const UpdatePanelDialog = lazy(() => import('@/components/UpdatePanelDialog'));
 import { overlay } from '@tingly/ui/theme/overlay';

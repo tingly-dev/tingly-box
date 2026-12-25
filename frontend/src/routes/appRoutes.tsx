@@ -5,21 +5,21 @@
 import { SHELL_ROUTES } from '@/routes/shellRoutes';
 import { lazy, type ComponentType } from 'react';
 import { createRoutesFromElements, Navigate, Route, useLocation, type RouteObject } from 'react-router-dom';
-import ProtectedRoute from '@/components/ProtectedRoute';
+import ProtectedRoute from './ProtectedRoute';
 import ExperimentalFeatureGate, { RemoteHostGate } from '@/components/ExperimentalFeatureGate';
 import Layout from '@/layout/Layout';
 // Login is the only pre-auth screen — it's reachable before ProtectedRoute
 // can even evaluate, so it stays eager. Everything else, HelpPage included,
 // is a normal post-auth route and is lazy-loaded below.
-import Login from '@/pages/Login';
+import Login from '@/features/auth/Login';
 import { createNavigationMemory } from './navigationMemory';
 import { dashboardPage, projectsPages, projectsShell } from './routeChunks';
 
 // Every route below this point is reached only after auth + navigation, so it
 // is lazy-loaded: each becomes its own chunk that downloads on first visit
 // instead of being bundled into the initial page load.
-const HelpPage = lazy(() => import('@/pages/help/HelpPage'));
-const VirtualModelsPage = lazy(() => import('@/pages/virtualModels/VirtualModelsPage'));
+const HelpPage = lazy(() => import('@/features/help/HelpPage'));
+const VirtualModelsPage = lazy(() => import('@/features/virtualModels/VirtualModelsPage'));
 const UseOpenAIPage = lazy(() => import('@/pages/scenario/UseOpenAIPage'));
 const UseAnthropicPage = lazy(() => import('@/pages/scenario/UseAnthropicPage'));
 const UseCodexPage = lazy(() => import('@/pages/scenario/UseCodexPage'));
@@ -41,41 +41,41 @@ const UseVSCodePage = lazy(() => import('@/pages/scenario/UseVSCodePage'));
 const UseCursorPage = lazy(() => import('@/pages/scenario/UseCursorPage'));
 const UseEmbedPage = lazy(() => import('@/pages/scenario/UseEmbedPage'));
 const UseDecisionsPage = lazy(() => import('@/pages/scenario/UseDecisionsPage'));
-const DesignPage = lazy(() => import('@/pages/design/DesignPage'));
-const DesignRenderPage = lazy(() => import('@/pages/design/RenderPage'));
-const ImageApiPage = lazy(() => import('@/pages/image/ImageApiPage'));
-const ImagePlaygroundPage = lazy(() => import('@/pages/image/ImagePlaygroundPage'));
-const ImageProfilePage = lazy(() => import('@/pages/image/ImageProfilePage'));
-const ImageLibraryPage = lazy(() => import('@/pages/image/ImageLibraryPage'));
-const ImageToPromptPage = lazy(() => import('@/pages/image/ImageToPromptPage'));
-const IdeaToPromptPage = lazy(() => import('@/pages/image/IdeaToPromptPage'));
-const CredentialPage = lazy(() => import('@/pages/credential/CredentialPage'));
-const SystemCredentialsPage = lazy(() => import('@/pages/credential/SystemCredentialsPage'));
-const ToolCredentialsPage = lazy(() => import('@/pages/credential/ToolCredentialsPage'));
-const System = lazy(() => import('@/pages/system/System'));
-const AccessControl = lazy(() => import('@/pages/system/AccessControl'));
-const LogsPage = lazy(() => import('@/pages/LogsPage'));
-const ExperimentalPage = lazy(() => import('@/pages/system/ExperimentalPage'));
-const DevelopPage = lazy(() => import('@/pages/system/DevelopPage'));
-const GuardrailsPage = lazy(() => import('@/pages/guardrails/GuardrailsPage'));
-const GuardrailsRulesPage = lazy(() => import('@/pages/guardrails/RulesPage'));
-const GuardrailsGroupsPage = lazy(() => import('@/pages/guardrails/GroupsPage'));
-const GuardrailsHistoryPage = lazy(() => import('@/pages/guardrails/HistoryPage'));
+const DesignPage = lazy(() => import('@/features/design/DesignPage'));
+const DesignRenderPage = lazy(() => import('@/features/design/RenderPage'));
+const ImageApiPage = lazy(() => import('@/features/image/ImageApiPage'));
+const ImagePlaygroundPage = lazy(() => import('@/features/image/ImagePlaygroundPage'));
+const ImageProfilePage = lazy(() => import('@/features/image/ImageProfilePage'));
+const ImageLibraryPage = lazy(() => import('@/features/image/ImageLibraryPage'));
+const ImageToPromptPage = lazy(() => import('@/features/image/ImageToPromptPage'));
+const IdeaToPromptPage = lazy(() => import('@/features/image/IdeaToPromptPage'));
+const CredentialPage = lazy(() => import('@/features/credential/CredentialPage'));
+const SystemCredentialsPage = lazy(() => import('@/features/credential/SystemCredentialsPage'));
+const ToolCredentialsPage = lazy(() => import('@/features/credential/ToolCredentialsPage'));
+const System = lazy(() => import('@/features/system/System'));
+const AccessControl = lazy(() => import('@/features/system/AccessControl'));
+const LogsPage = lazy(() => import('@/features/logs/LogsPage'));
+const ExperimentalPage = lazy(() => import('@/features/system/ExperimentalPage'));
+const DevelopPage = lazy(() => import('@/features/system/DevelopPage'));
+const GuardrailsPage = lazy(() => import('@/features/guardrails/GuardrailsPage'));
+const GuardrailsRulesPage = lazy(() => import('@/features/guardrails/RulesPage'));
+const GuardrailsGroupsPage = lazy(() => import('@/features/guardrails/GroupsPage'));
+const GuardrailsHistoryPage = lazy(() => import('@/features/guardrails/HistoryPage'));
 const DashboardPage = lazy(dashboardPage);
-const UserUsagePage = lazy(() => import('@/pages/userUsage/UserUsagePage'));
-const QuotaHistoryPage = lazy(() => import('@/pages/QuotaHistoryPage'));
-const ModelTestPage = lazy(() => import('@/pages/ModelTestPage'));
-const BenchPage = lazy(() => import('@/pages/bench/BenchPage'));
-const RetiredRecordingsPage = lazy(() => import('@/pages/RetiredRecordingsPage'));
-const SkillPage = lazy(() => import('@/pages/prompt/SkillPage'));
-const TelegramPage = lazy(() => import('@/pages/bots/TelegramPage'));
-const FeishuPage = lazy(() => import('@/pages/bots/FeishuPage'));
-const LarkPage = lazy(() => import('@/pages/bots/LarkPage'));
-const DingTalkPage = lazy(() => import('@/pages/bots/DingTalkPage'));
-const WeixinPage = lazy(() => import('@/pages/bots/WeixinPage'));
-const WeComPage = lazy(() => import('@/pages/bots/WeComPage'));
-const QQPage = lazy(() => import('@/pages/bots/QQPage'));
-const BotOverviewPage = lazy(() => import('@/pages/bots/BotOverviewPage'));
+const UserUsagePage = lazy(() => import('@/features/dashboard/userUsage/UserUsagePage'));
+const QuotaHistoryPage = lazy(() => import('@/features/dashboard/QuotaHistoryPage'));
+const ModelTestPage = lazy(() => import('@/features/probe/ModelTestPage'));
+const BenchPage = lazy(() => import('@/features/bench/BenchPage'));
+const RetiredRecordingsPage = lazy(() => import('@/features/skills/RetiredRecordingsPage'));
+const SkillPage = lazy(() => import('@/features/skills/SkillPage'));
+const TelegramPage = lazy(() => import('@/features/bots/TelegramPage'));
+const FeishuPage = lazy(() => import('@/features/bots/FeishuPage'));
+const LarkPage = lazy(() => import('@/features/bots/LarkPage'));
+const DingTalkPage = lazy(() => import('@/features/bots/DingTalkPage'));
+const WeixinPage = lazy(() => import('@/features/bots/WeixinPage'));
+const WeComPage = lazy(() => import('@/features/bots/WeComPage'));
+const QQPage = lazy(() => import('@/features/bots/QQPage'));
+const BotOverviewPage = lazy(() => import('@/features/bots/BotOverviewPage'));
 // Projects' pages come from @tingly/projects; this wrapper gives them Tingly
 // Box's fetch, routes and strings (.design/projects.md §3).
 // A Projects page in the host's wiring: the shell and the page are fetched
@@ -88,10 +88,10 @@ const WorkspaceHome = projectsRoute(projectsPages.home, {});
 const ProjectsList = projectsRoute(projectsPages.list, {});
 const ProjectsFolder = projectsRoute(projectsPages.folder, {});
 const ProjectsProject = projectsRoute(projectsPages.project, {});
-const RemoteHostPage = lazy(() => import('@/pages/remoteHosts/RemoteHostPage'));
-const MCPToolsPage = lazy(() => import('@/pages/mcp/MCPToolsPage'));
-const MCPProfilesPage = lazy(() => import('@/pages/mcp/MCPProfilesPage'));
-const HubPage = lazy(() => import('@/pages/HubPage'));
+const RemoteHostPage = lazy(() => import('@/features/remoteHosts/RemoteHostPage'));
+const MCPToolsPage = lazy(() => import('@/features/mcp/MCPToolsPage'));
+const MCPProfilesPage = lazy(() => import('@/features/mcp/MCPProfilesPage'));
+const HubPage = lazy(() => import('@/features/hub/HubPage'));
 const MorePage = lazy(() => import('@/shell/MorePage'));
 
 // LegacyBotsRedirect keeps old bookmarks working: the per-platform
@@ -108,7 +108,7 @@ export const appRoutes: RouteObject[] = createRoutesFromElements(
         <Route path="/login" element={<Login />} />
         <Route path="/login/:token" element={<Login />} />
         {/* Opened only by the server's headless Chrome to draw linked pages; its
-            Design session cookie is its only credential (pages/design/RenderPage). */}
+            Design session cookie is its only credential (features/design/RenderPage). */}
         <Route path="/design-render" element={<DesignRenderPage />} />
         {/* Resolve the landing before mounting the sidebar for the first time. */}
         <Route path="/" element={<ProtectedRoute><AgentLanding /></ProtectedRoute>} />

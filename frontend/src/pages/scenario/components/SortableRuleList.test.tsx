@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Rule } from '@/components/RoutingGraphTypes';
+import type { Rule } from '@/features/routing/RoutingGraphTypes';
 import { SortableRuleList } from './SortableRuleList';
 
 // No i18n instance in tests: t() returns the key, which is what we match on.

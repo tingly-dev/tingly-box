@@ -22,11 +22,11 @@ Web UI 的 rule list 全部经由共享组件 `TemplatePage`（`frontend/src/pag
 |---|---|---|
 | 直连路由页（AgentPage 描述符驱动）：`/agent/openai`、`anthropic`、`codex`、`claude_desktop`、`custom`、`opencode`、`pi`、`workbuddy`、`dsh`、`xcode`、`vscode`、`cursor`、`decisions`、`embed`（路由表 frontend/src/routes/appRoutes.tsx:118-139） | AgentPage.tsx:351-374 → TemplatePage（`internal.rules`） | 后端数组顺序 |
 | Team 页 | UseTeamPage.tsx:284 直接用 TemplatePage | 后端数组顺序 |
-| Image API 页 | frontend/src/pages/image/ImageApiPage.tsx:107 | 后端数组顺序 |
+| Image API 页 | frontend/src/features/image/ImageApiPage.tsx:107 | 后端数组顺序 |
 | Claude Code 槽位页（slotRouting）：`/agent/claude_code`、`/agent/claude_code/profile/:profileId` | UseClaudeCodePage.tsx:87、ClaudeCodeProfilePage.tsx:456（AgentPage.tsx:170 `slots.rules`） | **槽位定义顺序**（useSlotRouting.tsx:105-107 客户端按槽位排序），非后端数组顺序 |
 
 排序控件现状：`TitleIconButtons.tsx:35,47-49` 的排序切换按钮 → `useRuleSort`（见 1.4）。
-产品里已有的同模式交互先例：智能路由 op 节点的上移/下移按钮（`frontend/src/components/nodes/SmartOpNode.tsx:128-140`，
+产品里已有的同模式交互先例：智能路由 op 节点的上移/下移按钮（`frontend/src/features/routing/nodes/SmartOpNode.tsx:128-140`，
 i18n key `common.moveUp`/`common.moveDown` 已存在于 frontend/src/i18n/locales/zh/app.ts:84-85）。
 
 ### 1.2 顺序如何存储
@@ -179,7 +179,7 @@ func (c *Config) ReorderRules(scenario typ.RuleScenario, orderedUUIDs []string) 
 | # | 文件 | 改动 |
 |---|---|---|
 | 8 | `frontend/src/services/rulesApi.ts` | `reorderRules(scenario, orderedUuids)`（SDK 就绪前占位） |
-| 9 | `frontend/src/components/GraphSettingsMenu.tsx` | 「⋯」菜单加 置顶/上移/下移 三项（`reorder` prop；边界禁用；`Pin`/箭头图标已预定义） |
+| 9 | `frontend/src/features/routing/GraphSettingsMenu.tsx` | 「⋯」菜单加 置顶/上移/下移 三项（`reorder` prop；边界禁用；`Pin`/箭头图标已预定义） |
 | 10 | `frontend/src/pages/scenario/components/TemplatePage.tsx` + `TemplatePage.types.ts` | 透传 `allowReorder`；`handleReorder`：乐观本地重排（`onRulesChange`）→ 调 API → 失败 toast + `loadRules` 回滚；**name 排序视图下隐藏移动按钮**（该视图是 view-only，避免"移了没保存"误解） |
 | 11 | slot 页不开启：`AgentPage.tsx`（slotRouting 分支）、`UseClaudeCodePage.tsx`、`ClaudeCodeProfilePage.tsx` | 不传 `allowReorder`（槽位顺序是产品定义的固定优先级，见 1.1） |
 | 12 | 直连页开启：`AgentPage.tsx` 直连分支、`UseTeamPage.tsx`、`ImageApiPage.tsx` | 传 `allowReorder` |

@@ -14,7 +14,7 @@ import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalList
 import { CSS } from '@dnd-kit/utilities';
 import { Box, IconButton, Tooltip } from '@mui/material';
 import { DragIndicator } from '@/components/icons';
-import type { Rule } from '@/components/RoutingGraphTypes';
+import type { Rule } from '@/features/routing/RoutingGraphTypes';
 import { moveBefore } from './ruleOrder';
 
 const ruleName = (rule: Rule | undefined) => rule?.request_model || rule?.uuid || '';

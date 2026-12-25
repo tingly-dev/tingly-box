@@ -20,7 +20,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { type AppLanguage } from '@/i18n';
 import { useAppLanguage } from '@/hooks/useAppLanguage';
-import { has1M } from '@/components/rule-card/modelNameUtils';
+import { has1M } from '@/features/routing/rule-card/modelNameUtils';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 

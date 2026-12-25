@@ -284,7 +284,7 @@ only offers a place for a host's own cards.
   session's own, a project thread's override or default, the coordinator's).
   `RailCard` and `Fact` are exported so the card folds and looks like the rest.
   The slot runs during render: return an element, keep requests inside it.
-- **The card** is `frontend/src/pages/projects/session/QuotaCard.tsx`
+- **The card** is `frontend/src/features/projects/session/QuotaCard.tsx`
   (strings: `claudeSession.quota*`). It reads the route a folder session's
   status line already reads (`GET /projects/profiles/route`, Projects' profile API,
   which Tingly Box answers from `/scenario/claude_code/route`'s service,

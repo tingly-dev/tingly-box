@@ -479,7 +479,7 @@ contact with real content and narrow viewports:
   "Lark" ended up tiny next to "WeCom (企业微信)" — a ragged row that read
   as inconsistent with the rest of the app.
 
-The shipped version, `components/bot/PlatformPicker`, keeps what the earlier
+The shipped version, `features/bots/PlatformPicker`, keeps what the earlier
 cuts got right (per-platform counts, the guide comes back when a specific
 platform is picked on Overview) as a responsive `Grid` of equal-size tiles,
 one per platform — the same pattern as the dashboard's `StatCard` grid
@@ -492,7 +492,7 @@ a platform on Overview also locks `BotConfigDialog`'s platform selector
 (`lockPlatform={true}`) for that add flow; "All" leaves it unlocked.
 
 **Shared add/edit interaction, unchanged.** The bot-resource form is still
-one component (`components/bot/BotConfigDialog`). Overview has no fixed
+one component (`features/bots/BotConfigDialog`). Overview has no fixed
 platform, so it opens the dialog with `lockPlatform={false}` (new prop,
 defaults to `true`) so the platform selector is live; Remote does the same.
 The add-bot platform list is filtered to `BOT_PLATFORM_IDS`: the backend

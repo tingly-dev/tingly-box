@@ -155,10 +155,74 @@ Stack (each PR is based on the previous one): #2644 → #2651 → #2654 → #265
 | 3b | #2658 | Colocate loose single-page files, page shells into folders (domain folders deliberately kept) | done |
 | 3c | #2659 | `src/features/{scenario,mcp,image}` + lint ban | done; `pages/image|mcp` → `pages/scenario/{components,hooks}` still open |
 | 3d | #2658 (part) | Page folders: Credential, Help, VirtualModels, UserUsage, Guardrails | done; `DashboardPage`, `HubPage`, `Login`, `ModelTestPage`, `QuotaHistoryPage`, `RetiredRecordingsPage` have no sibling folder, left |
-| 4 | — | Unused i18n keys | not done: needs a scanner that understands dynamic keys (`t(`foo.${x}`)`); parity across en/zh/ru must hold |
+| 4 | #3180 | Unused i18n keys | done: 164 retired key families removed with a usage audit; parity and t-key coverage tests guard it |
 | 5 | — | Package boundaries (§3.5) | **decided against for now**: `embed.ts` exports (`WorkspaceLayout`, `Composer`, `StatusGroups`, `timeAgo`, sidebar prop types) have no host consumer today but are the documented host surface (`.design/projects-panel.md`, `projects-desk-absorption.md`, `workspace-home.md`); the `@tingly/ui` palette constants are an intentional palette API. Trimming either is an owner call, not a refactor |
 
-## 5. Notes for whoever continues
+## 5. Pass 3 (2026-12): domain-first layout
+
+Goal (user, 2026-12-24): a rational architecture, a clear organisation, every module in the folder it belongs to, no duplication, accurate names and comments. Large files are fine when their contents belong together, so splitting is not a goal. The first assessment is in `.research/frontend-refactor-pass3-assessment.md`.
+
+### 5.1 Decision: organise by business domain, no `pages/` (user, 2026-12-25)
+
+Two layouts were compared:
+- **A**, `pages/` + `features/`: shared code moves out of pages, so a domain lives in two places.
+- **B**, domain-first: each domain owns its pages.
+
+The user chose B. `src/pages/` is retired, and every page moves into its domain.
+
+| Folder | Holds |
+|---|---|
+| `features/<domain>/` | Everything a business domain owns: its route entries (`*Page.tsx`), components, hooks, state and API wrappers. Subfolders are free inside a domain. |
+| `features/<domain>/index.ts` | The domain's public entry: the components, hooks and types other domains or shared layers may use. It never re-exports a `*Page.tsx`, so pages stay lazy. |
+| `components/` | UI that several domains share and that belongs to none: cards, code block, toggles, time range, error boundary, icons and brand logos. No business logic. |
+| `layout/`, `shell/`, `routes/`, `host/` | The app frame: desktop nav, mobile shell, route table and guards, desktop host bridge. |
+| `hooks/`, `utils/`, `services/`, `contexts/`, `types/`, `constants/` | Domain-agnostic infrastructure: the API client, read cache, storage and pagination hooks, auth, theme. Domain-specific entries move into their domain with it. |
+
+Rules (user-accepted):
+1. **A domain imports another only through its entry** (`@/features/<domain>`), never through an internal file. The only exception is the route table in `src/routes/`, which lazy-imports `@/features/<domain>/<X>Page`. Test files are exempt.
+2. **Shared UI that belongs to no domain goes in `components/`.** Business logic stays in its domain, and other domains use it through the entry.
+3. **One domain per branch/PR, least-dependent first.** The large `agents` (was `pages/scenario`) domain goes last.
+
+Two phases (user, 2026-12-25):
+1. **Layout first.** Each domain is a plain `git mv`, plus the import rewrites needed to build. Content stays as it is, so the diffs stay small and the PRs stay maintainable.
+2. **Then entries.** Each domain gets its `index.ts`, its outside imports switch to the entry, and it joins the check.
+
+Enforcement: `scripts/check-feature-boundaries.mjs` runs in `pnpm lint`.
+- It checks the domains listed in its `CHECKED`. In phase 2 a domain is added there once its imports go through the entry.
+- Shared layers may not import a `*Page.tsx`.
+- An entry may not re-export one.
+- The oxlint ban on `@/pages/*` stays until `pages/` is empty.
+
+Mechanics:
+- Inside a folder, imports use `./`; across folders they use `@/`.
+- `scripts/move-modules.mjs` performs the moves: `git mv` plus rewriting every specifier, including `vi.mock` paths. Imports from other domains are then switched to the entry by hand.
+- A move changes no behaviour. Typecheck, lint, test and build pass, and the `dist/index.html` modulepreload list is unchanged.
+- Names and header comments that a move shows to be wrong are fixed in the same branch. For example, `RuleLogDialog.tsx` exported `ScenarioLogDialog`, and the file now carries that name.
+
+### 5.2 Domains and order
+
+The order is a plan; dependencies are re-checked per branch. Sizes are non-test files.
+
+| # | Domain | From | Status |
+|---|---|---|---|
+| 1 | `logs` | log viewers in `components/`, `pages/LogsPage` | done |
+| 2 | `probe` | `components/probe/`, `pages/ModelTestPage` | done |
+| 3 | `model-select` | `components/model-select/`, `ModelSelectDialog`, `AuthTypeBadge`, `ModelSelectContext` | |
+| 4 | `bench` | `pages/bench/` | |
+| 5 | small page domains | `help`, `system`, `virtualModels`, `remoteHosts`, `prompt` (skills), `design` | |
+| 6 | `guardrails` | `pages/guardrails/`, `guardrailsApi` | |
+| 7 | `team` | sharing keys, permissions, `pages/userUsage`, `teamApi`, `TeamContext` | |
+| 8 | `provider` / `credential` | connect/edit dialogs, oauth, cloud, paste-detect, `components/credential/`, `pages/credential/`, quota | |
+| 9 | `dashboard` | `components/dashboard/`, `DashboardPage`, `QuotaHistoryPage`, `HubPage` | |
+| 10 | `bots` | `pages/bots/`, `components/{bot,notify,entity}`, `botApi`, `imbotApi` | |
+| 11 | `routing` | `RuleCard`, `rule-card/`, `UnifiedRoutingGraph`, `nodes/`, `tier/`, `limits/`, `flags/`, `rulesApi` | |
+| 12 | `mcp`, `image` | `pages/{mcp,image}` + existing `features/{mcp,image,webtool,powerUps}` | |
+| 13 | `projects` | `pages/projects/` (route shell, nav, host glue, session slots), `projects*` services | |
+| 14 | `agents` | `pages/scenario/` + `features/scenario`, config rows | |
+| — | `components/` leftovers | `ProtectedRoute` → `routes/`; `VersionDisplay`, `FloatingStatusIndicators` → `layout/`; delete the `SearchField` re-export | |
+| — | `login`, `hub` | `Login`, `RetiredRecordingsPage` | |
+
+## 6. Notes for whoever continues
 
 - `pnpm typecheck` is only clean after `pnpm gen:api`; `tsconfig.json` includes `packages/*/src`, but running `tsc` *inside* `packages/projects` reports unrelated `process` type errors in `*.test.ts` (missing `@types/node` there) — not part of the repo's check.
 - Do the work in an isolated checkout with real per-entry `node_modules` symlinks (project memory `ui-preview-env`); the 16 "Denied ID" test files are environmental there.

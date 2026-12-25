@@ -1,7 +1,7 @@
 import { Box, type BoxProps } from '@mui/material';
 import React, { type ReactNode } from 'react';
 import { CompactConfigCard } from './CompactConfigCard';
-import PluginFeatures from './PluginFeatures';
+import PluginFeatures from '@/features/routing/PluginFeatures';
 import type { EnvironmentMode } from './EnvironmentModeSwitcher';
 
 export interface ProviderConfigCardProps {

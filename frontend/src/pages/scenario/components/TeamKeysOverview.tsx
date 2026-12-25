@@ -12,7 +12,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import ConfigRow from '@/components/ConfigRow';
 import CreateSharingKeyButton from '@/pages/scenario/components/CreateSharingKeyButton';
-import type { SharingKey } from '@/components/SharingKeysTable';
+import type { SharingKey } from '@/features/team/SharingKeysTable';
 import { keyRef } from '@/utils/sharingKey';
 import type { SharingKeyTableActions } from '@/pages/scenario/hooks/useSharingKeyActions';
 import type { Team } from '@/types/team';
@@ -20,8 +20,8 @@ import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH } from './ScenarioCardHeader';
 import { radius } from '@tingly/ui/theme/radius';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
-import SharingKeysList from '@/components/SharingKeysList';
-import AccountPermissionsButton from '@/components/AccountPermissionsButton';
+import SharingKeysList from '@/features/team/SharingKeysList';
+import AccountPermissionsButton from '@/features/team/AccountPermissionsButton';
 
 const PREF_KEY = 'team-keys-overview-expanded';
 
