@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { NotificationProvider as Standalone, useNotify } from '../../packages/projects/src/hooks/useNotify';
+import { NotificationProvider as Standalone, useNotify } from '@/../packages/projects/src/hooks/useNotify';
 import { NotificationProvider } from './NotificationContext';
 import { getNotifyItems, notify } from '@/utils/notify';
 

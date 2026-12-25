@@ -17,10 +17,10 @@ import {
 } from '@mui/material';
 import { Refresh as RefreshIcon, FilterOff, Users } from '@/components/icons';
 import { switchControlLabelStyle } from '@/styles/toggleStyles';
-import type { TimeRange } from '@/hooks/useDashboardData';
-import type { ProviderOptionGroup, ScenarioOption, UsageIdentity } from '@/hooks/useDashboardData';
+import type { TimeRange } from './useDashboardData';
+import type { ProviderOptionGroup, ScenarioOption, UsageIdentity } from './useDashboardData';
 import { scenarioLabel } from '@/features/scenario/scenarioRegistry';
-import { shortenUserId } from '@/hooks/useDashboardData';
+import { shortenUserId } from './useDashboardData';
 import { useLocalTeams } from '@/contexts/TeamContext';
 import { groupByTeam } from '@/utils/team';
 import { usageAccountLabel } from '@/utils/usageAccountLabel';

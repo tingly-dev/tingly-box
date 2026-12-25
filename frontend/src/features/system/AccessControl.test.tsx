@@ -2,13 +2,13 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
-import { api } from '@/services/api.ts';
+import { api } from '@/services/api';
 import AccessControl from './AccessControl';
 
-vi.mock('@/services/api.ts', () => ({
+vi.mock('@/services/api', () => ({
     api: { getUserAuthTokenInfo: vi.fn(), getToken: vi.fn(), getMCPToken: vi.fn(), resetModelToken: vi.fn(), resetMCPToken: vi.fn(), resetUserToken: vi.fn() },
 }));
-vi.mock('@/contexts/AuthContext.tsx', () => ({ useAuth: () => ({ login: vi.fn() }) }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ login: vi.fn() }) }));
 
 beforeAll(async () => { await i18n.changeLanguage('en'); });
 afterEach(cleanup);

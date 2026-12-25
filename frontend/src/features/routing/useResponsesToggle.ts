@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {runProbe} from '@/features/probe/runProbe';
 import {notify} from '@/utils/notify';
-import type {ConfigProvider, ConfigRecord} from '@/features/routing/RoutingGraphTypes';
+import type {ConfigProvider, ConfigRecord} from './RoutingGraphTypes';
 
 export interface UseResponsesToggleOptions {
     record: ConfigRecord;

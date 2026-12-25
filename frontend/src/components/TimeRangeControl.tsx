@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Menu, MenuItem, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material';
-import { KeyboardArrowDown } from '@/components/icons';
+import { KeyboardArrowDown } from './icons';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 
 export interface TimeRangeOption<T extends string> {

@@ -2,14 +2,14 @@ import { Box, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import NodeTooltip from './NodeTooltip';
+import NodeTooltip from '@/components/graph/NodeTooltip';
 import {
     getRouteGraphActiveColor,
     NODE_LAYER_STYLES,
     PROVIDER_NODE_STYLES,
     SMART_NODE_STYLES,
     StyledSmartNodeWrapper,
-} from './styles.tsx';
+} from '@/components/graph/styles';
 
 /** As tall as a "wide" ActionAddNode, like the add / turn-off controls. */
 const ENTRY_NODE_HEIGHT = 34;

@@ -4,7 +4,7 @@ import { SHELL_ROUTES } from '@/routes/shellRoutes';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SCENARIOS, getHiddenScenarios, getPinnedScenarios } from '@/features/scenario/scenarioRegistry';
-import { OpenAI, Anthropic, Claude, Cursor, DeepSeek, OpenCode, Amp, Pi, WorkBuddy, Xcode, VSCode, Codex, ClaudeDesktop } from '../components/BrandIcons';
+import { OpenAI, Anthropic, Claude, Cursor, DeepSeek, OpenCode, Amp, Pi, WorkBuddy, Xcode, VSCode, Codex, ClaudeDesktop } from '@/components/BrandIcons';
 import {
     SettingsApplications,
     BarChart as IconChartBar,
@@ -37,7 +37,7 @@ import {
     tablerMui,
 } from '@/components/icons';
 import { IconLibraryPhoto as TablerLibraryPhoto, IconWriting as TablerWriting } from '@tabler/icons-react';
-import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
+import { useFeatureFlags } from '@/contexts/FeatureFlagsContext';
 import { useProfileContext } from '@/contexts/ProfileContext';
 import { useMCPProfiles } from '@/features/mcp/profileStore';
 import { MCP_DEFAULT_PROFILE_ID } from '@/features/mcp/types';

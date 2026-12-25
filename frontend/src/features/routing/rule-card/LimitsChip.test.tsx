@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import ModelRequestHeader from '@/features/routing/ModelRequestHeader';
-import UnifiedRoutingGraph from '@/features/routing/UnifiedRoutingGraph';
-import type { ConfigRecord } from '@/features/routing/RoutingGraphTypes';
+import ModelRequestHeader from '../ModelRequestHeader';
+import UnifiedRoutingGraph from '../UnifiedRoutingGraph';
+import type { ConfigRecord } from '../RoutingGraphTypes';
 import { flagsToApi } from './flagHelpers';
 
 const openChip = () => fireEvent.click(screen.getByRole('button', { name: /^Limits:/ }));

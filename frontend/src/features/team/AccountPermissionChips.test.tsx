@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import AccountPermissionChips from './AccountPermissionChips';
-import type { AccountPermissionDescriptor } from '@/constants/accountPermissions';
+import type { AccountPermissionDescriptor } from './accountPermissions';
 
 vi.mock('react-i18next', async (importOriginal) => ({
     ...await importOriginal<typeof import('react-i18next')>(),

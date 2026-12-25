@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Rule } from '@/features/routing/RoutingGraphTypes.ts';
-import { useScopeApi } from '@/features/scenario/scopeApi';
+import type { Rule } from '@/features/routing/RoutingGraphTypes';
+import { useScopeApi } from '@/services/scopeApi';
 
 interface Options {
     scenario?: string;

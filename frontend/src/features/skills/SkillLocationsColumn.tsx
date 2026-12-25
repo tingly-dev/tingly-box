@@ -12,7 +12,7 @@ import {
     Typography,
 } from '@mui/material';
 import { type SkillLocation } from '@/types/prompt';
-import { getIdeSourceLabel } from '@/constants/ideSources';
+import { getIdeSourceLabel } from './ideSources';
 import SkillColumnShell from './SkillColumnShell';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 

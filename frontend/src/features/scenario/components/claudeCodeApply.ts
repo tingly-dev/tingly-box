@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 import { api } from '@/services/api';
-import type { AgentApplyContext } from '@/features/scenario/AgentPage';
+import type { AgentApplyContext } from '../AgentPage';
 import type { AgentApplyResult } from './agentSetup';
 import type { ClaudeCodeDefaultMode } from './ClaudeCodeQuickConfig';
 

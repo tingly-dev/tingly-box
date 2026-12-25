@@ -1,4 +1,4 @@
-import { ApiStyleBadge } from '@/components/ApiStyleBadge.tsx';
+import { ApiStyleBadge } from '@/components/ApiStyleBadge';
 import {
     Box,
     Chip,

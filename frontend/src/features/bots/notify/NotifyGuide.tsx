@@ -14,7 +14,7 @@ import {
 } from './notifySamples';
 import {loadNotifyTargets} from './notifyTargets';
 import {EntityLabel} from '@tingly/ui';
-import {useEntityLabels} from '@/features/bots/entity/useEntityLabels';
+import {useEntityLabels} from '../entity/useEntityLabels';
 import {api} from '@/services/api';
 import {fontMono, fontSizes} from '@tingly/ui/theme/fonts';
 import type {BotSettings, NotifyTarget} from '@/types/bot';

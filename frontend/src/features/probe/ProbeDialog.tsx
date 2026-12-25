@@ -17,7 +17,7 @@ import {
     Terminal as TerminalIcon,
 } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
-import type { ProbeResult, ProbeThinking, ProbeTargetType } from '@/types/probe.ts';
+import type { ProbeResult, ProbeThinking, ProbeTargetType } from '@/types/probe';
 import type { Provider } from '@/types/provider';
 import { runProbe, buildProbeCurl } from './runProbe';
 import { useDebouncedProbeCurl } from './useDebouncedProbeCurl';

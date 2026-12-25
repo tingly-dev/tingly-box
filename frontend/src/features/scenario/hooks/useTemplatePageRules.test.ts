@@ -1,10 +1,10 @@
 import { renderHook, act } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import type { Rule } from '@/features/routing/RoutingGraphTypes.ts';
+import type { Rule } from '@/features/routing/RoutingGraphTypes';
 import { useTemplatePageRules } from './useTemplatePageRules';
 
 const { createRule } = vi.hoisted(() => ({ createRule: vi.fn() }));
-vi.mock('@/services/api.ts', () => ({ api: { createRule } }));
+vi.mock('@/services/api', () => ({ api: { createRule } }));
 
 const created = (body: any, uuid: string) => ({
     success: true,

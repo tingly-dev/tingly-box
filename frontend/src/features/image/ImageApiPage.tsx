@@ -1,6 +1,6 @@
-import CardGrid from "@/components/CardGrid.tsx";
-import ProviderConfigCard from "@/components/ProviderConfigCard.tsx";
-import ImageGenQuickStartDialog from "./components/ImageGenQuickStartDialog";
+import CardGrid from '@/components/CardGrid';
+import ProviderConfigCard from '@/features/scenario/components/ProviderConfigCard';
+import ImageGenQuickStartDialog from './components/ImageGenQuickStartDialog';
 import { Box, Button, Stack } from '@mui/material';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,9 +13,9 @@ import AgentAccessSection, { useAccessExpanded } from '@/features/scenario/compo
 import PluginFeatures from '@/features/routing/PluginFeatures';
 import { useAgentObservation } from '@/features/scenario/hooks/useAgentObservation';
 import ScenarioPageSkeleton from '@/features/scenario/components/ScenarioPageSkeleton';
-import TemplatePage from '@/features/scenario/components/TemplatePage.tsx';
+import TemplatePage from '@/features/scenario/components/TemplatePage';
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH, ScenarioCardHeader, agentPageHeaderSx } from '@/features/scenario/components/ScenarioCardHeader';
-import { useScenarioPageInternal } from '@/features/scenario/hooks/useScenarioPageInternal.ts';
+import { useScenarioPageInternal } from '@/features/scenario/hooks/useScenarioPageInternal';
 import { ScenarioPageModalProvider } from '@/features/scenario/ScenarioPageContext';
 
 const scenario = "imagegen";

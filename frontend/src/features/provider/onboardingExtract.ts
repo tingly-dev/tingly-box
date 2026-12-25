@@ -1,4 +1,4 @@
-import { controlApi } from './openapi';
+import { controlApi } from '@/services/openapi';
 
 export interface OnboardingTokenCandidate {
     value: string;

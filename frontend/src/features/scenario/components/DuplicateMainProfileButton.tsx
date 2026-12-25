@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next';
 import DuplicateDialog from './DuplicateDialog';
 import { Duplicate as DuplicateIcon } from '@/components/icons';
 import { useProfileContext } from '@/contexts/ProfileContext';
-import { MAIN_CONFIG_ID, useDuplicateProfile } from '@/features/scenario/hooks/useDuplicateProfile';
-import { suggestProfileCopyName } from '@/features/scenario/utils/copyName';
+import { MAIN_CONFIG_ID, useDuplicateProfile } from '../hooks/useDuplicateProfile';
+import { suggestProfileCopyName } from '../utils/copyName';
 
 // "Duplicate as profile" on the main Claude Code page: a new profile with the
 // main configuration's model rules and flags, which then lands on it.

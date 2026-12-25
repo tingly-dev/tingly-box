@@ -13,9 +13,9 @@ import {
     ToggleButtonGroup,
 } from '@mui/material';
 import { Visibility, VisibilityOff, OpenInNew, CheckCircle as CheckCircleIcon, QrCode as QrCodeIcon } from '@/components/icons';
-import { type FieldSpec } from '@/types/bot.ts';
-import { WeixinQRAuth } from './WeixinQRAuth.tsx';
-import { FeishuQRAuth } from './FeishuQRAuth.tsx';
+import { type FieldSpec } from '@/types/bot';
+import { WeixinQRAuth } from './WeixinQRAuth';
+import { FeishuQRAuth } from './FeishuQRAuth';
 import { useTranslation } from 'react-i18next';
 import { radius } from '@tingly/ui/theme/radius';
 

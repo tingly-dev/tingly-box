@@ -1,5 +1,5 @@
 import { buildRuleUpdatePayload } from './ruleUpdatePayload';
-import type { ConfigRecord, Rule } from '@/features/routing/RoutingGraphTypes';
+import type { ConfigRecord, Rule } from '../RoutingGraphTypes';
 
 const baseRule: Pick<Rule, 'uuid' | 'scenario'> = {
     uuid: 'rule-1',

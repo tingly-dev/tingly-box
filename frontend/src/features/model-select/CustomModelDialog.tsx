@@ -1,5 +1,5 @@
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField } from '@mui/material';
-import React, { useCallback } from 'react';
+import { useCallback } from 'react';
 import { useModelSelectContext } from './ModelSelectContext';
 import { radius } from '@tingly/ui/theme/radius';
 
@@ -61,6 +61,3 @@ export function CustomModelDialog({ onSave }: CustomModelDialogProps) {
         </Dialog>
     );
 }
-
-// Memoize to prevent unnecessary re-renders
-export default React.memo(CustomModelDialog);

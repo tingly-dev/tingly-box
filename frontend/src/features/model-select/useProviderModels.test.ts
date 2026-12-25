@@ -2,10 +2,10 @@ import { renderHook, act } from '@testing-library/react';
 import { vi } from 'vitest';
 import type { Mock, Mocked } from 'vitest';
 import { useProviderModels } from './useProviderModels';
-import api from '../services/api';
+import api from '@/services/api';
 
 // Mock the API
-vi.mock('../services/api');
+vi.mock('@/services/api');
 const mockApi = api as Mocked<typeof api>;
 
 // Mock event system to avoid cross-tab pollution.
@@ -27,11 +27,11 @@ const { mockEventSystem, mockDispatch, mockListen } = vi.hoisted(() => {
   };
   return { mockEventSystem, mockDispatch, mockListen };
 });
-vi.mock('../utils/eventSystem', () => ({
+vi.mock('@/utils/eventSystem', () => ({
   createEventSystem: vi.fn(() => mockEventSystem),
 }));
 
-import { createEventSystem } from '../utils/eventSystem';
+import { createEventSystem } from '@/utils/eventSystem';
 const mockCreateEventSystem = createEventSystem as Mock;
 
 describe('useProviderModels - Cache Convergence', () => {

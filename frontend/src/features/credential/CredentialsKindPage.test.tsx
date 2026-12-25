@@ -2,10 +2,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
-import { listCredentials, revealCredential, rotateCredential, type Credential } from '@/services/credentialsApi';
+import { listCredentials, revealCredential, rotateCredential, type Credential } from './credentialsApi';
 import CredentialsKindPage from './CredentialsKindPage';
 
-vi.mock('@/services/credentialsApi', () => ({ listCredentials: vi.fn(), revealCredential: vi.fn(), rotateCredential: vi.fn() }));
+vi.mock('./credentialsApi', () => ({ listCredentials: vi.fn(), revealCredential: vi.fn(), rotateCredential: vi.fn() }));
 vi.mock('@/services/api', () => ({ api: { testWebTool: vi.fn(), checkMCPSource: vi.fn() } }));
 const login = vi.fn();
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ login }) }));

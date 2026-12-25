@@ -1,9 +1,9 @@
 import { useEffect, useState, useCallback } from 'react';
-import type { ProviderModelData, ProviderModelsDataByUuid } from '../types/provider';
+import type { ProviderModelData, ProviderModelsDataByUuid } from '@/types/provider';
 import { useNewModels } from './useNewModels';
-import { createEventSystem } from '../utils/eventSystem';
-import { usePageVisibility } from './usePageVisibility';
-import { useScopeApi } from '@/features/scenario/scopeApi';
+import { createEventSystem } from '@/utils/eventSystem';
+import { usePageVisibility } from '@/hooks/usePageVisibility';
+import { useScopeApi } from '@/services/scopeApi';
 
 // Event types for cross-tab model cache synchronization
 type ModelCacheEvent =

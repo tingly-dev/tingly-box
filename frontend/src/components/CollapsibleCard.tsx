@@ -1,7 +1,7 @@
 import { Box, ButtonBase, Collapse, Typography } from '@mui/material';
 import type { ReactNode } from 'react';
-import { ExpandMore } from '@/components/icons';
-import UnifiedCard from '@/components/UnifiedCard.tsx';
+import { ExpandMore } from './icons';
+import UnifiedCard from './UnifiedCard';
 import { radius } from '@tingly/ui/theme/radius';
 
 interface CollapsibleCardProps {

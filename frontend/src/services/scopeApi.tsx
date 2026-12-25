@@ -1,7 +1,7 @@
 import {createContext, useContext, useMemo, type ReactNode} from 'react';
-import {api, fetchUIAPI} from '@/services/api';
-import {getControlApiClient, getControlApiHeaders} from '@/services/openapi';
-import {teamApi} from '@/services/teamApi';
+import {api, fetchUIAPI} from './api';
+import {getControlApiClient, getControlApiHeaders} from './openapi';
+import {teamApi} from './teamApi';
 
 // The routing scope a scenario page talks to (.design/team-remote-hosts.md
 // T1). Agent pages use the scenario routes; a Team page names its Team by id

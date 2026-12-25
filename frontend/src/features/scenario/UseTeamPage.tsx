@@ -1,5 +1,5 @@
-import CardGrid from '@/components/CardGrid.tsx';
-import ProviderConfigCard from '@/components/ProviderConfigCard.tsx';
+import CardGrid from '@/components/CardGrid';
+import ProviderConfigCard from './components/ProviderConfigCard';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
 import {
     Alert, Box, Button, CircularProgress, Dialog, DialogActions,
@@ -22,14 +22,14 @@ import {useAgentObservation} from './hooks/useAgentObservation';
 import ScenarioPageSkeleton from './components/ScenarioPageSkeleton';
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH, agentPageHeaderSx } from './components/ScenarioCardHeader';
 import PluginFeatures from '@/features/routing/PluginFeatures';
-import TemplatePage from './components/TemplatePage.tsx';
+import TemplatePage from './components/TemplatePage';
 import TeamKeysOverview, {useTeamKeysOverviewExpanded} from './components/TeamKeysOverview';
 import {useSharingKeyActions} from './hooks/useSharingKeyActions';
 import {useTeamSharingKeys} from './hooks/useTeamSharingKeys';
 import TeamGuideDialog from '@/features/team/TeamGuideDialog';
-import {useScenarioPageInternal} from './hooks/useScenarioPageInternal.ts';
+import {useScenarioPageInternal} from './hooks/useScenarioPageInternal';
 import {ScenarioPageModalProvider} from './ScenarioPageContext';
-import {TeamScopeProvider, teamScenarioOf} from './scopeApi';
+import {TeamScopeProvider, teamScenarioOf} from '@/services/scopeApi';
 import {useRemoteHosts} from '@/features/remoteHosts/useRemoteHosts';
 import {findTeam, teamPath} from '@/utils/team';
 import type {Team} from '@/types/team';

@@ -1,16 +1,9 @@
-import type { ProviderModelsDataByUuid } from '../types/provider';
-import type { Provider } from '../types/provider';
+import type { ProviderModelsDataByUuid } from '@/types/provider';
+import type { Provider } from '@/types/provider';
 
 export interface CustomModelsData {
     [providerUuid: string]: string[];
 }
-
-export interface ModelData {
-    models?: string[];
-    star_models?: string[];
-    custom_model?: string[];
-}
-
 export interface ModelTypeInfo {
     totalModelsCount: number;
     isCustomModel: (model: string) => boolean;

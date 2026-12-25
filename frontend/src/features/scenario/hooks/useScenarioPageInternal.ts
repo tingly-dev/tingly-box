@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useFunctionPanelData } from '@/features/scenario/useFunctionPanelData';
+import { useFunctionPanelData } from '../useFunctionPanelData';
 import { useRuleManagement } from './useRuleManagement';
 import { useScenarioPageData } from './useScenarioPageData';
 

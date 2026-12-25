@@ -4,7 +4,7 @@
 // info rail. Projects knows a profile only as a name. The picker submits a
 // profile and its chosen tier together (empty tier = profile default).
 import type {SessionSlots} from '@tingly/projects';
-import ModelProfileSelect from '@/features/projects/claudeCode/ModelProfileSelect';
+import ModelProfileSelect from '../claudeCode/ModelProfileSelect';
 import QuotaCard from './QuotaCard';
 import SessionQuotaRing from './SessionQuotaRing';
 

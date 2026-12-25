@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ConfigRow } from '@/components/ConfigRow';
 import { VisionProxyControl, MCPProfileControl, MCPProfileSettingsLink, mcpChipLabel, mcpProfileMissing, MCP_PROFILE_FLAG, supportsMCPProfile } from './flags';
 import { useScopedMCPProfiles } from '@/features/mcp/profileStore';
-import { useScopeApi } from '@/features/scenario/scopeApi';
+import { useScopeApi } from '@/services/scopeApi';
 import PluginButton from './flags/PluginButton';
 import WebToolDialog from '@/features/webtool/WebToolDialog';
 import { useWebToolSetup } from '@/features/webtool/useWebToolSetup';

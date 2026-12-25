@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { computeUsageSummary } from '@/features/dashboard/RosterAxis';
+import { computeUsageSummary } from '../RosterAxis';
 import { orderTeams } from '@/utils/team';
-import type { AggregatedStat } from '@/features/dashboard';
+import type { AggregatedStat } from '..';
 import { teamApi } from '@/services/teamApi';
-import { loadUsageTokens } from '@/features/dashboard/usageTokens';
+import { loadUsageTokens } from '../usageTokens';
 import { useLocalTeams } from '@/contexts/TeamContext';
 import { usageAccountLabel } from '@/utils/usageAccountLabel';
 import { buildTimeParams } from './userUsageModel';

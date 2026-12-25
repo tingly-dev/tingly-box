@@ -15,7 +15,7 @@ import {
 } from '@mui/material';
 import { ArrowForward, Refresh } from '@/components/icons';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-import { visuallyHidden } from '@/features/dashboard/visuallyHidden';
+import { visuallyHidden } from '../visuallyHidden';
 import {
     formatNumber,
     StatCard,
@@ -26,8 +26,8 @@ import {
     getUsageMetricColumns,
     computeUsageSummary,
     useRosterAxis,
-} from '@/features/dashboard';
-import type { AggregatedStat, SortField, UsageMetricLabels } from '@/features/dashboard';
+} from '..';
+import type { AggregatedStat, SortField, UsageMetricLabels } from '..';
 import RosterTable from './RosterTable';
 import RosterDetailSection from './RosterDetailSection';
 import { useUserUsageData } from './useUserUsageData';
@@ -49,10 +49,10 @@ import type { TimeRange, ViewMode, UserUsageRow, TeamUsageRow, PrimaryColumn } f
 import { radius } from '@tingly/ui/theme/radius';
 import { Link as RouterLink, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import TimeRangeControl, { TOOLBAR_CONTROL_HEIGHT } from '@/components/TimeRangeControl';
-import { USAGE_MORE_RANGES, USAGE_PRESET_RANGES, usageRangeOption } from '@/features/dashboard/usageRanges';
-import { TIME_RANGE_CONFIG } from '@/hooks/useDashboardData';
+import { USAGE_MORE_RANGES, USAGE_PRESET_RANGES, usageRangeOption } from '../usageRanges';
+import { TIME_RANGE_CONFIG } from '../useDashboardData';
 import { useLocalTeams, useTeamContext } from '@/contexts/TeamContext';
-import { teamScopeValue } from '@/features/dashboard/identityScope';
+import { teamScopeValue } from '../identityScope';
 
 const UserUsageSkeleton = () => (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>

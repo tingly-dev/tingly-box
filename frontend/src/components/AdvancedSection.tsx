@@ -1,7 +1,7 @@
 import { Box, Collapse, Typography } from '@mui/material';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { ExpandMore } from '@/components/icons';
+import { ExpandMore } from './icons';
 
 interface AdvancedSectionProps {
     /** Number of settings currently differing from their defaults. */

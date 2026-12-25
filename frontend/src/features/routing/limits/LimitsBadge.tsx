@@ -1,7 +1,7 @@
 import {Box, Typography} from '@mui/material';
 import {useTranslation} from 'react-i18next';
 import {Speed as IconLimits} from '@/components/icons';
-import NodeTooltip from '@/features/routing/nodes/NodeTooltip';
+import NodeTooltip from '@/components/graph/NodeTooltip';
 import type {Limits} from './LimitsEditor';
 import {summarizeLimits} from './limitsSummary';
 

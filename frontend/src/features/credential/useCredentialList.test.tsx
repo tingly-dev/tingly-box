@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import i18n from '@/i18n';
 import { api } from '@/services/api';
 import { fetchUIAPI } from '@/services/api';
-import { useProviderQuota } from '@/hooks/useProviderQuota';
+import { useProviderQuota } from './useProviderQuota';
 import { useCredentialList } from './useCredentialList';
 
 vi.mock('@/services/api', () => ({

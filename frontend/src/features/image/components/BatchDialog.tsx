@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button, Checkbox, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, List, ListItemButton, ListItemText } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import type { ProfilePrompt } from '@/features/image/imageProfileTypes';
+import type { ProfilePrompt } from '../imageProfileTypes';
 
 interface Props {
     groups: ProfilePrompt[];

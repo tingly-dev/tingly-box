@@ -1,5 +1,5 @@
 import CardGrid from '@/components/CardGrid';
-import { parseExperimentalFeature, sanitizeFeatureReturnPath } from '@/components/ExperimentalFeatureGate';
+import { parseExperimentalFeature, sanitizeFeatureReturnPath } from '@/routes/ExperimentalFeatureGate';
 import GlobalExperimentalFeatures from './GlobalExperimentalFeatures';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
 import UnifiedCard from '@/components/UnifiedCard';

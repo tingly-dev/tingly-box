@@ -3,7 +3,7 @@ import {Box, LinearProgress} from '@mui/material';
 import {useTheme} from '@mui/material/styles';
 import {useTranslation} from 'react-i18next';
 import {Fact, RailCard, launchProfiles, useMachine, type LaunchRoute, type SessionLaunch, type Thread} from '@tingly/projects';
-import {quotaColor, resetsIn} from '@/features/projects/claudeCode/RouteStatusLine';
+import {quotaColor, resetsIn} from '../claudeCode/RouteStatusLine';
 import {NOT_CURRENT_OPACITY, isQuotaCurrent} from '@/features/credential/quotaFreshness';
 import { radius } from '@tingly/ui/theme/radius';
 

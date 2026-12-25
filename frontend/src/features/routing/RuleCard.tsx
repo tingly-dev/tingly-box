@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { isEmptyLimits, type Limits } from './limits/LimitsEditor';
-import { useScopeApi, type ScopeApi } from '@/features/scenario/scopeApi';
+import { useScopeApi, type ScopeApi } from '@/services/scopeApi';
 import type { Provider, ProviderModelsDataByUuid, ProviderModelData } from '@/types/provider';
 import type { ConfigRecord, FlagSpec, Rule, RuleFlags } from './RoutingGraphTypes';
 import {
@@ -21,7 +21,7 @@ import FlagCatalogDialog from './rule-card/FlagCatalogDialog';
 import { formatRuleFlags, parseRuleFlags } from './rule-card/utils';
 import { flagDefault, isFlagActive, setFlagValue } from './rule-card/flagHelpers';
 import { formatModelNameWithContext1M } from './rule-card/modelNameUtils';
-import { useProviderEditDialog } from '@/hooks/useProviderEditDialog';
+import { useProviderEditDialog } from '@/features/provider/useProviderEditDialog';
 
 // Flag catalog, fetched once per session for each scope (the scenario routes,
 // or a Team's catalog: its machine may not be this one).

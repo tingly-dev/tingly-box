@@ -3,8 +3,8 @@ import { Box, Button, CircularProgress, Divider, Paper, Stack, Typography } from
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CopyIconButton } from '@tingly/ui/components/CopyIconButton';
-import { useNotify } from '@/hooks/useNotify.ts';
-import { api } from '@/services/api.ts';
+import { useNotify } from '@/hooks/useNotify';
+import { api } from '@/services/api';
 import { host } from '@/host';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 

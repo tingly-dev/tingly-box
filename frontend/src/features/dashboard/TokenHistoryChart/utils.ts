@@ -1,7 +1,7 @@
 // Shared utilities for TokenHistoryChart components
 
 import type { ChartDataPoint, TimeSeriesData } from './types';
-import { formatNumber } from '@/features/dashboard/chartStyles';
+import { formatNumber } from '../chartStyles';
 import { assessCacheBucket } from './lowCache';
 
 /**

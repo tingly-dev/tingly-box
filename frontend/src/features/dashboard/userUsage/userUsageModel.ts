@@ -1,8 +1,8 @@
-import type { UsageToken as APITokenInfo } from '@/features/dashboard/usageTokens';
-import type { AggregatedStat, SortField, SortDirection } from '@/features/dashboard';
+import type { UsageToken as APITokenInfo } from '../usageTokens';
+import type { AggregatedStat, SortField, SortDirection } from '..';
 import { teamApi } from '@/services/teamApi';
 import { toLocalISOString } from '@/utils/datetime';
-import type { TimeRange } from '@/hooks/useDashboardData';
+import type { TimeRange } from '../useDashboardData';
 
 // The same ranges (and URL keys) as the Usage dashboard, so a link from here
 // opens the matching /dashboard/<range>.

@@ -4,8 +4,8 @@ import { Badge, Box, Divider, IconButton, ListItemButton, ListItemIcon, Tooltip,
 import React, { Suspense, lazy, useCallback, useState } from 'react';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useVersion as useAppVersion } from '../contexts/VersionContext';
-import { useHealth } from '../contexts/HealthContext';
+import { useVersion as useAppVersion } from '@/contexts/VersionContext';
+import { useHealth } from '@/contexts/HealthContext';
 import {
     activityBarWidth,
     footerHeight,

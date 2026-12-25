@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { useProviderQuota } from '@/hooks/useProviderQuota';
+import { useProviderQuota } from './useProviderQuota';
 import { fetchUIAPI } from '@/services/api';
 import { QuotaCell } from './QuotaCell';
 

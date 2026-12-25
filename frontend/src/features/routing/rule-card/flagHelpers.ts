@@ -1,4 +1,4 @@
-import type { FlagSpec, RuleFlags, RuleFlagsApi, VisionProxyServiceRef } from '@/features/routing/RoutingGraphTypes';
+import type { FlagSpec, RuleFlags, RuleFlagsApi, VisionProxyServiceRef } from '../RoutingGraphTypes';
 import type { Translate } from '@tingly/ui/utils/translate';
 
 // FLAG_I18N_KEYS maps a registry key to its translated label/description. The

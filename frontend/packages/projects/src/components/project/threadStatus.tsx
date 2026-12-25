@@ -13,8 +13,6 @@ import { stripLinks } from './linkView';
 /** Overview groups, in the order the Overview shows them: what runs first,
  * then what needs the user, then what waits for review. */
 export const STATUS_ORDER = ['working', 'waiting', 'ready', 'failed', 'idle', 'resolved'] as const;
-export type ThreadStatus = (typeof STATUS_ORDER)[number];
-
 /** How a state reads: amber when it needs the user, red when it failed,
  * otherwise neutral, told apart by its mark and word. */
 export type StateTone = 'attention' | 'failed' | 'neutral';

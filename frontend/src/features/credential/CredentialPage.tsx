@@ -1,21 +1,21 @@
-import ApiKeyTable from './ApiKeyTable.tsx';
+import ApiKeyTable from './ApiKeyTable';
 import { sortCredentials, type CredentialSort } from './sortCredentials';
 import { providerIconId } from '@/utils/providerIcon';
 import { getServiceProvidersSync, useProviderCatalogLoaded } from '@/services/serviceProviders';
 import ConnectAIDialogs from '@/features/provider/ConnectAIDialogs';
 import EmptyState from '@tingly/ui/components/EmptyState';
-import OAuthDialog from '@/features/provider/OAuthDialog.tsx';
-import OAuthTable from './OAuthTable.tsx';
+import OAuthDialog from '@/features/provider/OAuthDialog';
+import OAuthTable from './OAuthTable';
 import PageHeader from '@tingly/ui/components/PageHeader';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
 import Surface from '@tingly/ui/components/Surface';
 import { MenuChoiceItem } from '@tingly/ui';
 import { SectionTitle } from './SectionTitle';
-import { useProviderQuota } from '@/hooks/useProviderQuota';
-import { useProviderEditDialog } from '@/hooks/useProviderEditDialog';
+import { useProviderQuota } from './useProviderQuota';
+import { useProviderEditDialog } from '@/features/provider/useProviderEditDialog';
 import { useProviderProxy } from './useProviderProxy';
 import { useCredentialList } from './useCredentialList';
-import { useProviderDialog } from '@/hooks/useProviderDialog';
+import { useProviderDialog } from '@/features/provider/useProviderDialog';
 import { IconArrowsSort, IconLayoutGrid, IconList, IconTable } from '@tabler/icons-react';
 import { Add, VpnKey } from '@/components/icons';
 import {

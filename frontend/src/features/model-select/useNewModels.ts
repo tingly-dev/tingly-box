@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { createPersistedCollection } from './createPersistedCollection';
+import { createPersistedCollection } from '@/hooks/createPersistedCollection';
 
 // Local storage key for new models
 const NEW_MODELS_STORAGE_KEY = 'tingly_new_models';

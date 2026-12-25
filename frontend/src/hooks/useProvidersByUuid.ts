@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useScopeApi, type ScopeApi } from '@/features/scenario/scopeApi';
+import { useScopeApi, type ScopeApi } from '@/services/scopeApi';
 import type { IconSource } from '@/utils/providerIcon';
 
 type ProviderIndex = Map<string, IconSource>;

@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { useScopeApi } from '@/features/scenario/scopeApi';
+import { useScopeApi } from '@/services/scopeApi';
 
 /**
  * Hook for managing rules in scenario pages

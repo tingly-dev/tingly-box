@@ -2,10 +2,10 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const validate = vi.fn();
-vi.mock('../services/openapi', () => ({
+vi.mock('@/services/openapi', () => ({
     getControlApiClient: async () => ({ GET: validate }),
 }));
-vi.mock('../services/api', () => ({ api: { initialize: vi.fn(async () => {}) } }));
+vi.mock('@/services/api', () => ({ api: { initialize: vi.fn(async () => {}) } }));
 
 import { AuthProvider, useAuth } from './AuthContext';
 

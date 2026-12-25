@@ -10,7 +10,7 @@ const api = vi.hoisted(() => ({
 
 vi.mock('@/services/api', () => ({ api }));
 vi.mock('@/hooks/useAppLanguage', () => ({ useAppLanguage: () => 'en' }));
-vi.mock('@/features/scenario/ScenarioPageContext', () => ({ useScenarioPageModal: () => ({ token: 'tok' }) }));
+vi.mock('../ScenarioPageContext', () => ({ useScenarioPageModal: () => ({ token: 'tok' }) }));
 
 import CodexConfigModal from './CodexConfigModal';
 

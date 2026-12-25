@@ -1,5 +1,5 @@
 import {useFeatureFlags} from '@/contexts/FeatureFlagsContext';
-import type {ExperimentalFeature} from '@/components/ExperimentalFeatureGate';
+import type {ExperimentalFeature} from '@/routes/ExperimentalFeatureGate';
 import {POWER_UPS, powerUpName} from '@/features/powerUps/registry';
 import {PowerUpsList} from '@/features/powerUps/PowerUpsList';
 import {Alert, Box} from '@mui/material';

@@ -45,10 +45,6 @@ export function BookmarkButton(props: {
         </IconButton>
     </Tooltip>;
 }
-
-/** Whether a bookmark scope is around (a conversation or a files list that read its bookmarks). */
-export const useBookmarkScope = () => useContext(Scope);
-
 /**
  * The saved state for stars outside a conversation (the Files page): the
  * scope's bookmarks, read once. Each star names its own thread.

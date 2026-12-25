@@ -1,10 +1,10 @@
-import type { DesktopSession } from '../routes/desktopLogin';
-import { saveLoginReturn } from '../routes/returnLocation';
+import type { DesktopSession } from '@/routes/desktopLogin';
+import { saveLoginReturn } from '@/routes/returnLocation';
 import React, { createContext, useContext, useEffect, useState, useRef, type ReactNode } from 'react';
 import { setDesignProjects } from '@/features/design/projects';
-import { api } from '../services/api';
-import { authEvents } from '../services/authState';
-import { getControlApiClient } from '../services/openapi';
+import { api } from '@/services/api';
+import { authEvents } from '@/services/authState';
+import { getControlApiClient } from '@/services/openapi';
 import type { components } from '@/client';
 import {
     Dialog,

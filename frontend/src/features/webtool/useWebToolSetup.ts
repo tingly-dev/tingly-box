@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/services/api';
 import type { WebToolSetup } from './webToolUtils';
-import { useScopeApi } from '@/features/scenario/scopeApi';
+import { useScopeApi } from '@/services/scopeApi';
 
 /** Loads the shared Web Tool setup (sources, key states, global switches); skipped while not enabled. */
 export function useWebToolSetup(enabled = true) {

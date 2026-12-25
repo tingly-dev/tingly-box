@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useScopeApi } from '@/features/scenario/scopeApi';
-import type { ConfigRecord, Rule, SmartRouting } from '@/features/routing/RoutingGraphTypes';
+import { useScopeApi } from '@/services/scopeApi';
+import type { ConfigRecord, Rule, SmartRouting } from '../RoutingGraphTypes';
 import {
     ruleToConfigRecord,
     isConfigRecordReadyForSave,
@@ -48,12 +48,6 @@ export interface SmartRoutingHandlersProps {
     onModelSelectOpen: (ruleUuid: string, configRecord: ConfigRecord, mode: 'edit' | 'add', providerUuid?: string, addTier?: number) => void;
     showNotification: (message: string, severity: 'success' | 'info' | 'warning' | 'error') => void;
 }
-
-export interface SmartRoutingDialogState {
-    open: boolean;
-    editingRule: SmartRouting | null;
-}
-
 // ============================================================================
 // Hooks
 // ============================================================================

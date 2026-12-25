@@ -1,9 +1,9 @@
 // Credentials → System / Tools (.design/credentials-section.md). The list is
 // metadata only; a value reaches the browser only through reveal or rotate,
 // which the server audits.
-import type {components} from '../client/schema';
-import {controlApi} from './openapi';
-import {tokenApi} from './tokenApi';
+import type {components} from '@/client/schema';
+import {controlApi} from '@/services/openapi';
+import {tokenApi} from '@/services/tokenApi';
 
 export type Credential = components['schemas']['Credential'];
 export type CredentialKind = 'system' | 'tools';

@@ -8,6 +8,9 @@
 // A domain entry must not re-export a `*Page.tsx` file, so pages stay lazy. Shared layers (the
 // folders below SHARED) must not import a `*Page.tsx` file at all.
 //
+// The shared layers below SHARED_NO_DOMAIN must not import a domain at all (they are what
+// domains build on); DOMAIN_IMPORT_ALLOWED lists the known exceptions (.design/frontend-refactor.md §5.3).
+//
 // Only the domains in CHECKED are enforced: the layout moves come first (plain git mv), and a
 // domain joins CHECKED once its outside imports go through its entry.
 //
@@ -20,6 +23,13 @@ const src = path.join(root, 'src');
 const features = path.join(src, 'features');
 const CHECKED = ['logs'];
 const SHARED = ['components', 'hooks', 'utils', 'services', 'contexts', 'constants', 'types', 'styles', 'layout', 'shell', 'host', 'theme', 'i18n'];
+
+const SHARED_NO_DOMAIN = ['components', 'hooks', 'utils', 'services', 'contexts', 'constants', 'types', 'styles', 'theme'];
+const DOMAIN_IMPORT_ALLOWED = new Set([
+    'src/contexts/AuthContext.tsx', // ends the design session on logout
+    'src/contexts/FeatureFlagsContext.tsx', // powerUps flag registry
+    'src/services/serviceProviders.ts', // provider cloud credential schema
+]);
 
 const walk = (dir, out = []) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -67,6 +77,9 @@ for (const file of walk(src)) {
         const target = resolveSpec(file, m[2]);
         if (!target) continue;
         const td = domainOf(target);
+        if (td && SHARED_NO_DOMAIN.includes(topFolder(file)) && !DOMAIN_IMPORT_ALLOWED.has(rel)) {
+            errors.push(`${rel}: a shared layer imports features/${td}; move this file into the domain, or the imported code out of it`);
+        }
         if (SHARED.includes(topFolder(file)) && isPage(target)) {
             errors.push(`${rel}: shared code imports the page ${path.relative(root, target)}`);
         }

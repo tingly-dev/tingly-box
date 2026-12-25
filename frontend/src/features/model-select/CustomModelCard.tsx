@@ -2,7 +2,7 @@ import { CheckCircle, Delete as DeleteIcon, Edit as EditIcon } from '@/component
 import { Box, Card, CircularProgress, IconButton, Tooltip, Typography, alpha } from '@mui/material';
 import type { Theme } from '@mui/material/styles';
 import React, { useState } from 'react';
-import type { Provider } from '@/types/provider.ts';
+import type { Provider } from '@/types/provider';
 import { ModelTestTrigger } from '@/features/probe/ModelTestTrigger';
 import { ModelTestStatusBadge } from '@/features/probe/ModelTestStatusBadge';
 import { ProbeDialog } from '@/features/probe/ProbeDialog';

@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
-import { TIME_RANGE_CONFIG } from '@/hooks/useDashboardData';
-import type { TimeRange } from '@/hooks/useDashboardData';
+import { TIME_RANGE_CONFIG } from './useDashboardData';
+import type { TimeRange } from './useDashboardData';
 
 // The usage pages (Usage, Team usage) offer the same ranges in the same
 // TimeRangeControl: the common ones one click away, the rest behind "More".

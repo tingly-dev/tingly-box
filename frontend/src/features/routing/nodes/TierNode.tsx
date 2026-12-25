@@ -1,8 +1,8 @@
 import { Box, Typography } from '@mui/material';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import NodeTooltip from './NodeTooltip.tsx';
-import { getRouteGraphBorderColor, PROVIDER_NODE_STYLES } from './styles.tsx';
+import NodeTooltip from '@/components/graph/NodeTooltip';
+import { getRouteGraphBorderColor, PROVIDER_NODE_STYLES } from '@/components/graph/styles';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 
 export interface TierNodeProps {
@@ -13,10 +13,6 @@ export interface TierNodeProps {
 }
 
 export const TIER_NODE_WIDTH = 52;
-
-/** @deprecated Use TIER_NODE_WIDTH */
-export const PRIORITY_TIER_NODE_WIDTH = TIER_NODE_WIDTH;
-
 export const TierNode: React.FC<TierNodeProps> = ({
     priority,
     active,
@@ -99,8 +95,4 @@ export const TierNode: React.FC<TierNodeProps> = ({
         </NodeTooltip>
     );
 };
-
-/** @deprecated Use TierNode */
-export const PriorityTierNode = TierNode;
-
 export default TierNode;

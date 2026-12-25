@@ -15,7 +15,7 @@ import {
 } from '@mui/material';
 import React, { useState } from 'react';
 import { ContentCopy as ContentCopyIcon } from '@/components/icons';
-import { useScenarioPageModal } from '@/features/scenario/ScenarioPageContext';
+import { useScenarioPageModal } from '../ScenarioPageContext';
 import { scrollToModelsCard } from './agentSetup';
 import Context1MChangeBanner from './Context1MChangeBanner';
 import { CopyUrlKeyButtons } from './config/CopyUrlKeyButtons';
