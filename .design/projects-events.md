@@ -1,24 +1,56 @@
-# Projects event transport
+# ADR — Keep real-time events within Projects
 
-A browser shares one WebSocket per gateway and credential through a SharedWorker.
-Without that API, tabs use one socket each. The worker counts listeners and sends
-a watch on the first join and an unwatch on the last leave. It closes an empty
-socket. Each page retries lost subscriptions with fresh credentials and reloads
-its snapshot on initial readiness and after reconnects. Events are live hints, not a log.
+**Accepted** · [PR #3386](https://github.com/tingly-dev/tingly-box/pull/3386)
 
-Gin upgrades GET /api/v1/projects/events after the existing user and feature
-checks. Browsers offer projects.v1 and a base64url-encoded bearer header as a
-second subprotocol. Gin removes the credential before upgrade and echoes only
-projects.v1. Tokens stay out of URLs. Native clients use Authorization directly.
+## Context
 
-Each client message sets one subscription with `{project, watch}`. An empty
-project selects workspace notifications. The server sends `{project, state}`
-for ready or detached, and `{project, event}` for the existing JSON events.
-The outer project routes the message. The hub keeps its workspace filtering
-and clipped project payloads. Disconnect cancels all subscriptions. No stream
-registry, subscription HTTP calls or SSE fallback are needed.
+Long-lived SSE requests for the sidebar and individual projects could exhaust
+the browser's per-origin HTTP/1.1 connection pool. Opening the same session in
+several tabs could leave a snapshot request waiting indefinitely. Sharing only
+identical subscriptions would still let different projects exhaust the pool.
 
-Remote subscriptions use the same protocol over the existing SSH transport.
-The gateway prefixes IDs and filters workspace events to selected projects.
-Only the browser connection is shared across machines. Chat generation and
-REST reads and writes keep their own request lifetimes.
+## Decision
+
+Projects owns `GET /api/v1/projects/events`, the `projects.v1` WebSocket
+subprotocol and its event schema. Share the connection **within Projects**,
+including its workspace sidebar, sessions and remote projects. Each other
+domain owns its own endpoint, protocol and connection lifecycle. Keep unrelated
+events off this socket and avoid a global event bus. This lets domains evolve
+independently and keeps a Projects reconnect local to Projects.
+
+A SharedWorker shares one socket across same-origin tabs per gateway and
+credential. Without SharedWorker, each page shares one socket internally. The
+first listener starts a watch, the last listener stops it, and the worker
+closes the socket when no watches remain.
+
+## Protocol and recovery
+
+- Send `{project, watch}` to subscribe or unsubscribe. An empty project selects
+  workspace notifications. The server sends `{project, state}` for `ready` or
+  `detached`, and `{project, event}` for an existing Projects event. The outer
+  project routes the frame. The hub preserves workspace filtering and clipped
+  project payloads.
+- REST owns snapshots and writes. Chat generation retains its own lifetime.
+  Events carry live changes without replay. Refresh snapshots on **first ready**
+  and after reconnects, since changes can occur between the initial REST read
+  and registration of the watch. Disconnect cancels all watches. Pages retry
+  with current credentials.
+- Gin applies the existing user and feature checks before upgrade. Browsers
+  offer `projects.v1` and a base64url-encoded bearer header as a second protocol.
+  Gin extracts the credential before authentication and echoes only
+  `projects.v1`. Native clients use `Authorization` directly.
+
+## Deployment and verification
+
+HTTP uses WS and HTTPS uses WSS. A TLS-terminating proxy must forward the
+WebSocket upgrade. Remote watches use WS inside SSH tunnels. The gateway
+prefixes remote IDs and filters workspace events to selected projects.
+The shared connection guarantee applies to the browser-to-gateway hop.
+Deploy the client, gateway and remote Projects hosts together. There is no
+SSE fallback.
+
+Chromium checks with five tabs on one session and two on other projects
+confirmed one active Projects connection over both WS and WSS, continued
+delivery after closing a tab, and recovery after disconnect. Delaying worker
+startup and pinning a session before subscription confirmed that first ready
+restores the missed change without a manual reload.
