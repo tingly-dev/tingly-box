@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
 )
 
 // GitHubRepos is owner/name on github.com of each of the project's git
@@ -27,10 +28,10 @@ func GitHubRepos(p *db.Project) map[string]string {
 
 // githubRepoOfPage reads owner/name from a repository page on github.com,
 // https://github.com/owner/name as WebURL writes it.
-func githubRepoOfPage(page string) (GitHubRepo, bool) {
+func githubRepoOfPage(page string) (github.GitHubRepo, bool) {
 	u, err := url.Parse(page)
-	if err != nil || !strings.EqualFold(u.Scheme, "https") || !IsGitHubHost(u.Hostname()) || u.Port() != "" {
-		return GitHubRepo{}, false
+	if err != nil || !strings.EqualFold(u.Scheme, "https") || !github.IsGitHubHost(u.Hostname()) || u.Port() != "" {
+		return github.GitHubRepo{}, false
 	}
-	return RepoOfPath(u.Path)
+	return github.RepoOfPath(u.Path)
 }

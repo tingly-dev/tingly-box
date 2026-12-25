@@ -9,6 +9,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
 )
 
 // A PR's diff is read from this checkout's refs when they hold both of its
@@ -26,11 +27,11 @@ const (
 
 type prFilesEntry struct {
 	at    time.Time
-	files []GitHubFile
+	files []github.GitHubFile
 }
 
 // PRFiles lists a PR's files from GitHub, kept for prFilesCacheFor.
-func (l *Links) PRFiles(ctx context.Context, t *db.Thread, number int) ([]GitHubFile, error) {
+func (l *Links) PRFiles(ctx context.Context, t *db.Thread, number int) ([]github.GitHubFile, error) {
 	lc, err := l.resolve(ctx, t)
 	if err != nil {
 		return nil, err
@@ -64,7 +65,7 @@ func githubStatus(s string) string {
 
 // remotePRDiff is the summary of a PR from GitHub's list of its files. A file
 // without a patch and without changed lines is binary (or only moved).
-func remotePRDiff(number int, base, head string, files []GitHubFile) gitcli.Diff {
+func remotePRDiff(number int, base, head string, files []github.GitHubFile) gitcli.Diff {
 	d := gitcli.Diff{Number: number, Base: base, Head: head, Source: "github"}
 	list := make([]gitcli.DiffFile, 0, len(files))
 	for _, f := range files {
@@ -81,7 +82,7 @@ func remotePRDiff(number int, base, head string, files []GitHubFile) gitcli.Diff
 
 // remotePRFileDiff is one file's patch from GitHub's list. GitHub sends the
 // hunks only, so the header git would have printed is put back for the viewer.
-func remotePRFileDiff(files []GitHubFile, path string) (gitcli.FileDiff, error) {
+func remotePRFileDiff(files []github.GitHubFile, path string) (gitcli.FileDiff, error) {
 	for _, f := range files {
 		if f.Path != path {
 			continue

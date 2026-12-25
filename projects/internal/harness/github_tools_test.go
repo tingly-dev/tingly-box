@@ -13,6 +13,7 @@ import (
 	"github.com/tingly-dev/tingly-box/projects/internal/coordtest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
 )
 
 // These scenarios guard the issue and PR tools (.design/github-tools.md):
@@ -37,63 +38,63 @@ func (g *stubGitHub) log(s string) {
 	g.calls = append(g.calls, s)
 }
 
-func (g *stubGitHub) Credential(context.Context, project.GitHubRepo) (project.GitHubCredential, error) {
-	return project.GitHubCredential{Token: "ghs_StubTokenForTheTestsOnly0123456789", Source: "stub"}, nil
+func (g *stubGitHub) Credential(context.Context, github.GitHubRepo) (github.GitHubCredential, error) {
+	return github.GitHubCredential{Token: "ghs_StubTokenForTheTestsOnly0123456789", Source: "stub"}, nil
 }
 
 // GitURL keeps the tools' git off the network.
-func (g *stubGitHub) GitURL(project.GitHubRepo) string {
+func (g *stubGitHub) GitURL(github.GitHubRepo) string {
 	if g.bare == "" {
 		return "/nonexistent/stub-github.git"
 	}
 	return g.bare
 }
-func (g *stubGitHub) DefaultBranch(context.Context, project.GitHubRepo) (string, error) {
+func (g *stubGitHub) DefaultBranch(context.Context, github.GitHubRepo) (string, error) {
 	return "main", nil
 }
-func (g *stubGitHub) Protected(context.Context, project.GitHubRepo, string) (bool, error) {
+func (g *stubGitHub) Protected(context.Context, github.GitHubRepo, string) (bool, error) {
 	return false, nil
 }
-func (g *stubGitHub) CreateIssue(_ context.Context, _ project.GitHubRepo, title, _ string) (project.GitHubItem, error) {
+func (g *stubGitHub) CreateIssue(_ context.Context, _ github.GitHubRepo, title, _ string) (github.GitHubItem, error) {
 	g.log("create-issue " + title)
-	return project.GitHubItem{Number: 5, URL: "https://github.com/acme/demo/issues/5", Title: title, State: "open"}, nil
+	return github.GitHubItem{Number: 5, URL: "https://github.com/acme/demo/issues/5", Title: title, State: "open"}, nil
 }
-func (g *stubGitHub) Comment(context.Context, project.GitHubRepo, int, string) (string, error) {
+func (g *stubGitHub) Comment(context.Context, github.GitHubRepo, int, string) (string, error) {
 	return "", nil
 }
-func (g *stubGitHub) OpenPR(context.Context, project.GitHubRepo, string) (*project.GitHubItem, error) {
+func (g *stubGitHub) OpenPR(context.Context, github.GitHubRepo, string) (*github.GitHubItem, error) {
 	return nil, nil
 }
-func (g *stubGitHub) CreatePR(_ context.Context, _ project.GitHubRepo, title, _, head, base string, _ bool) (project.GitHubItem, error) {
+func (g *stubGitHub) CreatePR(_ context.Context, _ github.GitHubRepo, title, _, head, base string, _ bool) (github.GitHubItem, error) {
 	g.log(fmt.Sprintf("create-pr %s %s->%s", title, head, base))
-	return project.GitHubItem{Number: 7, URL: "https://github.com/acme/demo/pull/7", Title: title, State: "open", Head: head, Base: base}, nil
+	return github.GitHubItem{Number: 7, URL: "https://github.com/acme/demo/pull/7", Title: title, State: "open", Head: head, Base: base}, nil
 }
-func (g *stubGitHub) MergePR(_ context.Context, _ project.GitHubRepo, n int, method, _, _, _ string) error {
+func (g *stubGitHub) MergePR(_ context.Context, _ github.GitHubRepo, n int, method, _, _, _ string) error {
 	g.log(fmt.Sprintf("%s-pr #%d", method, n))
 	return nil
 }
-func (g *stubGitHub) UpdatePR(context.Context, project.GitHubRepo, int, *string, *string, *string) (project.GitHubItem, error) {
-	return project.GitHubItem{}, nil
+func (g *stubGitHub) UpdatePR(context.Context, github.GitHubRepo, int, *string, *string, *string) (github.GitHubItem, error) {
+	return github.GitHubItem{}, nil
 }
-func (g *stubGitHub) UpdateIssue(context.Context, project.GitHubRepo, int, *string, *string) (project.GitHubItem, error) {
-	return project.GitHubItem{}, nil
+func (g *stubGitHub) UpdateIssue(context.Context, github.GitHubRepo, int, *string, *string) (github.GitHubItem, error) {
+	return github.GitHubItem{}, nil
 }
-func (g *stubGitHub) Close(_ context.Context, _ project.GitHubRepo, n int) (project.GitHubItem, error) {
+func (g *stubGitHub) Close(_ context.Context, _ github.GitHubRepo, n int) (github.GitHubItem, error) {
 	g.log(fmt.Sprintf("close #%d", n))
-	return project.GitHubItem{Number: n, State: "closed"}, nil
+	return github.GitHubItem{Number: n, State: "closed"}, nil
 }
-func (g *stubGitHub) PRFiles(context.Context, project.GitHubRepo, int) ([]project.GitHubFile, error) {
+func (g *stubGitHub) PRFiles(context.Context, github.GitHubRepo, int) ([]github.GitHubFile, error) {
 	return nil, nil
 }
 
-func (g *stubGitHub) Read(_ context.Context, _ project.GitHubRepo, n int) (project.GitHubItem, error) {
+func (g *stubGitHub) Read(_ context.Context, _ github.GitHubRepo, n int) (github.GitHubItem, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	state := g.state
 	if state == "" {
 		state = "open"
 	}
-	return project.GitHubItem{Number: n, URL: "https://github.com/acme/demo/pull/7", Title: "Add the tool", State: state, IsPR: true, CI: g.ci, MergeState: "ready"}, nil
+	return github.GitHubItem{Number: n, URL: "https://github.com/acme/demo/pull/7", Title: "Add the tool", State: state, IsPR: true, CI: g.ci, MergeState: "ready"}, nil
 }
 
 // pointOriginAtGitHub gives the repository a github.com origin whose pushes
@@ -221,23 +222,23 @@ func TestJourneyPRToolWithoutAGitHubOriginRefuses(t *testing.T) {
 // a base moved by update is read back.
 type stackGitHub struct {
 	stubGitHub
-	prs map[int]project.GitHubItem
+	prs map[int]github.GitHubItem
 }
 
-func (g *stackGitHub) CreatePR(_ context.Context, _ project.GitHubRepo, title, _, head, base string, _ bool) (project.GitHubItem, error) {
+func (g *stackGitHub) CreatePR(_ context.Context, _ github.GitHubRepo, title, _, head, base string, _ bool) (github.GitHubItem, error) {
 	g.log(fmt.Sprintf("create-pr %s %s->%s", title, head, base))
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.prs == nil {
-		g.prs = map[int]project.GitHubItem{}
+		g.prs = map[int]github.GitHubItem{}
 	}
 	n := 7 + len(g.prs)
-	it := project.GitHubItem{Number: n, URL: fmt.Sprintf("https://github.com/acme/demo/pull/%d", n), Title: title, State: "open", Head: head, Base: base}
+	it := github.GitHubItem{Number: n, URL: fmt.Sprintf("https://github.com/acme/demo/pull/%d", n), Title: title, State: "open", Head: head, Base: base}
 	g.prs[n] = it
 	return it, nil
 }
 
-func (g *stackGitHub) UpdatePR(_ context.Context, _ project.GitHubRepo, n int, _, _, base *string) (project.GitHubItem, error) {
+func (g *stackGitHub) UpdatePR(_ context.Context, _ github.GitHubRepo, n int, _, _, base *string) (github.GitHubItem, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	it := g.prs[n]
@@ -334,7 +335,7 @@ type mergeGitHub struct {
 	stackGitHub
 }
 
-func (g *mergeGitHub) OpenPR(_ context.Context, _ project.GitHubRepo, head string) (*project.GitHubItem, error) {
+func (g *mergeGitHub) OpenPR(_ context.Context, _ github.GitHubRepo, head string) (*github.GitHubItem, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for _, it := range g.prs {
@@ -346,7 +347,7 @@ func (g *mergeGitHub) OpenPR(_ context.Context, _ project.GitHubRepo, head strin
 	return nil, nil
 }
 
-func (g *mergeGitHub) MergePR(_ context.Context, _ project.GitHubRepo, n int, method, _, _, _ string) error {
+func (g *mergeGitHub) MergePR(_ context.Context, _ github.GitHubRepo, n int, method, _, _, _ string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	it := g.prs[n]
@@ -356,7 +357,7 @@ func (g *mergeGitHub) MergePR(_ context.Context, _ project.GitHubRepo, n int, me
 	return nil
 }
 
-func (g *mergeGitHub) Read(_ context.Context, _ project.GitHubRepo, n int) (project.GitHubItem, error) {
+func (g *mergeGitHub) Read(_ context.Context, _ github.GitHubRepo, n int) (github.GitHubItem, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	it := g.prs[n]

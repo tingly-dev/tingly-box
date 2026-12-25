@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
 )
 
 // close ends any issue or PR of the thread's repository, after the user
@@ -74,7 +75,7 @@ func TestCloseOfWhatTheThreadDidNotOpenNamesWhoDidAndIsRecorded(t *testing.T) {
 	cs, _ := f.client(t, f.worker.ID)
 
 	// Opened on GitHub by someone, not by a thread.
-	theirs := f.gh.add(db.LinkIssue, "Theirs", func(it *GitHubItem) { it.Author = "alice" })
+	theirs := f.gh.add(db.LinkIssue, "Theirs", func(it *github.GitHubItem) { it.Author = "alice" })
 	out, isErr := f.call(t, cs, "close", map[string]any{"number": theirs.Number})
 	require.False(t, isErr, out)
 	assert.Contains(t, out, "opened by @alice on GitHub, not a thread")
@@ -87,7 +88,7 @@ func TestCloseOfWhatTheThreadDidNotOpenNamesWhoDidAndIsRecorded(t *testing.T) {
 
 	// Opened by another thread: the card says which.
 	other := f.gh.add(db.LinkPR, "Superseded", nil)
-	_, err = f.links.record(f.folder, GitHubRepo{Owner: "acme", Name: "widgets"}, db.LinkPR, db.LinkOpened, other)
+	_, err = f.links.record(f.folder, github.GitHubRepo{Owner: "acme", Name: "widgets"}, db.LinkPR, db.LinkOpened, other)
 	require.NoError(t, err)
 	out, isErr = f.call(t, cs, "close", map[string]any{"number": other.Number})
 	require.False(t, isErr, out)
@@ -124,7 +125,7 @@ func TestCloseOfAnItemAlreadyClosedOrMergedIsNotAnError(t *testing.T) {
 	require.False(t, isErr)
 
 	// GitHub says closed while the record still says open.
-	f.gh.set(11, func(it *GitHubItem) { it.State = "closed" })
+	f.gh.set(11, func(it *github.GitHubItem) { it.State = "closed" })
 	out, isErr := f.call(t, cs, "close", map[string]any{"number": 11})
 	require.False(t, isErr, out)
 	assert.Contains(t, out, "already closed")
@@ -134,7 +135,7 @@ func TestCloseOfAnItemAlreadyClosedOrMergedIsNotAnError(t *testing.T) {
 	assert.Equal(t, db.LinkStateClosed, l.State)
 
 	// A merged PR stays merged: never recorded as closed.
-	f.gh.set(11, func(it *GitHubItem) { it.State = "merged" })
+	f.gh.set(11, func(it *github.GitHubItem) { it.State = "merged" })
 	out, isErr = f.call(t, cs, "close", map[string]any{"number": 11})
 	require.False(t, isErr, out)
 	assert.Contains(t, out, "already merged")
@@ -186,7 +187,7 @@ func TestCloseLeavesNoRecordWhenGitHubFails(t *testing.T) {
 
 func TestGhCLICloseIsOneRESTPatchOnTheIssuesEndpoint(t *testing.T) {
 	bin, logFile := fakeGH(t, `{"number":7,"html_url":"https://github.com/acme/widgets/pull/7","title":"T","state":"closed","pull_request":{}}`, 0)
-	it, err := CLI{Bin: bin}.Close(context.Background(), GitHubRepo{Owner: "acme", Name: "widgets"}, 7)
+	it, err := github.CLI{Bin: bin}.Close(context.Background(), github.GitHubRepo{Owner: "acme", Name: "widgets"}, 7)
 	require.NoError(t, err)
 	assert.Equal(t, "closed", it.State)
 	assert.True(t, it.IsPR)

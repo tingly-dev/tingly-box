@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
 )
 
 // A thread may work on several branches (a stack of PRs): create_pr takes a
@@ -60,7 +61,7 @@ func TestStackedPRsEachGetARecordAndABaseCanBeRetargeted(t *testing.T) {
 	assert.Contains(t, out, "#12 (tp/top → tp/work)")
 
 	// The bottom PR merges; the top one is pointed back at main.
-	f.gh.set(11, func(it *GitHubItem) { it.State = "merged" })
+	f.gh.set(11, func(it *github.GitHubItem) { it.State = "merged" })
 	out, isErr = f.call(t, cs, "update", map[string]any{"number": 12, "base": "main"})
 	require.False(t, isErr, out)
 	assert.Contains(t, f.gh.called(), "update-pr acme/widgets #12 base=main")
@@ -71,7 +72,7 @@ func TestStackedPRsEachGetARecordAndABaseCanBeRetargeted(t *testing.T) {
 	assert.Equal(t, db.LinkOpened, bottom.Role)
 
 	// With the merged one out of the way a bare update means the open one.
-	_, err = f.links.record(f.thread(t), GitHubRepo{Owner: "acme", Name: "widgets"}, db.LinkPR, db.LinkOpened, f.gh.items[11])
+	_, err = f.links.record(f.thread(t), github.GitHubRepo{Owner: "acme", Name: "widgets"}, db.LinkPR, db.LinkOpened, f.gh.items[11])
 	require.NoError(t, err)
 	out, isErr = f.call(t, cs, "update", map[string]any{"title": "Top, rebased"})
 	require.False(t, isErr, out)
@@ -81,7 +82,7 @@ func TestStackedPRsEachGetARecordAndABaseCanBeRetargeted(t *testing.T) {
 func TestCreatePRWithHeadIsIdempotentPerBranch(t *testing.T) {
 	f := newLinksFixture(t)
 	f.stackBranch(t, "feat/other", "main")
-	existing := f.gh.add(db.LinkPR, "Already", func(it *GitHubItem) { it.Head, it.Base = "feat/other", "main" })
+	existing := f.gh.add(db.LinkPR, "Already", func(it *github.GitHubItem) { it.Head, it.Base = "feat/other", "main" })
 	f.gh.existing = &existing
 	cs, _ := f.client(t, f.worker.ID)
 
@@ -170,9 +171,9 @@ func TestCreatePRWithHeadWorksFromAFolderSession(t *testing.T) {
 }
 
 func TestGhCLIProtectedReadsTheBranchAndTreatsAMissingOneAsUnprotected(t *testing.T) {
-	repo := GitHubRepo{Owner: "acme", Name: "widgets"}
+	repo := github.GitHubRepo{Owner: "acme", Name: "widgets"}
 	bin, logFile := fakeGH(t, `{"name":"release/1.0","protected":true}`, 0)
-	got, err := CLI{Bin: bin}.Protected(context.Background(), repo, "release/1.0")
+	got, err := github.CLI{Bin: bin}.Protected(context.Background(), repo, "release/1.0")
 	require.NoError(t, err)
 	assert.True(t, got)
 	b, _ := os.ReadFile(logFile)
@@ -182,20 +183,20 @@ func TestGhCLIProtectedReadsTheBranchAndTreatsAMissingOneAsUnprotected(t *testin
 	dir := t.TempDir()
 	notFound := filepath.Join(dir, "gh")
 	require.NoError(t, os.WriteFile(notFound, []byte("#!/bin/sh\necho 'gh: Branch not found (HTTP 404)' >&2\nexit 1\n"), 0o755))
-	got, err = CLI{Bin: notFound}.Protected(context.Background(), repo, "feat/local")
+	got, err = github.CLI{Bin: notFound}.Protected(context.Background(), repo, "feat/local")
 	require.NoError(t, err)
 	assert.False(t, got)
 
 	// Any other failure is an error: an unreadable answer must not read as "not protected".
 	bin, _ = fakeGH(t, "", 1)
-	_, err = CLI{Bin: bin}.Protected(context.Background(), repo, "feat/x")
+	_, err = github.CLI{Bin: bin}.Protected(context.Background(), repo, "feat/x")
 	assert.Error(t, err)
 }
 
 func TestGhCLIMergePRPutsAPinnedMerge(t *testing.T) {
-	repo := GitHubRepo{Owner: "acme", Name: "widgets"}
+	repo := github.GitHubRepo{Owner: "acme", Name: "widgets"}
 	bin, logFile := fakeGH(t, `{"merged":true,"message":"Pull Request successfully merged","sha":"def"}`, 0)
-	require.NoError(t, CLI{Bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "Add a", "Body."))
+	require.NoError(t, github.CLI{Bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "Add a", "Body."))
 	b, _ := os.ReadFile(logFile)
 	got := string(b)
 	assert.Contains(t, got, "api -X PUT --input - repos/acme/widgets/pulls/7/merge")
@@ -204,22 +205,22 @@ func TestGhCLIMergePRPutsAPinnedMerge(t *testing.T) {
 	assert.Contains(t, got, `"commit_title":"Add a"`)
 
 	bin, logFile = fakeGH(t, `{"merged":true}`, 0)
-	require.NoError(t, CLI{Bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "", ""))
+	require.NoError(t, github.CLI{Bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "", ""))
 	b, _ = os.ReadFile(logFile)
 	assert.NotContains(t, string(b), "commit_title", "no message: GitHub's default")
 
 	bin, logFile = fakeGH(t, `{"merged":true}`, 0)
-	require.NoError(t, CLI{Bin: bin}.MergePR(context.Background(), repo, 7, MergeCommit, "abc123", "", ""))
+	require.NoError(t, github.CLI{Bin: bin}.MergePR(context.Background(), repo, 7, MergeCommit, "abc123", "", ""))
 	b, _ = os.ReadFile(logFile)
 	assert.Contains(t, string(b), `"merge_method":"merge"`, "a merge commit")
 
 	// GitHub answering "not merged" is an error, whatever the status.
 	bin, _ = fakeGH(t, `{"merged":false,"message":"Pull Request is not mergeable"}`, 0)
-	err := CLI{Bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "", "")
+	err := github.CLI{Bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "", "")
 	assert.ErrorContains(t, err, "not mergeable")
 
 	bin, _ = fakeGH(t, "", 1)
-	assert.Error(t, CLI{Bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "", ""))
+	assert.Error(t, github.CLI{Bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "", ""))
 }
 
 // merge takes a head, so a stack's PRs are merged one by one, bottom first, and
@@ -239,7 +240,7 @@ func TestMergeToolMergesAStackBottomFirstWithAMergeCommit(t *testing.T) {
 	bottom := run(t, f.repo, "git", "rev-parse", "tp/work")
 	assert.Contains(t, f.gh.called(), `merge-pr acme/widgets #11 sha=`+bottom+` title="" message=""`, "a merge commit keeps GitHub's wording")
 
-	f.gh.set(12, func(it *GitHubItem) { it.Base = "main" })
+	f.gh.set(12, func(it *github.GitHubItem) { it.Base = "main" })
 	out, isErr = f.call(t, cs, "merge", map[string]any{"method": "squash", "head": "tp/top"})
 	require.False(t, isErr, out)
 	assert.Contains(t, out, "squash-merged PR #12")
@@ -278,7 +279,7 @@ func TestMergeRefusesAStackedPRWhoseLowerPRIsMerged(t *testing.T) {
 			out, isErr := f.call(t, cs, "merge", map[string]any{"method": "squash"})
 			require.False(t, isErr, out)
 		} else {
-			f.gh.set(11, func(it *GitHubItem) { it.State = "merged" })
+			f.gh.set(11, func(it *github.GitHubItem) { it.State = "merged" })
 		}
 
 		out, isErr := f.call(t, cs, "merge", map[string]any{"method": "squash", "head": "tp/top"})
@@ -287,7 +288,7 @@ func TestMergeRefusesAStackedPRWhoseLowerPRIsMerged(t *testing.T) {
 		assert.Contains(t, out, "update (number 12, base main)")
 		assert.NotContains(t, f.gh.called(), "squash-pr acme/widgets #12", "nothing went into the merged lower branch")
 
-		f.gh.set(12, func(it *GitHubItem) { it.Base = "main" })
+		f.gh.set(12, func(it *github.GitHubItem) { it.Base = "main" })
 		out, isErr = f.call(t, cs, "merge", map[string]any{"method": "squash", "head": "tp/top"})
 		require.False(t, isErr, out)
 		assert.Contains(t, out, "squash-merged PR #12 into main")

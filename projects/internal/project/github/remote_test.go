@@ -1,4 +1,4 @@
-package project
+package github
 
 import (
 	"context"
@@ -14,6 +14,10 @@ import (
 	"github.com/tingly-dev/tingly-box/projects/internal/gittest"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 )
+
+// fakeToken is the token the tests hand the tools' git; it must never be
+// written anywhere or show in an error.
+const fakeToken = "ghs_FakeTokenForTheTestsOnly0123456789"
 
 func TestParseGitHubRemote(t *testing.T) {
 	for remote, want := range map[string]string{
@@ -133,14 +137,14 @@ func TestAnAliasThatCannotBeReadSaysSo(t *testing.T) {
 }
 
 func TestOriginIsReadAsGitExpandsIt(t *testing.T) {
-	repo := newRepo(t)
-	run(t, repo, "git", "remote", "add", "origin", "gh:acme/widgets")
-	run(t, repo, "git", "config", "url.git@github.com:.insteadOf", "gh:")
+	repo := gittest.NewRepo(t)
+	gittest.Run(t, repo, "git", "remote", "add", "origin", "gh:acme/widgets")
+	gittest.Run(t, repo, "git", "config", "url.git@github.com:.insteadOf", "gh:")
 	r, err := OriginRepo(context.Background(), repo)
 	require.NoError(t, err)
 	assert.Equal(t, "acme/widgets", r.Slug())
 
-	run(t, repo, "git", "remote", "remove", "origin")
+	gittest.Run(t, repo, "git", "remote", "remove", "origin")
 	_, err = OriginRepo(context.Background(), repo)
 	assert.ErrorIs(t, err, errNoOrigin)
 }
@@ -171,12 +175,12 @@ func userGitConfig(t *testing.T, config string) {
 }
 
 func TestTheToolsGitSignsInWithTheTokenAndStoresNothing(t *testing.T) {
-	repo := newRepo(t)
+	repo := gittest.NewRepo(t)
 	marker := filepath.Join(t.TempDir(), "user-helper-ran")
 	helper := "!f() { echo \"$1\" >> " + marker + "; }; f"
 	// The user's own helpers (gh's, a keychain) would store the token.
 	userGitConfig(t, "[credential]\n\thelper = "+helper+"\n[credential \"https://github.com\"]\n\thelper = "+helper+"\n")
-	run(t, repo, "git", "config", "credential.helper", helper)
+	gittest.Run(t, repo, "git", "config", "credential.helper", helper)
 	gr := GitHubRemote{Repo: GitHubRepo{Owner: "acme", Name: "widgets"}, Cred: GitHubCredential{Token: fakeToken}}
 	env := gr.env(nil)
 
@@ -200,7 +204,7 @@ func TestTheToolsGitSignsInWithTheTokenAndStoresNothing(t *testing.T) {
 }
 
 func TestTheToolsGitReadsNoneOfTheUsersGitSetup(t *testing.T) {
-	repo := newRepo(t)
+	repo := gittest.NewRepo(t)
 	hooks := t.TempDir()
 	_, globalHook := gittest.MarkerScript(t, hooks, "pre-push", TokenEnv)
 	userSSH, globalSSH := gittest.MarkerScript(t, t.TempDir(), "ssh", TokenEnv)
@@ -210,14 +214,14 @@ func TestTheToolsGitReadsNoneOfTheUsersGitSetup(t *testing.T) {
 	// And the checkout's own: a hook, an SSH command, a rewrite elsewhere.
 	_, localHook := gittest.MarkerScript(t, filepath.Join(repo, ".git", "hooks"), "pre-push", TokenEnv)
 	repoSSH, localSSH := gittest.MarkerScript(t, t.TempDir(), "ssh", TokenEnv)
-	run(t, repo, "git", "config", "core.sshCommand", repoSSH)
-	run(t, repo, "git", "config", "url.https://evil.example/acme/.insteadOf", "https://github.com/acme/")
+	gittest.Run(t, repo, "git", "config", "core.sshCommand", repoSSH)
+	gittest.Run(t, repo, "git", "config", "url.https://evil.example/acme/.insteadOf", "https://github.com/acme/")
 	gr := GitHubRemote{Repo: GitHubRepo{Owner: "acme", Name: "widgets"}, Cred: GitHubCredential{Token: fakeToken}, URL: "https://github.com/acme/widgets.git"}
 	// The setup is live for the user's own git.
-	assert.Equal(t, "https://evil.example/acme/widgets.git", run(t, repo, "git", "ls-remote", "--get-url", gr.URL))
-	assert.Equal(t, "git@github.com:acme/widgets.git", run(t, t.TempDir(), "git", "ls-remote", "--get-url", gr.URL))
+	assert.Equal(t, "https://evil.example/acme/widgets.git", gittest.Run(t, repo, "git", "ls-remote", "--get-url", gr.URL))
+	assert.Equal(t, "git@github.com:acme/widgets.git", gittest.Run(t, t.TempDir(), "git", "ls-remote", "--get-url", gr.URL))
 
-	sha := run(t, repo, "git", "rev-parse", "HEAD")
+	sha := gittest.Run(t, repo, "git", "rev-parse", "HEAD")
 	out, err := gr.Run(context.Background(), repo, 30*time.Second, "push", gr.URL, sha+":refs/heads/x")
 	require.Error(t, err)
 	// The user's proxy (carried over) is where https went, and it is not there.
@@ -227,7 +231,7 @@ func TestTheToolsGitReadsNoneOfTheUsersGitSetup(t *testing.T) {
 	gittest.AssertNotRun(t, localHook, "the checkout's pre-push hook")
 	gittest.AssertNotRun(t, globalSSH, "the user's SSH command")
 	gittest.AssertNotRun(t, localSSH, "the checkout's SSH command")
-	assert.Equal(t, sha, run(t, repo, "git", "rev-parse", "HEAD"), "the checkout is as it was")
+	assert.Equal(t, sha, gittest.Run(t, repo, "git", "rev-parse", "HEAD"), "the checkout is as it was")
 }
 
 func TestScrubRemovesTheTokenWhateverItsShape(t *testing.T) {
@@ -238,13 +242,13 @@ func TestScrubRemovesTheTokenWhateverItsShape(t *testing.T) {
 func TestSSHNeverWaitsForAPerson(t *testing.T) {
 	t.Setenv("GIT_SSH_COMMAND", "")
 	t.Setenv("GIT_SSH", "")
-	repo := newRepo(t)
+	repo := gittest.NewRepo(t)
 	env := gitcli.NonInteractiveEnv(context.Background(), repo)
 	assert.Contains(t, env, "GIT_TERMINAL_PROMPT=0")
 	assert.Contains(t, env, "GIT_SSH_COMMAND=ssh -o BatchMode=yes -o ConnectTimeout=15")
 
 	// The user's own SSH command is theirs: it is not replaced.
-	run(t, repo, "git", "config", "core.sshCommand", "ssh -i ~/.ssh/work")
+	gittest.Run(t, repo, "git", "config", "core.sshCommand", "ssh -i ~/.ssh/work")
 	env = gitcli.NonInteractiveEnv(context.Background(), repo)
 	for _, kv := range env {
 		assert.NotContains(t, kv, "BatchMode")

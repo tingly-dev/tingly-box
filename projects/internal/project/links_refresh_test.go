@@ -15,13 +15,14 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
 )
 
 // openedPR gives the worker an open PR of its own, read just now.
 func (f *linksFixture) openedPR(t *testing.T) *db.ThreadLink {
 	t.Helper()
-	it := f.gh.add(db.LinkPR, "Add a", func(it *GitHubItem) { it.CI, it.MergeState = "pending", "unknown" })
-	l, err := f.links.record(f.thread(t), GitHubRepo{Owner: "acme", Name: "widgets"}, db.LinkPR, db.LinkOpened, it)
+	it := f.gh.add(db.LinkPR, "Add a", func(it *github.GitHubItem) { it.CI, it.MergeState = "pending", "unknown" })
+	l, err := f.links.record(f.thread(t), github.GitHubRepo{Owner: "acme", Name: "widgets"}, db.LinkPR, db.LinkOpened, it)
 	require.NoError(t, err)
 	f.events = nil
 	return l
@@ -58,7 +59,7 @@ func TestSweepReadsOpenItemsOnSchedule(t *testing.T) {
 
 	// A tick that lands a few seconds before the exact interval still counts.
 	f.advance(2 * time.Second)
-	f.gh.set(l.Number, func(it *GitHubItem) { it.CI, it.MergeState = "passing", "ready" })
+	f.gh.set(l.Number, func(it *github.GitHubItem) { it.CI, it.MergeState = "passing", "ready" })
 	f.links.Sweep(ctx)
 	assert.Equal(t, 1, f.reads())
 	got := f.link(t, l.Number)
@@ -78,7 +79,7 @@ func TestSweepReadsOpenItemsOnSchedule(t *testing.T) {
 func TestSweepNeverReadsAFinishedItemAgain(t *testing.T) {
 	f := newLinksFixture(t)
 	l := f.openedPR(t)
-	f.gh.set(l.Number, func(it *GitHubItem) { it.State = "merged" })
+	f.gh.set(l.Number, func(it *github.GitHubItem) { it.State = "merged" })
 	f.advance(linkInterval)
 	f.links.Sweep(context.Background())
 	require.Equal(t, 1, f.reads())
@@ -93,7 +94,7 @@ func TestSweepBacksOffAfterFailuresAndKeepsTheLastReading(t *testing.T) {
 	f := newLinksFixture(t)
 	l := f.openedPR(t)
 	ctx := context.Background()
-	f.gh.set(l.Number, func(it *GitHubItem) { it.CI = "failing" })
+	f.gh.set(l.Number, func(it *github.GitHubItem) { it.CI = "failing" })
 	f.gh.fail = errors.New("HTTP 502 bad gateway")
 
 	// The waits double: 5, 10, 20, 40, 60 (the cap), 60 minutes.
@@ -124,7 +125,7 @@ func TestOneSuccessClearsTheBackoff(t *testing.T) {
 	assert.Equal(t, []string{f.worker.ID}, f.events, "the first failure is shown")
 
 	f.gh.fail = nil
-	f.gh.set(l.Number, func(it *GitHubItem) { it.CI = "passing" })
+	f.gh.set(l.Number, func(it *github.GitHubItem) { it.CI = "passing" })
 	f.advance(2 * linkInterval)
 	f.links.Sweep(ctx)
 	got := f.link(t, l.Number)
@@ -175,7 +176,7 @@ func TestThreadsCarryTheirLinks(t *testing.T) {
 func TestGetThreadShowsLinksToTheCoordinator(t *testing.T) {
 	f := newLinksFixture(t)
 	l := f.openedPR(t)
-	f.gh.set(l.Number, func(it *GitHubItem) { it.CI, it.MergeState = "failing", "conflicts" })
+	f.gh.set(l.Number, func(it *github.GitHubItem) { it.CI, it.MergeState = "failing", "conflicts" })
 	f.advance(linkInterval)
 	f.links.Sweep(context.Background())
 
@@ -244,7 +245,7 @@ func TestRedact(t *testing.T) {
 		"https://x-access-token:ghs_abc@github.com/a/b":      "https://github.com/a/b",
 		"nothing secret here":                                "nothing secret here",
 	} {
-		assert.Equal(t, want, Redact(in), in)
+		assert.Equal(t, want, github.Redact(in), in)
 	}
 }
 
@@ -266,8 +267,8 @@ func fakeGH(t *testing.T, answer string, exit int) (bin, logFile string) {
 
 func TestGhCLIUsesRESTWithAJSONBody(t *testing.T) {
 	bin, logFile := fakeGH(t, `{"number":7,"html_url":"https://github.com/acme/widgets/pull/7","title":"T","state":"open","head":{"ref":"tp/x","sha":"abc"},"base":{"ref":"main"},"mergeable_state":"dirty"}`, 0)
-	g := CLI{Bin: bin}
-	repo := GitHubRepo{Owner: "acme", Name: "widgets"}
+	g := github.CLI{Bin: bin}
+	repo := github.GitHubRepo{Owner: "acme", Name: "widgets"}
 
 	title, body := "New \"title\"", "line 1\nline 2 $(rm -rf /) `x`"
 	it, err := g.UpdatePR(context.Background(), repo, 7, &title, &body, nil)
@@ -297,13 +298,13 @@ func TestGhCLIUsesRESTWithAJSONBody(t *testing.T) {
 
 func TestGhCLIErrorsAreRedactedAndGhMissingIsSaid(t *testing.T) {
 	bin, _ := fakeGH(t, "", 1)
-	_, err := CLI{Bin: bin}.CreateIssue(context.Background(), GitHubRepo{Owner: "a", Name: "b"}, "t", "b")
+	_, err := github.CLI{Bin: bin}.CreateIssue(context.Background(), github.GitHubRepo{Owner: "a", Name: "b"}, "t", "b")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "HTTP 422")
 	assert.NotContains(t, err.Error(), "ghp_abcdef")
 
-	_, err = CLI{Bin: filepath.Join(t.TempDir(), "no-gh")}.DefaultBranch(context.Background(), GitHubRepo{Owner: "a", Name: "b"})
-	assert.ErrorIs(t, err, ErrGitHubUnavailable)
+	_, err = github.CLI{Bin: filepath.Join(t.TempDir(), "no-gh")}.DefaultBranch(context.Background(), github.GitHubRepo{Owner: "a", Name: "b"})
+	assert.ErrorIs(t, err, github.ErrGitHubUnavailable)
 }
 
 // A folder session is offered the Projects tools like a project thread, and its

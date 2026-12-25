@@ -9,14 +9,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/gittest"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
 )
 
 func TestCreatePRPushesAnSSHOriginWithoutItsSSHOrHooks(t *testing.T) {
 	f := newLinksFixture(t)
 	run(t, f.repo, "git", "remote", "set-url", "origin", "git@github.com:acme/widgets.git")
-	ssh, sshRan := gittest.MarkerScript(t, t.TempDir(), "ssh", TokenEnv)
+	ssh, sshRan := gittest.MarkerScript(t, t.TempDir(), "ssh", github.TokenEnv)
 	run(t, f.repo, "git", "config", "core.sshCommand", ssh)
-	_, hookRan := gittest.MarkerScript(t, filepath.Join(f.repo, ".git", "hooks"), "pre-push", TokenEnv)
+	_, hookRan := gittest.MarkerScript(t, filepath.Join(f.repo, ".git", "hooks"), "pre-push", github.TokenEnv)
 	cs, _ := f.client(t, f.worker.ID)
 
 	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Add a"})
@@ -58,7 +59,7 @@ func TestCreatePRFromAWorktreeOfAShallowClone(t *testing.T) {
 func TestCreatePRWithoutATokenPushesNothing(t *testing.T) {
 	f := newLinksFixture(t)
 	run(t, f.repo, "git", "remote", "set-url", "origin", "git@github.com:acme/widgets.git")
-	f.gh.tokenFail = ErrGitHubUnavailable
+	f.gh.tokenFail = github.ErrGitHubUnavailable
 	cs, _ := f.client(t, f.worker.ID)
 
 	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Add a"})
@@ -75,7 +76,7 @@ func TestAPushFailureNeverCarriesTheToken(t *testing.T) {
 	// A hook that prints its environment: the token must not come back.
 	hook := filepath.Join(f.remote, "hooks", "pre-receive")
 	require.NoError(t, os.MkdirAll(filepath.Dir(hook), 0o755))
-	require.NoError(t, os.WriteFile(hook, []byte("#!/bin/sh\necho \"leak $"+TokenEnv+"\" >&2\nexit 1\n"), 0o755))
+	require.NoError(t, os.WriteFile(hook, []byte("#!/bin/sh\necho \"leak $"+github.TokenEnv+"\" >&2\nexit 1\n"), 0o755))
 	cs, _ := f.client(t, f.worker.ID)
 
 	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "x"})

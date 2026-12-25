@@ -8,6 +8,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
 )
 
 // Resolving a PR's conflicts from the thread's card (thread-events.md §11):
@@ -145,7 +146,7 @@ func (l *Links) followUps(ctx context.Context) {
 			ch, err := l.refresh(ctx, id, &links[i])
 			changes = append(changes, ch)
 			if err != nil {
-				logrus.WithField("link", fmt.Sprintf("%s#%d", links[i].Repo, links[i].Number)).Debug("projects: reading a PR after the thread's work failed: ", Redact(err.Error()))
+				logrus.WithField("link", fmt.Sprintf("%s#%d", links[i].Repo, links[i].Number)).Debug("projects: reading a PR after the thread's work failed: ", github.Redact(err.Error()))
 			}
 		}
 	}

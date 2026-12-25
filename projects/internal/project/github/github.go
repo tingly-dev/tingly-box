@@ -1,4 +1,10 @@
-package project
+// Package github is how Projects talks to GitHub: the Client interface the
+// issue and PR tools use and its gh CLI implementation, a repository's
+// identity read from its origin remote, and the tools' own git (Remote),
+// which reaches github.com over https with the tools' token and none of the
+// user's git setup. What a thread did on GitHub (its links, approvals and
+// events) is not here; that is the project runtime's.
+package github
 
 import (
 	"bytes"

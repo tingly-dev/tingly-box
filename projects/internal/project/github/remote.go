@@ -1,4 +1,4 @@
-package project
+package github
 
 import (
 	"bufio"
@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 )
 
 // A thread's repository on GitHub is known two ways, kept apart (see

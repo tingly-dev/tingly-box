@@ -18,6 +18,7 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/gittest"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
 )
 
 type staticEnv struct{}
@@ -250,7 +251,7 @@ func TestSquashMergesThePROnGitHubAndLeavesTheThreadOpen(t *testing.T) {
 
 func TestSquashMergesAnAlreadyOpenPR(t *testing.T) {
 	f, th, gh, _ := mergeFixture(t)
-	existing := gh.add(db.LinkPR, "Already open", func(it *GitHubItem) { it.Head, it.Base = th.Branch, "main" })
+	existing := gh.add(db.LinkPR, "Already open", func(it *github.GitHubItem) { it.Head, it.Base = th.Branch, "main" })
 	gh.existing = &existing
 	got, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: MergeSquash})
 	require.NoError(t, err)
@@ -280,7 +281,7 @@ func TestSquashAfterTheMergeToolOnlyRecordsTheMerge(t *testing.T) {
 	f, th, gh, _ := mergeFixture(t)
 	_, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: MergeMergeRequest})
 	require.NoError(t, err)
-	gh.set(11, func(it *GitHubItem) { it.State = "merged" })
+	gh.set(11, func(it *github.GitHubItem) { it.State = "merged" })
 	require.NoError(t, f.store.UpdateThreadLinks(th.ID, func(l []db.ThreadLink) []db.ThreadLink { l[0].State = db.LinkStateMerged; return l }))
 	before := len(gh.called())
 
@@ -336,7 +337,7 @@ func TestMergeRequestKeepsAGivenBodyWithoutATitle(t *testing.T) {
 
 func TestMergeRequestLinksAnExistingPRInsteadOfOpeningAnother(t *testing.T) {
 	f, th, gh, _ := mergeFixture(t)
-	existing := gh.add(db.LinkPR, "Already open", func(it *GitHubItem) { it.Head, it.Base = th.Branch, "main" })
+	existing := gh.add(db.LinkPR, "Already open", func(it *github.GitHubItem) { it.Head, it.Base = th.Branch, "main" })
 	gh.existing = &existing
 	got, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: MergeMergeRequest})
 	require.NoError(t, err)
@@ -358,7 +359,7 @@ func TestMergeSaysWhyItCannotReachGitHub(t *testing.T) {
 			{"not GitHub", func(f *testFixture, _ *fakeGitHub) {
 				run(t, f.repo, "git", "remote", "set-url", "origin", "https://gitlab.com/acme/widgets.git")
 			}, "github.com"},
-			{"gh not signed in", func(_ *testFixture, gh *fakeGitHub) { gh.fail = ErrGitHubUnavailable }, "gh is missing or not signed in"},
+			{"gh not signed in", func(_ *testFixture, gh *fakeGitHub) { gh.fail = github.ErrGitHubUnavailable }, "gh is missing or not signed in"},
 		} {
 			t.Run(method+"/"+c.name, func(t *testing.T) {
 				f, th, gh, _ := mergeFixture(t)

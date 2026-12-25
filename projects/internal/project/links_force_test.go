@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
 )
 
 // Pushing is open to every local branch of the thread's checkout and a rebased
@@ -253,7 +254,7 @@ func TestNobodyToAskIsAnErrorNotAPush(t *testing.T) {
 func TestUpdateOfAPRTheThreadDidNotOpenAsksTheUserWithTheChange(t *testing.T) {
 	f := newLinksFixture(t)
 	cs, _ := f.client(t, f.worker.ID)
-	theirs := f.gh.add(db.LinkPR, "Theirs", func(it *GitHubItem) { it.Head, it.Base = "feat/x", "main" })
+	theirs := f.gh.add(db.LinkPR, "Theirs", func(it *github.GitHubItem) { it.Head, it.Base = "feat/x", "main" })
 
 	out, isErr := f.call(t, cs, "update", map[string]any{"number": theirs.Number, "title": "Better", "base": "tp/work"})
 	require.True(t, isErr, out)
