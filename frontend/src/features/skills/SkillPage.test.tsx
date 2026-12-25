@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import { api } from '@/services/api';
-import SkillPage from '@/pages/prompt/SkillPage';
+import SkillPage from './SkillPage';
 
 vi.mock('@/services/api', () => ({
     api: { getSkillLocations: vi.fn(), refreshSkillLocation: vi.fn(), getSkillContent: vi.fn() },

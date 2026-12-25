@@ -26,7 +26,7 @@ import {
     getRelativePath,
     getTwoLevelDisplayName,
     groupSkillsIntelligently,
-} from '@/pages/prompt/skillGrouping';
+} from './skillGrouping';
 import SkillColumnShell from './SkillColumnShell';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 

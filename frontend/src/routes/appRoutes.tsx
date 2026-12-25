@@ -66,8 +66,8 @@ const UserUsagePage = lazy(() => import('@/features/dashboard/userUsage/UserUsag
 const QuotaHistoryPage = lazy(() => import('@/features/dashboard/QuotaHistoryPage'));
 const ModelTestPage = lazy(() => import('@/features/probe/ModelTestPage'));
 const BenchPage = lazy(() => import('@/features/bench/BenchPage'));
-const RetiredRecordingsPage = lazy(() => import('@/pages/RetiredRecordingsPage'));
-const SkillPage = lazy(() => import('@/pages/prompt/SkillPage'));
+const RetiredRecordingsPage = lazy(() => import('@/features/skills/RetiredRecordingsPage'));
+const SkillPage = lazy(() => import('@/features/skills/SkillPage'));
 const TelegramPage = lazy(() => import('@/features/bots/TelegramPage'));
 const FeishuPage = lazy(() => import('@/features/bots/FeishuPage'));
 const LarkPage = lazy(() => import('@/features/bots/LarkPage'));
