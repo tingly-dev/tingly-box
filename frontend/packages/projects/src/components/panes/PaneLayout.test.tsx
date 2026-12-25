@@ -1,13 +1,13 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { WorkspaceLayout, useWorkspacePane } from './WorkspaceLayout';
+import { PaneLayout, useSidePane } from './PaneLayout';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 afterEach(() => { cleanup(); localStorage.clear(); });
 
 function Page({ split = false, narrow = false, hideHeader = false }) {
-    const pane = useWorkspacePane();
-    return <WorkspaceLayout pane={{ ...pane, narrow }} mainHeader={split} hideHeader={hideHeader}
+    const pane = useSidePane();
+    return <PaneLayout pane={{ ...pane, narrow }} mainHeader={split} hideHeader={hideHeader}
         title="Project" paneLabel="Overview" main={<input aria-label="Draft" />} side={<div>Threads</div>} />;
 }
 

@@ -3,8 +3,8 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetPermissionModes } from '../components/workdir/PermissionModeSelect';
 import { ProjectsHostProvider, type ProjectsHost } from '../host/ProjectsHost';
-import { armWorkspaceImHint } from '../utils/imHint';
-import WorkspaceHomePage from './WorkspaceHomePage';
+import { armProjectsImHint } from '../utils/imHint';
+import ProjectsHomePage from './ProjectsHomePage';
 
 type Frame = { type: string; data: unknown };
 const m = vi.hoisted(() => ({
@@ -56,7 +56,7 @@ const Where = () => {
 const show = (hostUsed: ProjectsHost = host) => render(
     <MemoryRouter initialEntries={['/workspace']}>
         <ProjectsHostProvider host={hostUsed}>
-            <Routes><Route path="/workspace" element={<WorkspaceHomePage />} /><Route path="*" element={<Where />} /></Routes>
+            <Routes><Route path="/workspace" element={<ProjectsHomePage />} /><Route path="*" element={<Where />} /></Routes>
         </ProjectsHostProvider>
     </MemoryRouter>,
 );
@@ -91,7 +91,7 @@ afterEach(() => {
     m.post.mockReset();
 });
 
-describe('WorkspaceHomePage', () => {
+describe('ProjectsHomePage', () => {
     it('shows only starred cards in shared list order, even on Learn, and opens the selected project', async () => {
         m.projects = [{ ...project(3), starred: true }, project(2), { ...project(1), starred: true, paused: true }];
         show();
@@ -264,7 +264,7 @@ describe('WorkspaceHomePage', () => {
     });
 });
 
-describe('WorkspaceHomePage projects', () => {
+describe('ProjectsHomePage projects', () => {
     it('opens on a project, switches to a workdir and back, and sends the text to the coordinator', async () => {
         m.projects = [project(1)];
         m.folders = [folder(1)];
@@ -413,7 +413,7 @@ describe('WorkspaceHomePage projects', () => {
     });
 });
 
-describe('WorkspaceHomePage Learn tab', () => {
+describe('ProjectsHomePage Learn tab', () => {
     const learn = async (hostUsed: ProjectsHost = host) => {
         show(hostUsed);
         await settle();
@@ -483,9 +483,9 @@ describe('WorkspaceHomePage Learn tab', () => {
     });
 });
 
-describe('WorkspaceHomePage first-visit IM hint', () => {
-    // The hint is armed by enabling the Workspace power-up (the host calls
-    // armWorkspaceImHint); here the tests arm it the same way. The host
+describe('ProjectsHomePage first-visit IM hint', () => {
+    // The hint is armed by enabling the Projects power-up (the host calls
+    // armProjectsImHint); here the tests arm it the same way. The host
     // layout also renders the sidebar's sticky IM entry, which the hint
     // anchors to — the tests stub it on the document.
     let sidebarStub: HTMLElement | null = null;
@@ -496,7 +496,7 @@ describe('WorkspaceHomePage first-visit IM hint', () => {
     };
 
     beforeEach(() => {
-        armWorkspaceImHint();
+        armProjectsImHint();
     });
 
     afterEach(() => {
@@ -530,7 +530,7 @@ describe('WorkspaceHomePage first-visit IM hint', () => {
         cleanup();
 
         // Enabling the power-up again does not bring it back.
-        armWorkspaceImHint();
+        armProjectsImHint();
         vi.useFakeTimers();
         show(hostWithIm);
         act(() => { vi.advanceTimersByTime(600); });

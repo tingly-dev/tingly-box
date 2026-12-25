@@ -9,9 +9,11 @@
     "./locales/en": "./src/i18n/en.ts",
     "./locales/zh": "./src/i18n/zh.ts",
     "./locales/ru": "./src/i18n/ru.ts",
+    "./im-hint": "./src/utils/imHint.ts",
     "./workspace-im-hint": "./src/utils/imHint.ts",
     "./shared-events": "./src/client/sharedEvents.ts",
     "./disclosure": "./src/components/common/Disclosure.tsx",
+    "./pages/WorkspaceHomePage": "./src/pages/ProjectsHomePage.tsx",
     "./pages/*": "./src/pages/*.tsx",
     "./transcript": "./src/transcript/index.ts",
     "./transcript/locales/*": "./src/transcript/locales/*.ts"

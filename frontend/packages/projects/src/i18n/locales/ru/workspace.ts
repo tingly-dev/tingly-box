@@ -40,7 +40,7 @@ export const workspace: PluralDict<typeof en> = {
         failed: 'Ход завершился ошибкой',
         decision: 'Нужно ваше решение',
     },
-    // Главная Workspace: поле задачи, под ним вкладки «Недавние» и «Обучение» (pages/WorkspaceHomePage.tsx).
+    // Главная Projects: поле задачи, под ним вкладки «Недавние» и «Обучение» (pages/ProjectsHomePage.tsx).
     workspaceHome: {
         starredProjects: 'Избранные проекты',
         coordinator: 'Координатор', decisions_one: '{{count}} решение ждёт вас', decisions_few: '{{count}} решения ждут вас', decisions_many: '{{count}} решений ждут вас', decisions_other: '{{count}} решения ждут вас',

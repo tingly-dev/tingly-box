@@ -26,10 +26,10 @@ import { AutoAnswerSelect } from '../components/project/conversation/AutoAnswerS
 import { decisionMessages, mergeDecisions, upsertDecisionAbout, upsertOpenDecision, type DismissReason } from '../components/project/conversation/decision';
 import { FloatingWindow } from '../components/panes/FloatingWindow';
 import { OverviewBand } from '../components/project/OverviewBand';
-import { WorkspaceLayout, useWorkspacePane } from '../components/panes/WorkspaceLayout';
+import { PaneLayout, useSidePane } from '../components/panes/PaneLayout';
 import { Close, Pause, Settings } from '../components/icons';
 import { LocalSessionsDialog } from '../components/workdir/LocalSessionsDialog';
-import { SplitWorkspace } from '../components/panes/SplitWorkspace';
+import { SplitView } from '../components/panes/SplitView';
 import { usePaneRoute } from '../components/panes/paneScope';
 import { useNotify } from '../hooks/useNotify';
 import { useProjectEvents, type ProjectEvent } from '../hooks/useProjectEvents';
@@ -96,9 +96,9 @@ function ProjectTitle({ project, docked, im, onHome }: { project: Project; docke
     );
 }
 
-// The route's page: one project, or two one above the other (SplitWorkspace).
+// The route's page: one project, or two one above the other (SplitView).
 export default function ProjectPage() {
-    return <SplitWorkspace Pane={MemoProjectPane} />;
+    return <SplitView Pane={MemoProjectPane} />;
 }
 
 // One project's whole page, on the machine its id names (a remote host's
@@ -163,7 +163,7 @@ function ProjectPaneBody() {
     const [confirmRestart, setConfirmRestart] = useState(false);
     const [restarting, setRestarting] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const pane = useWorkspacePane();
+    const pane = useSidePane();
     // IM chats bound to this project (null when the host has no IM).
     const im = useProjectIm(project?.main_thread_id ? { threadId: project.main_thread_id, projectId: project.id, name: project.name } : null);
     const placement = usePlacement();
@@ -775,7 +775,7 @@ function ProjectPaneBody() {
 
     return (
         <ThreadRequestsProvider value={requests}><ReferenceProvider value={references}>
-            <WorkspaceLayout
+            <PaneLayout
                 pane={pane}
                 mainHeader={docked}
                 hideHeader={phone && !!threadId}

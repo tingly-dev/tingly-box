@@ -53,7 +53,7 @@ Entering Workspace (the rail item, the Power-ups menu) opens `/workspace`. From 
   stays, Recent included while empty ("No open threads. Start one above and it shows up here.").
 - **First-visit hint.** The hint is tied to the enablement of the Workspace power-up, not to page visits: enabling it
   (the gate's "Enable Workspace" dialog, or the Projects toggle in the experimental settings) calls
-  `armWorkspaceImHint()` (`@tingly/projects/workspace-im-hint`), and the first render of the Workspace home after that
+  `armProjectsImHint()` (`@tingly/projects/im-hint`), and the first render of the Workspace home after that
   shows the shared `CoachMark` (`@tingly/ui`, the rail's own tip style) beside the layout's IM entry — the IM
   block at the top of the sidebar (`IM_SIDEBAR_ANCHOR_ID` in `ProjectsSidebar`; the sidebar mounts lazily, so the page
   waits briefly for it). A layout without that entry falls back to the Learn tab.
@@ -75,7 +75,7 @@ The home has no page header, card sections, IM line or per-section guides: the s
   never moves the box. The reasoning is in [workspace-onboarding.md](./workspace-onboarding.md) §5.
 - **Existing pages unchanged.** `/projects`, `/projects/folder`, `/projects/:id`, `/projects/im` and the sidebar are as
   before. The rail stays lit on the home and on every page under Workspace.
-- **No new route in the standalone Projects app.** `WorkspaceHomePage` is exported for hosts (`embed.ts`); only Tingly Box
+- **No new route in the standalone Projects app.** `ProjectsHomePage` is exported for hosts (`embed.ts`); only Tingly Box
   routes it (`/workspace`, behind the same Workspace power-up gate as the other Workspace routes).
 - Strings are in the `projects` namespace (`workspaceHome.*`, en, zh and ru; other languages fall back to English).
 
@@ -180,7 +180,7 @@ The mock's **New user** profile (`?mockData=newcomer`, or the dev switch under Q
 
 ## Tests
 
-`WorkspaceHomePage.test.tsx` (the focused start box above the tabs, which statuses are read, Learn for a user with
+`ProjectsHomePage.test.tsx` (the focused start box above the tabs, which statuses are read, Learn for a user with
 nothing recent and Recent otherwise, waiting first, the waiting filter, the cap, following the stream and leaving main
 threads out, the remembered tab and its fallback, the Learn steps ticked by data and their actions, suggestions that
 fill without sending, the notifications control on Learn, the IM hint), `NotificationControl.test.tsx` (each status, the

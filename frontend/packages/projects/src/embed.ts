@@ -14,7 +14,7 @@ export type { Thread, ThreadEvent } from './client';
 export { default as ProjectsPage } from './pages/ProjectsPage';
 export { default as ProjectPage } from './pages/ProjectPage';
 export { default as WorkdirPage } from './pages/WorkdirPage';
-export { default as WorkspaceHomePage } from './pages/WorkspaceHomePage';
+export { default as ProjectsHomePage, default as WorkspaceHomePage } from './pages/ProjectsHomePage';
 export { default as ImSettingsPage } from './pages/ImSettingsPage';
 // One bot's chats and their bindings, for a host page that lists its bots
 // itself (Tingly Box's bot page): one provider, then <BotChats> per bot.
@@ -29,7 +29,11 @@ export {
     type ProjectsSidebarRow,
     type ProjectsSidebarSection,
 } from './components/ProjectsSidebar';
-export { WorkspaceLayout, useWorkspacePane, type WorkspacePane } from './components/panes/WorkspaceLayout';
+// The original names remain available to existing hosts.
+export {
+    PaneLayout, useSidePane, type SidePane,
+    PaneLayout as WorkspaceLayout, useSidePane as useWorkspacePane, type SidePane as WorkspacePane,
+} from './components/panes/PaneLayout';
 export { Composer, type ComposerProps } from './components/Composer';
 export { ControlTooltip } from './components/ControlTooltip';
 export { composerPickerLabelSx, composerPickerMenuProps } from './components/composerPicker';

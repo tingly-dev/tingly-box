@@ -1,4 +1,4 @@
-// The Workspace home's Recent tab: one line per open thread, the ones that
+// The Projects home's Recent tab: one line per open thread, the ones that
 // wait on the user first, with what each asks; a project whose coordinator
 // waits on decision cards is one waiting line of its own. Each line says, with
 // a badge, the project or folder it lives in (.design/workspace-onboarding.md).

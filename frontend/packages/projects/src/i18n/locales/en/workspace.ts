@@ -1,4 +1,4 @@
-// Workspace shell: landing page, navigation, sidebar/rail, layout chrome,
+// Projects shell: landing page, navigation, sidebar/rail, layout chrome,
 // shared labels.
 export const workspace = {
     bookmarks: {
@@ -40,7 +40,7 @@ export const workspace = {
         failed: 'The turn failed',
         decision: 'Wants your decision',
     },
-    // The Workspace home: the start box, then the Recent and Learn tabs (pages/WorkspaceHomePage.tsx).
+    // The Projects home: the start box, then the Recent and Learn tabs (pages/ProjectsHomePage.tsx).
     workspaceHome: {
         starredProjects: 'Starred projects',
         coordinator: 'Coordinator', decisions_one: '{{count}} decision waits on you', decisions_other: '{{count}} decisions wait on you',
@@ -121,7 +121,7 @@ export const workspace = {
     window: {
         dockMain: 'Move to main pane', dock: 'Dock to the side pane', float: 'Pop out as a window', minimize: 'Minimize', restore: 'Restore', close: 'Close',
     },
-    // Two projects one above the other (components/panes/SplitWorkspace.tsx).
+    // Two projects one above the other (components/panes/SplitView.tsx).
     split: { dropLeft: 'Open {{name}} on the left', dropRight: 'Open {{name}} on the right', dropHere: 'Open {{name}} here', resizeColumns: 'Resize the columns', dropAbove: 'Open {{name}} above', dropBelow: 'Open {{name}} below', replace: 'Replace {{replaced}} with {{name}}', alreadyOpen: '{{name}} is already open', close: 'Close this pane', resize: 'Resize the panes' },
     band: { collapse: 'Collapse', expand: 'Expand' },
 };

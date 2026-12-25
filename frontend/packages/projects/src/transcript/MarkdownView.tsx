@@ -1,7 +1,7 @@
 // The one markdown engine (x-markdown: marked, DOMPurify, html-react-parser)
 // behind every Markdown surface: transcript/Markdown.tsx's replies and
 // components/Markdown.tsx's conversation, chat and library documents. In its
-// own chunk: a page that shows no Markdown (the Workspace home) never
+// own chunk: a page that shows no Markdown (the Projects home) never
 // downloads it.
 import XMarkdown, {type ComponentProps, type XMarkdownProps} from '@ant-design/x-markdown';
 import {Box} from '@mui/material';

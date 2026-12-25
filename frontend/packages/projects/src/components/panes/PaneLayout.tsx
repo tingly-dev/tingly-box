@@ -6,10 +6,10 @@ import { readLocal, writeLocal } from '../../utils/storage';
 import { usePaneCompact } from './paneScope';
 
 /**
- * The side pane of a workspace page: open or closed (a drawer on narrow
+ * The side pane of a project or folder page: open or closed (a drawer on narrow
  * screens) and its width, remembered per browser under `storageKey`.
  */
-export interface WorkspacePane {
+export interface SidePane {
     narrow: boolean;
     open: boolean;
     drawerOpen: boolean;
@@ -22,7 +22,7 @@ export interface WorkspacePane {
     storageKey: string;
 }
 
-export function useWorkspacePane(storageKey = ''): WorkspacePane {
+export function useSidePane(storageKey = ''): SidePane {
     const theme = useTheme();
     // A split column too narrow for the pane beside the page lays out as a narrow screen does.
     const compact = usePaneCompact();
@@ -48,8 +48,8 @@ export function useWorkspacePane(storageKey = ''): WorkspacePane {
     return { narrow, open, drawerOpen, width, setWidth, setDrawerOpen, toggle, reveal, storageKey };
 }
 
-interface WorkspaceLayoutProps {
-    pane: WorkspacePane;
+interface PaneLayoutProps {
+    pane: SidePane;
     /** Put the header in the main column so the docked pane runs to the top. */
     mainHeader?: boolean;
     /** The title block, left of the actions. */
@@ -83,9 +83,9 @@ interface WorkspaceLayoutProps {
  * The page shell Projects' work surfaces share: a header, the main area
  * (a project's conversation, a working directory's session) and a
  * resizable side pane (what is going on in it). Hosts build their own
- * workspace pages from it.
+ * project and folder pages from it.
  */
-export function WorkspaceLayout({ pane, mainHeader = false, title, actions, paneLabel, paneAttention, notice, main, side, top, sideAlwaysOpen, paneToggle, hidePaneToggle, headerInsetXs = 2, hideHeader = false }: WorkspaceLayoutProps) {
+export function PaneLayout({ pane, mainHeader = false, title, actions, paneLabel, paneAttention, notice, main, side, top, sideAlwaysOpen, paneToggle, hidePaneToggle, headerInsetXs = 2, hideHeader = false }: PaneLayoutProps) {
     const row = useRef<HTMLDivElement>(null);
     const { storageKey, setWidth } = pane;
 

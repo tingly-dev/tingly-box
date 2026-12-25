@@ -1,4 +1,4 @@
-// The Workspace home's Learn tab: four steps the data ticks off (only the
+// The Projects home's Learn tab: four steps the data ticks off (only the
 // next one is open) and suggestions that fill the start box
 // (.design/workspace-onboarding.md).
 import { Box, Button, ButtonBase, Typography } from '@mui/material';

@@ -1,22 +1,22 @@
-// Chunk loaders for the pages a visit most often opens: the Workspace
-// (Projects) pages and the usage dashboard. The route table lazy-loads them
+// Chunk loaders for the pages a visit most often opens: the Projects
+// pages and the usage dashboard. The route table lazy-loads them
 // from here, and so does preloading:
 //
 //   - preloadRoute(pathname), at boot: the page the URL names starts
 //     downloading next to the app's own startup (auth, flags, i18n), instead
 //     of after them when the route first renders. On a slow link that wait
 //     is seconds.
-//   - prefetchLikelyRoutes(), once the page has settled: the Workspace pages
+//   - prefetchLikelyRoutes(), once the page has settled: the Projects pages
 //     a click in the sidebar opens, so moving between them stays instant.
 //
-// Each Projects page is its own chunk, so the Workspace home does not carry
+// Each Projects page is its own chunk, so the Projects home does not carry
 // the thread view (transcript, composer, markdown, code highlighting).
 // See .research/first-visit-bundle.md.
 
 export const projectsShell = () => import('@/features/projects/ProjectsRoute');
 
 export const projectsPages = {
-    home: () => import('@tingly/projects/pages/WorkspaceHomePage'),
+    home: () => import('@tingly/projects/pages/ProjectsHomePage'),
     list: () => import('@tingly/projects/pages/ProjectsPage'),
     project: () => import('@tingly/projects/pages/ProjectPage'),
     folder: () => import('@tingly/projects/pages/WorkdirPage'),
@@ -46,7 +46,7 @@ export const preloadRoute = (pathname: string) => {
     routeReady = Promise.all(loadersForPath(pathname).map(quietly));
 };
 
-// The Workspace pages, most likely next first. Fetched one at a time so they
+// The Projects pages, most likely next first. Fetched one at a time so they
 // never compete with what the user does next for a slow link.
 const likelyNext = [projectsShell, projectsPages.project, projectsPages.folder, projectsPages.home, projectsPages.list];
 
@@ -73,7 +73,7 @@ const whenQuiet = (quietMs: number, maxMs: number, run: () => void) => {
 
 let prefetched = false;
 
-// Called by the layout when the Workspace is on (it is not worth the bytes
+// Called by the layout when Projects is on (it is not worth the bytes
 // for a user who never opens it). Once per page load.
 export const prefetchLikelyRoutes = () => {
     // Not under test: a background import of whole pages only slows suites down.

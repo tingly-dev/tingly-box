@@ -82,7 +82,7 @@ describe('route contract', () => {
         expect(targets.filter((t) => !resolvesToPage(t))).toEqual([]);
     });
 
-    it('has a Workspace home next to the Projects and Workdir pages', () => {
+    it('has a Projects home next to the Projects and Workdir pages', () => {
         expect(['/workspace', '/projects', '/projects/folder', '/projects/some-id'].filter((p) => !resolvesToPage(p))).toEqual([]);
         const home = matchRoutes(routes, '/workspace')!.at(-1)!.route;
         const list = matchRoutes(routes, '/projects')!.at(-1)!.route;

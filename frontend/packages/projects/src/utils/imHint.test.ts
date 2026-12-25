@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { armWorkspaceImHint, disarmWorkspaceImHint, dismissWorkspaceImHint, imHintArmed, imHintDismissed } from './imHint';
+import { armProjectsImHint, disarmProjectsImHint, dismissProjectsImHint, imHintArmed, imHintDismissed } from './imHint';
 
 afterEach(() => {
     window.localStorage.clear();
@@ -7,17 +7,17 @@ afterEach(() => {
 
 describe('imHint', () => {
     it('arms until shown, and never again once dismissed', () => {
-        armWorkspaceImHint();
+        armProjectsImHint();
         expect(imHintArmed()).toBe(true);
         expect(imHintDismissed()).toBe(false);
 
-        dismissWorkspaceImHint();
-        disarmWorkspaceImHint();
+        dismissProjectsImHint();
+        disarmProjectsImHint();
         expect(imHintArmed()).toBe(false);
         expect(imHintDismissed()).toBe(true);
 
         // Enabling the power-up again must not arm a dismissed hint.
-        armWorkspaceImHint();
+        armProjectsImHint();
         expect(imHintArmed()).toBe(false);
     });
 });

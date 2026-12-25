@@ -1230,7 +1230,7 @@ export const projectsHandlers = [
     http.get('/api/v1/projects/deleted', () => HttpResponse.json({
         projects: projects.filter((p) => p.deleted_at).sort((a, b) => (b.deleted_at ?? '').localeCompare(a.deleted_at ?? '')),
     })),
-    // Every project's threads, filtered by status; before /projects/:id, which would take it (Workspace home's "Needs you").
+    // Every project's threads, filtered by status; before /projects/:id, which would take it (Projects home's "Needs you").
     http.get('/api/v1/projects/threads', ({ request }) => {
         const want = new URL(request.url).searchParams.get('status')?.split(',').filter(Boolean)
         const all = [...threads, ...sessions] as { status: string }[]
