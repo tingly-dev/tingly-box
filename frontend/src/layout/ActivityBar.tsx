@@ -1,6 +1,6 @@
-import { Settings as IconSettings, ChevronRight as IconChevronRight, Lightbulb as IconLightbulb, Error as IconAlertCircle, Star as IconStar } from '@/components/icons';
+import { Settings as IconSettings, Lightbulb as IconLightbulb, Error as IconAlertCircle, Star as IconStar } from '@/components/icons';
 import { displayVersion } from '@/utils/version';
-import { Badge, Box, Divider, IconButton, ListItemButton, ListItemIcon, Tooltip, Typography } from '@mui/material';
+import { Badge, Box, Divider, ListItemButton, ListItemIcon, Tooltip, Typography } from '@mui/material';
 import React, { Suspense, lazy, useCallback, useState } from 'react';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -13,7 +13,6 @@ import {
 import {
     activityBottomClusterSx,
     activityBottomItemSx,
-    activityExpandHandleSx,
     activityIconsScrollSx,
     activityItemSx,
     railFocusSx,
@@ -23,7 +22,6 @@ import {
     activityRailSx,
 } from './styles';
 import { REPO_URL } from './links';
-import { useSidebarCollapsed } from './useSidebarCollapsed';
 import type { ActivityItem, RailSection } from './types';
 import { onRailKeyDown } from './railKeys';
 import { PreferencesMenu } from './PreferencesMenu';
@@ -94,13 +92,10 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
     const { isHealthy, showDisconnectDialog } = useHealth();
     const showDisconnected = !isHealthy;
     const isHelpActive = location.pathname === '/help';
-    const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
     const { dismissed: powerUpsTipDismissed, dismiss: dismissPowerUpsTip } = useOneTimeTip(POWER_UPS_TIP_KEY);
     const { dismissed: workspaceTipDismissed, dismiss: dismissWorkspaceTip } = useOneTimeTip(WORKSPACE_TIP_KEY);
     const [workspaceEl, setWorkspaceEl] = useState<HTMLElement | null>(null);
     const workspaceRef = useCallback((el: HTMLElement | null) => { if (el && el.offsetParent !== null) setWorkspaceEl(el); }, []);
-    // The rail renders in both the desktop nav and the (kept-mounted) mobile
-    // drawer; only the copy on screen anchors the callout.
     const [userButtonEl, setUserButtonEl] = useState<HTMLElement | null>(null);
     const userButtonRef = useCallback((el: HTMLElement | null) => {
         if (el && el.offsetParent !== null) setUserButtonEl(el);
@@ -163,20 +158,6 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
         <Box
             sx={{ width: activityBarWidth, ...activityRailSx }}
         >
-            {/* Expand handle — only when the Sidebar is collapsed. Sits at the
-                logo divider's right end so it aligns with the collapse button in
-                the Sidebar header (the two form a symmetric pair). */}
-            {sidebarCollapsed && (
-                <Tooltip title={t('layout.sidebar.expand')} placement="right" arrow>
-                    <IconButton
-                        onClick={toggleSidebar}
-                        aria-label={t('layout.sidebar.expand')}
-                        sx={activityExpandHandleSx}
-                    >
-                        <IconChevronRight sx={{ fontSize: 18 }} />
-                    </IconButton>
-                </Tooltip>
-            )}
             {/* Logo */}
             <Box sx={activityLogoCellSx}>
                 <Tooltip title={`Tingly-Box ${displayVersion(currentVersion)}`} placement="right" arrow>
