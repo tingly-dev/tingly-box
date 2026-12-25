@@ -70,6 +70,9 @@ type Service struct {
 	refreshRunning, refreshAgain bool
 	// libraryCopies copies forks' libraries in the background.
 	libraryCopies *libraryCopies
+	// settingsLocks holds one *sync.Mutex per project (and one for the
+	// defaults): see lockProject.
+	settingsLocks sync.Map
 }
 
 // NewService wires the runtime. Call Start once the server is up.

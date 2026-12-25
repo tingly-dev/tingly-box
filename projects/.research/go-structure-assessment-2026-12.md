@@ -325,3 +325,20 @@ links 的内容确实只和 GitHub 有关（线程开出的 issue 和 PR），�
 - openapi.json 重新生成，没有变化；
 - `go test -race`（project、links、server、harness、门面）通过；
 - `script/ci/run changed` 全部通过，含 harness-projects-live；compile-gui 因环境缺依赖被跳过。
+
+## 8 第三轮：设置逻辑下沉（2026-12-25，分支 tp/projects-settings-service）
+
+更正 §2.2 的一个说法：`updateMu` 当时**没有**造成实际竞态。
+- 所有整行写 `projects` 的调用方都在这个 handler 里，并且都持有 `updateMu`。
+- 写在别处的只有按列写入：协调者的 `update_instructions`（设置保存时用 keep 保留它）、`thread_seq_watermark` 与 `deleted_at`（模型上标成只读）、`TouchProject`。
+
+问题在于锁放错了层：只有整行写入恰好都在 handler 里，这把锁才管用。
+
+本轮改动：
+- **设置逻辑移进 runtime**：项目 PATCH、默认值 PATCH、线程模型重置、重读 remote 的逻辑移到 `Service.UpdateProject`、`UpdateDefaults`、`ResetProjectThreadModels`、`ReadRemotes`，handler 只做绑定参数和映射错误。
+- **锁**：handler 原来的单个 `updateMu` 改为 runtime 里每个项目一把锁，默认值另有一把：
+  - 提示词、输出风格、删除走 `EditProject`；
+  - 默认值的几个 setter 和 `RestoreProject` 在方法内部加锁。
+- **状态码不变**：`StoreError` 按 store 原来的方式返回（404/500），`ErrDirectoriesChanged` 是 409，`ErrResetNotActive` 是 403，其余是 400，错误文字也一样。
+- **类型移动**：`UpdateProjectRequest` 和 `ProjectView` 移进 runtime，openapi.json 不变。
+- **新增服务层测试**：覆盖各类错误，以及同一项目上两个并发编辑；把锁去掉后并发测试会失败。
