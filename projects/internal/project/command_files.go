@@ -9,7 +9,7 @@ import (
 
 // A project's composer skills are written to its own data directory as Agent
 // Skills: <project>/.agents/skills/<name>/SKILL.md
-// (.design/custom-composer-commands.md). That is the neutral standard layout,
+// (repo root .design/custom-composer-commands.md). That is the neutral standard layout,
 // so another agent tool can read them as-is. Claude Code's
 // .claude/commands/*.md and .claude/skills are still read for compatibility
 // (agentskills.Loader), but the editor never writes there.

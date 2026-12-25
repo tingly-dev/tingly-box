@@ -481,7 +481,7 @@ func (s *Service) SideQuestion(ctx context.Context, threadID, question string, s
 func (s *Service) runCommand(ctx context.Context, t *db.Thread, cmd command, src Source, mode SendMode, cmds map[string]CustomCommand) (*db.Thread, error) {
 	if cmd.kind == cmdCustom {
 		// A project/config command: send its prompt as the message, with the
-		// typed arguments folded in (.design/custom-composer-commands.md).
+		// typed arguments folded in (repo root .design/custom-composer-commands.md).
 		cc, ok := cmds[cmd.name]
 		if !ok {
 			return nil, &ErrCommandUnsupported{Name: cmd.name}

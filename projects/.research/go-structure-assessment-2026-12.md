@@ -118,8 +118,7 @@
 - `projects.go:3-6` 的包注释和 `:156-158` 的 `App.Register` 注释说"All paths start with /projects or /threads"。实际所有路由都在 `/api/v1/projects` 下，`/threads` 只是规范外的旧别名（CLAUDE.md 41 行）。
 - `projects.go:69` 和 `service_ops.go:484` 引用 `.design/custom-composer-commands.md`，这个文件在仓库根的 `.design/`，不在 `projects/.design/`。
 - **`.design/worker-loop.md`**：第 2–3 节的盘点表（38、39、46 行）还写着"两套队列 / 代码仍是两份 / `RequeueCoordinatorInput` / `RecoverCoordinatorInputs`"，而第 8 节记录 P1–P8 已经全部落地。按 ADR 的要求，应该把现状改到正文里，旧状态只作为背景保留。
-- `.design/coordinator-session.md:97,141`：`errNotStarted`、`RequeueCoordinatorInput`、`ErrFull` 在代码里都不存在。126 行的 `LLMSource` 是历史写法。
-- `.design/message-channel.md:18` 引用 `Threads.settle`，代码里没有这个方法。
+- `.design/coordinator-session.md:97`：`errNotStarted`、`RequeueCoordinatorInput` 在代码里已不存在（`ErrFull` 是 agentboot/pool 的，没错；`Threads.settle` 也存在，receiver 名是 `m`）。126 行的 `LLMSource` 是历史写法。
 - `.design/thread-runtime.md:136,305,310` 中的 `OSExecFactory`、`Broker`、`SessionReader`、`AddDirectories` 在本模块中不存在，需要确认它们是在 agentboot 里还是从未实现。
 - `.design/list-order-and-numbering.md:42-43` 引用了带行号的位置，大概率已经过时。
 - `.design/projects.md`：
