@@ -1,6 +1,7 @@
 // Pure numeric sizing for the layout chrome. Style *objects* live in
 // `./styles.ts`; this file only holds numbers so the two concerns stay split.
 export const activityBarWidth = 88;
+export const collapsedNavSize = 48;
 export const sidebarWidth = 200;
 export const headerHeight = 60;
 export const footerHeight = 60;
