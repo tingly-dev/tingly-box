@@ -71,3 +71,15 @@ type UpdateProjectRequest struct {
 	// unknown setting, kind or channel is a 400.
 	Config *db.ConfigPatch `json:"config,omitempty"`
 }
+
+// ProjectView is p as the API answers it: its directories with their
+// defaults filled in and its effective config.
+func ProjectView(p db.Project) db.Project {
+	p.Repos = append([]db.Repo(nil), p.Repos...)
+	p.ApplyDirectoryDefaults()
+	// The stored config is sparse and may be empty; the API answers the
+	// effective values so no client needs to know the defaults.
+	cfg := db.ParseProjectConfig(p.ConfigJSON)
+	p.Config = &cfg
+	return p
+}

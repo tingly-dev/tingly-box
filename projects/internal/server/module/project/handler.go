@@ -521,16 +521,6 @@ func (h *Handler) project(c *gin.Context) (*db.Project, bool) {
 	return p, true
 }
 
-func projectView(p db.Project) db.Project {
-	p.Repos = append([]db.Repo(nil), p.Repos...)
-	p.ApplyDirectoryDefaults()
-	// The stored config is sparse and may be empty; the API answers the
-	// effective values so no client needs to know the defaults.
-	cfg := db.ParseProjectConfig(p.ConfigJSON)
-	p.Config = &cfg
-	return p
-}
-
 func (h *Handler) list(c *gin.Context) {
 	projects, err := h.svc.Store.ListProjects(c.Query("q"), c.Query("archived") == "true")
 	if err != nil {
@@ -549,7 +539,7 @@ func (h *Handler) list(c *gin.Context) {
 	}
 	out := make([]ProjectSummary, 0, len(projects))
 	for _, p := range projects {
-		out = append(out, ProjectSummary{Project: projectView(p), Threads: db.CountsOf(all[p.ID]), Decisions: decisions[p.ID]})
+		out = append(out, ProjectSummary{Project: rt.ProjectView(p), Threads: db.CountsOf(all[p.ID]), Decisions: decisions[p.ID]})
 	}
 	c.JSON(http.StatusOK, ProjectListResponse{Projects: out})
 }
@@ -581,7 +571,7 @@ func (h *Handler) create(c *gin.Context) {
 		// Opening a folder returns its project, new or not.
 		status = http.StatusOK
 	}
-	c.JSON(status, projectView(*p))
+	c.JSON(status, rt.ProjectView(*p))
 }
 
 func (h *Handler) refreshLinks(c *gin.Context) {
@@ -661,10 +651,10 @@ func (h *Handler) readRemotes(c *gin.Context) {
 			apierr.Store(c, err, "project")
 			return
 		}
-		view := projectView(*p)
+		view := rt.ProjectView(*p)
 		h.svc.Hub.Publish(rt.Event{Type: rt.EventProject, ProjectID: p.ID, Data: &view})
 	}
-	c.JSON(http.StatusOK, projectView(*p))
+	c.JSON(http.StatusOK, rt.ProjectView(*p))
 }
 
 func (h *Handler) fork(c *gin.Context) {
@@ -694,7 +684,7 @@ func (h *Handler) fork(c *gin.Context) {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
-	c.JSON(http.StatusCreated, ForkProjectResponse{Project: projectView(*fork), LibraryCopy: h.svc.LibraryCopyStatus(fork.ID)})
+	c.JSON(http.StatusCreated, ForkProjectResponse{Project: rt.ProjectView(*fork), LibraryCopy: h.svc.LibraryCopyStatus(fork.ID)})
 }
 
 func (h *Handler) libraryCopy(c *gin.Context) {
@@ -953,7 +943,7 @@ func (h *Handler) get(c *gin.Context) {
 		}
 	}
 	busy := h.svc.Coordinator.Busy(p.ID)
-	c.JSON(http.StatusOK, ProjectDetailResponse{Project: projectView(*p), Threads: threads, Counts: db.CountsOf(m), CoordinatorBusy: busy, CoordinatorInsertable: h.svc.Coordinator.Insertable(p.ID), CoordinatorRecovery: recovery, Coordinator: coordinator, CoordinatorQueued: len(queue), CoordinatorQueue: queue, GitHubRepos: rt.GitHubRepos(p)})
+	c.JSON(http.StatusOK, ProjectDetailResponse{Project: rt.ProjectView(*p), Threads: threads, Counts: db.CountsOf(m), CoordinatorBusy: busy, CoordinatorInsertable: h.svc.Coordinator.Insertable(p.ID), CoordinatorRecovery: recovery, Coordinator: coordinator, CoordinatorQueued: len(queue), CoordinatorQueue: queue, GitHubRepos: rt.GitHubRepos(p)})
 }
 
 func (h *Handler) threadModelReset(c *gin.Context) {
@@ -1160,7 +1150,7 @@ func (h *Handler) update(c *gin.Context) {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, projectView(*p))
+	c.JSON(http.StatusOK, rt.ProjectView(*p))
 }
 
 // applySettings applies the settings part of req to p, checking each value:
@@ -1353,7 +1343,7 @@ func (h *Handler) listDeleted(c *gin.Context) {
 		return
 	}
 	for i := range projects {
-		projects[i] = projectView(projects[i])
+		projects[i] = rt.ProjectView(projects[i])
 	}
 	c.JSON(http.StatusOK, DeletedProjectListResponse{Projects: projects})
 }
@@ -1366,7 +1356,7 @@ func (h *Handler) restore(c *gin.Context) {
 		apierr.Store(c, err, "project")
 		return
 	}
-	c.JSON(http.StatusOK, projectView(*p))
+	c.JSON(http.StatusOK, rt.ProjectView(*p))
 }
 
 func (h *Handler) leftovers(c *gin.Context) {
