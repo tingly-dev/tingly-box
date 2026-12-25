@@ -225,7 +225,7 @@ All of `pages/` and the domain code in `components/` moved with plain `git mv`, 
 
 ### 5.3 Components and cleanup (2026-12-25)
 
-The rule (checked by `scripts/check-feature-boundaries.mjs`, with the open exceptions below allowlisted): shared layers (`components`, `hooks`, `utils`, `services`, `contexts`, `constants`, `types`) do not depend on a domain. A shared-layer file that imports a domain is domain code, so it moves into that domain. A domain file that several domains render, and that holds no business logic, moves to `components/`. Dead code is found with `scripts/find-unused.mjs`, which reads the TypeScript checker's import graph.
+The rule (checked by `scripts/check-feature-boundaries.mjs`): shared layers (`components`, `hooks`, `utils`, `services`, `contexts`, `constants`, `types`) do not depend on a domain. A shared-layer file that imports a domain is domain code, so it moves into that domain. A domain file that several domains render, and that holds no business logic, moves to `components/`. Dead code is found with `scripts/find-unused.mjs`, which reads the TypeScript checker's import graph.
 
 What moved and what was removed:
 
@@ -239,12 +239,17 @@ What moved and what was removed:
 | `scopeApi` (the Team/agent routing scope; seven areas use it, and it depends only on services) | `services/` |
 | Unused: `AgentNode`, `AccessNode`, `EntryNode`, `CCProfileNode`, `WorkdirCard`, deprecated node aliases, unused graph styles and types, nine Projects icons, the `SearchField` re-export | deleted |
 
-Still open:
-- `contexts/AuthContext` imports `features/design` (it ends the design session on logout).
-- `contexts/FeatureFlagsContext` imports `features/powerUps` flags.
-- `services/serviceProviders` imports the provider cloud schema.
-- `features/dashboard/chartStyles` is a dataviz palette used by `credential` and `routing`; it may belong in `theme/`.
-- Duplicate UI convergence (pickers, copy buttons, pills): it changes pixels, so it needs screenshots and the user's approval.
+Follow-up (same day): the last shared-layer imports of a domain are gone, and the check's allowlist is empty.
+
+| What | Where |
+|---|---|
+| The power-up flag list (`FeatureFlagsContext` reads it) | `constants/powerUpFlags` |
+| The design project store (`AuthContext` clears it on logout, the nav lists it) | `services/designProjects` |
+| `isCloudAuthType` (used by the provider catalog and the dialogs) | `utils/cloudAuth` |
+| `formatNumber` and `formatNumberWithExact` from `dashboard/chartStyles` (used by quota cells and graph nodes) | `utils/formatNumber` |
+| `getQuotaTrackColor` | `theme/dataviz` |
+
+Still open: duplicate UI convergence (pickers, copy buttons, pills). It changes pixels, so it needs screenshots and the user's approval.
 
 ### 5.4 Phase 2: public modules, not barrels (2026-12-25)
 

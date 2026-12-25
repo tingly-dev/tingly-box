@@ -27,7 +27,7 @@ gear renders a subset". Both lists exist to show the same switches; a subset
 needs a second "show in gear?" decision per flag, which is the step that was
 forgotten for Remote. With one list there is nothing to forget.
 
-- `frontend/src/features/powerUps/flags.ts` — `POWER_UP_FLAGS`, the keys only
+- `frontend/src/constants/powerUpFlags.ts` — `POWER_UP_FLAGS`, the keys only
   (no UI imports, so `FeatureFlagsContext` reads them cheaply).
 - `frontend/src/features/powerUps/registry.tsx` — `POWER_UPS`, one row per key:
   icon, name, description, landing path, stage tag (`exp`/`beta`), notice
