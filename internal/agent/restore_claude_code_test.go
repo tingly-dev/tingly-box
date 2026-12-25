@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 )
 
 func claudeSettingsPath(t *testing.T) string {
@@ -55,7 +57,7 @@ func TestRestoreAgent_ClaudeCode_NoBackupFails(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 
-	result, err := RestoreAgent(AgentTypeClaudeCode)
+	result, err := RestoreAgent(aiagent.AgentTypeClaudeCode)
 	if err != nil {
 		t.Fatalf("Restore returned error: %v", err)
 	}
@@ -74,7 +76,7 @@ func TestRestoreAgent_ClaudeCode_AfterTwoApplies(t *testing.T) {
 
 	writeClaudeFilesTwice(t, `{"env":{"ANTHROPIC_AUTH_TOKEN":"key-1"}}`, `{"env":{"ANTHROPIC_AUTH_TOKEN":"key-2"}}`)
 
-	result, err := RestoreAgent(AgentTypeClaudeCode)
+	result, err := RestoreAgent(aiagent.AgentTypeClaudeCode)
 	if err != nil {
 		t.Fatalf("Restore returned error: %v", err)
 	}

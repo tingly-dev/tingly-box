@@ -3,14 +3,13 @@ package agent
 import (
 	"strings"
 
+	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
-// The Codex, OpenCode, Amp and dsh applies, one each for the Web UI and the CLI
-// (`agent apply`), the way ApplyMainClaudeCodeSettings is for Claude Code:
-// what goes in comes from the rules and the request, the files are written by
-// internal/config.
+// The Web UI and CLI share these Codex, OpenCode and dsh writers.
+// Routing rules and request options determine the generated configuration.
 
 // ScenarioRuleModels returns the request_models of every active rule under
 // the scenario, deduplicated and in declaration order.
@@ -44,7 +43,7 @@ type CodexApply struct {
 	AuthMode     CodexAuthMode
 	// ChatGPTTokens are the OAuth credentials written to auth.json: required
 	// in ChatGPT mode, optional in hybrid mode (none leaves auth.json alone).
-	ChatGPTTokens *CodexChatGPTTokens
+	ChatGPTTokens *aiagent.CodexChatGPTTokens
 	// RespectSystemProxy sets or removes `[features] respect_system_proxy` in
 	// config.toml, in every auth mode; nil leaves it as it is.
 	RespectSystemProxy *bool
@@ -153,7 +152,7 @@ func ApplyCodex(cfg *serverconfig.Config, baseURL string, req CodexApply) (*Code
 
 // OpenCodeConfig is the opencode.json provider config for baseURL and the
 // model entries in it.
-func OpenCodeConfig(cfg *serverconfig.Config, baseURL string) (payload, models map[string]interface{}) {
+func OpenCodeConfig(cfg *serverconfig.Config, baseURL string) (payload aiagent.OpenCodeConfigPayload, models map[string]aiagent.OpenCodeModel) {
 	models = BuildOpenCodeModels(ScenarioRuleModels(cfg, typ.ScenarioOpenCode))
 	return BuildOpenCodeConfig(strings.TrimRight(baseURL, "/")+"/tingly/opencode", cfg.GetModelToken(), models), models
 }

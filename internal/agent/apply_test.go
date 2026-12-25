@@ -3,6 +3,8 @@ package agent
 import (
 	"encoding/json"
 	"testing"
+
+	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 )
 
 func TestBuildOpenCodeConfig_DefaultModels(t *testing.T) {
@@ -58,9 +60,9 @@ func TestBuildOpenCodeConfig_DefaultModels(t *testing.T) {
 }
 
 func TestBuildOpenCodeConfig_CustomModels(t *testing.T) {
-	customModels := map[string]interface{}{
-		"tingly/cc-default": map[string]interface{}{"name": "tingly/cc-default"},
-		"tingly/cc-haiku":   map[string]interface{}{"name": "tingly/cc-haiku"},
+	customModels := map[string]aiagent.OpenCodeModel{
+		"tingly/cc-default": {Name: "tingly/cc-default"},
+		"tingly/cc-haiku":   {Name: "tingly/cc-haiku"},
 	}
 
 	payload := BuildOpenCodeConfig("http://localhost:12580/tingly/opencode", "tok", customModels)
@@ -90,28 +92,15 @@ func TestBuildOpenCodeModels_DeclaresAttachmentAndModalities(t *testing.T) {
 		t.Fatalf("expected 2 models, got %d", len(models))
 	}
 
-	for name, raw := range models {
-		entry, ok := raw.(map[string]interface{})
-		if !ok {
-			t.Fatalf("model %q entry is not a map: %v", name, raw)
+	for name, entry := range models {
+		if entry.Name != name || !entry.Attachment || entry.Modalities == nil {
+			t.Fatalf("model %q: unexpected capabilities: %+v", name, entry)
 		}
-		if entry["name"] != name {
-			t.Errorf("model %q: name = %v, want %q", name, entry["name"], name)
+		if input := entry.Modalities.Input; len(input) != 2 || input[0] != "text" || input[1] != "image" {
+			t.Errorf("model %q: modalities.input = %v, want [text image]", name, input)
 		}
-		if entry["attachment"] != true {
-			t.Errorf("model %q: attachment = %v, want true", name, entry["attachment"])
-		}
-		modalities, ok := entry["modalities"].(map[string]interface{})
-		if !ok {
-			t.Fatalf("model %q: modalities is not a map: %v", name, entry["modalities"])
-		}
-		input, ok := modalities["input"].([]string)
-		if !ok || len(input) != 2 || input[0] != "text" || input[1] != "image" {
-			t.Errorf("model %q: modalities.input = %v, want [text image]", name, modalities["input"])
-		}
-		output, ok := modalities["output"].([]string)
-		if !ok || len(output) != 1 || output[0] != "text" {
-			t.Errorf("model %q: modalities.output = %v, want [text]", name, modalities["output"])
+		if output := entry.Modalities.Output; len(output) != 1 || output[0] != "text" {
+			t.Errorf("model %q: modalities.output = %v, want [text]", name, output)
 		}
 	}
 }
@@ -121,11 +110,11 @@ func TestBuildOpenCodeModels_EmptyFallsBackToDefault(t *testing.T) {
 	if len(models) != 1 {
 		t.Fatalf("expected 1 default model, got %d", len(models))
 	}
-	entry, ok := models["tingly-opencode"].(map[string]interface{})
+	entry, ok := models["tingly-opencode"]
 	if !ok {
 		t.Fatalf("missing default model 'tingly-opencode': %v", models)
 	}
-	if entry["attachment"] != true {
-		t.Errorf("default model attachment = %v, want true", entry["attachment"])
+	if !entry.Attachment {
+		t.Errorf("default model attachment = %v, want true", entry.Attachment)
 	}
 }

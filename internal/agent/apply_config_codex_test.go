@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/ai"
+	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 	"github.com/tingly-dev/tingly-box/internal/catalog"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
@@ -834,7 +835,7 @@ func TestApplyCodexAuth_HybridWithTokens_WritesChatGPTLogin(t *testing.T) {
 	tempDir := t.TempDir()
 	t.Setenv("HOME", tempDir)
 
-	tokens := &CodexChatGPTTokens{
+	tokens := &aiagent.CodexChatGPTTokens{
 		AccessToken:  "acc",
 		RefreshToken: "ref",
 		IDToken:      "idt",

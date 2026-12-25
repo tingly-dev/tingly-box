@@ -305,6 +305,16 @@ func TestAgentApplyAcceptsDeprecatedUnifiedFlag(t *testing.T) {
 	}
 }
 
+func TestAgentApplyPreviewFlags(t *testing.T) {
+	cli, parser := newTestParser(t)
+	if _, err := parser.Parse([]string{"agent", "apply", "claude-code", "--preview", "-y"}); err != nil {
+		t.Fatal(err)
+	}
+	if !cli.Agent.Apply.Preview || !cli.Agent.Apply.Yes {
+		t.Fatal("expected preview and confirmation flags on the CLI command")
+	}
+}
+
 // TestAgentRestoreCommandExists ensures agent restore subcommand is available.
 func TestAgentRestoreCommandExists(t *testing.T) {
 	cli, parser := newTestParser(t)

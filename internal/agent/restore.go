@@ -14,7 +14,7 @@ import (
 //
 // Routing rules and other in-process state are NOT touched: backups only cover
 // the on-disk config files.
-func RestoreAgent(agentType AgentType) (*RestoreAgentResult, error) {
+func RestoreAgent(agentType aiagent.AgentType) (*RestoreAgentResult, error) {
 	if !agentType.IsValid() {
 		return nil, fmt.Errorf("unknown agent type: %s", agentType)
 	}

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
@@ -360,18 +361,18 @@ func (h *Handler) ApplyOpenCodeConfigFromState(c *gin.Context) {
 // RestoreClaudeConfig rolls back Claude Code config files to their most
 // recent backup. Mirrors the CLI 'agent restore claude-code' flow.
 func (h *Handler) RestoreClaudeConfig(c *gin.Context) {
-	h.restoreAgent(c, agent.AgentTypeClaudeCode)
+	h.restoreAgent(c, aiagent.AgentTypeClaudeCode)
 }
 
 // RestoreOpenCodeConfig rolls back OpenCode config files to their most
 // recent backup. Mirrors the CLI 'agent restore opencode' flow.
 func (h *Handler) RestoreOpenCodeConfig(c *gin.Context) {
-	h.restoreAgent(c, agent.AgentTypeOpenCode)
+	h.restoreAgent(c, aiagent.AgentTypeOpenCode)
 }
 
 // restoreAgent runs the shared restore flow for the given agent type and
 // writes the appropriate JSON response.
-func (h *Handler) restoreAgent(c *gin.Context, agentType agent.AgentType) {
+func (h *Handler) restoreAgent(c *gin.Context, agentType aiagent.AgentType) {
 	if h.config == nil {
 		c.JSON(http.StatusInternalServerError, RestoreConfigResponse{
 			Success: false,
@@ -384,7 +385,6 @@ func (h *Handler) restoreAgent(c *gin.Context, agentType agent.AgentType) {
 
 	result, err := apply.RestoreAgent(&agent.RestoreAgentRequest{
 		AgentType: agentType,
-		Yes:       true,
 	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, RestoreConfigResponse{
@@ -409,7 +409,7 @@ func (h *Handler) restoreAgent(c *gin.Context, agentType agent.AgentType) {
 		c.JSON(http.StatusOK, resp)
 		return
 	}
-	if agentType == agent.AgentTypeClaudeCode {
+	if agentType == aiagent.AgentTypeClaudeCode {
 		// Restoring the main settings also changes what agent sessions launch
 		// with; let a running one follow it.
 		h.agentConfigChanged()
@@ -553,7 +553,7 @@ func (h *Handler) ApplyCodexConfigFromState(c *gin.Context) {
 	// ChatGPT mode requires a stored Codex OAuth provider; hybrid mode can use
 	// one (materialized into auth.json) but also works without (auth.json left
 	// untouched so an existing `codex login` survives).
-	var chatgptTokens *agent.CodexChatGPTTokens
+	var chatgptTokens *aiagent.CodexChatGPTTokens
 	needsTokens := authMode == agent.CodexAuthChatGPT ||
 		(authMode == agent.CodexAuthHybrid && req.OAuthProviderUUID != "")
 	if needsTokens {
@@ -598,7 +598,7 @@ func (h *Handler) ApplyCodexConfigFromState(c *gin.Context) {
 // auth.json writer. We rely on the provider record (not oauth.Manager) because
 // configapply already has the global config in hand and providers are the
 // canonical persistence target for OAuth tokens.
-func (h *Handler) loadCodexChatGPTTokens(uuid string) (*agent.CodexChatGPTTokens, error) {
+func (h *Handler) loadCodexChatGPTTokens(uuid string) (*aiagent.CodexChatGPTTokens, error) {
 	if uuid == "" {
 		return nil, fmt.Errorf("oauthProviderUuid is required for chatgpt auth mode")
 	}
@@ -609,7 +609,7 @@ func (h *Handler) loadCodexChatGPTTokens(uuid string) (*agent.CodexChatGPTTokens
 	if !provider.IsCodexProvider() || provider.OAuthDetail == nil {
 		return nil, fmt.Errorf("provider %q is not a Codex OAuth provider", provider.Name)
 	}
-	return &agent.CodexChatGPTTokens{
+	return &aiagent.CodexChatGPTTokens{
 		AccessToken:  provider.OAuthDetail.AccessToken,
 		RefreshToken: provider.OAuthDetail.RefreshToken,
 		IDToken:      provider.OAuthDetail.GetExtraFieldString("id_token"),
@@ -698,5 +698,5 @@ func (h *Handler) GetCodexConfigPreview(c *gin.Context) {
 
 // RestoreCodexConfig rolls back Codex config files to their most recent backup.
 func (h *Handler) RestoreCodexConfig(c *gin.Context) {
-	h.restoreAgent(c, agent.AgentTypeCodex)
+	h.restoreAgent(c, aiagent.AgentTypeCodex)
 }

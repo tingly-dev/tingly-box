@@ -8,54 +8,6 @@ import (
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 )
 
-// Re-export types from ai/agent for backward compatibility
-type (
-	// AgentType represents the type of AI agent to configure
-	AgentType = aiagent.AgentType
-
-	// ApplyAgentRequest represents a request to apply agent configuration
-	ApplyAgentRequest = aiagent.ApplyAgentRequest
-
-	// ApplyAgentResult represents the result of applying agent configuration
-	ApplyAgentResult = aiagent.ApplyAgentResult
-
-	// RestoreAgentRequest represents a request to restore agent configuration
-	RestoreAgentRequest = aiagent.RestoreAgentRequest
-
-	// RestoreAgentResult represents the result of restoring agent configuration
-	RestoreAgentResult = aiagent.RestoreAgentResult
-
-	// AgentInfo provides information about an agent type
-	AgentInfo = aiagent.AgentInfo
-)
-
-// Re-export constants for backward compatibility
-const (
-	// AgentTypeClaudeCode represents Claude Code agent
-	AgentTypeClaudeCode = aiagent.AgentTypeClaudeCode
-
-	// AgentTypeOpenCode represents OpenCode IDE extension
-	AgentTypeOpenCode = aiagent.AgentTypeOpenCode
-
-	// AgentTypeCodex represents the OpenAI Codex CLI
-	AgentTypeCodex = aiagent.AgentTypeCodex
-
-	// AgentTypeDsh represents the DeepSeek Harness CLI
-	AgentTypeDsh = aiagent.AgentTypeDsh
-)
-
-// Re-export functions for backward compatibility
-var (
-	// ParseAgentType parses an agent type string, supporting aliases
-	ParseAgentType = aiagent.ParseAgentType
-
-	// ListAgentInfo returns information about all supported agent types
-	ListAgentInfo = aiagent.ListAgentInfo
-
-	// GetAgentInfo returns information about a specific agent type
-	GetAgentInfo = aiagent.GetAgentInfo
-)
-
 // AgentApply handles agent configuration with routing rules (Tingly-Box specific)
 type AgentApply struct {
 	config  *serverconfig.Config
@@ -117,7 +69,7 @@ func (aa *AgentApply) ApplyAgent(req *ApplyAgentRequest) (*ApplyAgentResult, err
 // applyFiles writes the agent's config files with the shared applies.
 func (aa *AgentApply) applyFiles(req *ApplyAgentRequest) (*ApplyAgentResult, error) {
 	switch req.AgentType {
-	case AgentTypeClaudeCode:
+	case aiagent.AgentTypeClaudeCode:
 		applyReq, _, err := AppliedMainClaudeCodeApply()
 		if err != nil {
 			return nil, fmt.Errorf("read Claude Code settings: %w", err)
@@ -128,7 +80,7 @@ func (aa *AgentApply) applyFiles(req *ApplyAgentRequest) (*ApplyAgentResult, err
 			return nil, err
 		}
 		return mainClaudeCodeAgentResult(main), nil
-	case AgentTypeCodex:
+	case aiagent.AgentTypeCodex:
 		applyReq, err := AppliedCodexApply()
 		if err != nil {
 			return nil, fmt.Errorf("read Codex config: %w", err)
@@ -137,14 +89,14 @@ func (aa *AgentApply) applyFiles(req *ApplyAgentRequest) (*ApplyAgentResult, err
 		if err != nil {
 			return nil, err
 		}
-		return fileAgentResult(AgentTypeCodex, fileWrite{"~/.codex/config.toml", r.Config}, fileWrite{"~/.codex/auth.json", r.Auth}), nil
-	case AgentTypeOpenCode:
+		return fileAgentResult(aiagent.AgentTypeCodex, fileWrite{"~/.codex/config.toml", r.Config}, fileWrite{"~/.codex/auth.json", r.Auth}), nil
+	case aiagent.AgentTypeOpenCode:
 		r, err := ApplyOpenCode(aa.config, aa.baseURL)
 		if err != nil {
 			return nil, err
 		}
-		return fileAgentResult(AgentTypeOpenCode, fileWrite{"~/.config/opencode/opencode.json", *r}), nil
-	case AgentTypeDsh:
+		return fileAgentResult(aiagent.AgentTypeOpenCode, fileWrite{"~/.config/opencode/opencode.json", *r}), nil
+	case aiagent.AgentTypeDsh:
 		prefs, err := AppliedDshPrefs()
 		if err != nil {
 			return nil, fmt.Errorf("read dsh settings: %w", err)
@@ -153,7 +105,7 @@ func (aa *AgentApply) applyFiles(req *ApplyAgentRequest) (*ApplyAgentResult, err
 		if err != nil {
 			return nil, err
 		}
-		return fileAgentResult(AgentTypeDsh, fileWrite{"$DSH_HOME/settings.yaml", r.Settings}, fileWrite{"$DSH_HOME/.credentials.yaml", r.Credentials}), nil
+		return fileAgentResult(aiagent.AgentTypeDsh, fileWrite{"$DSH_HOME/settings.yaml", r.Settings}, fileWrite{"$DSH_HOME/.credentials.yaml", r.Credentials}), nil
 	}
 	return nil, fmt.Errorf("unknown agent type: %s", req.AgentType)
 }
@@ -165,7 +117,7 @@ type fileWrite struct {
 }
 
 // fileAgentResult reports file writes as an agent result.
-func fileAgentResult(agentType AgentType, writes ...fileWrite) *ApplyAgentResult {
+func fileAgentResult(agentType aiagent.AgentType, writes ...fileWrite) *ApplyAgentResult {
 	out := &ApplyAgentResult{AgentType: agentType, Success: true}
 	for _, w := range writes {
 		if w.result.Success {
@@ -184,15 +136,15 @@ func fileAgentResult(agentType AgentType, writes ...fileWrite) *ApplyAgentResult
 }
 
 // createOrUpdateRules creates or updates routing rules for the given agent type
-func (aa *AgentApply) createOrUpdateRules(agentType AgentType, providerUUID, model string) (int, int, error) {
+func (aa *AgentApply) createOrUpdateRules(agentType aiagent.AgentType, providerUUID, model string) (int, int, error) {
 	switch agentType {
-	case AgentTypeClaudeCode:
+	case aiagent.AgentTypeClaudeCode:
 		return aa.createOrUpdateClaudeCodeRules(providerUUID, model)
-	case AgentTypeOpenCode:
+	case aiagent.AgentTypeOpenCode:
 		return aa.createOrUpdateOpenCodeRules(providerUUID, model)
-	case AgentTypeCodex:
+	case aiagent.AgentTypeCodex:
 		return aa.createOrUpdateCodexRules(providerUUID, model)
-	case AgentTypeDsh:
+	case aiagent.AgentTypeDsh:
 		return aa.createOrUpdateDshRules(providerUUID, model)
 	default:
 		return 0, 0, fmt.Errorf("agent type %s not implemented", agentType)
@@ -206,7 +158,7 @@ func (aa *AgentApply) RestoreAgent(req *RestoreAgentRequest) (*RestoreAgentResul
 
 // mainClaudeCodeAgentResult reports a main settings apply as an agent result.
 func mainClaudeCodeAgentResult(r *MainClaudeCodeApplyResult) *ApplyAgentResult {
-	out := fileAgentResult(AgentTypeClaudeCode, fileWrite{"~/.claude/settings.json", r.Settings}, fileWrite{"~/.claude.json", r.Onboarding})
+	out := fileAgentResult(aiagent.AgentTypeClaudeCode, fileWrite{"~/.claude/settings.json", r.Settings}, fileWrite{"~/.claude.json", r.Onboarding})
 	if r.StatusLinePath != "" {
 		out.ConfigFiles = append(out.ConfigFiles, r.StatusLinePath)
 	}

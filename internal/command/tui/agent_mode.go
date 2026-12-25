@@ -4,7 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/tingly-dev/tingly-box/internal/agent"
+	"github.com/tingly-dev/tingly-box/ai/agent"
+	internalagent "github.com/tingly-dev/tingly-box/internal/agent"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/usecase"
 )
@@ -129,9 +130,8 @@ func agentApply(cfg *serverconfig.Config, info agent.AgentInfo) error {
 	// it wires/updates the routing rule for the agent's scenario. The
 	// underlying ApplyAgent supports an empty provider/model ("config
 	// files only" mode), so we offer that here too.
-	req := &agent.ApplyAgentRequest{
+	req := &internalagent.ApplyAgentRequest{
 		AgentType: info.Type,
-		Yes:       true,
 	}
 
 	wireRule, err := Confirm("Also wire a routing rule (pick provider + model)?", ConfirmOptions{
@@ -168,7 +168,7 @@ func agentApply(cfg *serverconfig.Config, info agent.AgentInfo) error {
 		req.InstallStatusLine = sl.Value
 	}
 
-	res, err := WithSpinner(fmt.Sprintf("Applying %s configuration", info.Name), func() (*agent.ApplyAgentResult, error) {
+	res, err := WithSpinner(fmt.Sprintf("Applying %s configuration", info.Name), func() (*internalagent.ApplyAgentResult, error) {
 		return usecase.NewAgentUseCase(cfg, "localhost").Apply(req)
 	})
 	if err != nil {
@@ -194,7 +194,7 @@ func agentShow(cfg *serverconfig.Config, info agent.AgentInfo) error {
 		return err
 	}
 	fmt.Println()
-	fmt.Println(promptStyle.Render(result.Info.Name) + "  " + descStyle.Render("("+string(result.Info.Scenario)+")"))
+	fmt.Println(promptStyle.Render(result.Info.Name) + "  " + descStyle.Render("("+string(result.Routing.Scenario)+")"))
 
 	if result.Routing.RuleFound {
 		fmt.Println(descStyle.Render("  routing rule:"))
@@ -223,9 +223,8 @@ func agentRestore(cfg *serverconfig.Config, info agent.AgentInfo) error {
 	if err != nil || !cfm.IsConfirm() || !cfm.Value {
 		return nil
 	}
-	res, err := usecase.NewAgentUseCase(cfg, "localhost").Restore(&agent.RestoreAgentRequest{
+	res, err := usecase.NewAgentUseCase(cfg, "localhost").Restore(&internalagent.RestoreAgentRequest{
 		AgentType: info.Type,
-		Yes:       true,
 	})
 	if err != nil {
 		return err

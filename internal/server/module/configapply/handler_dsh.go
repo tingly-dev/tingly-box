@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
@@ -129,5 +130,5 @@ func (h *Handler) GetDshConfigPreview(c *gin.Context) {
 
 // RestoreDshConfig rolls back dsh config files to their most recent backup.
 func (h *Handler) RestoreDshConfig(c *gin.Context) {
-	h.restoreAgent(c, agent.AgentTypeDsh)
+	h.restoreAgent(c, aiagent.AgentTypeDsh)
 }

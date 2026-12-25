@@ -27,6 +27,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	projectsmodule "github.com/tingly-dev/tingly-box/internal/server/module/projects"
@@ -167,7 +168,7 @@ func (h *applyHarness) files(paths ...string) map[string]string {
 }
 
 // cliApply runs `tingly-box agent apply <agent>` the way the CLI does.
-func (h *applyHarness) cliApply(agentType agent.AgentType) {
+func (h *applyHarness) cliApply(agentType aiagent.AgentType) {
 	h.t.Helper()
 	_, err := agent.NewAgentApply(h.cfg, h.cfg.LocalBaseURL()).ApplyAgent(&agent.ApplyAgentRequest{AgentType: agentType})
 	require.NoError(h.t, err)
@@ -645,7 +646,7 @@ var configApplyCases = []struct {
 			h.applyClaude(body, "")
 			webSettings := h.settings()
 
-			_, err := agent.NewAgentApply(h.cfg, h.cfg.LocalBaseURL()).ApplyAgent(&agent.ApplyAgentRequest{AgentType: agent.AgentTypeClaudeCode})
+			_, err := agent.NewAgentApply(h.cfg, h.cfg.LocalBaseURL()).ApplyAgent(&agent.ApplyAgentRequest{AgentType: aiagent.AgentTypeClaudeCode})
 			require.NoError(t, err)
 			assert.Equal(t, webSettings, h.settings())
 			h.assertStatusApplied()
@@ -666,7 +667,7 @@ var configApplyCases = []struct {
 			web := h.files(codexFiles...)
 			require.Contains(t, web[".codex/tingly-model-catalog.json"], "team-codex")
 
-			h.cliApply(agent.AgentTypeCodex)
+			h.cliApply(aiagent.AgentTypeCodex)
 			assert.Equal(t, web, h.files(codexFiles...))
 		},
 	},
@@ -677,7 +678,7 @@ var configApplyCases = []struct {
 			web := h.files(codexFiles...)
 			assert.Contains(t, web[".codex/config.toml"], "experimental_bearer_token")
 
-			h.cliApply(agent.AgentTypeCodex)
+			h.cliApply(aiagent.AgentTypeCodex)
 			assert.Equal(t, web, h.files(codexFiles...))
 		},
 	},
@@ -688,7 +689,7 @@ var configApplyCases = []struct {
 			web := h.files(dshFiles...)
 			require.NotEmpty(t, web[".dsh/settings.yaml"])
 
-			h.cliApply(agent.AgentTypeDsh)
+			h.cliApply(aiagent.AgentTypeDsh)
 			assert.Equal(t, web, h.files(dshFiles...))
 		},
 	},
@@ -699,7 +700,7 @@ var configApplyCases = []struct {
 			web := h.files(".config/opencode/opencode.json")
 			require.NotEmpty(t, web[".config/opencode/opencode.json"])
 
-			h.cliApply(agent.AgentTypeOpenCode)
+			h.cliApply(aiagent.AgentTypeOpenCode)
 			assert.Equal(t, web, h.files(".config/opencode/opencode.json"))
 		},
 	},
@@ -782,7 +783,7 @@ var configApplyCases = []struct {
 			h.assertStatusApplied()
 
 			web := h.files(".claude/settings.json")
-			h.cliApply(agent.AgentTypeClaudeCode)
+			h.cliApply(aiagent.AgentTypeClaudeCode)
 			assert.Equal(t, web, h.files(".claude/settings.json"))
 		},
 	},
