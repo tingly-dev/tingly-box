@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/services/api';
-import type { SharingKey } from '@/components/SharingKeysTable';
+import type { SharingKey } from '@/features/team/SharingKeysTable';
 
 /**
  * The Team Keys of one Team, loaded once for the Team page so the always-on

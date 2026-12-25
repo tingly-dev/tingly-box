@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import CreateSharingKeyButton from '@/pages/scenario/components/CreateSharingKeyButton';
 import PageHeader from '@tingly/ui/components/PageHeader';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
-import SharingKeysTable, { type SharingKey } from '@/components/SharingKeysTable';
+import SharingKeysTable, { type SharingKey } from '@/features/team/SharingKeysTable';
 import Surface from '@tingly/ui/components/Surface';
 import { useTeamContext } from '@/contexts/TeamContext';
 import { useNotify } from '@/hooks/useNotify';

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SharingKey } from '@/components/SharingKeysTable';
+import type { SharingKey } from '@/features/team/SharingKeysTable';
 import type { Team } from '@/types/team';
 import { keyRef } from '@/utils/sharingKey';
 import TeamKeysOverview, { useTeamKeysOverviewExpanded } from './TeamKeysOverview';

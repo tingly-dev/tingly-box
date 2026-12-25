@@ -26,7 +26,7 @@ import TemplatePage from './components/TemplatePage.tsx';
 import TeamKeysOverview, {useTeamKeysOverviewExpanded} from './components/TeamKeysOverview';
 import {useSharingKeyActions} from '@/pages/scenario/hooks/useSharingKeyActions';
 import {useTeamSharingKeys} from '@/pages/scenario/hooks/useTeamSharingKeys';
-import TeamGuideDialog from '@/components/TeamGuideDialog';
+import TeamGuideDialog from '@/features/team/TeamGuideDialog';
 import {useScenarioPageInternal} from '@/pages/scenario/hooks/useScenarioPageInternal.ts';
 import {ScenarioPageModalProvider} from '@/features/scenario/ScenarioPageContext';
 import {TeamScopeProvider, teamScenarioOf} from '@/features/scenario/scopeApi';

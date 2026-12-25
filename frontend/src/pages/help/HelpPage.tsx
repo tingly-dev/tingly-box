@@ -8,7 +8,7 @@ import { ShortcutCard, shouldShowShortcutCard } from '@/pages/help/ShortcutCard.
 import { ProvidersCard } from '@/pages/help/ProvidersCard.tsx';
 import { EntryGuideDialog } from '@/features/routing/tier/EntryGuideDialog';
 import { TierGuideDialog } from '@/features/routing/tier/TierGuideDialog';
-import TeamGuideDialog from '@/components/TeamGuideDialog';
+import TeamGuideDialog from '@/features/team/TeamGuideDialog';
 import { FEEDBACK_URL } from '@/layout/links';
 
 // The Shortcut card spans full width like every other card; only its content

@@ -10,9 +10,9 @@ import {
     Visibility as IconEye,
     VisibilityOff as IconEyeOff,
 } from '@/components/icons';
-import type { SharingKey } from '@/components/SharingKeysTable';
+import type { SharingKey } from './SharingKeysTable';
 import { keyRef } from '@/utils/sharingKey';
-import AccountPermissionsButton from '@/components/AccountPermissionsButton';
+import AccountPermissionsButton from './AccountPermissionsButton';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { mobile } from '@tingly/ui/theme/mobile';
 import { radius } from '@tingly/ui/theme/radius';

@@ -2,7 +2,7 @@ import { Box, IconButton, Popover, Tooltip, Typography } from '@mui/material';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Shield as IconShield } from '@/components/icons';
-import AccountPermissionChips from '@/components/AccountPermissionChips';
+import AccountPermissionChips from './AccountPermissionChips';
 import { ACCOUNT_PERMISSIONS, type AccountPermissionDescriptor } from '@/constants/accountPermissions';
 
 interface AccountPermissionsButtonProps {
