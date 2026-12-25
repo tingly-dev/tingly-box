@@ -1,4 +1,4 @@
-package project
+package gitcli
 
 import (
 	"bytes"

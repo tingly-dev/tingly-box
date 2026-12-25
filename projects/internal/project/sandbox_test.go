@@ -14,6 +14,7 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot/claude/session"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/agentboot/process"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 	"github.com/tingly-dev/tingly-box/sandbox"
 )
 
@@ -139,9 +140,9 @@ func TestHostGitDoesNotRunAThreadsFsmonitor(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	repo := newRepo(t)
 	marker := filepath.Join(t.TempDir(), "ran")
-	_, err := Run(context.Background(), repo, "config", "core.fsmonitor", "touch "+marker+"; false")
+	_, err := gitcli.Run(context.Background(), repo, "config", "core.fsmonitor", "touch "+marker+"; false")
 	require.NoError(t, err)
-	_, _ = Run(context.Background(), repo, "status", "--porcelain")
+	_, _ = gitcli.Run(context.Background(), repo, "status", "--porcelain")
 	_, err = os.Stat(marker)
 	assert.True(t, os.IsNotExist(err), "the host ran a command a sandboxed thread could have planted")
 }

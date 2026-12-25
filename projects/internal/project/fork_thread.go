@@ -12,6 +12,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/agentboot/claude/session"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 )
 
 // ErrNothingToFork is a fork of a thread whose session has no turn yet.
@@ -107,9 +108,9 @@ func (m *Threads) ForkThread(ctx context.Context, id string) (*db.Thread, error)
 	madeIn := ""
 	fail := func(err error) (*db.Thread, error) {
 		if madeIn != "" {
-			if derr := RemoveWorktree(ctx, madeIn, t.Cwd); derr != nil {
+			if derr := gitcli.RemoveWorktree(ctx, madeIn, t.Cwd); derr != nil {
 				logrus.WithError(derr).WithField("thread", t.ID).Error("roll back thread fork: remove its worktree")
-			} else if _, derr := Run(ctx, madeIn, "branch", "-D", t.Branch); derr != nil {
+			} else if _, derr := gitcli.Run(ctx, madeIn, "branch", "-D", t.Branch); derr != nil {
 				logrus.WithError(derr).WithField("thread", t.ID).Error("roll back thread fork: delete its branch")
 			}
 		}
@@ -142,7 +143,7 @@ func (m *Threads) ForkThread(ctx context.Context, id string) (*db.Thread, error)
 			return fail(fmt.Errorf("could not create the fork's worktree: %v", err))
 		}
 		madeIn = repo.Path
-		stats := Stats(ctx, t.Cwd, t.BaseBranch)
+		stats := gitcli.Stats(ctx, t.Cwd, t.BaseBranch)
 		t.CommitsAhead, t.FilesChanged = stats.CommitsAhead, stats.FilesChanged
 		t.Status = db.RestingStatus(t)
 		if src.Uncommitted {

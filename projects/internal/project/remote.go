@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,7 +61,7 @@ func repoOfPath(path string) (GitHubRepo, bool) {
 // are dropped, never kept or shown. An SSH alias is not looked up here: see
 // repoOfRemote.
 func parseGitHubRemote(remote string) (GitHubRepo, error) {
-	p, ok := SplitRemote(remote)
+	p, ok := gitcli.SplitRemote(remote)
 	if !ok {
 		return GitHubRepo{}, errNotGitHubURL
 	}
@@ -69,7 +70,7 @@ func parseGitHubRemote(remote string) (GitHubRepo, error) {
 
 // repoOn is owner/name of a remote whose host is really host (an SSH alias
 // already looked up).
-func repoOn(p RemoteParts, host string) (GitHubRepo, error) {
+func repoOn(p gitcli.RemoteParts, host string) (GitHubRepo, error) {
 	if !isGitHubHost(host) {
 		return GitHubRepo{}, notGitHubHost(host)
 	}
@@ -101,7 +102,7 @@ var hostShape = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 // host that is not github.com may be an alias (Host github.com-work in
 // ~/.ssh/config): `ssh -G` says what it stands for, without connecting.
 func repoOfRemote(ctx context.Context, remote string) (GitHubRepo, error) {
-	p, ok := SplitRemote(remote)
+	p, ok := gitcli.SplitRemote(remote)
 	if !ok {
 		return GitHubRepo{}, errNotGitHubURL
 	}
@@ -153,7 +154,7 @@ func sshHostName(ctx context.Context, host string) (string, error) {
 // configured, else as git expands it (url.<base>.insteadOf, so a shorthand
 // such as gh:owner/name works too).
 func originRepo(ctx context.Context, dir string) (GitHubRepo, error) {
-	remote, err := Run(ctx, dir, "config", "--get", "remote.origin.url")
+	remote, err := gitcli.Run(ctx, dir, "config", "--get", "remote.origin.url")
 	if err != nil {
 		return GitHubRepo{}, errNoOrigin
 	}
@@ -161,7 +162,7 @@ func originRepo(ctx context.Context, dir string) (GitHubRepo, error) {
 	if err == nil {
 		return repo, nil
 	}
-	if expanded, xerr := Run(ctx, dir, "remote", "get-url", "origin"); xerr == nil && expanded != remote {
+	if expanded, xerr := gitcli.Run(ctx, dir, "remote", "get-url", "origin"); xerr == nil && expanded != remote {
 		if repo, xerr := repoOfRemote(ctx, expanded); xerr == nil {
 			return repo, nil
 		}
@@ -225,7 +226,7 @@ var carriedConfig = []string{"http.proxy", "http.sslCAInfo", "http.sslCAPath"}
 // system config off: what a push needs is passed in the environment. The
 // scratch repository is removed afterwards; git's output comes back scrubbed.
 func (g githubRemote) run(ctx context.Context, dir string, timeout time.Duration, args ...string) (string, error) {
-	common, err := Run(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	common, err := gitcli.Run(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
 		return "", err
 	}

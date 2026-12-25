@@ -12,6 +12,7 @@ import (
 	"sort"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 )
 
 // Leftover kinds, in the order they are listed.
@@ -76,13 +77,13 @@ func (s *Service) Leftovers(ctx context.Context, projectID string) (*ProjectLeft
 		// A thread's own worktree: never the repository itself (a shared
 		// checkout is the user's), only a directory git registers for it.
 		if cwd := filepath.Clean(t.Cwd); t.Cwd != "" && cwd != repo && dirExists(cwd) && registeredWorktree(repo, cwd) {
-			st, _ := Run(ctx, cwd, "status", "--porcelain")
+			st, _ := gitcli.Run(ctx, cwd, "status", "--porcelain")
 			r.Items = append(r.Items, ProjectLeftover{Kind: LeftoverWorktree, Path: cwd, Repo: repo, Branch: t.Branch,
 				ThreadTitle: t.Title, ThreadSeq: t.Seq, Bytes: dirSize(cwd), Uncommitted: st != ""})
 		}
-		if key := repo + "\x00" + t.Branch; t.Branch != "" && !seen[key] && BranchExists(ctx, repo, t.Branch) {
+		if key := repo + "\x00" + t.Branch; t.Branch != "" && !seen[key] && gitcli.BranchExists(ctx, repo, t.Branch) {
 			seen[key] = true
-			n, _ := Run(ctx, repo, "rev-list", "--count", "refs/heads/"+t.Branch, "--not", "--remotes")
+			n, _ := gitcli.Run(ctx, repo, "rev-list", "--count", "refs/heads/"+t.Branch, "--not", "--remotes")
 			branches = append(branches, ProjectLeftover{Kind: LeftoverBranch, Repo: repo, Branch: t.Branch,
 				ThreadTitle: t.Title, ThreadSeq: t.Seq, Unpushed: n != "" && n != "0"})
 		}

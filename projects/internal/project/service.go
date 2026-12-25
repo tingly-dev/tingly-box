@@ -13,6 +13,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 	"github.com/tingly-dev/tingly-box/remote/agent"
 )
 
@@ -301,7 +302,7 @@ type DirectoryInfo struct {
 }
 
 func InspectDirectory(ctx context.Context, raw string) (DirectoryInfo, error) {
-	return inspectDirectory(ctx, raw, WantDirty|WantRemote)
+	return inspectDirectory(ctx, raw, gitcli.WantDirty|gitcli.WantRemote)
 }
 
 // inspectDirectory is InspectDirectory reading what want asks for
@@ -315,14 +316,14 @@ func inspectDirectory(ctx context.Context, raw string, want int) (DirectoryInfo,
 	if err != nil {
 		return DirectoryInfo{}, err
 	}
-	root, err := Run(ctx, path, "rev-parse", "--show-toplevel")
+	root, err := gitcli.Run(ctx, path, "rev-parse", "--show-toplevel")
 	if err != nil {
 		if strings.Contains(err.Error(), "not a git repository") {
 			return DirectoryInfo{Root: path, Kind: db.RepoDirectory}, nil
 		}
 		return DirectoryInfo{}, err
 	}
-	info := InspectRoot(ctx, root, want)
+	info := gitcli.InspectRoot(ctx, root, want)
 	root, err = filepath.EvalSymlinks(info.Root)
 	if err != nil {
 		return DirectoryInfo{}, err
@@ -398,7 +399,7 @@ func ResolveDirectories(ctx context.Context, specs []DirectorySpec, previous []d
 		slots <- struct{}{}
 		go func() {
 			defer func() { <-slots; wg.Done() }()
-			infos[i], errs[i] = inspectDirectory(ctx, spec.Path, WantRemote)
+			infos[i], errs[i] = inspectDirectory(ctx, spec.Path, gitcli.WantRemote)
 		}()
 	}
 	wg.Wait()

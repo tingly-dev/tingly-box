@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 )
 
 func TestPRDiffOfAThreadsOpenPRIsReadLocally(t *testing.T) {
@@ -48,9 +49,9 @@ func TestPRDiffOfABranchNotHereIsRefusedWithoutAskingGitHub(t *testing.T) {
 		return append(l, db.ThreadLink{Kind: db.LinkPR, Repo: "acme/widgets", Number: 12, State: db.LinkStateOpen, Head: "someone-elses", Base: "main", Role: db.LinkOpened})
 	}))
 	_, err := f.threads.PRDiff(context.Background(), th.ID, 12)
-	assert.ErrorIs(t, err, ErrNoLocalRefs)
+	assert.ErrorIs(t, err, gitcli.ErrNoLocalRefs)
 	_, err = f.threads.PRDiffFile(context.Background(), th.ID, 12, "a.go", "")
-	assert.ErrorIs(t, err, ErrNoLocalRefs)
+	assert.ErrorIs(t, err, gitcli.ErrNoLocalRefs)
 	assert.Empty(t, gh.called(), "GitHub is not asked")
 }
 

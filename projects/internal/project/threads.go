@@ -22,6 +22,7 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
@@ -858,9 +859,9 @@ func addThreadWorktree(ctx context.Context, repo, title, from string, t *db.Thre
 		t.Branch = fmt.Sprintf("tp/%s-%s", slugify(title), t.ID[:6])
 	}
 	inRepo := RepoWorktreeDir(repo, slugify(title), t.ID)
-	err = ExcludeWorktrees(ctx, repo)
+	err = gitcli.ExcludeWorktrees(ctx, repo)
 	if err == nil {
-		err = AddWorktree(ctx, repo, inRepo, t.Branch, from)
+		err = gitcli.AddWorktree(ctx, repo, inRepo, t.Branch, from)
 	}
 	if err == nil {
 		t.Cwd = inRepo
@@ -870,7 +871,7 @@ func addThreadWorktree(ctx context.Context, repo, title, from string, t *db.Thre
 	// A failed git worktree add can leave its branch behind. Use a fresh
 	// name rather than deleting a branch we may not own.
 	t.Branch += "-fallback-" + t.ID[6:12]
-	if err := AddWorktree(ctx, repo, t.Cwd, t.Branch, from); err != nil {
+	if err := gitcli.AddWorktree(ctx, repo, t.Cwd, t.Branch, from); err != nil {
 		return "", err
 	}
 	return note, nil
@@ -886,11 +887,11 @@ func chooseBranch(ctx context.Context, p *db.Project, repo *db.Repo, spec StartS
 	if repo == nil || p.EffectiveRepo(*repo).WorkspaceMode == db.WorkspaceShared {
 		return "", "", ErrNoOwnBranch
 	}
-	if base != "" && !BranchExists(ctx, repo.Path, base) {
+	if base != "" && !gitcli.BranchExists(ctx, repo.Path, base) {
 		return "", "", fmt.Errorf("base %q is not a local branch of %s", base, repo.Path)
 	}
 	if branch != "" {
-		if err := CheckNewBranch(ctx, repo.Path, branch); err != nil {
+		if err := gitcli.CheckNewBranch(ctx, repo.Path, branch); err != nil {
 			return "", "", err
 		}
 	}
@@ -1690,14 +1691,14 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally
 	if err != nil {
 		return
 	}
-	stats := BranchStats{}
+	stats := gitcli.BranchStats{}
 	if t.Branch != "" {
-		stats = Stats(context.Background(), t.Cwd, t.BaseBranch)
+		stats = gitcli.Stats(context.Background(), t.Cwd, t.BaseBranch)
 	}
 	session := m.isFolder(t.ProjectID)
 	head := ""
 	if session {
-		head = HeadBranch(context.Background(), t.Cwd)
+		head = gitcli.HeadBranch(context.Background(), t.Cwd)
 	}
 	report := Report{Kind: ReportFinished, Text: strings.TrimSpace(tally.text)}
 	if !session {

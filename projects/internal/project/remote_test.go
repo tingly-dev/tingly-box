@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 )
 
 func TestParseGitHubRemote(t *testing.T) {
@@ -254,13 +255,13 @@ func TestSSHNeverWaitsForAPerson(t *testing.T) {
 	t.Setenv("GIT_SSH_COMMAND", "")
 	t.Setenv("GIT_SSH", "")
 	repo := newRepo(t)
-	env := NonInteractiveEnv(context.Background(), repo)
+	env := gitcli.NonInteractiveEnv(context.Background(), repo)
 	assert.Contains(t, env, "GIT_TERMINAL_PROMPT=0")
 	assert.Contains(t, env, "GIT_SSH_COMMAND=ssh -o BatchMode=yes -o ConnectTimeout=15")
 
 	// The user's own SSH command is theirs: it is not replaced.
 	run(t, repo, "git", "config", "core.sshCommand", "ssh -i ~/.ssh/work")
-	env = NonInteractiveEnv(context.Background(), repo)
+	env = gitcli.NonInteractiveEnv(context.Background(), repo)
 	for _, kv := range env {
 		assert.NotContains(t, kv, "BatchMode")
 	}

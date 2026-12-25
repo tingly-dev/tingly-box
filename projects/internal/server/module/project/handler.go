@@ -23,6 +23,7 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	rt "github.com/tingly-dev/tingly-box/projects/internal/project"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module/apierr"
 	"github.com/tingly-dev/tingly-box/sandbox"
@@ -705,7 +706,7 @@ func (h *Handler) readRemotes(c *gin.Context) {
 		slots <- struct{}{}
 		go func() {
 			defer func() { <-slots; wg.Done() }()
-			urls[i] = rt.RemoteURL(c.Request.Context(), path)
+			urls[i] = gitcli.RemoteURL(c.Request.Context(), path)
 		}()
 	}
 	wg.Wait()
@@ -885,7 +886,7 @@ func (h *Handler) inspectRepo(c *gin.Context) {
 		c.JSON(http.StatusOK, InspectRepoResponse{Error: err.Error()})
 		return
 	}
-	info, err := rt.InspectRepo(c.Request.Context(), repos[0].Path)
+	info, err := gitcli.InspectRepo(c.Request.Context(), repos[0].Path)
 	if err != nil {
 		c.JSON(http.StatusOK, InspectRepoResponse{Error: err.Error()})
 		return

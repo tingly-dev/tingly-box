@@ -1,4 +1,4 @@
-package project
+package gitcli
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tingly-dev/tingly-box/projects/internal/gittest"
 )
 
 // The status probes run while an agent or the user may be committing in the
@@ -16,7 +17,7 @@ import (
 // and a commit that starts meanwhile fails with "index.lock: File exists", so
 // the probes must leave the index alone.
 func TestStatusProbesDoNotRewriteTheIndex(t *testing.T) {
-	repo := newRepo(t)
+	repo := gittest.NewRepo(t)
 	// Same content, new mtime: the index's stat data is stale, so a plain
 	// `git status` would refresh it and write the index back.
 	later := time.Now().Add(time.Hour)

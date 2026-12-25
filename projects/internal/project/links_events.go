@@ -9,6 +9,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 )
 
 // What a thread's PR changing on GitHub tells the coordinator. See
@@ -170,7 +171,7 @@ func factsOf(t *db.Thread, k db.ThreadLink, running bool) prFacts {
 	}
 	if t.RepoPath != "" && k.Head != "" {
 		ctx := context.Background()
-		if n, err := Run(ctx, t.RepoPath, "rev-list", "--count", "refs/remotes/origin/"+k.Head+"..refs/heads/"+k.Head); err == nil {
+		if n, err := gitcli.Run(ctx, t.RepoPath, "rev-list", "--count", "refs/remotes/origin/"+k.Head+"..refs/heads/"+k.Head); err == nil {
 			_, err = fmt.Sscan(n, &f.Commits)
 			f.CommitsKnown = err == nil
 		}

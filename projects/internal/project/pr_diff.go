@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 )
 
 // A PR's diff is read from this checkout's refs when they hold both of its
@@ -76,15 +77,15 @@ func githubStatus(s string) string {
 
 // remotePRDiff is the summary of a PR from GitHub's list of its files. A file
 // without a patch and without changed lines is binary (or only moved).
-func remotePRDiff(number int, base, head string, files []GitHubFile) Diff {
-	d := Diff{Number: number, Base: base, Head: head, Source: "github"}
-	list := make([]DiffFile, 0, len(files))
+func remotePRDiff(number int, base, head string, files []GitHubFile) gitcli.Diff {
+	d := gitcli.Diff{Number: number, Base: base, Head: head, Source: "github"}
+	list := make([]gitcli.DiffFile, 0, len(files))
 	for _, f := range files {
-		list = append(list, DiffFile{
+		list = append(list, gitcli.DiffFile{
 			Path: f.Path, OldPath: f.OldPath, Status: githubStatus(f.Status),
 			Additions: f.Additions, Deletions: f.Deletions,
 			Binary:    f.Patch == "" && f.Additions+f.Deletions == 0 && f.Status != "renamed" && f.Status != "copied",
-			Generated: GeneratedPath(f.Path),
+			Generated: gitcli.GeneratedPath(f.Path),
 		})
 	}
 	d.SetFiles(list)
@@ -93,16 +94,16 @@ func remotePRDiff(number int, base, head string, files []GitHubFile) Diff {
 
 // remotePRFileDiff is one file's patch from GitHub's list. GitHub sends the
 // hunks only, so the header git would have printed is put back for the viewer.
-func remotePRFileDiff(files []GitHubFile, path string) (FileDiff, error) {
+func remotePRFileDiff(files []GitHubFile, path string) (gitcli.FileDiff, error) {
 	for _, f := range files {
 		if f.Path != path {
 			continue
 		}
-		d := FileDiff{Path: path}
+		d := gitcli.FileDiff{Path: path}
 		switch {
 		case f.Patch == "" && f.Additions+f.Deletions == 0:
 			d.Binary = true
-		case f.Patch == "" || len(f.Patch) > MaxFilePatch:
+		case f.Patch == "" || len(f.Patch) > gitcli.MaxFilePatch:
 			d.TooLarge = true
 		default:
 			old := f.OldPath
@@ -110,11 +111,11 @@ func remotePRFileDiff(files []GitHubFile, path string) (FileDiff, error) {
 				old = f.Path
 			}
 			header := fmt.Sprintf("diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n", old, f.Path, old, f.Path)
-			d.Patch, d.LinesCut = CutLongLines(header + f.Patch + "\n")
+			d.Patch, d.LinesCut = gitcli.CutLongLines(header + f.Patch + "\n")
 		}
 		return d, nil
 	}
-	return FileDiff{}, fmt.Errorf("%s is not one of the PR's files", path)
+	return gitcli.FileDiff{}, fmt.Errorf("%s is not one of the PR's files", path)
 }
 
 // prOf is the PR a thread holds a link to, and only an open one: its diff is
@@ -152,44 +153,44 @@ func (m *Threads) prDiffSource(ctx context.Context, threadID string, number int)
 		return nil, k, nil, err
 	}
 	if t.Cwd != "" {
-		if _, err = LocalPRRange(ctx, t.Cwd, k.Base, k.Head); err == nil {
+		if _, err = gitcli.LocalPRRange(ctx, t.Cwd, k.Base, k.Head); err == nil {
 			return t, k, nil, nil
 		}
 	}
 	if links = m.linksOrNil(); links == nil || !m.remoteDiff {
-		return nil, k, nil, ErrNoLocalRefs
+		return nil, k, nil, gitcli.ErrNoLocalRefs
 	}
 	return t, k, links, nil
 }
 
 // PRDiff returns the changes of one of a thread's open PRs.
-func (m *Threads) PRDiff(ctx context.Context, threadID string, number int) (Diff, error) {
+func (m *Threads) PRDiff(ctx context.Context, threadID string, number int) (gitcli.Diff, error) {
 	t, k, links, err := m.prDiffSource(ctx, threadID, number)
 	if err != nil {
-		return Diff{}, err
+		return gitcli.Diff{}, err
 	}
 	if links == nil {
-		return LocalPRDiff(ctx, t.Cwd, number, k.Base, k.Head)
+		return gitcli.LocalPRDiff(ctx, t.Cwd, number, k.Base, k.Head)
 	}
 	files, err := links.PRFiles(ctx, t, number)
 	if err != nil {
-		return Diff{}, err
+		return gitcli.Diff{}, err
 	}
 	return remotePRDiff(number, k.Base, k.Head, files), nil
 }
 
 // PRDiffFile returns one file of one of a thread's open PRs.
-func (m *Threads) PRDiffFile(ctx context.Context, threadID string, number int, path, oldPath string) (FileDiff, error) {
+func (m *Threads) PRDiffFile(ctx context.Context, threadID string, number int, path, oldPath string) (gitcli.FileDiff, error) {
 	t, k, links, err := m.prDiffSource(ctx, threadID, number)
 	if err != nil {
-		return FileDiff{}, err
+		return gitcli.FileDiff{}, err
 	}
 	if links == nil {
-		return LocalPRFileDiff(ctx, t.Cwd, k.Base, k.Head, path, oldPath)
+		return gitcli.LocalPRFileDiff(ctx, t.Cwd, k.Base, k.Head, path, oldPath)
 	}
 	files, err := links.PRFiles(ctx, t, number)
 	if err != nil {
-		return FileDiff{}, err
+		return gitcli.FileDiff{}, err
 	}
 	return remotePRFileDiff(files, path)
 }
@@ -243,7 +244,7 @@ func fillPR(ctx context.Context, t *db.Thread) (title, body, source string) {
 	var subjects, bodies []string
 	// The base may only be on origin (a checkout that never made it locally).
 	for _, ref := range []string{t.BaseBranch, "origin/" + t.BaseBranch} {
-		out, err := Run(ctx, t.Cwd, "log", "--reverse", "--format=%s%x1f%b%x1e", ref+"..refs/heads/"+t.Branch)
+		out, err := gitcli.Run(ctx, t.Cwd, "log", "--reverse", "--format=%s%x1f%b%x1e", ref+"..refs/heads/"+t.Branch)
 		if err != nil {
 			continue
 		}

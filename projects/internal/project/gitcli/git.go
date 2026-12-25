@@ -1,4 +1,8 @@
-package project
+// Package gitcli runs the git command line for Projects: a thread's worktree
+// and branch, the diff of a branch or a PR checked out locally, and the web
+// page of a repository's remote. Every call goes through Run, which keeps git
+// from taking optional locks or running a repository's fsmonitor command.
+package gitcli
 
 import (
 	"bytes"
