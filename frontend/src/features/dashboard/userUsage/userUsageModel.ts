@@ -1,5 +1,6 @@
 import type { UsageToken as APITokenInfo } from '../usageTokens';
-import type { AggregatedStat, SortField, SortDirection } from '..';
+import type { AggregatedStat } from '../ServiceStatsTable';
+import type { SortField, SortDirection } from '../RosterAxis';
 import { teamApi } from '@/services/teamApi';
 import { toLocalISOString } from '@/utils/datetime';
 import type { TimeRange } from '../useDashboardData';

@@ -10,7 +10,9 @@ import { useProviderEditDialog } from '@/features/provider/useProviderEditDialog
 import { ModelSelectProvider, useModelSelectContext } from './ModelSelectContext';
 import type { Provider } from '@/types/provider';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
-import { ProviderSidebar, ModelsPanel, CustomModelDialog } from '.';
+import { ProviderSidebar } from './ProviderSidebar';
+import { ModelsPanel } from './ModelsPanel';
+import { CustomModelDialog } from './CustomModelDialog';
 
 // The phone lists models in one column: a page is a screenful or two.
 const PHONE_MODELS_PER_PAGE = 30;

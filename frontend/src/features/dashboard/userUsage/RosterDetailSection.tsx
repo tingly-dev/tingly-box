@@ -9,8 +9,10 @@ import {
     Typography,
 } from '@mui/material';
 import { Cloud, Server, Users } from '@/components/icons';
-import { RosterBreakdownTable } from '..';
-import type { AggregatedStat, MetricRow, RosterAxisState, UsageMetricLabels } from '..';
+import { RosterBreakdownTable } from '../RosterAxis';
+import type { AggregatedStat } from '../ServiceStatsTable';
+import type { MetricRow, RosterAxis as RosterAxisState } from '../RosterAxis';
+import type { UsageMetricLabels } from '../usageMetricColumns';
 import RosterDetailHeader from './RosterDetailHeader';
 import { usageTableCardSx } from './RosterTable';
 import type { UserUsageRow, ViewMode } from './userUsageModel';

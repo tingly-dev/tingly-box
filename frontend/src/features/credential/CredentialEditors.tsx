@@ -7,7 +7,7 @@ import { Dialog, DialogContent } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import DialogHeader from '@tingly/ui/components/DialogHeader';
 import WebToolSettingsForm from '@/features/webtool/WebToolSettingsForm';
-import { BotConfigDialog } from '@/features/bots';
+import BotConfigDialog from '@/features/bots/BotConfigDialog';
 import { useNotify } from '@/hooks/useNotify';
 import { remoteHostsApi } from '@/features/remoteHosts/api';
 import type { RemoteHostStatus } from '@/features/remoteHosts/types';

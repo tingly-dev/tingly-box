@@ -1,14 +1,8 @@
-export { ProviderSidebar } from './ProviderSidebar';
-export type { ProviderSidebarProps } from './ProviderSidebar';
-
-export { ModelsPanel } from './ModelsPanel';
-export type { ModelsPanelProps } from './ModelsPanel';
-
-export { CustomModelDialog } from './CustomModelDialog';
-export type { CustomModelDialogProps } from './CustomModelDialog';
-
-export { RecentModelsSection } from './RecentModelsSection';
-export type { RecentModelsSectionProps } from './RecentModelsSection';
-
-export { NewModelsSection } from './NewModelsSection';
-export type { NewModelsSectionProps } from './NewModelsSection';
+// Public modules of the model-select domain (.design/frontend-refactor.md §5): the files other domains
+// and shared code may import, directly by path (`@/features/model-select/<module>`). Everything else in
+// this folder is internal; scripts/check-feature-boundaries.mjs enforces it. This file is a list,
+// not a barrel: nothing imports it.
+export const publicModules = [
+    'ModelPickerDialog',
+    'ModelSelectDialog',
+] as const;

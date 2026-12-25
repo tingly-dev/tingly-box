@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { computeUsageSummary } from '../RosterAxis';
 import { orderTeams } from '@/utils/team';
-import type { AggregatedStat } from '..';
+import type { AggregatedStat } from '../ServiceStatsTable';
 import { teamApi } from '@/services/teamApi';
 import { loadUsageTokens } from '../usageTokens';
 import { useLocalTeams } from '@/contexts/TeamContext';

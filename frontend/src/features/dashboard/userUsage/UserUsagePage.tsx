@@ -16,18 +16,13 @@ import {
 import { ArrowForward, Refresh } from '@/components/icons';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { visuallyHidden } from '../visuallyHidden';
-import {
-    formatNumber,
-    StatCard,
-    getCacheHitRateColor,
-    formatCacheBreakdown,
-    hasCacheWrites,
-    getErrorRateColor,
-    getUsageMetricColumns,
-    computeUsageSummary,
-    useRosterAxis,
-} from '..';
-import type { AggregatedStat, SortField, UsageMetricLabels } from '..';
+import { formatNumber, getCacheHitRateColor, formatCacheBreakdown, hasCacheWrites, getErrorRateColor } from '../chartStyles';
+import StatCard from '../StatCard';
+import { getUsageMetricColumns } from '../usageMetricColumns';
+import { computeUsageSummary, useRosterAxis } from '../RosterAxis';
+import type { AggregatedStat } from '../ServiceStatsTable';
+import type { SortField } from '../RosterAxis';
+import type { UsageMetricLabels } from '../usageMetricColumns';
 import RosterTable from './RosterTable';
 import RosterDetailSection from './RosterDetailSection';
 import { useUserUsageData } from './useUserUsageData';

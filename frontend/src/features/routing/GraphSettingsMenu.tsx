@@ -13,7 +13,7 @@ import {
 import { Box, IconButton, Menu, MenuItem, Tooltip, Divider } from '@mui/material';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ProbeMenu } from '@/features/probe';
+import { ProbeMenu } from '@/features/probe/ProbeMenu';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 
 export interface GraphSettingsMenuProps {

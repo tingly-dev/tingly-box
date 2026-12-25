@@ -14,7 +14,7 @@ import { RuleCardDeleteDialog, RuleFlagEditDialog } from './rule-card/dialogs';
 import UnifiedRoutingGraph from './UnifiedRoutingGraph';
 import SmartRuleCatalogDialog from './rule-card/SmartRuleCatalogDialog';
 import GraphSettingsMenu from './GraphSettingsMenu';
-import { QuickProbeButton } from '@/features/probe';
+import { QuickProbeButton } from '@/features/probe/QuickProbeButton';
 import { Box } from '@mui/material';
 import RulePluginsPopover from './rule-card/RulePluginsPopover';
 import FlagCatalogDialog from './rule-card/FlagCatalogDialog';

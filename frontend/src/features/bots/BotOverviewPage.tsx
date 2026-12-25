@@ -1,5 +1,7 @@
 import { useEntityLabels } from './entity/useEntityLabels';
-import { BotCardList, BotConfigDialog, PlatformPicker } from '.';
+import BotCardList from './BotCardList';
+import BotConfigDialog from './BotConfigDialog';
+import PlatformPicker from './PlatformPicker';
 import BotChatSection from './BotChatSection';
 import RemoteChipMenu from './RemoteChipMenu';
 import EmptyState from '@tingly/ui/components/EmptyState';

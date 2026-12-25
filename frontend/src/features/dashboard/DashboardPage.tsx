@@ -1,21 +1,16 @@
 import { useState } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Box, Grid, Skeleton, Tab, Tabs } from '@mui/material';
-import {
-    StatCard,
-    DailyTokenHistoryChart,
-    HourlyTokenHistoryChart,
-    ServiceStatsTable,
-    RequestsView,
-    PerformanceSummary,
-    DashboardHeatmapSection,
-    DashboardFilterBar,
-    formatNumber,
-    getCacheHitRateColor,
-    formatCacheBreakdown,
-    getErrorRateColor,
-    computeUsageSummary,
-} from '.';
+import StatCard from './StatCard';
+import { DailyTokenHistoryChart } from './TokenHistoryChart/DailyChart';
+import { HourlyTokenHistoryChart } from './TokenHistoryChart/HourlyChart';
+import ServiceStatsTable from './ServiceStatsTable';
+import RequestsView from './RequestsView';
+import PerformanceSummary from './PerformanceSummary';
+import DashboardHeatmapSection from './DashboardHeatmapSection';
+import DashboardFilterBar from './DashboardFilterBar';
+import { formatNumber, getCacheHitRateColor, formatCacheBreakdown, getErrorRateColor } from './chartStyles';
+import { computeUsageSummary } from './RosterAxis';
 import { visuallyHidden } from './visuallyHidden';
 import { useTranslation } from 'react-i18next';
 import { useDashboardData, TIME_RANGE_CONFIG } from './useDashboardData';
