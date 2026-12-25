@@ -16,6 +16,8 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 	"github.com/tingly-dev/puresqlite/autodriver"
+
+	tbdb "github.com/tingly-dev/tingly-box/internal/db"
 )
 
 const (
@@ -310,10 +312,22 @@ func rewriteProviderFields(payload any, sourceProvider string, targetProvider st
 	}
 }
 
-func (i *Importer) updateSQLiteThreads(dbPath string, sourceProvider string, targetProvider string, dryRun bool, createBackup bool) (int64, string, error) {
-	db, err := sql.Open(autodriver.Name, dbPath+"?_busy_timeout=5000&_journal_mode=WAL")
+// openCodexSQLite opens Codex's state database, which Codex itself may be
+// writing at the same time. The DSN comes from db.ExternalSQLiteDSN so the
+// lock behaviour (busy timeout, writer-first transactions) matches every
+// other SQLite file tingly opens.
+func openCodexSQLite(dbPath string) (*sql.DB, error) {
+	conn, err := sql.Open(autodriver.Name, tbdb.ExternalSQLiteDSN(dbPath))
 	if err != nil {
-		return 0, "", fmt.Errorf("open sqlite %s: %w", dbPath, err)
+		return nil, fmt.Errorf("open sqlite %s: %w", dbPath, err)
+	}
+	return conn, nil
+}
+
+func (i *Importer) updateSQLiteThreads(dbPath string, sourceProvider string, targetProvider string, dryRun bool, createBackup bool) (int64, string, error) {
+	db, err := openCodexSQLite(dbPath)
+	if err != nil {
+		return 0, "", err
 	}
 	defer db.Close()
 
