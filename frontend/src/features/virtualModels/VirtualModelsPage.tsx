@@ -1,6 +1,6 @@
 import { PageLayout } from '@tingly/ui/components/PageLayout';
 import UnifiedCard from '@/components/UnifiedCard';
-import VirtualModelsTable from '@/pages/virtualModels/VirtualModelsTable';
+import VirtualModelsTable from './VirtualModelsTable';
 import EmptyState from '@tingly/ui/components/EmptyState';
 import { Typography } from '@mui/material';
 import { useCallback, useMemo } from 'react';

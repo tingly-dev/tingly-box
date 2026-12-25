@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import { api } from '@/services/api';
-import VirtualModelsPage from '@/pages/virtualModels/VirtualModelsPage';
+import VirtualModelsPage from './VirtualModelsPage';
 
 vi.mock('@/services/api', () => ({ api: { getProviders: vi.fn(), toggleProvider: vi.fn(), getProvider: vi.fn(), deleteProvider: vi.fn() } }));
 
