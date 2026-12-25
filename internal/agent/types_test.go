@@ -2,6 +2,8 @@ package agent
 
 import (
 	"testing"
+
+	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 )
 
 // Tests for ParseAgentType function
@@ -10,31 +12,31 @@ func TestParseAgentType(t *testing.T) {
 	tests := []struct {
 		name        string
 		input       string
-		expected    AgentType
+		expected    aiagent.AgentType
 		expectError bool
 	}{
 		// Valid Claude Code aliases
-		{"cc alias", "cc", AgentTypeClaudeCode, false},
-		{"claude alias", "claude", AgentTypeClaudeCode, false},
-		{"claude-code full", "claude-code", AgentTypeClaudeCode, false},
-		{"claudecode combined", "claudecode", AgentTypeClaudeCode, false},
-		{"CC uppercase", "CC", AgentTypeClaudeCode, false},
-		{"Claude-Code mixed case", "Claude-Code", AgentTypeClaudeCode, false},
+		{"cc alias", "cc", aiagent.AgentTypeClaudeCode, false},
+		{"claude alias", "claude", aiagent.AgentTypeClaudeCode, false},
+		{"claude-code full", "claude-code", aiagent.AgentTypeClaudeCode, false},
+		{"claudecode combined", "claudecode", aiagent.AgentTypeClaudeCode, false},
+		{"CC uppercase", "CC", aiagent.AgentTypeClaudeCode, false},
+		{"Claude-Code mixed case", "Claude-Code", aiagent.AgentTypeClaudeCode, false},
 
 		// Valid OpenCode aliases
-		{"oc alias", "oc", AgentTypeOpenCode, false},
-		{"opencode full", "opencode", AgentTypeOpenCode, false},
-		{"open-code with dash", "open-code", AgentTypeOpenCode, false},
-		{"OC uppercase", "OC", AgentTypeOpenCode, false},
+		{"oc alias", "oc", aiagent.AgentTypeOpenCode, false},
+		{"opencode full", "opencode", aiagent.AgentTypeOpenCode, false},
+		{"open-code with dash", "open-code", aiagent.AgentTypeOpenCode, false},
+		{"OC uppercase", "OC", aiagent.AgentTypeOpenCode, false},
 
 		// Codex: no shorthand, unlike cc/oc
 		{"cx is not a valid alias", "cx", "", true},
-		{"codex full", "codex", AgentTypeCodex, false},
-		{"CODEX uppercase", "CODEX", AgentTypeCodex, false},
+		{"codex full", "codex", aiagent.AgentTypeCodex, false},
+		{"CODEX uppercase", "CODEX", aiagent.AgentTypeCodex, false},
 
 		// Whitespace handling
-		{"cc with leading space", "  cc", AgentTypeClaudeCode, false},
-		{"cc with trailing space", "cc  ", AgentTypeClaudeCode, false},
+		{"cc with leading space", "  cc", aiagent.AgentTypeClaudeCode, false},
+		{"cc with trailing space", "cc  ", aiagent.AgentTypeClaudeCode, false},
 
 		// Invalid inputs
 		{"empty string", "", "", true},
@@ -43,7 +45,7 @@ func TestParseAgentType(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := ParseAgentType(tt.input)
+			result, err := aiagent.ParseAgentType(tt.input)
 
 			if tt.expectError {
 				if err == nil {
@@ -67,12 +69,12 @@ func TestParseAgentType(t *testing.T) {
 func TestAgentTypeIsValid(t *testing.T) {
 	tests := []struct {
 		name      string
-		agentType AgentType
+		agentType aiagent.AgentType
 		valid     bool
 	}{
-		{"ClaudeCode valid", AgentTypeClaudeCode, true},
-		{"OpenCode valid", AgentTypeOpenCode, true},
-		{"Codex valid", AgentTypeCodex, true},
+		{"ClaudeCode valid", aiagent.AgentTypeClaudeCode, true},
+		{"OpenCode valid", aiagent.AgentTypeOpenCode, true},
+		{"Codex valid", aiagent.AgentTypeCodex, true},
 		{"empty invalid", "", false},
 		{"random string invalid", "random", false},
 	}
@@ -88,16 +90,16 @@ func TestAgentTypeIsValid(t *testing.T) {
 }
 
 func TestListAgentInfo(t *testing.T) {
-	info := ListAgentInfo()
+	info := aiagent.ListAgentInfo()
 
 	if len(info) != 4 {
 		t.Errorf("ListAgentInfo() returned %d items, want 4", len(info))
 	}
 
 	// Check Claude Code info
-	var ccInfo *AgentInfo
+	var ccInfo *aiagent.AgentInfo
 	for _, i := range info {
-		if i.Type == AgentTypeClaudeCode {
+		if i.Type == aiagent.AgentTypeClaudeCode {
 			ccInfo = &i
 			break
 		}
@@ -113,9 +115,9 @@ func TestListAgentInfo(t *testing.T) {
 	}
 
 	// Check Codex info
-	var cxInfo *AgentInfo
+	var cxInfo *aiagent.AgentInfo
 	for _, i := range info {
-		if i.Type == AgentTypeCodex {
+		if i.Type == aiagent.AgentTypeCodex {
 			cxInfo = &i
 			break
 		}

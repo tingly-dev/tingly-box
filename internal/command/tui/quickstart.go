@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tingly-dev/tingly-box/internal/agent"
+	"github.com/tingly-dev/tingly-box/ai/agent"
 	"github.com/tingly-dev/tingly-box/internal/catalog"
 	"github.com/tingly-dev/tingly-box/internal/command/readiness"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"

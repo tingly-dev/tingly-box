@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
@@ -360,18 +361,18 @@ func (h *Handler) ApplyOpenCodeConfigFromState(c *gin.Context) {
 // RestoreClaudeConfig rolls back Claude Code config files to their most
 // recent backup. Mirrors the CLI 'agent restore claude-code' flow.
 func (h *Handler) RestoreClaudeConfig(c *gin.Context) {
-	h.restoreAgent(c, agent.AgentTypeClaudeCode)
+	h.restoreAgent(c, aiagent.AgentTypeClaudeCode)
 }
 
 // RestoreOpenCodeConfig rolls back OpenCode config files to their most
 // recent backup. Mirrors the CLI 'agent restore opencode' flow.
 func (h *Handler) RestoreOpenCodeConfig(c *gin.Context) {
-	h.restoreAgent(c, agent.AgentTypeOpenCode)
+	h.restoreAgent(c, aiagent.AgentTypeOpenCode)
 }
 
 // restoreAgent runs the shared restore flow for the given agent type and
 // writes the appropriate JSON response.
-func (h *Handler) restoreAgent(c *gin.Context, agentType agent.AgentType) {
+func (h *Handler) restoreAgent(c *gin.Context, agentType aiagent.AgentType) {
 	if h.config == nil {
 		c.JSON(http.StatusInternalServerError, RestoreConfigResponse{
 			Success: false,
@@ -382,7 +383,7 @@ func (h *Handler) restoreAgent(c *gin.Context, agentType agent.AgentType) {
 
 	apply := agent.NewAgentApply(h.config, h.config.LocalBaseURL())
 
-	result, err := apply.RestoreAgent(&agent.RestoreAgentRequest{
+	result, err := apply.RestoreAgent(&aiagent.RestoreAgentRequest{
 		AgentType: agentType,
 		Yes:       true,
 	})
@@ -409,7 +410,7 @@ func (h *Handler) restoreAgent(c *gin.Context, agentType agent.AgentType) {
 		c.JSON(http.StatusOK, resp)
 		return
 	}
-	if agentType == agent.AgentTypeClaudeCode {
+	if agentType == aiagent.AgentTypeClaudeCode {
 		// Restoring the main settings also changes what agent sessions launch
 		// with; let a running one follow it.
 		h.agentConfigChanged()
@@ -698,5 +699,5 @@ func (h *Handler) GetCodexConfigPreview(c *gin.Context) {
 
 // RestoreCodexConfig rolls back Codex config files to their most recent backup.
 func (h *Handler) RestoreCodexConfig(c *gin.Context) {
-	h.restoreAgent(c, agent.AgentTypeCodex)
+	h.restoreAgent(c, aiagent.AgentTypeCodex)
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -34,7 +35,7 @@ func TestApplyAgentClaudeCode_KeepsUserEnvAndFollows1M(t *testing.T) {
 	updated.Flags.Context1M = true
 	require.NoError(t, cfg.UpdateRule(updated.UUID, updated))
 
-	_, err = NewAgentApply(cfg, cfg.LocalBaseURL()).ApplyAgent(&ApplyAgentRequest{AgentType: AgentTypeClaudeCode})
+	_, err = NewAgentApply(cfg, cfg.LocalBaseURL()).ApplyAgent(&aiagent.ApplyAgentRequest{AgentType: aiagent.AgentTypeClaudeCode})
 	require.NoError(t, err)
 
 	raw, err := os.ReadFile(settingsPath)
@@ -67,7 +68,7 @@ func TestApplyAgentClaudeCode_KeepsTunedValuesAndWritesConnection(t *testing.T) 
 	t.Cleanup(func() { _ = cfg.CloseStores() })
 	require.NoError(t, cfg.SetServerPort(23580))
 
-	_, err = NewAgentApply(cfg, cfg.LocalBaseURL()).ApplyAgent(&ApplyAgentRequest{AgentType: AgentTypeClaudeCode})
+	_, err = NewAgentApply(cfg, cfg.LocalBaseURL()).ApplyAgent(&aiagent.ApplyAgentRequest{AgentType: aiagent.AgentTypeClaudeCode})
 	require.NoError(t, err)
 
 	raw, err := os.ReadFile(settingsPath)

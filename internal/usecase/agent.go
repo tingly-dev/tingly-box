@@ -3,6 +3,7 @@ package usecase
 import (
 	"fmt"
 
+	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -33,7 +34,7 @@ func NewAgentUseCase(cfg *serverconfig.Config, baseURL string) *AgentUseCase {
 // ErrUnsupportedAgentType means RoutingKey was asked about an agent type
 // with no registered routing key.
 type ErrUnsupportedAgentType struct {
-	AgentType agent.AgentType
+	AgentType aiagent.AgentType
 }
 
 func (e ErrUnsupportedAgentType) Error() string {
@@ -53,15 +54,15 @@ func (e ErrUnsupportedAgentType) Error() string {
 // since a silent fallback produces a routing key that matches no real rule
 // and fails confusingly downstream instead of failing here with a clear
 // cause.
-func (uc *AgentUseCase) RoutingKey(agentType agent.AgentType) (requestModel string, scenario typ.RuleScenario, err error) {
+func (uc *AgentUseCase) RoutingKey(agentType aiagent.AgentType) (requestModel string, scenario typ.RuleScenario, err error) {
 	switch agentType {
-	case agent.AgentTypeClaudeCode:
+	case aiagent.AgentTypeClaudeCode:
 		return "cc", typ.ScenarioClaudeCode, nil
-	case agent.AgentTypeOpenCode:
+	case aiagent.AgentTypeOpenCode:
 		return "tingly-opencode", typ.ScenarioOpenCode, nil
-	case agent.AgentTypeCodex:
+	case aiagent.AgentTypeCodex:
 		return "tingly-codex", typ.ScenarioCodex, nil
-	case agent.AgentTypeDsh:
+	case aiagent.AgentTypeDsh:
 		return "tingly-dsh", typ.ScenarioDsh, nil
 	default:
 		return "", "", ErrUnsupportedAgentType{AgentType: agentType}
@@ -69,7 +70,7 @@ func (uc *AgentUseCase) RoutingKey(agentType agent.AgentType) (requestModel stri
 }
 
 // RoutingRule returns the rule an agent type routes through now, or nil.
-func (uc *AgentUseCase) RoutingRule(agentType agent.AgentType) (*typ.Rule, error) {
+func (uc *AgentUseCase) RoutingRule(agentType aiagent.AgentType) (*typ.Rule, error) {
 	requestModel, scenario, err := uc.RoutingKey(agentType)
 	if err != nil {
 		return nil, err
@@ -79,8 +80,8 @@ func (uc *AgentUseCase) RoutingRule(agentType agent.AgentType) (*typ.Rule, error
 
 // routingRule finds the Claude Code rule by its built-in UUID, so a renamed
 // rule is still the one; the others by their routing key.
-func (uc *AgentUseCase) routingRule(agentType agent.AgentType, requestModel string, scenario typ.RuleScenario) *typ.Rule {
-	if agentType == agent.AgentTypeClaudeCode {
+func (uc *AgentUseCase) routingRule(agentType aiagent.AgentType, requestModel string, scenario typ.RuleScenario) *typ.Rule {
+	if agentType == aiagent.AgentTypeClaudeCode {
 		if uuid := uc.cfg.ClaudeCodeRuleUUID(scenario, "cc"); uuid != "" {
 			return uc.cfg.GetRuleByUUID(uuid)
 		}
@@ -90,7 +91,7 @@ func (uc *AgentUseCase) routingRule(agentType agent.AgentType, requestModel stri
 
 // ResolveRoutingRequest identifies the agent type to resolve routing for.
 type ResolveRoutingRequest struct {
-	AgentType agent.AgentType `json:"agent_type"`
+	AgentType aiagent.AgentType `json:"agent_type"`
 }
 
 // ResolveRoutingResult reports what routing rule (if any) already exists
@@ -156,7 +157,7 @@ func (uc *AgentUseCase) ResolveRouting(req ResolveRoutingRequest) (ResolveRoutin
 
 // ShowRequest identifies the agent type to show.
 type ShowRequest struct {
-	AgentType agent.AgentType `json:"agent_type"`
+	AgentType aiagent.AgentType `json:"agent_type"`
 }
 
 // ShowResult is the assembled data for the Show operation — replaces the
@@ -164,13 +165,13 @@ type ShowRequest struct {
 // internal/command/agent_command.go. Rendering (fmt.Printf calls) stays in
 // the caller.
 type ShowResult struct {
-	Info    agent.AgentInfo      `json:"info"`
+	Info    aiagent.AgentInfo    `json:"info"`
 	Routing ResolveRoutingResult `json:"routing"`
 }
 
 // Show assembles agent info plus its current routing rule status.
 func (uc *AgentUseCase) Show(req ShowRequest) (ShowResult, error) {
-	info, ok := agent.GetAgentInfo(req.AgentType)
+	info, ok := aiagent.GetAgentInfo(req.AgentType)
 	if !ok {
 		return ShowResult{}, ErrUnsupportedAgentType{AgentType: req.AgentType}
 	}
@@ -186,13 +187,13 @@ func (uc *AgentUseCase) Show(req ShowRequest) (ShowResult, error) {
 // Apply configures an agent (writes its config files, optionally syncing a
 // routing rule). Thin wrapper over agent.AgentApply.ApplyAgent, which
 // already has no I/O of its own.
-func (uc *AgentUseCase) Apply(req *agent.ApplyAgentRequest) (*agent.ApplyAgentResult, error) {
+func (uc *AgentUseCase) Apply(req *aiagent.ApplyAgentRequest) (*aiagent.ApplyAgentResult, error) {
 	return agent.NewAgentApply(uc.cfg, uc.baseURL).ApplyAgent(req)
 }
 
 // Restore restores an agent's config files from their most recent backup.
 // Thin wrapper over agent.AgentApply.RestoreAgent, which already has no I/O
 // of its own.
-func (uc *AgentUseCase) Restore(req *agent.RestoreAgentRequest) (*agent.RestoreAgentResult, error) {
+func (uc *AgentUseCase) Restore(req *aiagent.RestoreAgentRequest) (*aiagent.RestoreAgentResult, error) {
 	return agent.NewAgentApply(uc.cfg, uc.baseURL).RestoreAgent(req)
 }

@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -27,7 +28,7 @@ func TestApplyAgentCodex_ReadsBackAsApplied(t *testing.T) {
 		oneM,
 	}
 
-	_, err = NewAgentApply(cfg, cfg.LocalBaseURL()).ApplyAgent(&ApplyAgentRequest{AgentType: AgentTypeCodex, Yes: true})
+	_, err = NewAgentApply(cfg, cfg.LocalBaseURL()).ApplyAgent(&aiagent.ApplyAgentRequest{AgentType: aiagent.AgentTypeCodex, Yes: true})
 	require.NoError(t, err)
 
 	applied, err := ReadCodexAppliedState()
