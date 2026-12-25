@@ -2,9 +2,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Alert, Box, Button, Container, Paper, TextField, Typography } from '@mui/material';
 import { useLocation, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useAuth } from '../contexts/AuthContext';
-import { loginDestination, saveLoginReturn } from '../routes/returnLocation';
-import { getControlApiClient } from '../services/openapi';
+import { useAuth } from '@/contexts/AuthContext';
+import { loginDestination, saveLoginReturn } from '@/routes/returnLocation';
+import { getControlApiClient } from '@/services/openapi';
 
 const Login: React.FC = () => {
     const { t } = useTranslation();

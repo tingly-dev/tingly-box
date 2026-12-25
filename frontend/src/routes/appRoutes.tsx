@@ -11,7 +11,7 @@ import Layout from '@/layout/Layout';
 // Login is the only pre-auth screen — it's reachable before ProtectedRoute
 // can even evaluate, so it stays eager. Everything else, HelpPage included,
 // is a normal post-auth route and is lazy-loaded below.
-import Login from '@/pages/Login';
+import Login from '@/features/auth/Login';
 import { createNavigationMemory } from './navigationMemory';
 import { dashboardPage, projectsPages, projectsShell } from './routeChunks';
 
