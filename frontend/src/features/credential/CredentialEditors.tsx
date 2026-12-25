@@ -12,8 +12,8 @@ import { useNotify } from '@/hooks/useNotify';
 import { remoteHostsApi } from '@/features/remoteHosts/api';
 import type { RemoteHostStatus } from '@/features/remoteHosts/types';
 import RemoteHostDialog from '@/features/remoteHosts/RemoteHostDialog';
-import MCPSourceDrawer from '@/pages/mcp/MCPSourceDrawer';
-import { useMCPWorkspace } from '@/pages/mcp/useMCPWorkspace';
+import MCPSourceDrawer from '@/features/mcp/MCPSourceDrawer';
+import { useMCPWorkspace } from '@/features/mcp/useMCPWorkspace';
 import { useBotList } from '@/features/bots/useBotList';
 
 export type EditTarget =

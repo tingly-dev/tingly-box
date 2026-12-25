@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { defaultMCPSourceFormValue, formValueToSource } from '../../features/mcp/types';
-import { applyParsedMCPServer, MCPPasteError, parseMCPPaste, splitShellWords } from '../../features/mcp/pasteImport';
+import { defaultMCPSourceFormValue, formValueToSource } from './types';
+import { applyParsedMCPServer, MCPPasteError, parseMCPPaste, splitShellWords } from './pasteImport';
 
 const errorCode = (input: string) => {
     try {

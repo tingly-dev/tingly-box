@@ -89,8 +89,8 @@ const ProjectsList = projectsRoute(projectsPages.list, {});
 const ProjectsFolder = projectsRoute(projectsPages.folder, {});
 const ProjectsProject = projectsRoute(projectsPages.project, {});
 const RemoteHostPage = lazy(() => import('@/features/remoteHosts/RemoteHostPage'));
-const MCPToolsPage = lazy(() => import('@/pages/mcp/MCPToolsPage'));
-const MCPProfilesPage = lazy(() => import('@/pages/mcp/MCPProfilesPage'));
+const MCPToolsPage = lazy(() => import('@/features/mcp/MCPToolsPage'));
+const MCPProfilesPage = lazy(() => import('@/features/mcp/MCPProfilesPage'));
 const HubPage = lazy(() => import('@/pages/HubPage'));
 const MorePage = lazy(() => import('@/shell/MorePage'));
 

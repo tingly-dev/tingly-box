@@ -27,7 +27,7 @@ import {
     toolsPolicyPatch,
     type MCPToolPatch,
 } from './toolPresentation';
-import type { MCPCatalogTool, MCPProfileRoute, MCPRouteSource, MCPSourceConfig } from '../../features/mcp/types';
+import type { MCPCatalogTool, MCPProfileRoute, MCPRouteSource, MCPSourceConfig } from './types';
 
 // Quiet uppercase heading for the card's two zones (configuration vs enablement).
 const zoneHeadingSx = {

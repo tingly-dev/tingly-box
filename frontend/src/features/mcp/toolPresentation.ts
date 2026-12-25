@@ -4,7 +4,7 @@ import {
     type MCPCatalogTool,
     type MCPProfileRoute,
     type MCPSourceConfig,
-} from '../../features/mcp/types';
+} from './types';
 
 export type MCPToolPatch = { enabled?: boolean };
 

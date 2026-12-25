@@ -3,14 +3,14 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Box, Button, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { ContentPaste } from '@/components/icons';
 import { fontMono } from '@tingly/ui/theme/fonts';
-import type { MCPSourceFormValue } from '../../features/mcp/types';
+import type { MCPSourceFormValue } from './types';
 import {
     applyParsedMCPServer,
     MCPPasteError,
     parseMCPPaste,
     type MCPPasteResult,
     type ParsedMCPServer,
-} from '../../features/mcp/pasteImport';
+} from './pasteImport';
 
 const PLACEHOLDER = [
     'npx -y @modelcontextprotocol/server-filesystem ~/Documents',

@@ -10,7 +10,7 @@ import {
     setProfileToolOn,
     setProfileToolsOn,
 } from './profileState';
-import type { MCPCatalogTool, MCPProfile, MCPRoutingSnapshot } from '../../features/mcp/types';
+import type { MCPCatalogTool, MCPProfile, MCPRoutingSnapshot } from './types';
 
 const tool = (name: string, enabled = true, client = true) =>
     ({

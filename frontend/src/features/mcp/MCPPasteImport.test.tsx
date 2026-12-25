@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import i18n from '@/i18n';
 import MCPPasteImport from './MCPPasteImport';
-import { defaultMCPSourceFormValue, type MCPSourceFormValue } from '../../features/mcp/types';
+import { defaultMCPSourceFormValue, type MCPSourceFormValue } from './types';
 
 beforeAll(async () => {
     await i18n.changeLanguage('en');

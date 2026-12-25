@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import MCPSourceWorkspace from './MCPSourceWorkspace';
-import type { MCPRouteSource, MCPSourceConfig } from '../../features/mcp/types';
+import type { MCPRouteSource, MCPSourceConfig } from './types';
 
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (_: string, o: { defaultValue: string }) => o.defaultValue }),

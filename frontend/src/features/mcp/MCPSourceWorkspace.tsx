@@ -15,7 +15,7 @@ import MCPSourceEditor from './MCPSourceEditor';
 import MCPPasteImport from './MCPPasteImport';
 import { connectionPatch } from './workspaceState';
 import { isBuiltinSource, isServerToolSource } from './toolPresentation';
-import { sourceToFormValue, type MCPRouteSource, type MCPSourceConfig } from '../../features/mcp/types';
+import { sourceToFormValue, type MCPRouteSource, type MCPSourceConfig } from './types';
 
 // Configuration only: how this server is set up. Whether it runs — the connection
 // gate and the per-tool switches — lives on the server's card (MCP Tools / Server

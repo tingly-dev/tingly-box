@@ -4,7 +4,7 @@ import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, 
 import { api } from '@/services/api';
 import type { components } from '@/client';
 import MCPToolParameters from './MCPToolParameters';
-import type { MCPCatalogTool } from '../../features/mcp/types';
+import type { MCPCatalogTool } from './types';
 
 export default function MCPToolTestDialog({
     tool,

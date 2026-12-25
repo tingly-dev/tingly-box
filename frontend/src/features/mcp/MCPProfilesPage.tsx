@@ -48,8 +48,8 @@ import {
     setProfileToolsOn,
 } from './profileState';
 import { nextMCPId } from './workspaceState';
-import { publishMCPProfiles } from '../../features/mcp/profileStore';
-import { MCP_DEFAULT_PROFILE_ID, type MCPProfile } from '../../features/mcp/types';
+import { publishMCPProfiles } from './profileStore';
+import { MCP_DEFAULT_PROFILE_ID, type MCPProfile } from './types';
 
 // Keyed by profile so each one remembers its own folded state.
 function ProfileAccess({ profile, url }: { profile: MCPProfile; url: string }) {
