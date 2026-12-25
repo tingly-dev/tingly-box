@@ -41,6 +41,17 @@ type Option func(*openOptions)
 // migrated project's main thread gets the project directory as its cwd.
 func WithProjectsDir(dir string) Option { return func(o *openOptions) { o.projectsDir = dir } }
 
+// sqliteOptions are the connection settings for Projects' database file. They
+// are the same set Tingly Box uses for its own files (internal/db.SQLiteDSN in
+// the root module, which this module cannot import); store_open_test.go pins
+// them, and .design/sqlite-open.md in the repository root records the choice.
+//
+// _txlock=immediate: a transaction that reads and then writes cannot be
+// upgraded after another writer committed, and SQLite fails it at once
+// ("database is locked") without consulting the busy timeout. Beginning as a
+// writer makes it wait instead (busy_test.go).
+const sqliteOptions = "_busy_timeout=5000&_journal_mode=WAL&_foreign_keys=1&_txlock=immediate"
+
 // Open opens (creating if needed) the SQLite database at path and migrates
 // the schema and data to the current model. Pass ":memory:" for an in-memory
 // database in tests. A migration that cannot be verified is rolled back and
@@ -56,11 +67,7 @@ func Open(path string, opts ...Option) (*Store, error) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return nil, fmt.Errorf("create data dir: %w", err)
 		}
-		// _txlock=immediate: a transaction that reads and then writes cannot
-		// be upgraded after another writer committed, and SQLite fails it at
-		// once ("database is locked") without consulting the busy timeout.
-		// Beginning as a writer makes it wait instead (busy_test.go).
-		path += "?_foreign_keys=on&_busy_timeout=5000&_journal_mode=WAL&_txlock=immediate"
+		path += "?" + sqliteOptions
 	}
 	g, err := gorm.Open(sqlite.Open(path), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	if err != nil {

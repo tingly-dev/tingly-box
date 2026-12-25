@@ -3,6 +3,8 @@
 Design notes for `internal/db`'s stores — SQLite via gorm, one shared
 `*gorm.DB` owned by `StoreManager`. Performance is the first topic below;
 other sections (schema, migrations, ...) can be added here as they come up.
+How the file is opened (DSN options, which module owns which opener) is in
+[sqlite-open.md](./sqlite-open.md).
 
 ## Who owns a database
 
