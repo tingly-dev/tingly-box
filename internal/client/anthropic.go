@@ -169,6 +169,10 @@ func newAnthropicClientWithTransport(provider *typ.Provider, baseURL string, tra
 		}
 	}
 
+	if isTrustedRouter(baseURL) {
+		options = append(options, anthropicOption.WithHeader("X-Title", appTitle))
+	}
+
 	// context-1m is NOT injected here: it's a request-body/header concern
 	// applied per-call in the Beta/Messages methods (withContext1MBeta /
 	// context1MHeaderOpts) from the resolved rule flags (typ.GetRuleFlags), so
