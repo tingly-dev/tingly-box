@@ -45,6 +45,8 @@ describe('infer mocks', () => {
     it.each([
         ['/catalog', '/api/v1/infer/catalog'],
         ['/jobs', '/api/v1/infer/jobs'],
+        ['/locate?model=Qwen/Qwen3-1.7B-GGUF', '/api/v1/infer/locate'],
+        ['/locate?model=nope', '/api/v1/infer/locate'],
     ])('GET %s sends only declared fields', async (p, route) => {
         expect(undeclared(await get(p), responseSchema(route, 'get', '200'))).toEqual([]);
     });
@@ -60,6 +62,7 @@ describe('infer mocks', () => {
             catalog: async () => (await call<{ models: [] }>('/catalog')).models,
             install: (name) => call(`/models/${name}/install`, { method: 'POST' }),
             jobs: async () => (await call<{ jobs: InferJob[] }>('/jobs')).jobs,
+            locate: (model) => call(`/locate?model=${encodeURIComponent(model)}`),
             job: (id) => call(`/jobs/${id}`),
             pause: (id) => call(`/jobs/${id}`, { method: 'DELETE' }),
             events: (id, after, signal) => fetch(`${origin}/api/v1/infer/jobs/${id}/events${after ? `?after=${after}` : ''}`, { signal }),

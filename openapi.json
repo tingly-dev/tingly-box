@@ -4191,6 +4191,48 @@
         }
       }
     },
+    "/api/v1/infer/locate": {
+      "get": {
+        "tags": [
+          "infer"
+        ],
+        "summary": "Whether a custom model name is on this machine and which file it loads; no network",
+        "description": "Whether a custom model name is on this machine and which file it loads; no network",
+        "operationId": "apiV1InferLocateGet",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "query",
+            "description": "model name: catalog name, absolute .gguf path, name under the models folder, or org/repo[:file or quant]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "engine",
+            "in": "query",
+            "description": "llama (default) or mlx",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocateResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/infer/models": {
       "get": {
         "tags": [
@@ -25396,6 +25438,48 @@
           "sessions"
         ]
       },
+      "LocateResult": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Field error"
+          },
+          "found": {
+            "type": "boolean",
+            "description": "Field found"
+          },
+          "hint": {
+            "type": "string",
+            "description": "Field hint"
+          },
+          "installed": {
+            "type": "boolean",
+            "description": "Field installed"
+          },
+          "mmproj": {
+            "type": "string",
+            "description": "Field mmproj"
+          },
+          "model": {
+            "type": "string",
+            "description": "Field model"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "source": {
+            "type": "string",
+            "description": "Field source"
+          }
+        },
+        "required": [
+          "model",
+          "found",
+          "installed"
+        ]
+      },
       "LogEntry": {
         "type": "object",
         "properties": {
@@ -26546,6 +26630,10 @@
             "type": "integer",
             "format": "int64",
             "description": "Field sessions"
+          },
+          "source": {
+            "type": "string",
+            "description": "Field source"
           }
         },
         "required": [

@@ -97,7 +97,7 @@ back with the L3 pages). Changes, reusing what exists:
 | `features/model-select/InferModelCard.tsx` | a plain `ModelCard`; the state goes in its existing `description` line; a click on a model that is not installed opens `InferInstallDialog` instead of selecting |
 | `features/model-select/InferInstallDialog.tsx` | the second dialog (`DialogHeader`, `maxWidth="xs"`): confirm with size and RAM note, then progress with Pause / Hide, Resume, Retry with the error; selects the model when its install succeeds |
 | `features/model-select/ModelSelectDialog.tsx` | fetches the first tab's models when the dialog opens on it (it used to spin until a tab was clicked; Infer is now first) |
-| `features/model-select/ModelsPanel.tsx` | for `auth_type === 'infer'`: `InferModelCard` in the model grid; no custom-model card, recent/new/starred sections or Edit Provider |
+| `features/model-select/ModelsPanel.tsx` | for `auth_type === 'infer'`: `InferModelCard` in the model grid, custom models as `InferCustomModelCard` (§0.6); no recent/new/starred sections or Edit Provider |
 | `features/model-select/useProviderGroups.ts`, `AuthTypeBadge.tsx` | `infer` first, labelled "Infer" (also in the dashboard's provider filter) |
 | `features/infer/inferApi.ts` | typed `controlRequest` calls: catalog, install, jobs, job, pause; raw `fetch` for the event stream |
 | `features/infer/stream.ts`, `jobStore.ts` | one app-wide store, one SSE stream per running job, resume with `?after=` |
@@ -133,6 +133,33 @@ load hits memory pressure (least recently released idle model first); a busy
 model is never unloaded. When nothing can be unloaded tingly-infer answers
 `ErrBusy`, TB returns 429, and failover moves to the rule's next service or
 tier.
+
+### 0.6 Custom models (asked by the user, 2026-12-25)
+
+The Infer providers keep Model Select's **Custom Model** card. A typed name is
+looked up on this machine only, never downloaded (only catalog models have
+pinned digests; the pinned llama.cpp runtime is the one download), in order:
+
+1. a catalog name → shown as that catalog card (install dialog);
+2. a model already registered (`infer.models[].id`);
+3. a path: an absolute `.gguf` file or folder (`~/` allowed), or a bare name
+   under `<infer dir>/models` (`<name>.gguf` or `<name>/`);
+4. `org/repo[:selector]` in a Hugging Face cache (`HF_HUB_CACHE`, `HF_HOME/hub`,
+   XDG, `~/.cache`): the snapshot `refs/main` names, else the newest. A folder
+   must hold one model GGUF (projectors become `mmproj`, later shards of a
+   split are skipped); with several, `:<file or quant>` picks one
+   (case-insensitive substring, exact file name wins).
+
+`GET /api/v1/infer/locate?model=&engine=` answers `LocateResult` (found,
+source, path, error, hint); mlx answers not supported. The card
+(`InferCustomModelCard`, a `CustomModelCard` with the new optional
+`description`) shows "Not found" and a click explains what to enter instead of
+selecting; a found model selects like any other. On the first request
+`Service.Chat` adopts it: ensures the llama.cpp runtime, then saves
+`{id, path, mmproj, source, keep_alive: 5m}` in `infer.models` (applied with the
+pinned runtime verified offline) and serves it. A name that matches nothing
+answers 503 `model_not_found` with the hint, so failover moves on. The Add
+Custom Model dialog shows the accepted forms for Infer providers.
 
 ## 1. Goal
 

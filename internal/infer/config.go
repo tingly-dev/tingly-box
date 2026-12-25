@@ -43,6 +43,10 @@ type ModelConfig struct {
 	Catalog string `json:"catalog,omitempty" yaml:"catalog,omitempty"`
 	// Path is a Manual model: an operator-chosen weights file.
 	Path string `json:"path,omitempty" yaml:"path,omitempty"`
+	// Source is set on a custom model registered from Model Select
+	// (SourceFile or SourceHFCache, locate.go); its llama.cpp runtime is the
+	// pinned one unless Library is set.
+	Source string `json:"source,omitempty" yaml:"source,omitempty"`
 
 	Backend      string `json:"backend,omitempty" yaml:"backend,omitempty"`
 	Library      string `json:"library,omitempty" yaml:"library,omitempty"`

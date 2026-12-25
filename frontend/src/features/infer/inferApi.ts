@@ -8,6 +8,7 @@ import { getApiBaseUrl } from '@/utils/protocol';
 export type CatalogEntry = components['schemas']['CatalogEntry'];
 export type InferJob = components['schemas']['InferJob'];
 export type InferJobEvent = components['schemas']['InferJobEvent'];
+export type LocateResult = components['schemas']['LocateResult'];
 export type JobState = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled';
 
 export const inferApi = {
@@ -17,6 +18,9 @@ export const inferApi = {
         client.POST('/api/v1/infer/models/{id}/install', { headers, params: { path: { id: name } }, body: {} })),
     jobs: async (): Promise<InferJob[]> => (await controlRequest((client, headers) =>
         client.GET('/api/v1/infer/jobs', { headers }))).jobs ?? [],
+    /** Whether a custom model name is on this machine (no network). */
+    locate: (model: string, engine: string): Promise<LocateResult> => controlRequest((client, headers) =>
+        client.GET('/api/v1/infer/locate', { headers, params: { query: { model, engine } } })),
     job: (id: string): Promise<InferJob> => controlRequest((client, headers) =>
         client.GET('/api/v1/infer/jobs/{id}', { headers, params: { path: { id } } })),
     pause: (id: string): Promise<InferJob> => controlRequest((client, headers) =>

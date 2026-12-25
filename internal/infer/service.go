@@ -247,6 +247,12 @@ func (s *Service) Apply(ctx context.Context, cfg Config) error {
 		var err error
 		if !mc.Manual() {
 			base, err = s.resolver.Resolve(ctx, cfg, dir, mc)
+		} else if mc.Source != "" && mc.Library == "" {
+			// A custom model uses the pinned llama.cpp runtime, verified
+			// offline like a catalog install's.
+			opts := s.setupOptions(cfg)
+			opts.Offline = true
+			base.Options.Library, err = s.installer.Runtime(ctx, setup.RuntimeLlama, s.host(), opts)
 		}
 		var entry tinfer.ModelConfig
 		if err == nil {
@@ -309,7 +315,11 @@ func (s *Service) Chat(ctx context.Context, model string, msgs []tinfer.Message,
 		return tinfer.Result{}, err
 	}
 	if !s.configured(model) {
-		return tinfer.Result{}, ErrNotInstalled
+		// Not a configured model: a catalog name still needs installing; a
+		// custom name is looked up on this machine and registered if found.
+		if err := s.adopt(ctx, model); err != nil {
+			return tinfer.Result{}, err
+		}
 	}
 	s.mu.RLock()
 	mgr, lastErr := s.mgr, s.lastErr

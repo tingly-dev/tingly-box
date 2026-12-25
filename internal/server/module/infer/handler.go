@@ -110,6 +110,11 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 		swagger.WithPathParam("id", "string", "catalog model name"),
 		swagger.WithDescription("What installing the catalog model downloads and needs on this host"),
 		swagger.WithResponseModel(infersvc.InferPlan{}))
+	group.GET("/infer/locate", h.locate, tag,
+		swagger.WithQuery("model", "string", "model name: catalog name, absolute .gguf path, name under the models folder, or org/repo[:file or quant]"),
+		swagger.WithQuery("engine", "string", "llama (default) or mlx"),
+		swagger.WithDescription("Whether a custom model name is on this machine and which file it loads; no network"),
+		swagger.WithResponseModel(infersvc.LocateResult{}))
 	group.GET("/infer/models", h.models, tag,
 		swagger.WithDescription("Configured local models with engine status and routed scenarios"),
 		swagger.WithResponseModel(ModelsResponse{}))
@@ -206,6 +211,10 @@ func (h *Handler) plan(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, p)
+}
+
+func (h *Handler) locate(c *gin.Context) {
+	c.JSON(http.StatusOK, h.svc.Locate(c.Query("engine"), c.Query("model")))
 }
 
 func (h *Handler) models(c *gin.Context) {

@@ -160,6 +160,10 @@ export default {
     "unavailable": "当前服务不支持此操作。"
   },
   "infer": {
+    "custom": {
+      "notFound": "未找到",
+      "help": "本机已有的模型：.gguf 的绝对路径、Infer 模型目录下的名称，或 Hugging Face 缓存里的 org/repo[:文件名或量化]。不会下载。"
+    },
     "card": {
       "notInstalled": "未安装",
       "installing": "安装中 {{pct}}%",

@@ -42,6 +42,9 @@ func (stubInstaller) Doctor(context.Context, *setup.ModelPlan, setup.Options) (*
 func (stubInstaller) Remove(context.Context, *setup.ModelPlan, setup.Options) ([]string, error) {
 	return nil, nil
 }
+func (stubInstaller) Runtime(context.Context, setup.Runtime, setup.Host, setup.Options) (string, error) {
+	return "/stub/lib/llama", nil
+}
 func (stubInstaller) Host() setup.Host {
 	return setup.Host{GOOS: "linux", GOARCH: "amd64", Profile: "cpu"}
 }

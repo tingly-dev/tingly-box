@@ -19,6 +19,9 @@ type Installer interface {
 	Doctor(ctx context.Context, plan *setup.ModelPlan, opts setup.Options) (*setup.Report, error)
 	Remove(ctx context.Context, plan *setup.ModelPlan, opts setup.Options) ([]string, error)
 	Host() setup.Host
+	// Runtime installs (or, with opts.Offline, only verifies) a pinned native
+	// runtime and returns its directory.
+	Runtime(ctx context.Context, kind setup.Runtime, host setup.Host, opts setup.Options) (string, error)
 }
 
 // SetupInstaller is the production Installer: tinfer's embedded catalog and
@@ -39,6 +42,17 @@ func (SetupInstaller) Remove(ctx context.Context, plan *setup.ModelPlan, opts se
 	return setup.Remove(ctx, plan, opts)
 }
 func (SetupInstaller) Host() setup.Host { return setup.DetectHost() }
+func (SetupInstaller) Runtime(ctx context.Context, kind setup.Runtime, host setup.Host, opts setup.Options) (string, error) {
+	plan, err := setup.PlanRuntime(kind, host)
+	if err != nil {
+		return "", err
+	}
+	res, err := setup.EnsureRuntime(ctx, plan, opts)
+	if err != nil {
+		return "", err
+	}
+	return res.Dir, nil
+}
 
 // EngineModels lists the catalog models a builtin Infer provider offers
 // (.design/infer-extension.md §0.2): the chat models (cpu, gpu and vision

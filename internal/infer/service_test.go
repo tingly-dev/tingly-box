@@ -75,11 +75,16 @@ func (f *fakeResolver) Resolve(_ context.Context, _ Config, dir string, mc Model
 // A model that is not configured is "not installed" (the gateway answers 503
 // with the hint to install it from Model Select).
 func TestServiceChatUnknownModelIsNotInstalled(t *testing.T) {
+	isolateHF(t)
 	svc := NewService(Config{}, t.TempDir())
 	require.NoError(t, svc.Start(context.Background()))
 	require.Empty(t, svc.IDs())
-	_, err := svc.Chat(context.Background(), "x", nil, tinfer.ChatOptions{}, nil)
+	// A catalog name that is not installed yet.
+	_, err := svc.Chat(context.Background(), "qwen2.5-0.5b", nil, tinfer.ChatOptions{}, nil)
 	require.ErrorIs(t, err, ErrNotInstalled)
+	// Any other name is looked up on this machine (locate.go) and not found.
+	_, err = svc.Chat(context.Background(), "x", nil, tinfer.ChatOptions{}, nil)
+	require.True(t, IsModelNotFound(err), err)
 	require.NoError(t, svc.Close())
 }
 

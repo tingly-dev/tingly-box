@@ -5,7 +5,7 @@
 // (`id:` + `data:` per event). One model starts installed, one mid-install is
 // paused, one failed, one is too large for this mock computer.
 import { HttpResponse, type RequestHandler, http } from 'msw'
-import type { CatalogEntry, InferJob, InferJobEvent } from '@/features/infer/inferApi'
+import type { CatalogEntry, InferJob, InferJobEvent, LocateResult } from '@/features/infer/inferApi'
 
 const MiB = 1024 ** 2
 const GiB = 1024 ** 3
@@ -24,6 +24,23 @@ const catalog: CatalogEntry[] = [
     entry('phi-4-mini', 'Phi-4 mini', 2.4 * GiB, 'ok', { license: 'MIT' }),
     entry('qwen2.5-vl-3b', 'Qwen2.5-VL 3B', 18.6 * GiB, 'insufficient', { hardware: 'vision' }),
 ]
+
+// Custom model names this mock computer "has": an HF cache repo and a file.
+const localModels: Record<string, Partial<LocateResult>> = {
+    'Qwen/Qwen3-1.7B-GGUF': { source: 'hf_cache', path: '/home/me/.cache/huggingface/hub/models--Qwen--Qwen3-1.7B-GGUF/snapshots/abc/Qwen3-1.7B-Q8_0.gguf' },
+    '/models/my-finetune.gguf': { source: 'file', path: '/models/my-finetune.gguf' },
+}
+
+const locate = (model: string): LocateResult => {
+    if (catalog.some((e) => e.name === model)) return { model, found: true, installed: false, source: 'catalog' }
+    const hit = localModels[model]
+    if (hit) return { model, found: true, installed: false, ...hit }
+    return {
+        model, found: false, installed: false,
+        error: `no local model named "${model}"`,
+        hint: 'Use an absolute .gguf path, a name under the Infer models folder, or org/repo[:file or quant] already in the Hugging Face cache.',
+    }
+}
 
 interface MockJob { job: InferJob; events: InferJobEvent[]; timer?: ReturnType<typeof setInterval> }
 const jobs = new Map<string, MockJob>()
@@ -74,6 +91,8 @@ const notFound = (what: string) => HttpResponse.json({ error: `${what} not found
 
 export const inferHandlers: RequestHandler[] = [
     http.get('/api/v1/infer/catalog', () => HttpResponse.json({ models: catalog })),
+    http.get('/api/v1/infer/locate', ({ request }) =>
+        HttpResponse.json(locate(new URL(request.url).searchParams.get('model') ?? ''))),
     http.post('/api/v1/infer/models/:id/install', ({ params }) => {
         const e = catalog.find((c) => c.name === params.id)
         if (!e) return notFound('model')
