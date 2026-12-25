@@ -249,7 +249,10 @@ Follow-up (same day): the last shared-layer imports of a domain are gone, and th
 | `formatNumber` and `formatNumberWithExact` from `dashboard/chartStyles` (used by quota cells and graph nodes) | `utils/formatNumber` |
 | `getQuotaTrackColor` | `theme/dataviz` |
 
-Still open: duplicate UI convergence (pickers, copy buttons, pills). It changes pixels, so it needs screenshots and the user's approval.
+Duplicate UI (user chose to fold it in here). Each of the earlier survey's candidates was re-checked:
+- **Copy buttons.** Two hand-rolled ones now use `CopyIconButton`: the agent profile setup command and the Projects chat message. The other `ContentCopy` uses are menu items or labelled buttons, or they report clipboard errors with a toast that `CopyIconButton` would drop, so they stay as they are.
+- **Model pickers.** All host callers already share `ModelPickerDialog` and `ModelSelectDialog`, and only their data loading differs. The Projects composer pickers come in two families, each already sharing its styles: Button + `MenuChoiceItem` (model, effort) and Select + `composerPicker` (permission mode, auto-answer). Merging the families would change behaviour, and the user's no-new-components rule applies, so they stay.
+- **Pills.** The earlier count came from `radius.pill`, which is a theme token, not a duplicate. Nothing to merge.
 
 ### 5.4 Phase 2: public modules, not barrels (2026-12-25)
 
