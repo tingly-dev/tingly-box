@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,6 +17,7 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot/claude/fixture"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/gittest"
 )
 
 type staticEnv struct{}
@@ -28,22 +28,10 @@ func (staticEnv) ThreadEnv(context.Context) ([]string, string) {
 
 func run(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command(args[0], args[1:]...)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
-	out, err := cmd.CombinedOutput()
-	require.NoError(t, err, string(out))
-	return strings.TrimSpace(string(out))
+	return gittest.Run(t, dir, args...)
 }
 
-func newRepo(t *testing.T) string {
-	dir := t.TempDir()
-	run(t, dir, "git", "init", "-q", "-b", "main")
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "README.md"), []byte("hi\n"), 0o644))
-	run(t, dir, "git", "add", ".")
-	run(t, dir, "git", "commit", "-qm", "init")
-	return dir
-}
+func newRepo(t *testing.T) string { return gittest.NewRepo(t) }
 
 type testFixture struct {
 	store   *db.Store
