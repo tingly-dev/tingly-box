@@ -6,16 +6,11 @@ import './index.css'
 import App from './App.tsx'
 import { i18nReady } from './i18n' // Initialize i18n
 import { preloadRoute } from './routes/routeChunks'
+import { host } from './host'
+import { desktopLogin } from './routes/desktopLogin'
 import { USER_TOKEN_KEY } from './services/authState'
 import { localStore } from './utils/browserStorage'
 import { navigationMemory } from './routes/appRoutes'
-
-// A signed-out root visit returns to / after login. Keep the remembered
-// project out of the address bar until that reload.
-if (localStore.get(USER_TOKEN_KEY) || import.meta.env.VITE_USE_MOCK === 'true') {
-  navigationMemory.restore()
-  preloadRoute(window.location.pathname)
-}
 
 async function enableMocking() {
   if (import.meta.env.VITE_USE_MOCK !== 'true') {
@@ -39,10 +34,20 @@ async function enableMocking() {
   applyMockOnboardingOverride()
 }
 
-Promise.all([enableMocking(), i18nReady]).then(() => {
+async function startup() {
+  await enableMocking()
+  const session = host.kind === 'desktop' ? await desktopLogin() : undefined
+  if (localStore.get(USER_TOKEN_KEY)) {
+    navigationMemory.restore()
+    preloadRoute(window.location.pathname)
+  }
+  return session
+}
+
+Promise.all([startup(), i18nReady]).then(([session]) => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <App />
+      <App session={session} />
     </StrictMode>,
   )
 })

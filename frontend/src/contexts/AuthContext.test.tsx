@@ -24,6 +24,12 @@ describe('AuthProvider startup validation', () => {
         validate.mockReset();
     });
 
+    it('uses the desktop validation result without another request', () => {
+        render(<AuthProvider session={{ token: 'test-token', flags: null }}><Probe /></AuthProvider>);
+        expect(screen.getByText('in')).toBeTruthy();
+        expect(validate).not.toHaveBeenCalled();
+    });
+
     it.each([502, 503, 500])('keeps the token when validate answers %i', async (status) => {
         validate.mockResolvedValue({ response: new Response(null, { status }) });
         render(<AuthProvider><Probe /></AuthProvider>);

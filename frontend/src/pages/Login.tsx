@@ -11,7 +11,12 @@ const Login: React.FC = () => {
     const location = useLocation();
     const { token: tokenParam } = useParams<{ token: string }>();
     const [token, setToken] = useState('');
-    const [error, setError] = useState('');
+    const [error, setError] = useState(() => {
+        const reason = new URLSearchParams(location.search).get('reason');
+        if (reason === 'invalidToken') return t('login.errors.invalidToken');
+        if (reason === 'validationFailed') return t('login.errors.validationFailed');
+        return '';
+    });
     const [loading, setLoading] = useState(false);
     const { login } = useAuth();
 

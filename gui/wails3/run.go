@@ -272,7 +272,7 @@ func (l *appLauncher) Start(appManager *app.AppManager, flags command.ServerFlag
 	// a no-op and Maximise() becomes StartState, which macOS applies by
 	// zooming the window and THEN moving it to the saved X/Y, so a window
 	// with a saved frame never opened maximised. After Run, the window is
-	// created and positioned first, then shown and maximised — the same
+	// created and positioned first, then maximised and shown — the same
 	// path the tray's "Open App" has always taken.
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(event *application.ApplicationEvent) {
 		showMainWindow(app, tinglyService, "")

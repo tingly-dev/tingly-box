@@ -15,6 +15,7 @@ import { ThemeModeProvider, useThemeMode } from './contexts/ThemeContext';
 import { VersionProvider } from './contexts/VersionContext';
 import { ProfileProvider } from './contexts/ProfileContext';
 import { TeamProvider } from './contexts/TeamContext';
+import type { DesktopSession } from './routes/desktopLogin';
 import { appRoutes } from './routes/appRoutes';
 import createAppTheme from '@tingly/ui/theme';
 import { elevation } from '@tingly/ui/theme/elevation';
@@ -96,7 +97,7 @@ function AppContent() {
 }
 
 // Inner component that uses theme context
-function AppWithTheme() {
+function AppWithTheme({ session }: { session?: DesktopSession }) {
     const { effectiveMode } = useThemeMode();
     const { i18n } = useTranslation();
     const language = resolveLanguage(i18n.language);
@@ -109,7 +110,7 @@ function AppWithTheme() {
                 <BrowserRouter>
                     <HealthProvider>
                         <VersionProvider>
-                            <AuthProvider>
+                            <AuthProvider session={session}>
                                 <FeatureFlagsProvider>
                                     <ProfileProvider>
                                         <TeamProvider>
@@ -127,10 +128,10 @@ function AppWithTheme() {
     );
 }
 
-function App() {
+function App({ session }: { session?: DesktopSession }) {
     return (
         <ThemeModeProvider>
-            <AppWithTheme />
+            <AppWithTheme session={session} />
         </ThemeModeProvider>
     );
 }
