@@ -1,7 +1,7 @@
 import { useNotify } from '@/hooks/useNotify';
 import { downloadBlob } from '@/utils/download';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
-import { ProjectIcon } from '@/features/design/ProjectIcon';
+import { ProjectIcon } from './ProjectIcon';
 import { ProjectPreview } from './ProjectPreview';
 import { projectActions, type BackendCapabilities } from '@tingly-dev/tingly-design/contract';
 import type { DesignClient } from '@tingly-dev/tingly-design/client';
@@ -15,7 +15,7 @@ import { useLocation, useSearchParams } from 'react-router-dom';
 import { getProjectKindInfo } from '@tingly-dev/tingly-design/kinds';
 import { useTheme } from '@mui/material/styles';
 import { useTranslation } from 'react-i18next';
-import { kinds, type Kind, type Project } from '@/features/design/projects';
+import { kinds, type Kind, type Project } from './projects';
 
 const projectIcon = (kind: Kind, size: number) => <ProjectIcon kind={kind} size={size} />;
 

@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react';
 import type { DesignClient } from '@tingly-dev/tingly-design/client';
 import type { ProjectPreviewData } from '@tingly-dev/tingly-design/react/preview';
 import { isPreviewComplete } from '@tingly-dev/tingly-design/react/portal';
-import { ProjectIcon } from '@/features/design/ProjectIcon';
-import type { Project } from '@/features/design/projects';
+import { ProjectIcon } from './ProjectIcon';
+import type { Project } from './projects';
 
 type PreviewModule = typeof import('@tingly-dev/tingly-design/react/preview');
 

@@ -2,8 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button, CircularProgress } from '@mui/material';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { connect, readProjects } from '@/features/design/client';
-import { setDesignProjects, useDesignProjects } from '@/features/design/projects';
+import { connect, readProjects } from './client';
+import { setDesignProjects, useDesignProjects } from './projects';
 import { type Health } from '@tingly-dev/tingly-design/contract';
 import { ProjectManager } from './ProjectManager';
 
