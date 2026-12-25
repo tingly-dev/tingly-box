@@ -33,7 +33,7 @@
 - **写入一个函数**：`db.ApplyConfig(raw, patch)` 接受已校验的 `db.ConfigPatch`，合并后写回稀疏 JSON。
   `ConfigPatch.UnmarshalJSON` 是校验：未知的设置名、种类、渠道、或非布尔值都是 400，而不是静默忽略。
 - **API**：`PATCH /api/v1/projects/{id}` 的 `config` 字段（`UpdateProjectRequest.Config`），
-  与其他设置同一入口、同一把 `updateMu`、同一个保存事务。`projectView` 给响应补上
+  与其他设置同一入口（`Service.UpdateProject`）、同一把项目设置锁、同一个保存事务。`ProjectView` 给响应补上
   `config`（生效值，不是稀疏原文），因此前端不需要知道默认值。`config` 是普通设置（`FieldSetting`）：进项目默认值
   （`PATCH /projects/defaults` 接受 `config`，新项目建立时复制一次），Fork 也会复制。默认值的响应同样补上生效的 `config`。
 - **迁移**：`AutoMigrate` 加列 + 一次 `config_json = ''` 回填。没有数据迁移，旧项目读默认。
