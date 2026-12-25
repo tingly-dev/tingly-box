@@ -145,7 +145,7 @@ func (l *Links) followUps(ctx context.Context) {
 			ch, err := l.refresh(ctx, id, &links[i])
 			changes = append(changes, ch)
 			if err != nil {
-				logrus.WithField("link", fmt.Sprintf("%s#%d", links[i].Repo, links[i].Number)).Debug("projects: reading a PR after the thread's work failed: ", redact(err.Error()))
+				logrus.WithField("link", fmt.Sprintf("%s#%d", links[i].Repo, links[i].Number)).Debug("projects: reading a PR after the thread's work failed: ", Redact(err.Error()))
 			}
 		}
 	}

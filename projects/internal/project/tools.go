@@ -51,9 +51,9 @@ func threadTool[T any](f *sessionToolsMCP, fn func(ctx context.Context, t *db.Th
 		}
 		out, err := fn(ctx, t, in)
 		if err != nil {
-			return textResult(redact(err.Error()), true), nil
+			return textResult(Redact(err.Error()), true), nil
 		}
-		return textResult(redact(out), false), nil
+		return textResult(Redact(out), false), nil
 	}
 }
 

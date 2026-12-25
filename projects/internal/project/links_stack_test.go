@@ -172,7 +172,7 @@ func TestCreatePRWithHeadWorksFromAFolderSession(t *testing.T) {
 func TestGhCLIProtectedReadsTheBranchAndTreatsAMissingOneAsUnprotected(t *testing.T) {
 	repo := GitHubRepo{Owner: "acme", Name: "widgets"}
 	bin, logFile := fakeGH(t, `{"name":"release/1.0","protected":true}`, 0)
-	got, err := ghCLI{bin: bin}.Protected(context.Background(), repo, "release/1.0")
+	got, err := CLI{Bin: bin}.Protected(context.Background(), repo, "release/1.0")
 	require.NoError(t, err)
 	assert.True(t, got)
 	b, _ := os.ReadFile(logFile)
@@ -182,20 +182,20 @@ func TestGhCLIProtectedReadsTheBranchAndTreatsAMissingOneAsUnprotected(t *testin
 	dir := t.TempDir()
 	notFound := filepath.Join(dir, "gh")
 	require.NoError(t, os.WriteFile(notFound, []byte("#!/bin/sh\necho 'gh: Branch not found (HTTP 404)' >&2\nexit 1\n"), 0o755))
-	got, err = ghCLI{bin: notFound}.Protected(context.Background(), repo, "feat/local")
+	got, err = CLI{Bin: notFound}.Protected(context.Background(), repo, "feat/local")
 	require.NoError(t, err)
 	assert.False(t, got)
 
 	// Any other failure is an error: an unreadable answer must not read as "not protected".
 	bin, _ = fakeGH(t, "", 1)
-	_, err = ghCLI{bin: bin}.Protected(context.Background(), repo, "feat/x")
+	_, err = CLI{Bin: bin}.Protected(context.Background(), repo, "feat/x")
 	assert.Error(t, err)
 }
 
 func TestGhCLIMergePRPutsAPinnedMerge(t *testing.T) {
 	repo := GitHubRepo{Owner: "acme", Name: "widgets"}
 	bin, logFile := fakeGH(t, `{"merged":true,"message":"Pull Request successfully merged","sha":"def"}`, 0)
-	require.NoError(t, ghCLI{bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "Add a", "Body."))
+	require.NoError(t, CLI{Bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "Add a", "Body."))
 	b, _ := os.ReadFile(logFile)
 	got := string(b)
 	assert.Contains(t, got, "api -X PUT --input - repos/acme/widgets/pulls/7/merge")
@@ -204,22 +204,22 @@ func TestGhCLIMergePRPutsAPinnedMerge(t *testing.T) {
 	assert.Contains(t, got, `"commit_title":"Add a"`)
 
 	bin, logFile = fakeGH(t, `{"merged":true}`, 0)
-	require.NoError(t, ghCLI{bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "", ""))
+	require.NoError(t, CLI{Bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "", ""))
 	b, _ = os.ReadFile(logFile)
 	assert.NotContains(t, string(b), "commit_title", "no message: GitHub's default")
 
 	bin, logFile = fakeGH(t, `{"merged":true}`, 0)
-	require.NoError(t, ghCLI{bin: bin}.MergePR(context.Background(), repo, 7, MergeCommit, "abc123", "", ""))
+	require.NoError(t, CLI{Bin: bin}.MergePR(context.Background(), repo, 7, MergeCommit, "abc123", "", ""))
 	b, _ = os.ReadFile(logFile)
 	assert.Contains(t, string(b), `"merge_method":"merge"`, "a merge commit")
 
 	// GitHub answering "not merged" is an error, whatever the status.
 	bin, _ = fakeGH(t, `{"merged":false,"message":"Pull Request is not mergeable"}`, 0)
-	err := ghCLI{bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "", "")
+	err := CLI{Bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "", "")
 	assert.ErrorContains(t, err, "not mergeable")
 
 	bin, _ = fakeGH(t, "", 1)
-	assert.Error(t, ghCLI{bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "", ""))
+	assert.Error(t, CLI{Bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "", ""))
 }
 
 // merge takes a head, so a stack's PRs are merged one by one, bottom first, and

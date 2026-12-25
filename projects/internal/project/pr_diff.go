@@ -18,23 +18,10 @@ import (
 // requests, so for now the PR says its branches are not here. See
 // .design/github-tools.md, "A PR's diff".
 
-// GitHubFile is one file of a PR as GitHub lists it.
-type GitHubFile struct {
-	Path, OldPath string
-	// Status is GitHub's word: added, removed, modified, renamed, copied, changed.
-	Status               string
-	Additions, Deletions int
-	// Patch is the file's hunks; GitHub leaves it out for a binary file and for
-	// one that is too large.
-	Patch string
-}
-
 const (
 	// prFilesCacheFor is how long the files of one PR are kept, so that opening
 	// its files one after the other asks GitHub once.
 	prFilesCacheFor = 2 * time.Minute
-	// prFilesMax is GitHub's own ceiling on the files of a PR it lists.
-	prFilesMax = 3000
 )
 
 type prFilesEntry struct {

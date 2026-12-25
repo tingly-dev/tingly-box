@@ -186,7 +186,7 @@ func TestCloseLeavesNoRecordWhenGitHubFails(t *testing.T) {
 
 func TestGhCLICloseIsOneRESTPatchOnTheIssuesEndpoint(t *testing.T) {
 	bin, logFile := fakeGH(t, `{"number":7,"html_url":"https://github.com/acme/widgets/pull/7","title":"T","state":"closed","pull_request":{}}`, 0)
-	it, err := ghCLI{bin: bin}.Close(context.Background(), GitHubRepo{Owner: "acme", Name: "widgets"}, 7)
+	it, err := CLI{Bin: bin}.Close(context.Background(), GitHubRepo{Owner: "acme", Name: "widgets"}, 7)
 	require.NoError(t, err)
 	assert.Equal(t, "closed", it.State)
 	assert.True(t, it.IsPR)

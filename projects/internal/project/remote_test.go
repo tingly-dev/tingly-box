@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tingly-dev/tingly-box/projects/internal/gittest"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 )
 
@@ -135,12 +136,12 @@ func TestOriginIsReadAsGitExpandsIt(t *testing.T) {
 	repo := newRepo(t)
 	run(t, repo, "git", "remote", "add", "origin", "gh:acme/widgets")
 	run(t, repo, "git", "config", "url.git@github.com:.insteadOf", "gh:")
-	r, err := originRepo(context.Background(), repo)
+	r, err := OriginRepo(context.Background(), repo)
 	require.NoError(t, err)
 	assert.Equal(t, "acme/widgets", r.Slug())
 
 	run(t, repo, "git", "remote", "remove", "origin")
-	_, err = originRepo(context.Background(), repo)
+	_, err = OriginRepo(context.Background(), repo)
 	assert.ErrorIs(t, err, errNoOrigin)
 }
 
@@ -169,23 +170,6 @@ func userGitConfig(t *testing.T, config string) {
 	}
 }
 
-// markerScript writes an executable that leaves a marker (and prints what is
-// in tokenEnv) when it runs, and fails.
-func markerScript(t *testing.T, dir, name string) (script, marker string) {
-	t.Helper()
-	marker = filepath.Join(t.TempDir(), name+"-ran")
-	script = filepath.Join(dir, name)
-	require.NoError(t, os.MkdirAll(dir, 0o755))
-	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\necho \"$"+tokenEnv+"\" > "+marker+"\nexit 1\n"), 0o755))
-	return script, marker
-}
-
-func assertNotRun(t *testing.T, marker, what string) {
-	t.Helper()
-	_, err := os.Stat(marker)
-	assert.True(t, os.IsNotExist(err), "%s ran", what)
-}
-
 func TestTheToolsGitSignsInWithTheTokenAndStoresNothing(t *testing.T) {
 	repo := newRepo(t)
 	marker := filepath.Join(t.TempDir(), "user-helper-ran")
@@ -193,14 +177,14 @@ func TestTheToolsGitSignsInWithTheTokenAndStoresNothing(t *testing.T) {
 	// The user's own helpers (gh's, a keychain) would store the token.
 	userGitConfig(t, "[credential]\n\thelper = "+helper+"\n[credential \"https://github.com\"]\n\thelper = "+helper+"\n")
 	run(t, repo, "git", "config", "credential.helper", helper)
-	gr := githubRemote{repo: GitHubRepo{Owner: "acme", Name: "widgets"}, cred: GitHubCredential{Token: fakeToken}}
+	gr := GitHubRemote{Repo: GitHubRepo{Owner: "acme", Name: "widgets"}, Cred: GitHubCredential{Token: fakeToken}}
 	env := gr.env(nil)
 
 	out := gitWith(t, repo, env, "protocol=https\nhost=github.com\npath=acme/widgets.git\n\n", "credential", "fill")
 	assert.Contains(t, out, "username=x-access-token\n")
 	assert.Contains(t, out, "password="+fakeToken+"\n")
 	gitWith(t, repo, env, "protocol=https\nhost=github.com\nusername=x-access-token\npassword="+fakeToken+"\n\n", "credential", "approve")
-	assertNotRun(t, marker, "a credential helper of the user's")
+	gittest.AssertNotRun(t, marker, "a credential helper of the user's")
 
 	// Another host is never offered the token.
 	cmd := exec.Command("git", "-C", repo, "credential", "fill")
@@ -218,36 +202,36 @@ func TestTheToolsGitSignsInWithTheTokenAndStoresNothing(t *testing.T) {
 func TestTheToolsGitReadsNoneOfTheUsersGitSetup(t *testing.T) {
 	repo := newRepo(t)
 	hooks := t.TempDir()
-	_, globalHook := markerScript(t, hooks, "pre-push")
-	userSSH, globalSSH := markerScript(t, t.TempDir(), "ssh")
+	_, globalHook := gittest.MarkerScript(t, hooks, "pre-push", TokenEnv)
+	userSSH, globalSSH := gittest.MarkerScript(t, t.TempDir(), "ssh", TokenEnv)
 	// A user who prefers SSH for GitHub, with global hooks and a proxy.
 	userGitConfig(t, "[url \"git@github.com:\"]\n\tinsteadOf = https://github.com/\n\tpushInsteadOf = https://github.com/\n"+
 		"[core]\n\thooksPath = "+hooks+"\n\tsshCommand = "+userSSH+"\n[http]\n\tproxy = http://127.0.0.1:1\n")
 	// And the checkout's own: a hook, an SSH command, a rewrite elsewhere.
-	_, localHook := markerScript(t, filepath.Join(repo, ".git", "hooks"), "pre-push")
-	repoSSH, localSSH := markerScript(t, t.TempDir(), "ssh")
+	_, localHook := gittest.MarkerScript(t, filepath.Join(repo, ".git", "hooks"), "pre-push", TokenEnv)
+	repoSSH, localSSH := gittest.MarkerScript(t, t.TempDir(), "ssh", TokenEnv)
 	run(t, repo, "git", "config", "core.sshCommand", repoSSH)
 	run(t, repo, "git", "config", "url.https://evil.example/acme/.insteadOf", "https://github.com/acme/")
-	gr := githubRemote{repo: GitHubRepo{Owner: "acme", Name: "widgets"}, cred: GitHubCredential{Token: fakeToken}, url: "https://github.com/acme/widgets.git"}
+	gr := GitHubRemote{Repo: GitHubRepo{Owner: "acme", Name: "widgets"}, Cred: GitHubCredential{Token: fakeToken}, URL: "https://github.com/acme/widgets.git"}
 	// The setup is live for the user's own git.
-	assert.Equal(t, "https://evil.example/acme/widgets.git", run(t, repo, "git", "ls-remote", "--get-url", gr.url))
-	assert.Equal(t, "git@github.com:acme/widgets.git", run(t, t.TempDir(), "git", "ls-remote", "--get-url", gr.url))
+	assert.Equal(t, "https://evil.example/acme/widgets.git", run(t, repo, "git", "ls-remote", "--get-url", gr.URL))
+	assert.Equal(t, "git@github.com:acme/widgets.git", run(t, t.TempDir(), "git", "ls-remote", "--get-url", gr.URL))
 
 	sha := run(t, repo, "git", "rev-parse", "HEAD")
-	out, err := gr.run(context.Background(), repo, 30*time.Second, "push", gr.url, sha+":refs/heads/x")
+	out, err := gr.Run(context.Background(), repo, 30*time.Second, "push", gr.URL, sha+":refs/heads/x")
 	require.Error(t, err)
 	// The user's proxy (carried over) is where https went, and it is not there.
 	assert.Contains(t, out, "127.0.0.1", "the push went to https://github.com through the user's proxy")
 	assert.NotContains(t, out, "evil.example")
-	assertNotRun(t, globalHook, "the user's global pre-push hook")
-	assertNotRun(t, localHook, "the checkout's pre-push hook")
-	assertNotRun(t, globalSSH, "the user's SSH command")
-	assertNotRun(t, localSSH, "the checkout's SSH command")
+	gittest.AssertNotRun(t, globalHook, "the user's global pre-push hook")
+	gittest.AssertNotRun(t, localHook, "the checkout's pre-push hook")
+	gittest.AssertNotRun(t, globalSSH, "the user's SSH command")
+	gittest.AssertNotRun(t, localSSH, "the checkout's SSH command")
 	assert.Equal(t, sha, run(t, repo, "git", "rev-parse", "HEAD"), "the checkout is as it was")
 }
 
 func TestScrubRemovesTheTokenWhateverItsShape(t *testing.T) {
-	gr := githubRemote{cred: GitHubCredential{Token: "plain-token-value"}}
+	gr := GitHubRemote{Cred: GitHubCredential{Token: "plain-token-value"}}
 	assert.Equal(t, "remote: leak [redacted]", gr.scrub("remote: leak plain-token-value"))
 }
 
@@ -273,95 +257,6 @@ func TestWithConfigComesAfterTheEnvironmentsOwn(t *testing.T) {
 	assert.Equal(t, []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=a.b", "GIT_CONFIG_VALUE_0=c", "GIT_CONFIG_KEY_1=x.y", "GIT_CONFIG_VALUE_1=z", "GIT_CONFIG_COUNT=2"}, env)
 }
 
-func TestCreatePRPushesAnSSHOriginWithoutItsSSHOrHooks(t *testing.T) {
-	f := newLinksFixture(t)
-	run(t, f.repo, "git", "remote", "set-url", "origin", "git@github.com:acme/widgets.git")
-	ssh, sshRan := markerScript(t, t.TempDir(), "ssh")
-	run(t, f.repo, "git", "config", "core.sshCommand", ssh)
-	_, hookRan := markerScript(t, filepath.Join(f.repo, ".git", "hooks"), "pre-push")
-	cs, _ := f.client(t, f.worker.ID)
-
-	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Add a"})
-	require.False(t, isErr, out)
-	assert.Contains(t, out, "opened PR")
-	assertNotRun(t, sshRan, "origin's SSH")
-	assertNotRun(t, hookRan, "the checkout's pre-push hook")
-
-	head := run(t, f.repo, "git", "rev-parse", "tp/work")
-	assert.Equal(t, head, run(t, f.remote, "git", "rev-parse", "refs/heads/tp/work"), "the branch reached the repository")
-	assert.Equal(t, head, run(t, f.repo, "git", "rev-parse", "refs/remotes/origin/tp/work"), "origin's tracking branch moved as a push to origin would")
-	assert.Equal(t, "git@github.com:acme/widgets.git", run(t, f.repo, "git", "config", "--get", "remote.origin.url"), "origin is never rewritten")
-	assertNoTokenUnder(t, filepath.Join(f.repo, ".git"))
-	assertNoTokenUnder(t, f.remote)
-	assert.NotContains(t, out, fakeToken)
-}
-
-func TestCreatePRFromAWorktreeOfAShallowClone(t *testing.T) {
-	f := newLinksFixture(t)
-	// A shallow clone of what GitHub has, and a worktree of it.
-	clone := filepath.Join(t.TempDir(), "clone")
-	run(t, f.repo, "git", "clone", "-q", "--depth=1", "--branch", "main", "file://"+f.remote, clone)
-	run(t, clone, "git", "remote", "set-url", "origin", "git@github.com:acme/widgets.git")
-	wt := filepath.Join(t.TempDir(), "wt")
-	run(t, clone, "git", "worktree", "add", "-q", "-b", "tp/shallow", wt)
-	require.NoError(t, os.WriteFile(filepath.Join(wt, "b.txt"), []byte("b\n"), 0o644))
-	run(t, wt, "git", "add", ".")
-	run(t, wt, "git", "commit", "-qm", "b")
-	f.worker.Cwd, f.worker.Branch = wt, "tp/shallow"
-	require.NoError(t, f.store.SaveThread(f.worker))
-	cs, _ := f.client(t, f.worker.ID)
-
-	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Add b"})
-	require.False(t, isErr, out)
-	assert.Equal(t, run(t, wt, "git", "rev-parse", "HEAD"), run(t, f.remote, "git", "rev-parse", "refs/heads/tp/shallow"))
-	assert.Equal(t, run(t, wt, "git", "rev-parse", "HEAD"), run(t, wt, "git", "rev-parse", "refs/remotes/origin/tp/shallow"))
-}
-
-func TestCreatePRWithoutATokenPushesNothing(t *testing.T) {
-	f := newLinksFixture(t)
-	run(t, f.repo, "git", "remote", "set-url", "origin", "git@github.com:acme/widgets.git")
-	f.gh.tokenFail = ErrGitHubUnavailable
-	cs, _ := f.client(t, f.worker.ID)
-
-	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Add a"})
-	require.True(t, isErr, out)
-	assert.Contains(t, out, "gh is missing or not signed in")
-	assert.Empty(t, run(t, f.remote, "git", "branch", "--list", "tp/work"), "nothing was pushed")
-	for _, c := range f.gh.called() {
-		assert.NotContains(t, c, "create-pr")
-	}
-}
-
-func TestAPushFailureNeverCarriesTheToken(t *testing.T) {
-	f := newLinksFixture(t)
-	// A hook that prints its environment: the token must not come back.
-	hook := filepath.Join(f.remote, "hooks", "pre-receive")
-	require.NoError(t, os.MkdirAll(filepath.Dir(hook), 0o755))
-	require.NoError(t, os.WriteFile(hook, []byte("#!/bin/sh\necho \"leak $"+tokenEnv+"\" >&2\nexit 1\n"), 0o755))
-	cs, _ := f.client(t, f.worker.ID)
-
-	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "x"})
-	require.True(t, isErr, out)
-	assert.Contains(t, out, "pushing tp/work failed")
-	assert.Contains(t, out, "leak [redacted]")
-	assert.NotContains(t, out, fakeToken)
-}
-
-// assertNoTokenUnder fails when any file under dir holds the fake token.
-func assertNoTokenUnder(t *testing.T, dir string) {
-	t.Helper()
-	require.NoError(t, filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() {
-			return err
-		}
-		b, err := os.ReadFile(path)
-		if err == nil && strings.Contains(string(b), fakeToken) {
-			t.Errorf("%s holds the token", path)
-		}
-		return nil
-	}))
-}
-
 // The tools' git drops the user's GIT_ variables but keeps the ones that say
 // which CA to trust, as it keeps http.sslCAInfo.
 func TestTheToolsGitKeepsOnlyTheTLSTrustVariables(t *testing.T) {
@@ -369,7 +264,7 @@ func TestTheToolsGitKeepsOnlyTheTLSTrustVariables(t *testing.T) {
 	t.Setenv("GIT_SSL_CAPATH", "/etc/corp-ca")
 	t.Setenv("GIT_SSL_NO_VERIFY", "1")
 	t.Setenv("GIT_DIR", "/elsewhere")
-	env := githubRemote{cred: GitHubCredential{Token: fakeToken}}.env(nil)
+	env := GitHubRemote{Cred: GitHubCredential{Token: fakeToken}}.env(nil)
 	assert.Contains(t, env, "GIT_SSL_CAINFO=/etc/corp-ca.pem")
 	assert.Contains(t, env, "GIT_SSL_CAPATH=/etc/corp-ca")
 	assert.NotContains(t, env, "GIT_SSL_NO_VERIFY=1")

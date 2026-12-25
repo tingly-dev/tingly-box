@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -34,4 +35,25 @@ func NewRepo(t testing.TB) string {
 	Run(t, dir, "git", "add", ".")
 	Run(t, dir, "git", "commit", "-qm", "init")
 	return dir
+}
+
+// MarkerScript writes an executable named name in dir that, when it runs,
+// writes the value of the environment variable echoVar to a marker file and
+// fails. A test puts it where a hook, an SSH command or a credential helper
+// would be, then checks with AssertNotRun that git never ran it.
+func MarkerScript(t testing.TB, dir, name, echoVar string) (script, marker string) {
+	t.Helper()
+	marker = filepath.Join(t.TempDir(), name+"-ran")
+	script = filepath.Join(dir, name)
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\necho \"$"+echoVar+"\" > "+marker+"\nexit 1\n"), 0o755))
+	return script, marker
+}
+
+// AssertNotRun fails the test when marker exists, that is when the
+// MarkerScript it belongs to ran; what names the script in the message.
+func AssertNotRun(t testing.TB, marker, what string) {
+	t.Helper()
+	_, err := os.Stat(marker)
+	assert.True(t, os.IsNotExist(err), "%s ran", what)
 }

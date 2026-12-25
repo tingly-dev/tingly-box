@@ -101,7 +101,7 @@ func (l *Links) pausedUntil() time.Time {
 // NewLinks makes the tools' backend over gh.
 func NewLinks(store *db.Store, gh GitHub, changed func(threadID string)) *Links {
 	if gh == nil {
-		gh = ghCLI{}
+		gh = CLI{}
 	}
 	return &Links{store: store, gh: gh, changed: changed, now: time.Now, views: map[string]viewed{}, reading: map[string]bool{}, projectAsked: map[string]time.Time{}, files: map[string]prFilesEntry{}, followDue: map[string]time.Time{}}
 }
@@ -114,7 +114,7 @@ type linkContext struct {
 	// head is the branch the thread's work is on; empty outside a branch.
 	head string
 	// git is how a push reaches the repository; set by the calls that push.
-	git githubRemote
+	git GitHubRemote
 }
 
 // resolve finds the thread's GitHub repository (its origin) and branch.
@@ -122,7 +122,7 @@ func (l *Links) resolve(ctx context.Context, t *db.Thread) (*linkContext, error)
 	if t.Cwd == "" {
 		return nil, errors.New("this thread has no working directory, so there is no repository to use")
 	}
-	repo, err := originRepo(ctx, t.Cwd)
+	repo, err := OriginRepo(ctx, t.Cwd)
 	if err != nil {
 		return nil, err
 	}
@@ -135,18 +135,18 @@ func (l *Links) resolve(ctx context.Context, t *db.Thread) (*linkContext, error)
 
 // remote is how the tools' git reaches the thread's repository: over https
 // with the tools' credential, not over origin (see githubRemote).
-func (l *Links) remote(ctx context.Context, repo GitHubRepo) (githubRemote, error) {
+func (l *Links) remote(ctx context.Context, repo GitHubRepo) (GitHubRemote, error) {
 	auth, ok := l.gh.(GitHubAuth)
 	if !ok {
-		return githubRemote{}, ErrGitHubUnavailable
+		return GitHubRemote{}, ErrGitHubUnavailable
 	}
 	cred, err := auth.Credential(ctx, repo)
 	if err != nil {
-		return githubRemote{}, err
+		return GitHubRemote{}, err
 	}
-	gr := githubRemote{repo: repo, cred: cred, url: repo.URL() + ".git"}
-	if u, ok := l.gh.(gitURLer); ok {
-		gr.url = u.GitURL(repo)
+	gr := GitHubRemote{Repo: repo, Cred: cred, URL: repo.URL() + ".git"}
+	if u, ok := l.gh.(GitURLer); ok {
+		gr.URL = u.GitURL(repo)
 	}
 	return gr, nil
 }
@@ -783,7 +783,7 @@ func (l *Links) mayForce(t *db.Thread, lc *linkContext) (bool, error) {
 type pusher struct {
 	l      *Links
 	t      *db.Thread
-	git    githubRemote
+	git    GitHubRemote
 	branch string
 	force  bool
 	// gc is the call's gate, why what the card adds to it, then what the call
@@ -831,16 +831,16 @@ func trackedOrigin(ctx context.Context, dir, branch string) string {
 
 // lsRemote is what GitHub says about the branch ("<sha>\trefs/heads/<b>"),
 // asked the push's way; empty when it has none or cannot be reached.
-func lsRemote(ctx context.Context, dir string, gr githubRemote, branch string) string {
-	out, _ := gr.run(ctx, dir, time.Minute, "ls-remote", "--heads", gr.url, "refs/heads/"+branch)
+func lsRemote(ctx context.Context, dir string, gr GitHubRemote, branch string) string {
+	out, _ := gr.Run(ctx, dir, time.Minute, "ls-remote", "--heads", gr.URL, "refs/heads/"+branch)
 	return out
 }
 
 // onOrigin is whether GitHub has the branch (asked of the repository itself,
 // the way the push goes). A repository that cannot be reached counts as having
 // it: the push or GitHub then says what is wrong.
-func onOrigin(ctx context.Context, dir string, gr githubRemote, branch string) bool {
-	out, err := gr.run(ctx, dir, time.Minute, "ls-remote", "--heads", gr.url, "refs/heads/"+branch)
+func onOrigin(ctx context.Context, dir string, gr GitHubRemote, branch string) bool {
+	out, err := gr.Run(ctx, dir, time.Minute, "ls-remote", "--heads", gr.URL, "refs/heads/"+branch)
 	return err != nil || out != ""
 }
 
@@ -1265,7 +1265,7 @@ func (l *Links) refresh(ctx context.Context, threadID string, k *db.ThreadLink) 
 	if err != nil {
 		k.AttemptedAt = l.now()
 		k.Failures++
-		k.LastError = redact(err.Error())
+		k.LastError = Redact(err.Error())
 		if serr := l.store.SaveThreadLinkReading(threadID, *k); serr != nil {
 			logrus.WithError(serr).Warn("projects: cannot save a link's refresh failure")
 		}
@@ -1371,7 +1371,7 @@ func (l *Links) Sweep(ctx context.Context) {
 		ch, err := l.refresh(ctx, open[i].threadID, &open[i].link)
 		changes = append(changes, ch)
 		if err != nil {
-			logrus.WithField("link", fmt.Sprintf("%s#%d", open[i].link.Repo, open[i].link.Number)).Debug("projects: link refresh failed: ", redact(err.Error()))
+			logrus.WithField("link", fmt.Sprintf("%s#%d", open[i].link.Repo, open[i].link.Number)).Debug("projects: link refresh failed: ", Redact(err.Error()))
 		}
 	}
 }
@@ -1530,7 +1530,7 @@ func (l *Links) refreshNow(ctx context.Context, threadID string, k db.ThreadLink
 
 	fail := func(err error) RefreshResult {
 		k.AttemptedAt = l.now()
-		k.LastError = redact(err.Error())
+		k.LastError = Redact(err.Error())
 		if serr := l.store.SaveThreadLinkReading(threadID, k); serr != nil {
 			logrus.WithError(serr).Warn("projects: cannot save a link's refresh failure")
 		}
@@ -1588,7 +1588,7 @@ func commitsAhead(ctx context.Context, dir, base, head string) (int, bool) {
 // names (empty: the branch must not be on GitHub), so it overwrites that commit
 // and whatever the thread pushed before it, and nothing a person or another
 // thread added since.
-func pushBranch(ctx context.Context, dir string, gr githubRemote, branch string, lease *string) error {
+func pushBranch(ctx context.Context, dir string, gr GitHubRemote, branch string, lease *string) error {
 	sha, err := gitcli.Run(ctx, dir, "rev-parse", "--verify", "refs/heads/"+branch+"^{commit}")
 	if err != nil {
 		return fmt.Errorf("pushing %s failed: %w", branch, err)
@@ -1597,7 +1597,7 @@ func pushBranch(ctx context.Context, dir string, gr githubRemote, branch string,
 	if lease != nil {
 		args = append(args, "--force-with-lease=refs/heads/"+branch+":"+*lease)
 	}
-	if msg, err := gr.run(ctx, dir, 2*time.Minute, append(args, gr.url, sha+":refs/heads/"+branch)...); err != nil {
+	if msg, err := gr.Run(ctx, dir, 2*time.Minute, append(args, gr.URL, sha+":refs/heads/"+branch)...); err != nil {
 		if msg == "" {
 			msg = err.Error()
 		}
@@ -1625,7 +1625,7 @@ func pushBranch(ctx context.Context, dir string, gr githubRemote, branch string,
 		case strings.Contains(msg, "non-fast-forward") || strings.Contains(msg, "fetch first"):
 			return fmt.Errorf("pushing %s was rejected because GitHub has commits it does not: rebase onto origin/%s and try again (after a rebase, create_pr with force=true): %s", branch, branch, clip(msg, 400))
 		case strings.Contains(msg, "Authentication failed") || strings.Contains(msg, "could not read Username") || strings.Contains(msg, "returned error: 403"):
-			return fmt.Errorf("pushing %s failed: GitHub did not accept the %s sign-in for it (the user can run `gh auth login`, or `gh auth refresh -s repo`): %s", branch, orGH(gr.cred.Source), clip(msg, 400))
+			return fmt.Errorf("pushing %s failed: GitHub did not accept the %s sign-in for it (the user can run `gh auth login`, or `gh auth refresh -s repo`): %s", branch, orGH(gr.Cred.Source), clip(msg, 400))
 		}
 		return fmt.Errorf("pushing %s failed: %s", branch, clip(msg, 600))
 	}

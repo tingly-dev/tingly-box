@@ -29,8 +29,8 @@ func GitHubRepos(p *db.Project) map[string]string {
 // https://github.com/owner/name as WebURL writes it.
 func githubRepoOfPage(page string) (GitHubRepo, bool) {
 	u, err := url.Parse(page)
-	if err != nil || !strings.EqualFold(u.Scheme, "https") || !isGitHubHost(u.Hostname()) || u.Port() != "" {
+	if err != nil || !strings.EqualFold(u.Scheme, "https") || !IsGitHubHost(u.Hostname()) || u.Port() != "" {
 		return GitHubRepo{}, false
 	}
-	return repoOfPath(u.Path)
+	return RepoOfPath(u.Path)
 }

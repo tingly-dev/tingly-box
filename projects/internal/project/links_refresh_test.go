@@ -244,7 +244,7 @@ func TestRedact(t *testing.T) {
 		"https://x-access-token:ghs_abc@github.com/a/b":      "https://github.com/a/b",
 		"nothing secret here":                                "nothing secret here",
 	} {
-		assert.Equal(t, want, redact(in), in)
+		assert.Equal(t, want, Redact(in), in)
 	}
 }
 
@@ -266,7 +266,7 @@ func fakeGH(t *testing.T, answer string, exit int) (bin, logFile string) {
 
 func TestGhCLIUsesRESTWithAJSONBody(t *testing.T) {
 	bin, logFile := fakeGH(t, `{"number":7,"html_url":"https://github.com/acme/widgets/pull/7","title":"T","state":"open","head":{"ref":"tp/x","sha":"abc"},"base":{"ref":"main"},"mergeable_state":"dirty"}`, 0)
-	g := ghCLI{bin: bin}
+	g := CLI{Bin: bin}
 	repo := GitHubRepo{Owner: "acme", Name: "widgets"}
 
 	title, body := "New \"title\"", "line 1\nline 2 $(rm -rf /) `x`"
@@ -297,12 +297,12 @@ func TestGhCLIUsesRESTWithAJSONBody(t *testing.T) {
 
 func TestGhCLIErrorsAreRedactedAndGhMissingIsSaid(t *testing.T) {
 	bin, _ := fakeGH(t, "", 1)
-	_, err := ghCLI{bin: bin}.CreateIssue(context.Background(), GitHubRepo{Owner: "a", Name: "b"}, "t", "b")
+	_, err := CLI{Bin: bin}.CreateIssue(context.Background(), GitHubRepo{Owner: "a", Name: "b"}, "t", "b")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "HTTP 422")
 	assert.NotContains(t, err.Error(), "ghp_abcdef")
 
-	_, err = ghCLI{bin: filepath.Join(t.TempDir(), "no-gh")}.DefaultBranch(context.Background(), GitHubRepo{Owner: "a", Name: "b"})
+	_, err = CLI{Bin: filepath.Join(t.TempDir(), "no-gh")}.DefaultBranch(context.Background(), GitHubRepo{Owner: "a", Name: "b"})
 	assert.ErrorIs(t, err, ErrGitHubUnavailable)
 }
 
