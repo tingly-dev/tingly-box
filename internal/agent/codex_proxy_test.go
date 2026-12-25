@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	agentmodel "github.com/tingly-dev/tingly-box/internal/agent/model"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -46,7 +45,7 @@ func TestApplyCodex_RespectSystemProxy(t *testing.T) {
 			cfg.Rules = []typ.Rule{{UUID: "a", Scenario: typ.ScenarioCodex, RequestModel: "gpt-5.6-luna", Active: true}}
 			req := CodexApply{WriteCatalog: true, AuthMode: mode}
 			if mode == CodexAuthChatGPT {
-				req.ChatGPTTokens = &agentmodel.CodexChatGPTTokens{AccessToken: "a", RefreshToken: "r", IDToken: "i", AccountID: "acct"}
+				req.ChatGPTTokens = &CodexChatGPTTokens{AccessToken: "a", RefreshToken: "r", IDToken: "i", AccountID: "acct"}
 			}
 			dir := filepath.Join(home, ".codex")
 			require.NoError(t, os.MkdirAll(dir, 0o755))

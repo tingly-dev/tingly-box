@@ -1,7 +1,5 @@
 package agent
 
-import agentmodel "github.com/tingly-dev/tingly-box/internal/agent/model"
-
 const openCodeSchema = "https://opencode.ai/config.json"
 
 // openCodeModelEntry builds a single OpenCode provider model entry.
@@ -16,8 +14,8 @@ const openCodeSchema = "https://opencode.ai/config.json"
 // conservative-but-permissive stance ApplyCodexConfig's RenderCodexModelCatalog
 // already takes for Codex (input_modalities always ["text", "image"]) — every
 // model tingly-box writes into opencode.json is declared attachment-capable.
-func openCodeModelEntry(name string) agentmodel.OpenCodeModel {
-	return agentmodel.OpenCodeModel{Name: name, Attachment: true, Modalities: &agentmodel.OpenCodeModalities{
+func openCodeModelEntry(name string) OpenCodeModel {
+	return OpenCodeModel{Name: name, Attachment: true, Modalities: &OpenCodeModalities{
 		Input: []string{"text", "image"}, Output: []string{"text"},
 	}}
 }
@@ -27,13 +25,13 @@ func openCodeModelEntry(name string) agentmodel.OpenCodeModel {
 // openCodeModelEntry). An empty list falls back to the single default model
 // "tingly-opencode" so a fresh setup with no routing rules yet still gets a
 // usable config.
-func BuildOpenCodeModels(names []string) map[string]agentmodel.OpenCodeModel {
+func BuildOpenCodeModels(names []string) map[string]OpenCodeModel {
 	if len(names) == 0 {
-		return map[string]agentmodel.OpenCodeModel{
+		return map[string]OpenCodeModel{
 			"tingly-opencode": openCodeModelEntry("tingly-opencode"),
 		}
 	}
-	models := make(map[string]agentmodel.OpenCodeModel, len(names))
+	models := make(map[string]OpenCodeModel, len(names))
 	for _, name := range names {
 		models[name] = openCodeModelEntry(name)
 	}
@@ -41,18 +39,18 @@ func BuildOpenCodeModels(names []string) map[string]agentmodel.OpenCodeModel {
 }
 
 // BuildOpenCodeConfig generates the gateway provider for preview and apply.
-func BuildOpenCodeConfig(configBaseURL, apiKey string, models map[string]agentmodel.OpenCodeModel) agentmodel.OpenCodeConfigPayload {
+func BuildOpenCodeConfig(configBaseURL, apiKey string, models map[string]OpenCodeModel) OpenCodeConfigPayload {
 	if len(models) == 0 {
 		models = BuildOpenCodeModels(nil)
 	}
-	provider := agentmodel.OpenCodeProviderConfig{
+	provider := OpenCodeProviderConfig{
 		Name:    "tingly-box",
 		NPM:     "@ai-sdk/anthropic",
-		Options: agentmodel.OpenCodeOptions{BaseURL: configBaseURL, APIKey: apiKey},
+		Options: OpenCodeOptions{BaseURL: configBaseURL, APIKey: apiKey},
 		Models:  models,
 	}
-	return agentmodel.OpenCodeConfigPayload{
+	return OpenCodeConfigPayload{
 		Schema:   openCodeSchema,
-		Provider: map[string]agentmodel.OpenCodeProviderConfig{"tingly-box": provider},
+		Provider: map[string]OpenCodeProviderConfig{"tingly-box": provider},
 	}
 }

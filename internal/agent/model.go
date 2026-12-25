@@ -1,4 +1,32 @@
-package model
+package agent
+
+// These types describe the parts of external configuration files generated
+// by tingly-box. Writers merge them into maps to preserve unrelated fields.
+
+// Claude Code
+
+// ClaudeSettingsPayload contains the generated environment. Existing settings
+// remain dynamic so the merge preserves keys and values owned by the user.
+type ClaudeSettingsPayload struct {
+	Env map[string]string `json:"env"`
+}
+
+type ClaudeCommand struct {
+	Command string `json:"command"`
+	Type    string `json:"type"`
+}
+
+// ClaudeHookEntry describes a single generated command for a matcher.
+type ClaudeHookEntry struct {
+	Hooks   [1]ClaudeCommand `json:"hooks"`
+	Matcher string           `json:"matcher"`
+}
+
+type ClaudeOnboarding struct {
+	HasCompletedOnboarding bool `json:"hasCompletedOnboarding"`
+}
+
+// Codex
 
 type CodexProvider struct {
 	BaseURL            string `toml:"base_url"`
@@ -70,4 +98,62 @@ type CodexAuthFile struct {
 	AuthMode    string              `json:"auth_mode,omitempty"`
 	LastRefresh string              `json:"last_refresh,omitempty"`
 	Tokens      *CodexChatGPTTokens `json:"tokens,omitempty"`
+}
+
+// OpenCode
+
+// OpenCodeConfigPayload describes only the generated part of opencode.json.
+type OpenCodeConfigPayload struct {
+	Schema   string                            `json:"$schema"`
+	Provider map[string]OpenCodeProviderConfig `json:"provider"`
+}
+
+type OpenCodeProviderConfig struct {
+	Models  map[string]OpenCodeModel `json:"models"`
+	Name    string                   `json:"name"`
+	NPM     string                   `json:"npm"`
+	Options OpenCodeOptions          `json:"options"`
+}
+
+type OpenCodeOptions struct {
+	APIKey  string `json:"apiKey"`
+	BaseURL string `json:"baseURL"`
+}
+
+type OpenCodeModel struct {
+	Attachment bool                `json:"attachment,omitempty"`
+	Modalities *OpenCodeModalities `json:"modalities,omitempty"`
+	Name       string              `json:"name"`
+}
+
+type OpenCodeModalities struct {
+	Input  []string `json:"input"`
+	Output []string `json:"output"`
+}
+
+// DeepSeek Harness
+
+type DshModel struct {
+	ID string `yaml:"id"`
+}
+
+type DshProvider struct {
+	API          string     `yaml:"api"`
+	APIKeyEnv    string     `yaml:"apiKeyEnv"`
+	BaseURL      string     `yaml:"baseURL"`
+	DefaultInput []string   `yaml:"defaultInput,omitempty"`
+	Models       []DshModel `yaml:"models"`
+}
+
+// WorkBuddy
+
+type WorkBuddyModelEntry struct {
+	APIKey            string `json:"apiKey"`
+	ID                string `json:"id"`
+	Name              string `json:"name"`
+	SupportsImages    bool   `json:"supportsImages"`
+	SupportsReasoning bool   `json:"supportsReasoning"`
+	SupportsToolCall  bool   `json:"supportsToolCall"`
+	URL               string `json:"url"`
+	Vendor            string `json:"vendor"`
 }

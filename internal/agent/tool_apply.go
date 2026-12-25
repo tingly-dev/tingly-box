@@ -3,7 +3,6 @@ package agent
 import (
 	"strings"
 
-	agentmodel "github.com/tingly-dev/tingly-box/internal/agent/model"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -45,7 +44,7 @@ type CodexApply struct {
 	AuthMode     CodexAuthMode
 	// ChatGPTTokens are the OAuth credentials written to auth.json: required
 	// in ChatGPT mode, optional in hybrid mode (none leaves auth.json alone).
-	ChatGPTTokens *agentmodel.CodexChatGPTTokens
+	ChatGPTTokens *CodexChatGPTTokens
 	// RespectSystemProxy sets or removes `[features] respect_system_proxy` in
 	// config.toml, in every auth mode; nil leaves it as it is.
 	RespectSystemProxy *bool
@@ -154,7 +153,7 @@ func ApplyCodex(cfg *serverconfig.Config, baseURL string, req CodexApply) (*Code
 
 // OpenCodeConfig is the opencode.json provider config for baseURL and the
 // model entries in it.
-func OpenCodeConfig(cfg *serverconfig.Config, baseURL string) (payload agentmodel.OpenCodeConfigPayload, models map[string]agentmodel.OpenCodeModel) {
+func OpenCodeConfig(cfg *serverconfig.Config, baseURL string) (payload OpenCodeConfigPayload, models map[string]OpenCodeModel) {
 	models = BuildOpenCodeModels(ScenarioRuleModels(cfg, typ.ScenarioOpenCode))
 	return BuildOpenCodeConfig(openCodeEndpoint(baseURL), cfg.GetModelToken(), models), models
 }

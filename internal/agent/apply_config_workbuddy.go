@@ -8,8 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-
-	agentmodel "github.com/tingly-dev/tingly-box/internal/agent/model"
 )
 
 // WorkBuddy config application: merge tingly-managed model entries into the
@@ -93,11 +91,11 @@ const workBuddyVendor = "Tingly Box"
 // baseURL is the scenario base (".../tingly/workbuddy"). Capability flags are
 // conservative — tool calling on, images and reasoning off — since WorkBuddy
 // reports call errors for flags the routed model does not support.
-func BuildWorkBuddyModelEntries(baseURL, apiKey string, models []string) []agentmodel.WorkBuddyModelEntry {
+func BuildWorkBuddyModelEntries(baseURL, apiKey string, models []string) []WorkBuddyModelEntry {
 	url := strings.TrimRight(baseURL, "/") + workBuddyChatPath
-	entries := make([]agentmodel.WorkBuddyModelEntry, 0, len(models))
+	entries := make([]WorkBuddyModelEntry, 0, len(models))
 	for _, id := range models {
-		entries = append(entries, agentmodel.WorkBuddyModelEntry{
+		entries = append(entries, WorkBuddyModelEntry{
 			ID: id, Name: id, Vendor: workBuddyVendor,
 			URL: url, APIKey: apiKey, SupportsToolCall: true,
 		})
@@ -147,7 +145,7 @@ type WorkBuddyFileResult struct {
 // mergeWorkBuddyEntries replaces tingly-managed entries in models with desired,
 // never touching other entries. A desired id that collides with a user-owned
 // entry is skipped (returned) rather than overwriting it.
-func mergeWorkBuddyEntries(models []interface{}, desired []agentmodel.WorkBuddyModelEntry) (merged []interface{}, written, oldManaged map[string]struct{}, skipped []string) {
+func mergeWorkBuddyEntries(models []interface{}, desired []WorkBuddyModelEntry) (merged []interface{}, written, oldManaged map[string]struct{}, skipped []string) {
 	merged = []interface{}{}
 	userIDs := map[string]struct{}{}
 	oldManaged = map[string]struct{}{}
@@ -178,7 +176,7 @@ func mergeWorkBuddyEntries(models []interface{}, desired []agentmodel.WorkBuddyM
 // mergeWorkBuddyModels merges into the object form ({"models": [...]}). When an
 // availableModels whitelist exists it is kept consistent: stale managed ids are
 // dropped and the written ids added, otherwise our models would be filtered out.
-func mergeWorkBuddyModels(existing map[string]interface{}, desired []agentmodel.WorkBuddyModelEntry) (skipped []string) {
+func mergeWorkBuddyModels(existing map[string]interface{}, desired []WorkBuddyModelEntry) (skipped []string) {
 	models, _ := existing["models"].([]interface{})
 	merged, written, oldManaged, skipped := mergeWorkBuddyEntries(models, desired)
 	existing["models"] = merged

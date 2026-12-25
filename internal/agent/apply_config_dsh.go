@@ -8,8 +8,6 @@ import (
 	"strings"
 
 	yamlpkg "gopkg.in/yaml.v3"
-
-	agentmodel "github.com/tingly-dev/tingly-box/internal/agent/model"
 )
 
 // DeepSeek Harness (dsh) config/credentials application: render and merge the
@@ -126,10 +124,10 @@ func dshDefaultInputList(val string) []string {
 	}
 }
 
-func buildDshProvider(baseURL string, models []string, prefs *DshPrefs) agentmodel.DshProvider {
-	provider := agentmodel.DshProvider{
+func buildDshProvider(baseURL string, models []string, prefs *DshPrefs) DshProvider {
+	provider := DshProvider{
 		API: dshDefaultProtocol, APIKeyEnv: dshAPIKeyEnvName,
-		BaseURL: baseURL, Models: make([]agentmodel.DshModel, 0, len(models)),
+		BaseURL: baseURL, Models: make([]DshModel, 0, len(models)),
 	}
 	if prefs != nil {
 		if protocol, ok := dshProtocolValue(prefs.Protocol); ok {
@@ -138,7 +136,7 @@ func buildDshProvider(baseURL string, models []string, prefs *DshPrefs) agentmod
 		provider.DefaultInput = dshDefaultInputList(strings.TrimSpace(prefs.DefaultInput))
 	}
 	for _, model := range models {
-		provider.Models = append(provider.Models, agentmodel.DshModel{ID: model})
+		provider.Models = append(provider.Models, DshModel{ID: model})
 	}
 	return provider
 }

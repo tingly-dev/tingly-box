@@ -14,7 +14,6 @@ import (
 
 	tomlpkg "github.com/pelletier/go-toml/v2"
 
-	agentmodel "github.com/tingly-dev/tingly-box/internal/agent/model"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/protocol/thinking"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -457,7 +456,7 @@ func mergeCodexConfig(cfg map[string]interface{}, baseURL string, models []strin
 	}
 	// Hybrid keeps the gateway token scoped to this provider. In API key
 	// mode Codex reads it from auth.json. Both require OpenAI auth.
-	providers[codexGatewayProviderName] = agentmodel.CodexProvider{
+	providers[codexGatewayProviderName] = CodexProvider{
 		Name: "OpenAI using Tingly Box", BaseURL: baseURL, WireAPI: "responses",
 		RequiresOpenAIAuth: true, BearerToken: bearerToken,
 	}
@@ -468,7 +467,7 @@ func mergeCodexConfig(cfg map[string]interface{}, baseURL string, models []strin
 		profiles = map[string]interface{}{}
 	}
 	for _, model := range models {
-		profiles[sanitizeCodexProfileKey(model)] = agentmodel.CodexProfile{
+		profiles[sanitizeCodexProfileKey(model)] = CodexProfile{
 			Model: model, Provider: codexGatewayProviderName,
 			ReasoningEffort:  coerced["model_reasoning_effort"],
 			ReasoningSummary: coerced["model_reasoning_summary"],
@@ -512,7 +511,7 @@ func RenderCodexModelCatalog(models []string, contextWindows map[string]int) ([]
 func RenderCodexModelCatalogWithPrefs(models []string, contextWindows map[string]int, prefs *CodexPrefs) ([]byte, error) {
 	effectivePct, compactPct := prefs.contextHeadroom()
 	supportsSummaries := prefs != nil && strings.TrimSpace(prefs.SupportsReasoningSummaries) == "true"
-	entries := make([]agentmodel.CodexCatalogModel, 0, len(models))
+	entries := make([]CodexCatalogModel, 0, len(models))
 	for _, model := range models {
 		// Per-model override (e.g. 1M context); indexing a nil map is safe.
 		contextWindow := codexDefaultContextWindow
@@ -523,7 +522,7 @@ func RenderCodexModelCatalogWithPrefs(models []string, contextWindows map[string
 		}
 
 		presets, defaultLevel := codexReasoningLevels(prefs, model)
-		entries = append(entries, agentmodel.CodexCatalogModel{
+		entries = append(entries, CodexCatalogModel{
 			ApplyPatchToolType:            "freeform",
 			AutoCompactTokenLimit:         contextWindow * prefs.modelCompactPercent(model, effectivePct, compactPct) / 100,
 			BaseInstructions:              "",
@@ -544,11 +543,11 @@ func RenderCodexModelCatalogWithPrefs(models []string, contextWindows map[string
 			SupportedReasoningLevels:      presets,
 			SupportsParallelToolCalls:     true,
 			SupportsReasoningSummaries:    supportsSummaries,
-			TruncationPolicy:              agentmodel.CodexTruncationPolicy{Mode: "tokens", Limit: 10000},
+			TruncationPolicy:              CodexTruncationPolicy{Mode: "tokens", Limit: 10000},
 			Visibility:                    "list",
 		})
 	}
-	payload := agentmodel.CodexModelCatalog{Schema: codexModelCatalogSchema, Models: entries}
+	payload := CodexModelCatalog{Schema: codexModelCatalogSchema, Models: entries}
 	return json.MarshalIndent(payload, "", "  ")
 }
 
@@ -589,14 +588,14 @@ func codexEffort(level string) string {
 //
 // supported_reasoning_levels is Vec<ReasoningEffortPreset>, not a bare string
 // list — each element is an {effort, description} object.
-func codexReasoningLevels(prefs *CodexPrefs, model string) ([]agentmodel.CodexReasoningLevel, string) {
+func codexReasoningLevels(prefs *CodexPrefs, model string) ([]CodexReasoningLevel, string) {
 	levels := codexDefaultReasoningLevels
 	if prefs != nil {
 		if own := thinking.NormalizeLevels(prefs.ModelThinkingLevels[model]); len(own) > 0 {
 			levels = own
 		}
 	}
-	presets := make([]agentmodel.CodexReasoningLevel, 0, len(levels))
+	presets := make([]CodexReasoningLevel, 0, len(levels))
 	listed := map[string]bool{}
 	for _, l := range levels {
 		effort := codexEffort(l)
@@ -608,7 +607,7 @@ func codexReasoningLevels(prefs *CodexPrefs, model string) ([]agentmodel.CodexRe
 		if !ok {
 			desc = "Custom reasoning level"
 		}
-		presets = append(presets, agentmodel.CodexReasoningLevel{Effort: effort, Description: desc})
+		presets = append(presets, CodexReasoningLevel{Effort: effort, Description: desc})
 	}
 	want := thinking.LevelMedium
 	if prefs != nil && prefs.ModelReasoningEffort != "" {
@@ -877,14 +876,14 @@ func ClearCodexGatewayConfig() (*ApplyResult, error) {
 //     so auth.json only needs to carry the native ChatGPT login. With tokens
 //     supplied it behaves like CodexAuthChatGPT; with tokens nil it is a no-op
 //     that leaves any existing auth.json (e.g. a prior `codex login`) untouched.
-func ApplyCodexAuth(mode CodexAuthMode, apiKey string, tokens *agentmodel.CodexChatGPTTokens) (*ApplyResult, error) {
+func ApplyCodexAuth(mode CodexAuthMode, apiKey string, tokens *CodexChatGPTTokens) (*ApplyResult, error) {
 	// Hybrid with no tokens: preserve whatever login already lives in auth.json.
 	if mode == CodexAuthHybrid && tokens == nil {
 		return &ApplyResult{Success: true, Message: "Left ~/.codex/auth.json untouched (kept existing ChatGPT login)"}, nil
 	}
 	// Validate inputs before touching disk so a malformed request can't leave
 	// orphaned backups behind.
-	var payload agentmodel.CodexAuthFile
+	var payload CodexAuthFile
 	switch mode {
 	case CodexAuthChatGPT, CodexAuthHybrid:
 		if tokens == nil || tokens.AccessToken == "" || tokens.RefreshToken == "" {

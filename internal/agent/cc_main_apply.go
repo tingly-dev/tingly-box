@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	agentmodel "github.com/tingly-dev/tingly-box/internal/agent/model"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 )
 
@@ -192,7 +191,7 @@ func ApplyMainClaudeCodeSettings(cfg *serverconfig.Config, baseURL string, req M
 	if !settings.Success {
 		return result, nil
 	}
-	onboarding, err := ApplyClaudeOnboarding(agentmodel.ClaudeOnboarding{HasCompletedOnboarding: true})
+	onboarding, err := ApplyClaudeOnboarding(ClaudeOnboarding{HasCompletedOnboarding: true})
 	if err != nil {
 		return nil, err
 	}

@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-
-	agentmodel "github.com/tingly-dev/tingly-box/internal/agent/model"
 )
 
 // OpenCode config application: merge tingly-managed providers into
@@ -14,7 +12,7 @@ import (
 
 // ApplyOpenCodeConfig applies OpenCode configuration
 // It merges the provider map while preserving other providers and settings
-func ApplyOpenCodeConfig(payload agentmodel.OpenCodeConfigPayload) (*ApplyResult, error) {
+func ApplyOpenCodeConfig(payload OpenCodeConfigPayload) (*ApplyResult, error) {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get home directory: %w", err)

@@ -64,12 +64,11 @@ stays at its published path because generated catalogs reference its URL.
 
 ### Generated values and existing files
 
-[internal/agent/model](../internal/agent/model) contains the Go structs for
-generated JSON, TOML and YAML, grouped by tool. It has no dependencies.
-Preferences, apply requests and results, launch settings and file operations
-stay in `internal/agent`.
+[internal/agent/model.go](../internal/agent/model.go) groups the Go structs
+for generated JSON, TOML and YAML by tool. Each writer uses these types
+directly in the same package.
 
-[OpenCodeConfigPayload](../internal/agent/model/opencode.go) describes the
+`OpenCodeConfigPayload` describes the
 gateway provider, options and models. Preview serializes that payload directly.
 [Apply](../internal/agent/apply_config_opencode.go) decodes the existing
 document into maps and replaces only the managed provider. Decoding the

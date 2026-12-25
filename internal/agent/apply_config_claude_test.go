@@ -5,8 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	agentmodel "github.com/tingly-dev/tingly-box/internal/agent/model"
 )
 
 func TestApplyClaudeSettings_DefaultMode(t *testing.T) {
@@ -251,7 +249,7 @@ func TestApplyClaudeOnboarding_NewFile(t *testing.T) {
 	os.Setenv("HOME", tempDir)
 	defer os.Setenv("HOME", originalHome)
 
-	payload := agentmodel.ClaudeOnboarding{HasCompletedOnboarding: true}
+	payload := ClaudeOnboarding{HasCompletedOnboarding: true}
 
 	result, err := ApplyClaudeOnboarding(payload)
 	if err != nil {
@@ -289,7 +287,7 @@ func TestApplyClaudeOnboarding_ExistingFile(t *testing.T) {
 		t.Fatalf("Failed to create existing file: %v", err)
 	}
 
-	payload := agentmodel.ClaudeOnboarding{HasCompletedOnboarding: true}
+	payload := ClaudeOnboarding{HasCompletedOnboarding: true}
 
 	result, err := ApplyClaudeOnboarding(payload)
 	if err != nil {
@@ -632,7 +630,7 @@ func TestOptionalClaudeHooksPreserveUserSettings(t *testing.T) {
 	}
 	var got struct {
 		UserKey int
-		Hooks   map[string][]agentmodel.ClaudeHookEntry
+		Hooks   map[string][]ClaudeHookEntry
 	}
 	if err = json.Unmarshal(data, &got); err != nil {
 		t.Fatal(err)
