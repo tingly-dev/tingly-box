@@ -42,7 +42,7 @@ export interface SlotRouting {
  */
 export const useSlotRouting = (
     scenario: string,
-    unifiedRuleUuid: string,
+    defaultRuleUuid: string,
     enabled: boolean,
 ): SlotRouting => {
     const { t } = useTranslation();
@@ -59,7 +59,7 @@ export const useSlotRouting = (
             const all: any[] = ruleResult?.success ? ruleResult.data || [] : [];
             const split: string[] = slotResult?.success ? slotResult.data?.slots || [] : [];
             // The default rule first, then the rules of the split slots.
-            const wanted = [unifiedRuleUuid, ...split.map(slot => slotRuleUuid(scenario, slot))];
+            const wanted = [defaultRuleUuid, ...split.map(slot => slotRuleUuid(scenario, slot))];
             return [wanted.map(uuid => all.find(r => r.uuid === uuid)).filter(Boolean), split];
         });
         load.then(([next, split]) => {
@@ -73,7 +73,7 @@ export const useSlotRouting = (
             if (isMounted) setLoading(false);
         });
         return () => { isMounted = false; };
-    }, [scenario, unifiedRuleUuid, enabled]);
+    }, [scenario, defaultRuleUuid, enabled]);
 
     // Re-read rules and slots in place, without flipping `loading`.
     const reload = async () => {
@@ -81,7 +81,7 @@ export const useSlotRouting = (
         const all: any[] = ruleResult?.success ? ruleResult.data || [] : [];
         const split: string[] = slotResult?.success ? slotResult.data?.slots || [] : [];
         setSlots(split);
-        setRules([unifiedRuleUuid, ...split.map(slot => slotRuleUuid(scenario, slot))]
+        setRules([defaultRuleUuid, ...split.map(slot => slotRuleUuid(scenario, slot))]
             .map(uuid => all.find(r => r.uuid === uuid)).filter(Boolean));
     };
 
@@ -102,8 +102,8 @@ export const useSlotRouting = (
             setRules(prev => {
                 const rest = prev.filter(r => r.uuid !== slotRuleUuid(scenario, slot));
                 if (!enable || !rule?.uuid) return rest;
-                // Keep slot order: the unified rule, then the split slots.
-                const order = [unifiedRuleUuid, ...split.map(s => slotRuleUuid(scenario, s))];
+                // Keep slot order: the default rule, then the split slots.
+                const order = [defaultRuleUuid, ...split.map(s => slotRuleUuid(scenario, s))];
                 return [...rest, rule].sort((a, b) => order.indexOf(a.uuid) - order.indexOf(b.uuid));
             });
         } catch (error) {
@@ -139,7 +139,7 @@ export const useSlotRouting = (
             content={(
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
                     {CLAUDE_CODE_SLOTS.map(({ slot, env }) => {
-                        // The default slot is the unified rule itself: always on, not a switch.
+                        // The default slot is always on.
                         const isDefault = slot === 'default';
                         const on = isDefault || slots.includes(slot);
                         const hint = isDefault ? 'claudeCode.slots.defaultRule' : on ? 'claudeCode.slots.ownRule' : 'claudeCode.slots.mainRule';

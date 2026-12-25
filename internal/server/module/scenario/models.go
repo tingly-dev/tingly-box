@@ -37,11 +37,9 @@ type ClaudeCodeModelsResponse struct {
 	Data    ClaudeCodeModelsData `json:"data"`
 }
 
-// ClaudeCodeModelsData: Unified means every tier requests one model, so Tiers
-// holds just the default and the model can only change through the rules.
+// ClaudeCodeModelsData lists the default tier alone when all tiers use the same model.
 type ClaudeCodeModelsData struct {
-	Unified bool                  `json:"unified"`
-	Tiers   []ClaudeCodeModelTier `json:"tiers"`
+	Tiers []ClaudeCodeModelTier `json:"tiers"`
 }
 
 // ClaudeCodeModelTier is one model Claude Code can be asked for: the alias
@@ -107,8 +105,8 @@ func (h *Handler) ClaudeCodeModels(ctx context.Context, profileID string) (Claud
 	}
 
 	tiers := agent.ClaudeCodeTiersFromEnv(env)
-	data := ClaudeCodeModelsData{Unified: tiers.Unified, Tiers: make([]ClaudeCodeModelTier, 0, len(tiers.Tiers))}
-	for _, t := range tiers.Tiers {
+	data := ClaudeCodeModelsData{Tiers: make([]ClaudeCodeModelTier, 0, len(tiers))}
+	for _, t := range tiers {
 		tier := ClaudeCodeModelTier{Alias: t.Alias, Model: t.Model}
 		if h.routes != nil && t.Model != "" {
 			if route := h.routes.PreviewRoute(scenario, t.Model); route != nil {
@@ -191,7 +189,7 @@ func (h *Handler) ClaudeCodeRoute(ctx context.Context, profileID, tier, model st
 		return resp, ErrProfileNotFound
 	}
 	if env != nil {
-		tiers := agent.ClaudeCodeTiersFromEnv(env).Tiers
+		tiers := agent.ClaudeCodeTiersFromEnv(env)
 		for _, t := range tiers {
 			if t.Alias == tier {
 				resp.RequestedModel = t.Model

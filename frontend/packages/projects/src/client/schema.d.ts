@@ -2982,8 +2982,6 @@ export interface components {
         LaunchModels: {
             /** @description Field tiers */
             tiers: components["schemas"]["LaunchModelTier"][];
-            /** @description Field unified */
-            unified: boolean;
         };
         LaunchProfile: {
             /** @description Field id */

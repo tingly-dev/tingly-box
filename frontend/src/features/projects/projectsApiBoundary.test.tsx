@@ -33,7 +33,7 @@ const host = {
         const url = new URL((input as Request).url);
         calls.push({ path: url.pathname, query: Object.fromEntries(url.searchParams) });
         const body = url.pathname.endsWith('/profiles') ? { profiles: [{ id: 'p1', name: 'Profile one' }] }
-            : url.pathname.endsWith('/models') ? { unified: false, tiers: [{ alias: '', model: 'cc', provider_name: 'A', provider_model: 'glm' }] }
+            : url.pathname.endsWith('/models') ? { tiers: [{ alias: '', model: 'cc', provider_name: 'A', provider_model: 'glm' }] }
                 : { quota: [] };
         return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
     },

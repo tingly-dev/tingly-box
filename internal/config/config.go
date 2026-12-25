@@ -143,7 +143,8 @@ type Config struct {
 	ConfigFile string `yaml:"-" json:"-"` // Not serialized to YAML (exported to preserve field)
 	ConfigDir  string `yaml:"-" json:"-"`
 
-	modelManager *catalog.ModelListManager
+	legacyCCModes legacyCCModes
+	modelManager  *catalog.ModelListManager
 	// modelFetches coalesces concurrent upstream model-list fetches per provider.
 	modelFetches singleflight.Group
 	storeManager *db.StoreManager // Unified store manager for all database stores
@@ -455,6 +456,11 @@ func (c *Config) load() error {
 		return err
 	}
 
+	if !c.hasMigrationCompleted(foldCCSeparateMarker) {
+		if err := c.readLegacyCCModes(data); err != nil {
+			return err
+		}
+	}
 	// Restore the config file path after unmarshaling
 	c.ConfigFile = configFile
 

@@ -52,15 +52,15 @@ func TestGetClaudeCodeModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	separate, err := cfg.CreateProfile(typ.ScenarioClaudeCode, "work")
+	split, err := cfg.CreateProfile(typ.ScenarioClaudeCode, "work")
 	if err != nil {
 		t.Fatal(err)
 	}
 	// "work" has every slot split off the default; "one" keeps them all on it.
-	if err := cfg.SetAllClaudeCodeSlots(typ.ProfiledScenarioName(typ.ScenarioClaudeCode, separate.ID), true); err != nil {
+	if err := cfg.SetAllClaudeCodeSlots(typ.ProfiledScenarioName(typ.ScenarioClaudeCode, split.ID), true); err != nil {
 		t.Fatal(err)
 	}
-	unified, err := cfg.CreateProfile(typ.ScenarioClaudeCode, "one")
+	shared, err := cfg.CreateProfile(typ.ScenarioClaudeCode, "one")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,33 +68,33 @@ func TestGetClaudeCodeModels(t *testing.T) {
 	h := NewHandler(cfg, &mockRemoteControlController{}).WithRoutePreview(preview)
 
 	code, main := getModels(t, h, "/scenario/claude_code/models")
-	if code != http.StatusOK || !main.Unified || len(main.Tiers) != 1 || main.Tiers[0].Model == "" {
-		t.Fatalf("main routing: %d %+v, want one unified tier", code, main)
+	if code != http.StatusOK || len(main.Tiers) != 1 || main.Tiers[0].Model == "" {
+		t.Fatalf("main routing: %d %+v, want one shared tier", code, main)
 	}
 	if main.Tiers[0].ProviderName != "Acme" || preview.scenarios[0] != "claude_code" {
 		t.Fatalf("main tier route = %+v via %v, want previewed in claude_code", main.Tiers[0], preview.scenarios)
 	}
 
-	code, sep := getModels(t, h, "/scenario/claude_code/models?profile="+separate.ID)
-	if code != http.StatusOK || sep.Unified || len(sep.Tiers) != 5 {
-		t.Fatalf("separate profile: %d %+v, want 5 separate tiers", code, sep)
+	code, sep := getModels(t, h, "/scenario/claude_code/models?profile="+split.ID)
+	if code != http.StatusOK || len(sep.Tiers) != 5 {
+		t.Fatalf("split profile: %d %+v, want 5 split tiers", code, sep)
 	}
 	for i, alias := range []string{"", "opus", "sonnet", "haiku", "fable"} {
 		if sep.Tiers[i].Alias != alias || sep.Tiers[i].Model == "" {
 			t.Fatalf("tier %d = %+v, want alias %q with a model", i, sep.Tiers[i], alias)
 		}
 	}
-	if last := preview.scenarios[len(preview.scenarios)-1]; last != string(typ.ProfiledScenarioName(typ.ScenarioClaudeCode, separate.ID)) {
+	if last := preview.scenarios[len(preview.scenarios)-1]; last != string(typ.ProfiledScenarioName(typ.ScenarioClaudeCode, split.ID)) {
 		t.Fatalf("profile tiers previewed in %q, want the profile's scenario", last)
 	}
 
-	code, one := getModels(t, h, "/scenario/claude_code/models?profile="+unified.ID)
-	if code != http.StatusOK || !one.Unified || len(one.Tiers) != 1 {
-		t.Fatalf("unified profile: %d %+v, want one tier", code, one)
+	code, one := getModels(t, h, "/scenario/claude_code/models?profile="+shared.ID)
+	if code != http.StatusOK || len(one.Tiers) != 1 {
+		t.Fatalf("shared profile: %d %+v, want one tier", code, one)
 	}
 
 	// Listing reads; it never materializes a profile's settings file.
-	path, exists, err := agent.InspectCCProfileSettings(separate.ID, separate.Name)
+	path, exists, err := agent.InspectCCProfileSettings(split.ID, split.Name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,11 +119,11 @@ func TestGetClaudeCodeRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	separate, err := cfg.CreateProfile(typ.ScenarioClaudeCode, "work")
+	split, err := cfg.CreateProfile(typ.ScenarioClaudeCode, "work")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cfg.SetAllClaudeCodeSlots(typ.ProfiledScenarioName(typ.ScenarioClaudeCode, separate.ID), true); err != nil {
+	if err := cfg.SetAllClaudeCodeSlots(typ.ProfiledScenarioName(typ.ScenarioClaudeCode, split.ID), true); err != nil {
 		t.Fatal(err)
 	}
 	preview := &fakePreview{}
@@ -142,11 +142,11 @@ func TestGetClaudeCodeRoute(t *testing.T) {
 	if code != http.StatusOK || main.Scenario != "claude_code" || main.RequestedModel == "" || main.ProviderName != "Acme" || len(main.Quota) != 1 {
 		t.Fatalf("main routing: %d %+v, want the default tier routed with its quota", code, main)
 	}
-	code, opus := get("/scenario/claude_code/route?profile=" + separate.ID + "&tier=opus")
-	if code != http.StatusOK || opus.Scenario != string(typ.ProfiledScenarioName(typ.ScenarioClaudeCode, separate.ID)) || opus.RequestedModel == "" {
+	code, opus := get("/scenario/claude_code/route?profile=" + split.ID + "&tier=opus")
+	if code != http.StatusOK || opus.Scenario != string(typ.ProfiledScenarioName(typ.ScenarioClaudeCode, split.ID)) || opus.RequestedModel == "" {
 		t.Fatalf("profile tier: %d %+v", code, opus)
 	}
-	_, def := get("/scenario/claude_code/route?profile=" + separate.ID)
+	_, def := get("/scenario/claude_code/route?profile=" + split.ID)
 	if def.RequestedModel == opus.RequestedModel {
 		t.Fatalf("tier opus requests %q, the same as the default tier", opus.RequestedModel)
 	}

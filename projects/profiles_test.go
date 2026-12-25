@@ -53,7 +53,7 @@ func TestProfileAPIFromTheHost(t *testing.T) {
 
 	w = call(engine, "GET", "/api/v1/projects/profiles/models?profile=work", "")
 	require.Equal(t, http.StatusOK, w.Code)
-	assert.JSONEq(t, `{"unified":false,"tiers":[{"alias":"","model":"work-default","provider_name":"P"}]}`, w.Body.String())
+	assert.JSONEq(t, `{"tiers":[{"alias":"","model":"work-default","provider_name":"P"}]}`, w.Body.String())
 
 	w = call(engine, "GET", "/api/v1/projects/profiles/route?profile=work&tier=opus&model=m", "")
 	require.Equal(t, http.StatusOK, w.Code)
@@ -73,7 +73,7 @@ func TestProfileAPIWithoutProfiles(t *testing.T) {
 	engine := mount(t, fakeHost{})
 	for path, want := range map[string]string{
 		"/api/v1/projects/profiles":        `{"profiles":[]}`,
-		"/api/v1/projects/profiles/models": `{"unified":false,"tiers":[]}`,
+		"/api/v1/projects/profiles/models": `{"tiers":[]}`,
 		"/api/v1/projects/profiles/route":  `{"quota":[]}`,
 	} {
 		w := call(engine, "GET", path, "")

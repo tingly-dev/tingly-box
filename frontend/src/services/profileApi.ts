@@ -41,18 +41,11 @@ export const profileApi = {
         }));
     },
 
-    updateProfile: async (scenario: string, id: string, name: string, unified?: boolean): Promise<any> => {
-        const body: { name?: string; unified?: boolean } = {};
-        if (name) {
-            body.name = name;
-        }
-        if (unified !== undefined) {
-            body.unified = unified;
-        }
+    updateProfile: async (scenario: string, id: string, name: string): Promise<any> => {
         return controlApi((client, headers) => client.PUT('/api/v1/scenario/{scenario}/profiles/{id}', {
             headers,
             params: {path: {scenario, id}},
-            body,
+            body: name ? {name} : {},
         }));
     },
 

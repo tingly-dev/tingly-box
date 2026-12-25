@@ -159,9 +159,6 @@ const (
 
 // ScenarioFlags represents configuration flags for a scenario
 type ScenarioFlags struct {
-	Unified  bool `json:"unified" yaml:"unified"`   // Single configuration for all models
-	Separate bool `json:"separate" yaml:"separate"` // Separate configuration for each model
-
 	// Experimental feature flags (scenario-based opt-in)
 	SmartCompact bool `json:"smart_compact,omitempty" yaml:"smart_compact,omitempty"` // Deprecated: smart compact is offline; field kept only so persisted configs still parse
 	// RecordingV2 is the scenario-wide recording default: a comma-separated
@@ -489,7 +486,6 @@ type VisionProxyService struct {
 type ProfileMeta struct {
 	ID         string                   `json:"id" yaml:"id"`                                       // Profile ID (e.g. "p1")
 	Name       string                   `json:"name" yaml:"name"`                                   // Human-readable name (unique within base scenario)
-	Unified    bool                     `json:"unified" yaml:"unified"`                             // true=unified mode (single model), false=separate mode (individual models, default)
 	ClaudeCode *ClaudeCodeProfileConfig `json:"claude_code,omitempty" yaml:"claude_code,omitempty"` // Persistent overrides for generated Claude Code settings.
 	// MCPProfile is the MCP profile this Claude Code profile's launches
 	// connect to, as an ordinary MCP server; empty means none. Chosen by the
@@ -512,19 +508,6 @@ type ScenarioConfig struct {
 	Scenario   RuleScenario           `json:"scenario" yaml:"scenario"`
 	Flags      ScenarioFlags          `json:"flags" yaml:"flags"`                               // Scenario configuration flags
 	Extensions map[string]interface{} `json:"extensions,omitempty" yaml:"extensions,omitempty"` // Reserved for future extensions
-}
-
-// GetDefaultFlags returns the effective flags for a scenario.
-// If no routing mode (Unified/Separate/Smart) is explicitly set, Unified
-// defaults to true so callers that depend on exactly one mode being active
-// always see a consistent value. All other flags are returned as stored.
-func (sc *ScenarioConfig) GetDefaultFlags() ScenarioFlags {
-	if sc.Flags.Unified || sc.Flags.Separate {
-		return sc.Flags
-	}
-	result := sc.Flags
-	result.Unified = true
-	return result
 }
 
 func (sc *ScenarioConfig) IsRecordingEnable() bool {

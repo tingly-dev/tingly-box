@@ -35,11 +35,9 @@ type LaunchProfile struct {
 	Name string `json:"name"`
 }
 
-// LaunchModels: Unified means every tier requests one model, so Tiers holds
-// just the default and the model can only change in the host's routing.
+// LaunchModels lists the default tier alone when all tiers use the same model.
 type LaunchModels struct {
-	Unified bool              `json:"unified"`
-	Tiers   []LaunchModelTier `json:"tiers"`
+	Tiers []LaunchModelTier `json:"tiers"`
 }
 
 // LaunchModelTier is one model a session can ask for: the alias passed as --model
