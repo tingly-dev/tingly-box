@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 )
 
 func claudeSettingsPath(t *testing.T) string {
@@ -44,10 +42,10 @@ func writeClaudeFilesTwice(t *testing.T, first, second string) {
 	if err := json.Unmarshal([]byte(second), &doc); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := serverconfig.ApplyClaudeSettingsFromEnv(doc.Env); err != nil {
+	if _, err := ApplyClaudeSettingsFromEnv(doc.Env); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := serverconfig.ApplyClaudeOnboarding(map[string]interface{}{"hasCompletedOnboarding": true}); err != nil {
+	if _, err := ApplyClaudeOnboarding(map[string]interface{}{"hasCompletedOnboarding": true}); err != nil {
 		t.Fatal(err)
 	}
 }

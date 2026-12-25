@@ -1,4 +1,4 @@
-package config
+package agent
 
 import (
 	"context"
@@ -12,12 +12,13 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/catalog"
+	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
 func TestBuildContextWindowsFromRules(t *testing.T) {
-	cfg := &Config{Rules: []typ.Rule{
+	cfg := &config.Config{Rules: []typ.Rule{
 		{UUID: "c1", Scenario: typ.ScenarioCodex, RequestModel: "gpt-5-codex", Active: true,
 			Flags: typ.RuleFlags{Context1M: true}},
 		// Keys stay verbatim — including a [1m]-suffixed name — so they line
@@ -939,7 +940,7 @@ func TestRenderCodexModelCatalog_PerModelCompactPercent(t *testing.T) {
 }
 
 func TestBuildCompactPercentsFromRules(t *testing.T) {
-	cfg := &Config{Rules: []typ.Rule{
+	cfg := &config.Config{Rules: []typ.Rule{
 		{UUID: "a", Scenario: typ.ScenarioCodex, RequestModel: "m1", Active: true, Flags: typ.RuleFlags{CodexCompactPercent: 70}},
 		{UUID: "b", Scenario: typ.ScenarioCodex, RequestModel: "m2", Active: true},
 		{UUID: "c", Scenario: typ.ScenarioCodex, RequestModel: "m3", Active: false, Flags: typ.RuleFlags{CodexCompactPercent: 70}},
@@ -1099,7 +1100,7 @@ func TestRenderCodexModelCatalog_PerModelThinkingLevels(t *testing.T) {
 }
 
 func TestBuildThinkingLevelsFromRules(t *testing.T) {
-	cfg, err := NewConfig(WithConfigDir(t.TempDir()))
+	cfg, err := config.NewConfig(config.WithConfigDir(t.TempDir()))
 	require.NoError(t, err)
 	tm := catalog.NewProviderCatalogManager(catalog.EmbeddedOnly())
 	require.NoError(t, tm.Initialize(context.Background()))

@@ -9,7 +9,6 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
-	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -17,13 +16,13 @@ import (
 // $DSH_HOME/settings.yaml so reopening the editor restores durable state.
 // Routing/auth fields are not returned (see DshConfigResponse).
 func (h *Handler) GetDshConfig(c *gin.Context) {
-	prefs, exists, err := config.ReadDshSettings()
+	prefs, exists, err := agent.ReadDshSettings()
 	if err != nil {
 		apierr.Failure(c, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if prefs == nil {
-		prefs = config.DefaultDshPrefs()
+		prefs = agent.DefaultDshPrefs()
 	}
 	c.JSON(http.StatusOK, DshConfigResponse{
 		Success:     true,
@@ -94,7 +93,7 @@ func (h *Handler) GetDshConfigPreview(c *gin.Context) {
 	}
 	prefs := req.Preferences
 	if prefs == nil {
-		prefs = config.DefaultDshPrefs()
+		prefs = agent.DefaultDshPrefs()
 	}
 
 	models := agent.ScenarioRuleModels(cfg, typ.ScenarioDsh)
@@ -102,7 +101,7 @@ func (h *Handler) GetDshConfigPreview(c *gin.Context) {
 	dshBaseURL := baseURL + "/tingly/dsh"
 	apiKey := h.config.GetModelToken()
 
-	settingsYaml, err := config.RenderDshSettingsYAML(dshBaseURL, models, prefs)
+	settingsYaml, err := agent.RenderDshSettingsYAML(dshBaseURL, models, prefs)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, DshConfigPreviewResponse{
 			Success: false,
@@ -111,7 +110,7 @@ func (h *Handler) GetDshConfigPreview(c *gin.Context) {
 		return
 	}
 
-	credentialsYamlBytes, err := config.RenderDshCredentialsYAML(apiKey)
+	credentialsYamlBytes, err := agent.RenderDshCredentialsYAML(apiKey)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, DshConfigPreviewResponse{
 			Success: false,
