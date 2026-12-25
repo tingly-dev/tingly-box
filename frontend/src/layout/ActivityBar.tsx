@@ -325,7 +325,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                 </Box>
             )}
 
-            {/* Bottom: User icon */}
+            {/* Bottom: Preferences */}
             <Box
                 sx={{
                     py: 0.5,
@@ -349,14 +349,15 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                         }}
                         aria-label={t('layout.activityBar.preferences')}
                         sx={activityItemSx({
-                            width: '100%',
+                            alignSelf: 'stretch',
+                            flex: 'none',
                             '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
                             // On a System page the gear is the lit rail item.
                             ...(activeActivity === 'system' && navRowSelectedSx),
                         })}
                     >
                         <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
-                            <IconSettings sx={{ fontSize: 22 }} />
+                            <IconSettings />
                         </ListItemIcon>
                     </ListItemButton>
                 </Tooltip>
