@@ -826,7 +826,7 @@ var configApplyCases = []struct {
 				k, v, _ := strings.Cut(fmt.Sprint(kv), "=")
 				ccEnv[k] = v
 			}
-			assert.Equal(t, file, ccEnv, "@cc / tbclient env")
+			assert.Equal(t, file, ccEnv, "@cc / ClaudeCodeDefaultEnv")
 
 			list, _, err := projectsmodule.NewHost(h.cfg).LaunchEnv(t.Context(), "")
 			require.NoError(t, err)

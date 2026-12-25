@@ -2,7 +2,7 @@
 
 Rule UUIDs in tingly-box are not all random identifiers — built-in rules use
 deterministic, human-readable UUIDs so that every consumer (frontend quick
-config, `tbclient`, TUI quickstart, config migrations) can address them by a
+config, `agent.ClaudeCodeSlotModels`, TUI quickstart, config migrations) can address them by a
 stable constant:
 
 | Kind | Format | Example |
@@ -40,7 +40,7 @@ user-customized request models are irrelevant):
 The legacy constants (`RuleUUIDBuiltinCC*`) are kept for two reasons:
 older migrations in the `Migrate` chain run *before* the rename and must
 still address pre-rename configs, and runtime consumers (`generateCCEnv`,
-`tbclient.resolveClaudeCodeModels`) keep a legacy-UUID fallback for
+`agent.ClaudeCodeSlotModels`) keep a legacy-UUID fallback for
 configs loaded without migration. `defaultRuleByUUID` resolves legacy
 aliases to the modern templates so old migrations keep finding them in
 `DefaultRules`.
@@ -123,7 +123,7 @@ looked up by canonical UUID:
   name (`haiku`) when the rule is missing/inactive;
 - main scenario: the legacy `built-in-cc-*` constants, falling back to the
   canonical short names (`cc`, `haiku`, …; same scheme as
-  `tbclient.resolveClaudeCodeModels`).
+  `agent.ClaudeCodeSlotModels`).
 
 Before normalization this was impossible for profiles — the env hardcoded
 the seeded short names and silently broke if a user renamed a profile
@@ -133,7 +133,7 @@ scenario + request_model and needs no UUID.
 1M context interacts with this path: a rule with the `context_1m` flag is
 advertised to Claude Code with a `[1m]` model-name suffix (the client
 strips it back off and sends the `context-1m` beta header). Both
-`generateCCEnv` and `tbclient.resolveClaudeCodeModels` append the suffix
+`generateCCEnv` and `agent.ClaudeCodeSlotModels` append the suffix
 when the canonical rule carries the flag, so toggling 1M on a profile
 rule takes effect on the next `profile <id>` launch without any modal.
 The 1M auto-detection (`context_1m_integration.go`) matches on the base

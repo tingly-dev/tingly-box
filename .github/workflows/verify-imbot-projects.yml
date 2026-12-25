@@ -12,7 +12,6 @@ on:
       - 'internal/config/**'
       - 'internal/db/**'
       - 'internal/server/**'
-      - 'internal/tbclient/**'
       - 'libs/**'
       - 'go.mod'
       - 'go.sum'

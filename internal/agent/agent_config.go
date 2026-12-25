@@ -14,7 +14,7 @@ import (
 // composition order is the same for every preset; the preset only decides
 // which sources participate. This is the single pipeline behind
 // `tingly-box profile`, Projects threads, folder sessions, the coordinator,
-// remote chats (Projects threads) and the tbclient env.
+// remote chats (Projects threads) and the default env (ClaudeCodeDefaultEnv).
 //
 // See .design/agent-config-ssot.md.
 type AgentConfigPreset int

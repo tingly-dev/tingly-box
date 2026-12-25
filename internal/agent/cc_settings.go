@@ -65,7 +65,8 @@ var ccSlotEnvKeys = map[string]string{
 // ClaudeCodeSlotModels resolves the model id Claude Code sends for each model
 // slot, keyed by env var, and reports whether any of them carries the 1M
 // context marker. It is the one place that maps the Claude Code rules onto the
-// env, shared by the settings file (GenerateRoutingEnv) and the tbclient env.
+// env, shared by the settings file (GenerateRoutingEnv) and the default env
+// (ClaudeCodeDefaultEnv).
 //
 // scenarioPath is "claude_code" for the main scenario or "claude_code:p1" for
 // a profile. isProfile=true → slot models resolved from profile-scoped built-in

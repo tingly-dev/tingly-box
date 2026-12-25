@@ -12,7 +12,6 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/server/module/statusline"
-	"github.com/tingly-dev/tingly-box/internal/tbclient"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -89,7 +88,7 @@ func (h *Handler) ClaudeCodeModels(ctx context.Context, profileID string) (Claud
 	scenario := string(typ.ScenarioClaudeCode)
 	env := map[string]string{}
 	if profileID == "" {
-		list, err := tbclient.NewTBClient(h.config).GetClaudeCodeEnv(ctx)
+		list, err := agent.ClaudeCodeDefaultEnv(h.config)
 		if err != nil {
 			return ClaudeCodeModelsData{}, err
 		}
@@ -180,7 +179,7 @@ func (h *Handler) ClaudeCodeRoute(ctx context.Context, profileID, tier, model st
 	resp := ClaudeCodeRouteResponse{Scenario: string(typ.ScenarioClaudeCode), Quota: []RouteQuotaSegment{}}
 	var env map[string]string
 	if profileID == "" {
-		if list, err := tbclient.NewTBClient(h.config).GetClaudeCodeEnv(ctx); err == nil {
+		if list, err := agent.ClaudeCodeDefaultEnv(h.config); err == nil {
 			env = envMap(list)
 		}
 	} else if profile, ok := h.config.GetProfile(typ.ScenarioClaudeCode, profileID); ok {

@@ -29,8 +29,8 @@
 - `internal/server/module/projects/`：
   - `Host`：协调者和线程都走网关的 `claude_code` 场景，路由规则、用量和配额照常生效。
     `ClientFor` 用 model token 以 Anthropic Messages 调 `/tingly/claude_code`，不指定模型时用
-    该场景的默认档（`tbclient.ClaudeCodeDefaultModel`，即 Claude Code 的 `ANTHROPIC_MODEL`）；
-    `Models` 列该场景启用中的请求模型，默认档排第一；`ThreadEnv` 复用 `tbclient.GetClaudeCodeEnv`。
+    该场景的默认档（`agent.ClaudeCodeDefaultModel`，即 Claude Code 的 `ANTHROPIC_MODEL`）；
+    `Models` 列该场景启用中的请求模型，默认档排第一；`ThreadEnv` 走 `agent.ResolveAgentConfig` 的默认预设（与 `agent.ClaudeCodeDefaultEnv` 相同）。
   - `Handler`：给 Projects 单开一个 `/api/v1` 路由组（用户鉴权 + 开关闸门），只罩住它自己的路由。
 - `server_modules.go`：`newProjectsApp` 建 App，数据放 `<数据目录>/projects`，和主库分开；
   schema 生成时用内存库、不启动。服务停止时 `Close`，不留下线程的 `claude` 进程。

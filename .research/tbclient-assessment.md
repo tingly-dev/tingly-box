@@ -96,3 +96,11 @@ Recommendation: **B**, keeping the `/config/claude/env` route. It removes the
 whole package with one small helper added to the package that already owns the
 logic, and the change is mechanical. If you would rather not touch callers,
 A is the safe minimum.
+
+## Outcome
+
+The user picked **B** (2026-12-25), keeping `GET /api/v1/config/claude/env`.
+`internal/tbclient` is removed; its two live wrappers are
+`agent.ClaudeCodeDefaultEnv` / `agent.ClaudeCodeDefaultModel`
+(`internal/agent/cc_default.go`), and the cases not already covered in
+`internal/agent` moved to `cc_default_test.go`.

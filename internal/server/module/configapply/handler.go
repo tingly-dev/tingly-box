@@ -13,7 +13,6 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/tbclient"
 )
 
 // Handler handles config apply HTTP requests
@@ -114,8 +113,7 @@ func (h *Handler) GetClaudeCodeEnv(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, ClaudeCodeEnvResponse{Success: false})
 		return
 	}
-	client := tbclient.NewTBClient(h.config)
-	env, err := client.GetClaudeCodeEnv(c.Request.Context())
+	env, err := agent.ClaudeCodeDefaultEnv(h.config)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ClaudeCodeEnvResponse{Success: false, Error: err.Error()})
 		return
