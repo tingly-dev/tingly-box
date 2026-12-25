@@ -7,7 +7,7 @@ import { mobile } from '@tingly/ui/theme/mobile';
 import { radius } from '@tingly/ui/theme/radius';
 import type { Thread } from '../../client';
 import { useGroupFolds } from '../../hooks/useGroupFolds';
-import { usePinnedThreads } from '../../hooks/usePinnedThreads';
+import { useThreadPins } from '../../hooks/useThreadPins';
 import { timeAgo } from '../../utils/format';
 import { Close, CollapseAll, ExpandAll, MultiSelect } from '../icons';
 import { byRecentUpdate, needsUser, NumberedTitle, STATUS_ORDER, ThreadBadges } from '../project/threadStatus';
@@ -105,12 +105,12 @@ function Toolbar({ search, lead, threads, countLabel, onTasks, view, onView, can
 export function ThreadsView({ scope, threads: source, selectedId, onOpen, onTasks, groups, groupOf = (th) => (th.archived_at ? 'archived' : th.status), subtitle, countLabel, empty: emptyLabel, bulk, lead }: Props) {
     const { t, i18n } = useTranslation('projects');
     const [view, setView] = useThreadsView();
-    const [pinnedIds, togglePin] = usePinnedThreads(scope);
+    const [pinnedAt, togglePin] = useThreadPins(scope, source);
     const lanes: StatusGroup[] = groups ?? [...STATUS_ORDER.map((status) => ({ key: status, label: t(`overview.group.${status}`), collapsed: status === 'resolved' })), { key: 'archived', label: t('overview.group.archived'), collapsed: true }];
     const [query, setQuery] = useState('');
     const term = query.trim().toLowerCase();
     const empty = term ? t('overview.noMatches') : emptyLabel;
-    const isPinned = (th: Thread) => pinnedIds.includes(th.id);
+    const isPinned = (th: Thread) => pinnedAt(th) != null;
     const section = (th: Thread) => isPinned(th) ? 'pinned' : groupOf(th);
     // One scope for rendering, selection and actions. Pins form a separate lane.
     // Every group below filters this list, so each one reads updated last first.
@@ -165,7 +165,10 @@ export function ThreadsView({ scope, threads: source, selectedId, onOpen, onTask
         onToggle: (key, open) => setFolds([key], !open),
     };
     // Pinned threads leave their groups for one section above them all, newest pin first, in the list and on the board alike.
-    const pinnedList = pinnedIds.map((id) => threads.find((th) => th.id === id)).filter((th): th is Thread => th != null);
+    // Parsed, not compared as text: server rows carry the server's UTC offset, a local toggle a Z.
+    const pinnedMs = (th: Thread) => { const at = pinnedAt(th); return at ? Date.parse(at) : 0; };
+    const pinnedList = threads.filter(isPinned).sort((a, b) => pinnedMs(b) - pinnedMs(a));
+    const pinnedIds = pinnedList.map((th) => th.id);
     // The groups on screen: the pinned section and every group that has a thread.
     const pinnedShown = pinnedList.length > 0;
     const shownKeys = [...(pinnedShown ? ['pinned'] : []), ...new Set(threads.filter((th) => !isPinned(th)).map(groupOf))].filter((k) => k === 'pinned' || lanes.some((g) => g.key === k));

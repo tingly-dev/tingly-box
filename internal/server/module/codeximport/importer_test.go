@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	_ "github.com/mattn/go-sqlite3"
+	"github.com/tingly-dev/puresqlite/autodriver"
 )
 
 func TestImportOpenAISessions(t *testing.T) {
@@ -237,7 +237,7 @@ func writeSessionFile(path string, firstLine map[string]any) error {
 }
 
 func createThreadsDB(path string, providers []string) error {
-	db, err := sql.Open("sqlite3", path)
+	db, err := sql.Open(autodriver.Name, path)
 	if err != nil {
 		return err
 	}
@@ -292,7 +292,7 @@ func assertNestedProvider(t *testing.T, path string, expected string) {
 
 func assertDBProviders(t *testing.T, path string, expected []string) {
 	t.Helper()
-	db, err := sql.Open("sqlite3", path)
+	db, err := sql.Open(autodriver.Name, path)
 	if err != nil {
 		t.Fatal(err)
 	}

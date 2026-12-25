@@ -291,136 +291,128 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
 
     return (
         <ConfigRow
-            tabs={[
-                {
-                    key: 'plugins',
-                    label: 'Plugins',
-                    content: loading ? (
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary' }}>
-                            <CircularProgress size={14} />
-                            <Typography variant="body2">Loading…</Typography>
-                        </Box>
-                    ) : (
-                        <>
-                            {/* One chip per plugin, in the slots row's style:
-                                filled when the plugin is on, outlined when at
-                                its default. Any chip opens the plugin panel. */}
-                            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
-                                {summary.map((item) => (
-                                    <Tooltip key={item.key} arrow title={`${item.label}: ${item.value}`}>
-                                        <Chip
-                                            size="small"
-                                            // A colon keeps the plugin name distinct from its value
-                                            // ("Vision Proxy: Off"), which a bare space blurs once the
-                                            // value is more than one word ("Thinking By Client").
-                                            label={`${item.label}: ${item.value}`}
-                                            color={item.warn ? 'warning' : item.active ? 'primary' : 'default'}
-                                            variant={item.active ? 'filled' : 'outlined'}
-                                            // A plugin at its default is quiet: a light hairline, not the dark default outline.
-                                            // maxWidth lets a long value ("DuckDuckGo / Jina Reader") end in an
-                                            // ellipsis on a narrow card; the tooltip has it in full.
-                                            sx={item.active ? { maxWidth: '100%' } : { maxWidth: '100%', borderColor: 'divider', color: 'text.secondary' }}
-                                            aria-haspopup={item.key === 'webTool' ? 'dialog' : 'true'}
-                                            onClick={(e) => (item.key === 'webTool' ? openWebTool() : setPanelAnchor(e.currentTarget))}
-                                        />
-                                    </Tooltip>
-                                ))}
-                            </Box>
-                            <Popover
-                                open={panelAnchor !== null}
-                                anchorEl={panelAnchor}
-                                onClose={() => setPanelAnchor(null)}
-                                anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-                                slotProps={{ paper: { sx: { mt: 0.5, p: 2, width: 600, maxWidth: 'calc(100vw - 32px)' } } }}
-                            >
-                                <Stack spacing={1.75}>
-                                    {isChatShaped && panelRow('Thinking', (
-                                        <ToggleButtonGroup
-                                            exclusive
-                                            size="small"
-                                            value={effort}
-                                            disabled={updating.thinking_effort}
-                                            onChange={(_, v: string | null) => v !== null && setEffortLevel(v)}
-                                            sx={{ flexWrap: 'wrap' }}
-                                        >
-                                            {EFFORT_LEVELS.map(level => (
-                                                <ToggleButton key={level.value || 'client'} value={level.value} title={level.description}
-                                                    sx={(theme) => pluginToggleSx(theme)}>
-                                                    {level.label}
-                                                </ToggleButton>
-                                            ))}
-                                        </ToggleButtonGroup>
-                                    ), t('agentPlugins.thinking.hint'))}
-                                    {isChatShaped && panelRow('Vision Proxy', (
-                                        <VisionProxyControl
-                                            value={visionService}
-                                            providers={providers}
-                                            disabled={updating.vision_proxy_service || false}
-                                            onChange={handleVisionChange}
-                                            hideName
-                                        />
-                                    ), t('agentPlugins.visionProxy.hint'))}
-                                    {panelRow('Record', (
-                                        <ToggleButtonGroup size="small" value={offeredRecordPoints} disabled={updating.recording_v2}>
-                                            {RECORDING_POINTS.map(point => (
-                                                <ToggleButton key={point.value} value={point.value} title={`${point.label}: ${point.description}`}
-                                                    onClick={() => toggleRecordPoint(point.value)}
-                                                    sx={(theme) => pluginToggleSx(theme, true)}>
-                                                    {point.label.split(' (')[0]}
-                                                </ToggleButton>
-                                            ))}
-                                        </ToggleButtonGroup>
-                                    ), t('agentPlugins.record.hint'))}
-                                    {isChatShaped && panelRow(t('agentPlugins.webTool.label'), (
-                                        // The switch, sources and tokens live in one
-                                        // dialog: this button (like the chip) opens it.
-                                        <PluginButton
-                                            active={webToolOn}
-                                            ariaLabel={t('agentPlugins.webTool.label')}
-                                            maxWidth={360}
-                                            onClick={openWebTool}
-                                        >
-                                            {webToolOn ? `${t('agentPlugins.webTool.on')} · ${webToolValue}` : webToolValue}
-                                        </PluginButton>
-                                    ), t('agentPlugins.webTool.hint'))}
-                                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                                        Apply to every rule of this agent; a rule's own Plugins override them.
-                                    </Typography>
-                                    {/* MCP is set apart by a divider: the caption
-                                        above is about rule flags and does not
-                                        claim it. */}
-                                    {hasMCP && (
-                                        <>
-                                            <Box
-                                                role="separator"
-                                                aria-orientation="horizontal"
-                                                data-testid="plugin-mcp-divider"
-                                                sx={{ borderTop: 1, borderColor: 'divider' }}
-                                            />
-                                            {panelRow(
-                                                t('claudeCode.profile.mcpLabel'),
-                                                <MCPProfileControl choice={mcpChoice} />,
-                                                t('claudeCode.profile.mcpHint'),
-                                                <MCPProfileSettingsLink choice={mcpChoice} />,
-                                            )}
-                                        </>
-                                    )}
-                                </Stack>
-                            </Popover>
-                            {isChatShaped && (
-                                <WebToolDialog
-                                    open={webToolOpen}
-                                    onClose={closeWebTool}
-                                    toggle={{ on: webToolOn, save: saveWebTool }}
+            label="Plugins"
+            content={loading ? (
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary' }}>
+                    <CircularProgress size={14} />
+                    <Typography variant="body2">Loading…</Typography>
+                </Box>
+            ) : (
+                <>
+                    {/* One chip per plugin, in the slots row's style:
+                        filled when the plugin is on, outlined when at
+                        its default. Any chip opens the plugin panel. */}
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+                        {summary.map((item) => (
+                            <Tooltip key={item.key} arrow title={`${item.label}: ${item.value}`}>
+                                <Chip
+                                    size="small"
+                                    // A colon keeps the plugin name distinct from its value
+                                    // ("Vision Proxy: Off"), which a bare space blurs once the
+                                    // value is more than one word ("Thinking By Client").
+                                    label={`${item.label}: ${item.value}`}
+                                    color={item.warn ? 'warning' : item.active ? 'primary' : 'default'}
+                                    variant={item.active ? 'filled' : 'outlined'}
+                                    // A plugin at its default is quiet: a light hairline, not the dark default outline.
+                                    // maxWidth lets a long value ("DuckDuckGo / Jina Reader") end in an
+                                    // ellipsis on a narrow card; the tooltip has it in full.
+                                    sx={item.active ? { maxWidth: '100%' } : { maxWidth: '100%', borderColor: 'divider', color: 'text.secondary' }}
+                                    aria-haspopup={item.key === 'webTool' ? 'dialog' : 'true'}
+                                    onClick={(e) => (item.key === 'webTool' ? openWebTool() : setPanelAnchor(e.currentTarget))}
                                 />
+                            </Tooltip>
+                        ))}
+                    </Box>
+                    <Popover
+                        open={panelAnchor !== null}
+                        anchorEl={panelAnchor}
+                        onClose={() => setPanelAnchor(null)}
+                        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+                        slotProps={{ paper: { sx: { mt: 0.5, p: 2, width: 600, maxWidth: 'calc(100vw - 32px)' } } }}
+                    >
+                        <Stack spacing={1.75}>
+                            {isChatShaped && panelRow('Thinking', (
+                                <ToggleButtonGroup
+                                    exclusive
+                                    size="small"
+                                    value={effort}
+                                    disabled={updating.thinking_effort}
+                                    onChange={(_, v: string | null) => v !== null && setEffortLevel(v)}
+                                    sx={{ flexWrap: 'wrap' }}
+                                >
+                                    {EFFORT_LEVELS.map(level => (
+                                        <ToggleButton key={level.value || 'client'} value={level.value} title={level.description}
+                                            sx={(theme) => pluginToggleSx(theme)}>
+                                            {level.label}
+                                        </ToggleButton>
+                                    ))}
+                                </ToggleButtonGroup>
+                            ), t('agentPlugins.thinking.hint'))}
+                            {isChatShaped && panelRow('Vision Proxy', (
+                                <VisionProxyControl
+                                    value={visionService}
+                                    providers={providers}
+                                    disabled={updating.vision_proxy_service || false}
+                                    onChange={handleVisionChange}
+                                    hideName
+                                />
+                            ), t('agentPlugins.visionProxy.hint'))}
+                            {panelRow('Record', (
+                                <ToggleButtonGroup size="small" value={offeredRecordPoints} disabled={updating.recording_v2}>
+                                    {RECORDING_POINTS.map(point => (
+                                        <ToggleButton key={point.value} value={point.value} title={`${point.label}: ${point.description}`}
+                                            onClick={() => toggleRecordPoint(point.value)}
+                                            sx={(theme) => pluginToggleSx(theme, true)}>
+                                            {point.label.split(' (')[0]}
+                                        </ToggleButton>
+                                    ))}
+                                </ToggleButtonGroup>
+                            ), t('agentPlugins.record.hint'))}
+                            {isChatShaped && panelRow(t('agentPlugins.webTool.label'), (
+                                // The switch, sources and tokens live in one
+                                // dialog: this button (like the chip) opens it.
+                                <PluginButton
+                                    active={webToolOn}
+                                    ariaLabel={t('agentPlugins.webTool.label')}
+                                    maxWidth={360}
+                                    onClick={openWebTool}
+                                >
+                                    {webToolOn ? `${t('agentPlugins.webTool.on')} · ${webToolValue}` : webToolValue}
+                                </PluginButton>
+                            ), t('agentPlugins.webTool.hint'))}
+                            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                                Apply to every rule of this agent; a rule's own Plugins override them.
+                            </Typography>
+                            {/* MCP is set apart by a divider: the caption
+                                above is about rule flags and does not
+                                claim it. */}
+                            {hasMCP && (
+                                <>
+                                    <Box
+                                        role="separator"
+                                        aria-orientation="horizontal"
+                                        data-testid="plugin-mcp-divider"
+                                        sx={{ borderTop: 1, borderColor: 'divider' }}
+                                    />
+                                    {panelRow(
+                                        t('claudeCode.profile.mcpLabel'),
+                                        <MCPProfileControl choice={mcpChoice} />,
+                                        t('claudeCode.profile.mcpHint'),
+                                        <MCPProfileSettingsLink choice={mcpChoice} />,
+                                    )}
+                                </>
                             )}
-                        </>
-                    ),
-                },
-            ]}
-            activeTab="plugins"
-            onTabChange={() => {}}
-            maxWidth="responsive"
+                        </Stack>
+                    </Popover>
+                    {isChatShaped && (
+                        <WebToolDialog
+                            open={webToolOpen}
+                            onClose={closeWebTool}
+                            toggle={{ on: webToolOn, save: saveWebTool }}
+                        />
+                    )}
+                </>
+            )}
         />
     );
 };

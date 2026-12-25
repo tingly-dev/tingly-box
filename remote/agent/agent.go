@@ -77,8 +77,10 @@ type File struct {
 
 // ProjectChoice is a project a chat can switch to.
 type ProjectChoice struct {
-	ID      string
-	Name    string
+	ID   string
+	Name string
+	// Starred is the project's star, set in the Web and stored by Projects:
+	// the project list marks it with a star but keeps its own order.
 	Starred bool
 }
 

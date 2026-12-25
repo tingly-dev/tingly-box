@@ -1,3 +1,4 @@
+import { saveLoginReturn } from '../routes/returnLocation';
 import React from 'react';
 import { Box } from '@mui/material';
 import { Navigate, useLocation } from 'react-router-dom';
@@ -34,8 +35,7 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
     }
     // Save the original location for redirect after login
     // Use both router state and sessionStorage for persistence across refreshes
-    const currentPath = location.pathname + location.search + location.hash;
-    sessionStorage.setItem('redirectAfterLogin', currentPath);
+    saveLoginReturn(location);
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 

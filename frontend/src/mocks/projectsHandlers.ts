@@ -854,6 +854,19 @@ export const projectsHandlers = [
         await delay(700)
         return HttpResponse.json({ results: ((th as { links?: MockLink[] }).links ?? []).map((l) => ({ repo: l.repo, kind: l.kind, number: l.number, status: 'refreshed' })) })
     }),
+    // The thread's pin is stored on the backend (`pinned_at`); the mock keeps it on the row.
+    http.post('/api/v1/projects/threads/:tid/pin', ({ params }) => {
+        const th = findThread(params.tid as string) as { pinned_at?: string } | undefined
+        if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
+        th.pinned_at = new Date().toISOString()
+        return HttpResponse.json(th)
+    }),
+    http.post('/api/v1/projects/threads/:tid/unpin', ({ params }) => {
+        const th = findThread(params.tid as string) as { pinned_at?: string } | undefined
+        if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
+        delete th.pinned_at
+        return HttpResponse.json(th)
+    }),
     // Resolve on a conflict mark: the thread takes the request and starts a turn; the mark stays until GitHub says otherwise.
     http.post('/api/v1/projects/threads/:tid/prs/:number/resolve-conflicts', async ({ params }) => {
         const th = findThread(params.tid as string) as ({ status: string; links?: (MockLink & { merge_state?: string })[] } | undefined)

@@ -77,6 +77,15 @@ while IFS='|' read -r key name zip; do
 	rm -rf "$pkg_dir"
 	mkdir -p "$pkg_dir/bin"
 	cp "$zip_path" "$pkg_dir/bin/$zip"
+	# Supply both loaders through the existing trusted npm package names.
+	# Pre-puresqlite releases used one static binary for both libcs.
+	if [ "$KIND" = cli ] && [ "$os" = linux ]; then
+		musl="${zip/linux-/linux-musl-}"
+		if [ -f "$ZIP_DIR/$musl" ]; then
+			zip_entries "$ZIP_DIR/$musl" | grep -qx "$binary" || { echo "Invalid $musl" >&2; exit 1; }
+			cp "$ZIP_DIR/$musl" "$pkg_dir/bin/$musl"
+		fi
+	fi
 
 	cat > "$pkg_dir/package.json" <<JSON
 {

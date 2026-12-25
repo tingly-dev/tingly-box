@@ -112,6 +112,7 @@ export const AgentAccessSection: React.FC<AgentAccessSectionProps> = ({ expanded
                 borderColor: 'divider',
                 boxShadow: 'none',
                 backgroundColor: 'background.paper',
+                '& .config-row': { px: 2, py: 0.5, minHeight: 44, boxSizing: 'border-box' },
                 '& .agent-access-toggle:hover svg': { color: 'text.primary' },
             }}
         >
@@ -141,31 +142,21 @@ export const AgentAccessSection: React.FC<AgentAccessSectionProps> = ({ expanded
                     aria-label={label}
                     sx={{ display: 'block', width: '100%', textAlign: 'left', '&:hover': { backgroundColor: 'action.hover' } }}
                 >
-                    {/* With plugins below, the bottom padding moves to the plugins
-                        wrapper so the URL→plugins gap matches the card's own
-                        top/bottom rhythm (8 + 4 on each side of the row). */}
-                    <Box sx={{ pt: 1, pb: plugins ? 0.5 : 1, pr: gutter }}>
+                    <Box sx={{ pt: 1, pb: plugins ? 0 : 1, pr: gutter }}>
                         <Box sx={{ maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH }}>
-                            <Box sx={{ px: 2, py: 0.5 }}>
-                                {foldedContent ?? (
-                                    <ConfigRow
-                                        tabs={[{
-                                            key: 'baseUrl',
-                                            label: 'Base URL',
-                                            content: (
-                                                <Typography
-                                                    variant="subtitle2"
-                                                    sx={{ fontFamily: fontMono, color: 'primary.main', boxSizing: 'border-box', display: 'block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', py: 1 }}
-                                                >
-                                                    {url}
-                                                </Typography>
-                                            ),
-                                        }]}
-                                        activeTab="baseUrl"
-                                        onTabChange={() => {}}
-                                    />
-                                )}
-                            </Box>
+                            {foldedContent ?? (
+                                <ConfigRow
+                                    label="Base URL"
+                                    content={(
+                                        <Typography
+                                            variant="subtitle2"
+                                            sx={{ fontFamily: fontMono, color: 'primary.main', boxSizing: 'border-box', display: 'block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', py: 1 }}
+                                        >
+                                            {url}
+                                        </Typography>
+                                    )}
+                                />
+                            )}
                         </Box>
                     </Box>
                     <Box sx={{ position: 'absolute', top: 12, right: 22, p: 0.25, display: 'flex' }}>{chevron}</Box>
@@ -174,19 +165,18 @@ export const AgentAccessSection: React.FC<AgentAccessSectionProps> = ({ expanded
             {!expanded && plugins && (
                 // Same row wrappers as the folded URL row above — just without
                 // its ButtonBase, so the plugins' own controls stay clickable.
-                <Box sx={{ pt: 0.5, pb: 1, pr: gutter }}>
+                <Box sx={{ pb: 1, pr: gutter }}>
                     <Box sx={{ maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH }}>
-                        <Box sx={{ px: 2, py: 0.5 }}>{plugins}</Box>
+                        {plugins}
                     </Box>
                 </Box>
             )}
             <Collapse in={expanded} timeout={0} unmountOnExit>
                 <Box sx={{ pt: 1, pb: 1, pr: gutter }}>
                     {children}
-                    {/* The open card's last row; pt:1 matches the card's edge rhythm. */}
                     {plugins && (
                         <Box sx={{ maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH }}>
-                            <Box sx={{ px: 2, pt: 1 }}>{plugins}</Box>
+                            {plugins}
                         </Box>
                     )}
                 </Box>

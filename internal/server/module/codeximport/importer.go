@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	_ "github.com/mattn/go-sqlite3"
 	"github.com/pelletier/go-toml/v2"
+	"github.com/tingly-dev/puresqlite/autodriver"
 )
 
 const (
@@ -311,7 +311,7 @@ func rewriteProviderFields(payload any, sourceProvider string, targetProvider st
 }
 
 func (i *Importer) updateSQLiteThreads(dbPath string, sourceProvider string, targetProvider string, dryRun bool, createBackup bool) (int64, string, error) {
-	db, err := sql.Open("sqlite3", dbPath+"?_busy_timeout=5000&_journal_mode=WAL")
+	db, err := sql.Open(autodriver.Name, dbPath+"?_busy_timeout=5000&_journal_mode=WAL")
 	if err != nil {
 		return 0, "", fmt.Errorf("open sqlite %s: %w", dbPath, err)
 	}

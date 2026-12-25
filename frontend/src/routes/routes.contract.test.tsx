@@ -7,9 +7,9 @@
 //   - every <Navigate to=...> inside the route table itself, so a legacy
 //     redirect can't point at a path that no longer exists.
 import { isValidElement, type ReactNode } from 'react';
-import { createRoutesFromElements, matchRoutes, Navigate, type RouteObject } from 'react-router-dom';
+import { matchRoutes, Navigate, type RouteObject } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
-import { appRoutes } from './appRoutes';
+import { appRoutes as routes } from './appRoutes';
 import { SHELL_ROUTES } from './shellRoutes';
 import ExperimentalFeatureGate from '@/components/ExperimentalFeatureGate';
 // Read through Vite (?raw) rather than node:fs so the suite needs no
@@ -19,8 +19,6 @@ import routesGo from '../../../gui/wails3/routes.go?raw';
 import runGo from '../../../gui/wails3/run.go?raw';
 import systrayGo from '../../../gui/wails3/systray.go?raw';
 import windowGo from '../../../gui/wails3/window.go?raw';
-
-const routes = createRoutesFromElements(appRoutes);
 
 function resolvesToPage(path: string): boolean {
     const pathname = path.split(/[?#]/)[0];
@@ -46,6 +44,11 @@ function allNavigateTargets(rs: RouteObject[]): string[] {
 }
 
 describe('route contract', () => {
+    it('lets the frontend restore the page when opening the default desktop window', () => {
+        expect(routesGo.match(/RouteHome\s*=\s*"([^"]+)"/)?.[1]).toBe('/');
+        expect(windowGo).toMatch(/if target == ""\s*\{\s*target = RouteHome\b/);
+    });
+
     it('opens Logs directly under Dashboard from native menus and the tray hub, with no System alias', () => {
         expect(SHELL_ROUTES.logs).toBe('/dashboard/logs');
         expect(routesGo.match(/RouteLogs\s*=\s*"([^"]+)"/)?.[1]).toBe(SHELL_ROUTES.logs);

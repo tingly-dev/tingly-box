@@ -33,6 +33,10 @@ on:
         required: false
         type: boolean
         default: true
+      cli_cgo:
+        description: 'Use the legacy cgo SQLite driver for CLI binaries'
+        type: boolean
+        default: false
       build_gui:
         description: 'Release the desktop GUI (release-gui.yml)'
         required: false
@@ -68,6 +72,7 @@ jobs:
       contents: write
     with:
       release_tag: ${{ inputs.release_tag || github.ref_name }}
+      cli_cgo: ${{ inputs.cli_cgo || false }}
       orchestrated: true
 
   gui:

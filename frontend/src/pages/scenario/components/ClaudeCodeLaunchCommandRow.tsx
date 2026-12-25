@@ -53,24 +53,17 @@ const ClaudeCodeLaunchCommandRow: React.FC<{ onCopy: (text: string, label: strin
     const { mode, setMode, build } = useLaunchCommand();
     const command = build('default');
     return (
-        <Box sx={{ px: 2, pt: 1 }}>
-            <ConfigRow
-                activeTab="start"
-                onTabChange={() => undefined}
-                tabs={[{
-                    key: 'start',
-                    label: t('claudeCode.profile.quickStart'),
-                    content: (
-                        <Tooltip title={t('claudeCode.defaultLaunchHint')} arrow>
-                            <Typography variant="subtitle2" onClick={() => onCopy(command, 'command')} sx={copyableTextStyle}>
-                                {command}
-                            </Typography>
-                        </Tooltip>
-                    ),
-                    actions: <LaunchCommandActions command={command} mode={mode} onModeChange={setMode} onCopy={onCopy} />,
-                }]}
-            />
-        </Box>
+        <ConfigRow
+            label={t('claudeCode.profile.quickStart')}
+            content={(
+                <Tooltip title={t('claudeCode.defaultLaunchHint')} arrow>
+                    <Typography variant="subtitle2" onClick={() => onCopy(command, 'command')} sx={copyableTextStyle}>
+                        {command}
+                    </Typography>
+                </Tooltip>
+            )}
+            actions={<LaunchCommandActions command={command} mode={mode} onModeChange={setMode} onCopy={onCopy} />}
+        />
     );
 };
 
