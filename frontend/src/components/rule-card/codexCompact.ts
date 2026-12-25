@@ -1,4 +1,4 @@
-// Mirrors the Codex catalog rules in internal/toolconfig/apply_config_codex.go
+// Mirrors the Codex catalog rules in internal/agent/apply_config_codex.go
 // (codexEffectiveContextWindowPercent,
 // codexDefaultAutoCompactTokenLimitPct, the 200K / 1M windows). The server is
 // the source of truth for what is written; this only previews it while a

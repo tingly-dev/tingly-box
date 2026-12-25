@@ -53,7 +53,7 @@ Code env var name it controls**. Marshaling the struct then produces
 exactly the `env` block written into `settings.json`, with no mapping code:
 
 ```go
-// internal/toolconfig/prefs.go
+// internal/agent/prefs.go
 type ClaudeCodePrefs struct {
     AnthropicModel              string `json:"ANTHROPIC_MODEL,omitempty"`
     AnthropicDefaultHaikuModel  string `json:"ANTHROPIC_DEFAULT_HAIKU_MODEL,omitempty"`
@@ -95,14 +95,14 @@ Consequences:
 
 `defaultMode` isn't part of the `ClaudeCodePrefs`/`env` wire-shape trick above
 — it is a separate setting passed through
-`WithDefaultMode`/`buildClaudeSettings` (`internal/toolconfig/apply_config_claude.go`). Claude Code's
+`WithDefaultMode`/`buildClaudeSettings` (`internal/agent/apply_config_claude.go`). Claude Code's
 own settings-reference documents this key as **`permissions.defaultMode`**,
 nested — an older, flatter layout (bare top-level `defaultMode`) is what this
 codebase originally wrote and is what some installed CLI versions may still
 only read. `buildClaudeSettings` therefore writes **both**: the canonical
 `permissions.defaultMode` and a mirrored top-level `defaultMode`, so the
 setting takes effect regardless of which layout the installed CLI expects.
-`readClaudeCodeSettings` (`internal/toolconfig/cc_settings.go`) reads `permissions.
+`readClaudeCodeSettings` (`internal/agent/cc_settings.go`) reads `permissions.
 defaultMode` first and falls back to the legacy top-level key only when the
 nested one is absent — so a hand-edited or externally-written file that only
 sets one of the two still round-trips correctly through the Quick Config and
@@ -275,7 +275,7 @@ rules and does not re-filter anything.
 
 ### 5.3 UUID lookup (backend side)
 
-`toolconfig.ClaudeCodeSlotModels` uses the UUIDs as keys; the modal gets the
+`agent.ClaudeCodeSlotModels` uses the UUIDs as keys; the modal gets the
 slots it shows from `POST /config/claude/preview` and does not resolve them
 itself. It does not depend on array order or canonical names:
 
@@ -356,7 +356,7 @@ read-only, showing what the rule gives:
   (a rename in another tab, a 1M re-apply that dropped the split slots).
 
 So `POST /config/apply/claude` now overwrites the six slots with
-`ClaudeCodeSlotModels` (`toolconfig.ApplyMainClaudeCodeRouting`) whatever the body
+`ClaudeCodeSlotModels` (`agent.ApplyMainClaudeCodeRouting`) whatever the body
 says. A model the rules do not route is set by renaming the rule.
 
 ### 5.6 What an apply writes (rules checked by the config apply harness)
@@ -371,7 +371,7 @@ router into an isolated HOME (`script/ci/checks/harness-config-apply.sh`,
 | Manual configs (the Manual tab, copy-paste snippets and scripts, the Codex / OpenCode / dsh previews) | the address the page reached tb at (`getApiBaseUrl`, i.e. the browser's origin; the desktop app's gateway port), sent as `baseUrl` to the preview endpoints and checked by `manualBaseURL` (http(s) URL with a host); empty falls back to the listen address. A manual config is used wherever the user pastes it, usually another machine, so the listen address (`localhost`) would be wrong there. Apply never reads `baseUrl`. SSH tunnels and proxies that only expose the UI have no clean answer and are left to the user. |
 | Model slots | the rules (§5.5), `ANTHROPIC_MODEL` left out when it equals the sonnet slot. |
 | 1M | a slot whose rule has `context_1m` gets `[1m]`; the auto-compact window follows the flag while it holds tb's default for the other state (`200000` ↔ `1000000`, or nothing with 1M on); any other window is the user's and is kept. The same policy (`followContext1MWindow`) applies to Projects launches and profiles (a profile's window follows its own rules, not the main file's), and `/config/claude/status` compares the window. |
-| env | merged, not replaced: the typed preference keys and the connection keys (`ClaudeCodeManagedEnvKeys`) are rewritten (an empty preference removes the key), every other key in the user's env stays (#3036). The CLI's `agent apply claude-code` is the same apply (`toolconfig.ApplyMainClaudeCodeSettings`), re-run on what the file holds; a file tb has not applied yet gets tb's defaults for what it does not set. |
+| env | merged, not replaced: the typed preference keys and the connection keys (`ClaudeCodeManagedEnvKeys`) are rewritten (an empty preference removes the key), every other key in the user's env stays (#3036). The CLI's `agent apply claude-code` is the same apply (`agent.ApplyMainClaudeCodeSettings`), re-run on what the file holds; a file tb has not applied yet gets tb's defaults for what it does not set. |
 | Other settings | only the keys apply owns change (`defaultMode`, `permissions.defaultMode`, `showThinkingSummaries`, Co-Authored-By, statusLine when asked); `model`, hooks, plugins, permission lists stay. |
 | Re-apply from the page | one-click Apply and a rule's 1M toggle send `{reapply: true}`: the backend re-applies what the file holds (preferences, mode, thinking summaries, status line) with the rules' slots and window, the same apply as the CLI's. The 1M toggle re-applies only after the rule is saved. |
 | Dialog | its preferences and env come from `POST /config/claude/preview` (what the file holds, `defaults` for reset, or the edited values), through the rules; the Manual tab's env points at the page's address. The page keeps no copy of the slot or window rules. |
@@ -525,7 +525,7 @@ explanations, etc.).
 
 ## 7. Adding a new tunable env — recipe
 
-1. **Backend** — add a field to `ClaudeCodePrefs` (`internal/toolconfig/prefs.go`)
+1. **Backend** — add a field to `ClaudeCodePrefs` (`internal/agent/prefs.go`)
    with a JSON tag set to the exact env var name, plus `,omitempty`. If
    it's a numeric env, the field is still `string` (so empty = "don't
    write this env").
@@ -576,7 +576,7 @@ defaults.
 
 | File | Covers |
 |---|---|
-| `internal/toolconfig/prefs_test.go` | ToEnv edge cases (empty / full / extra / server-key override / 1m passthrough); JSON shape uses env names; round-trip preserves every field; reflection check that every field has `omitempty`; `DefaultClaudeCodePrefs` exact values. |
+| `internal/agent/prefs_test.go` | ToEnv edge cases (empty / full / extra / server-key override / 1m passthrough); JSON shape uses env names; round-trip preserves every field; reflection check that every field has `omitempty`; `DefaultClaudeCodePrefs` exact values. |
 | `internal/server/module/configapply/handler_test.go` | Request body wire shape; missing preferences → 400; malformed JSON → 400; populated preferences reaches the rule-lookup stage. |
 
 A real-stack interactive verification (Playwright + Chrome-for-Testing

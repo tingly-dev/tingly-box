@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tingly-dev/tingly-box/internal/toolconfig"
+	"github.com/tingly-dev/tingly-box/internal/agent"
 )
 
 // ApplyWorkBuddyConfigFromState writes the active WorkBuddy-scenario rules into
@@ -16,14 +16,14 @@ func (h *Handler) ApplyWorkBuddyConfigFromState(c *gin.Context) {
 	cfg := h.config
 	if cfg == nil {
 		c.JSON(http.StatusInternalServerError, ApplyWorkBuddyConfigResponse{
-			WorkBuddyApplyResult: toolconfig.WorkBuddyApplyResult{ApplyResult: toolconfig.ApplyResult{Message: "Global config not available"}},
+			WorkBuddyApplyResult: agent.WorkBuddyApplyResult{ApplyResult: agent.ApplyResult{Message: "Global config not available"}},
 		})
 		return
 	}
-	result, err := toolconfig.ApplyWorkBuddy(cfg)
+	result, err := agent.ApplyWorkBuddy(cfg)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ApplyWorkBuddyConfigResponse{
-			WorkBuddyApplyResult: toolconfig.WorkBuddyApplyResult{ApplyResult: toolconfig.ApplyResult{Message: "Internal error: " + err.Error()}},
+			WorkBuddyApplyResult: agent.WorkBuddyApplyResult{ApplyResult: agent.ApplyResult{Message: "Internal error: " + err.Error()}},
 		})
 		return
 	}
@@ -38,7 +38,7 @@ func (h *Handler) GetWorkBuddyConfigPreview(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, WorkBuddyConfigPreviewResponse{Message: "Global config not available"})
 		return
 	}
-	preview, err := toolconfig.PreviewWorkBuddy(cfg)
+	preview, err := agent.PreviewWorkBuddy(cfg)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, WorkBuddyConfigPreviewResponse{Message: err.Error()})
 		return
@@ -47,7 +47,7 @@ func (h *Handler) GetWorkBuddyConfigPreview(c *gin.Context) {
 }
 
 func (h *Handler) GetWorkBuddyConfigStatus(c *gin.Context) {
-	path, state, diffs, err := toolconfig.WorkBuddyStatus(h.config)
+	path, state, diffs, err := agent.WorkBuddyStatus(h.config)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ClientConfigStatusResponse{Error: err.Error()})
 		return
@@ -56,7 +56,7 @@ func (h *Handler) GetWorkBuddyConfigStatus(c *gin.Context) {
 }
 
 func (h *Handler) RestoreWorkBuddyConfig(c *gin.Context) {
-	result, err := toolconfig.RestoreWorkBuddy()
+	result, err := agent.RestoreWorkBuddy()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, RestoreConfigResponse{AgentType: "workbuddy", Message: "Restore failed: " + err.Error()})
 		return

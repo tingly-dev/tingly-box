@@ -18,7 +18,7 @@ settings service.
 
 ## 2. Shape
 
-`internal/toolconfig/agent_config.go`:
+`internal/agent/agent_config.go`:
 
 ```go
 type AgentConfigPreset int // AgentConfigDefault, AgentConfigProfile
@@ -46,7 +46,7 @@ func MaterializeAgentConfig(cfg, req) (ResolvedAgentConfig, settingsPath string,
   `BuildCCProfileSettings`): `profile default` gets the `default` settings file, a profile its own.
   A Projects launch without a profile passes the resolved env instead (a sandbox cannot read the
   file's home).
-- **One connection helper**: `toolconfig.ApplyConnectionEnv` sets the gateway URL, token and NO_PROXY;
+- **One connection helper**: `agent.ApplyConnectionEnv` sets the gateway URL, token and NO_PROXY;
   `GenerateRoutingEnv` adds the scenario path and model slots.
 
 Consumer mapping:
@@ -163,7 +163,7 @@ a thread's own model / mode / profile picker are all "do it now" actions.
 
 ## 7. Phase 1 status and deferred work
 
-Implemented: the resolver and its migrations (`internal/toolconfig/agent_config.go`; CLI
+Implemented: the resolver and its migrations (`internal/agent/agent_config.go`; CLI
 `internal/command/cc_command.go`; `internal/tbclient`; `internal/server/module/projects`), with
 golden/precedence tests and the #2841-intent tests.
 

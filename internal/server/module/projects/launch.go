@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/tingly-dev/tingly-box/internal/toolconfig"
+	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 	projectsapp "github.com/tingly-dev/tingly-box/projects"
 )
@@ -30,8 +30,8 @@ var (
 // it.
 func (h *Host) LaunchEnv(ctx context.Context, profile string) ([]string, string, error) {
 	if profile == "" {
-		resolved, err := toolconfig.ResolveAgentConfig(h.cfg, toolconfig.AgentConfigRequest{
-			Preset:       toolconfig.AgentConfigDefault,
+		resolved, err := agent.ResolveAgentConfig(h.cfg, agent.AgentConfigRequest{
+			Preset:       agent.AgentConfigDefault,
 			ScenarioPath: string(typ.ScenarioClaudeCode),
 			BaseURL:      h.baseURL(),
 			APIKey:       h.cfg.GetModelToken(),
@@ -46,8 +46,8 @@ func (h *Host) LaunchEnv(ctx context.Context, profile string) ([]string, string,
 		return nil, "", fmt.Errorf("Claude Code profile %q not found", profile)
 	}
 	scenarioPath := string(typ.ProfiledScenarioName(typ.ScenarioClaudeCode, meta.ID))
-	_, path, err := toolconfig.MaterializeAgentConfig(h.cfg, toolconfig.AgentConfigRequest{
-		Preset:       toolconfig.AgentConfigProfile,
+	_, path, err := agent.MaterializeAgentConfig(h.cfg, agent.AgentConfigRequest{
+		Preset:       agent.AgentConfigProfile,
 		ScenarioPath: scenarioPath,
 		Profile:      &meta,
 		BaseURL:      h.baseURL(),
@@ -63,13 +63,13 @@ func (h *Host) baseURL() string {
 
 func (h *Host) LaunchMCP(_ context.Context, profile string) (string, error) {
 	if profile == "" {
-		return toolconfig.MaterializeCCDefaultMCPConfig(h.cfg, h.baseURL())
+		return agent.MaterializeCCDefaultMCPConfig(h.cfg, h.baseURL())
 	}
 	meta, ok := h.cfg.GetProfile(typ.ScenarioClaudeCode, profile)
 	if !ok {
 		return "", fmt.Errorf("Claude Code profile %q not found", profile)
 	}
-	return toolconfig.MaterializeCCProfileMCPConfig(h.cfg, h.baseURL(), meta)
+	return agent.MaterializeCCProfileMCPConfig(h.cfg, h.baseURL(), meta)
 }
 
 // CheckLaunch accepts the default tier always, and a named tier only where
@@ -83,10 +83,10 @@ func (h *Host) CheckLaunch(ctx context.Context, profile, model string) error {
 	if model == "" {
 		return nil
 	}
-	if !slices.Contains(toolconfig.ClaudeCodeTierAliases, model) {
+	if !slices.Contains(agent.ClaudeCodeTierAliases, model) {
 		return fmt.Errorf("unknown model tier %q", model)
 	}
-	if toolconfig.ClaudeCodeTiersFromEnv(env).Unified {
+	if agent.ClaudeCodeTiersFromEnv(env).Unified {
 		return errors.New("this profile routes every tier to one model; edit its rules to change it")
 	}
 	return nil
@@ -95,8 +95,8 @@ func (h *Host) CheckLaunch(ctx context.Context, profile, model string) error {
 // claudeEnv is the env Claude Code is given under profile, so its tiers are
 // exactly what the process will request.
 func (h *Host) claudeEnv(ctx context.Context, profile string) (map[string]string, error) {
-	req := toolconfig.AgentConfigRequest{
-		Preset:       toolconfig.AgentConfigDefault,
+	req := agent.AgentConfigRequest{
+		Preset:       agent.AgentConfigDefault,
 		ScenarioPath: string(typ.ScenarioClaudeCode),
 		BaseURL:      h.baseURL(),
 		APIKey:       h.cfg.GetModelToken(),
@@ -106,11 +106,11 @@ func (h *Host) claudeEnv(ctx context.Context, profile string) (map[string]string
 		if !ok {
 			return nil, fmt.Errorf("Claude Code profile %q not found", profile)
 		}
-		req.Preset = toolconfig.AgentConfigProfile
+		req.Preset = agent.AgentConfigProfile
 		req.ScenarioPath = string(typ.ProfiledScenarioName(typ.ScenarioClaudeCode, meta.ID))
 		req.Profile = &meta
 	}
-	resolved, err := toolconfig.ResolveAgentConfig(h.cfg, req)
+	resolved, err := agent.ResolveAgentConfig(h.cfg, req)
 	if err != nil {
 		return nil, err
 	}

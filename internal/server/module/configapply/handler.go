@@ -9,9 +9,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 
+	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/tbclient"
-	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 )
 
 // Handler handles config apply HTTP requests
@@ -43,19 +43,19 @@ func (h *Handler) agentConfigChanged() {
 // GetClaudeConfig reads the values previously applied to the user's main
 // Claude Code settings so reopening the editor restores durable state.
 func (h *Handler) GetClaudeConfig(c *gin.Context) {
-	snapshot, err := toolconfig.ReadMainClaudeCodeSettings()
+	snapshot, err := agent.ReadMainClaudeCodeSettings()
 	if err != nil {
 		apierr.Failure(c, http.StatusInternalServerError, err.Error())
 		return
 	}
-	prefs, err := toolconfig.ClaudeCodePrefsFromEnv(snapshot.Env)
+	prefs, err := agent.ClaudeCodePrefsFromEnv(snapshot.Env)
 	if err != nil {
 		apierr.Failure(c, http.StatusInternalServerError, err.Error())
 		return
 	}
-	defaultMode, ok := toolconfig.NormalizeClaudeCodeDefaultMode(snapshot.DefaultMode)
+	defaultMode, ok := agent.NormalizeClaudeCodeDefaultMode(snapshot.DefaultMode)
 	if !ok {
-		defaultMode = toolconfig.DefaultClaudeCodeDefaultMode
+		defaultMode = agent.DefaultClaudeCodeDefaultMode
 	}
 	c.JSON(http.StatusOK, ClaudeConfigResponse{
 		Success:               true,
@@ -63,8 +63,8 @@ func (h *Handler) GetClaudeConfig(c *gin.Context) {
 		Preferences:           prefs,
 		DefaultMode:           defaultMode,
 		InstallStatusLine:     snapshot.StatusLine,
-		ShowThinkingSummaries: toolconfig.NormalizeClaudeCodeShowThinkingSummaries(snapshot.ShowThinkingSummaries),
-		CoAuthoredBy:          toolconfig.NormalizeClaudeCodeCoAuthoredBy(snapshot.CoAuthoredBy),
+		ShowThinkingSummaries: agent.NormalizeClaudeCodeShowThinkingSummaries(snapshot.ShowThinkingSummaries),
+		CoAuthoredBy:          agent.NormalizeClaudeCodeCoAuthoredBy(snapshot.CoAuthoredBy),
 		SkipWebFetchPreflight: snapshot.SkipWebFetchPreflight,
 	})
 }
@@ -83,21 +83,21 @@ func (h *Handler) PreviewClaudeConfig(c *gin.Context) {
 		apierr.Failure(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	var prefs toolconfig.ClaudeCodePrefs
+	var prefs agent.ClaudeCodePrefs
 	switch {
 	case req.Defaults:
-		prefs = toolconfig.DefaultClaudeCodePrefs()
+		prefs = agent.DefaultClaudeCodePrefs()
 	case req.Preferences != nil:
 		prefs = *req.Preferences
 	default:
-		applied, _, err := toolconfig.AppliedMainClaudeCodeApply()
+		applied, _, err := agent.AppliedMainClaudeCodeApply()
 		if err != nil {
 			apierr.Failure(c, http.StatusInternalServerError, err.Error())
 			return
 		}
 		prefs = applied.Prefs
 	}
-	out, env, err := toolconfig.PreviewMainClaudeCode(h.config, prefs, baseURL)
+	out, env, err := agent.PreviewMainClaudeCode(h.config, prefs, baseURL)
 	if err != nil {
 		apierr.Failure(c, http.StatusBadRequest, "Invalid preferences: "+err.Error())
 		return
@@ -125,15 +125,15 @@ func (h *Handler) GetClaudeCodeEnv(c *gin.Context) {
 // ~/.codex/config.toml so reopening the editor restores durable state.
 // Routing/auth fields are not returned (see CodexConfigResponse).
 func (h *Handler) GetCodexConfig(c *gin.Context) {
-	prefs, writeCatalog, exists, err := toolconfig.ReadCodexConfig()
+	prefs, writeCatalog, exists, err := agent.ReadCodexConfig()
 	if err != nil {
 		apierr.Failure(c, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if prefs == nil {
-		prefs = toolconfig.DefaultCodexPrefs()
+		prefs = agent.DefaultCodexPrefs()
 	}
-	respectProxy, err := toolconfig.ReadCodexRespectSystemProxy()
+	respectProxy, err := agent.ReadCodexRespectSystemProxy()
 	if err != nil {
 		apierr.Failure(c, http.StatusInternalServerError, err.Error())
 		return
@@ -226,7 +226,7 @@ func (h *Handler) UpdateConfig(c *gin.Context) {
 func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 	cfg := h.config
 	if cfg == nil {
-		c.JSON(http.StatusInternalServerError, toolconfig.ApplyResult{
+		c.JSON(http.StatusInternalServerError, agent.ApplyResult{
 			Success: false,
 			Message: "Global config not available",
 		})
@@ -235,40 +235,40 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 
 	var req ApplyClaudeConfigRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, toolconfig.ApplyResult{
+		c.JSON(http.StatusBadRequest, agent.ApplyResult{
 			Success: false,
 			Message: "Invalid request body: " + err.Error(),
 		})
 		return
 	}
-	var applyReq toolconfig.MainClaudeCodeApply
+	var applyReq agent.MainClaudeCodeApply
 	if req.Reapply {
 		// One-click Apply and a rule's 1M toggle: what the file holds, the
 		// way the CLI re-applies it.
-		applied, _, err := toolconfig.AppliedMainClaudeCodeApply()
+		applied, _, err := agent.AppliedMainClaudeCodeApply()
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, toolconfig.ApplyResult{Success: false, Message: "Read Claude Code settings: " + err.Error()})
+			c.JSON(http.StatusInternalServerError, agent.ApplyResult{Success: false, Message: "Read Claude Code settings: " + err.Error()})
 			return
 		}
 		applied.InstallStatusLine = applied.InstallStatusLine || req.InstallStatusLine
 		applyReq = applied
 	} else {
 		if req.Preferences == nil {
-			c.JSON(http.StatusBadRequest, toolconfig.ApplyResult{
+			c.JSON(http.StatusBadRequest, agent.ApplyResult{
 				Success: false,
 				Message: "preferences field is required",
 			})
 			return
 		}
-		defaultMode, ok := toolconfig.NormalizeClaudeCodeDefaultMode(req.DefaultMode)
+		defaultMode, ok := agent.NormalizeClaudeCodeDefaultMode(req.DefaultMode)
 		if !ok {
-			c.JSON(http.StatusBadRequest, toolconfig.ApplyResult{
+			c.JSON(http.StatusBadRequest, agent.ApplyResult{
 				Success: false,
 				Message: "Invalid defaultMode: " + req.DefaultMode,
 			})
 			return
 		}
-		applyReq = toolconfig.MainClaudeCodeApply{
+		applyReq = agent.MainClaudeCodeApply{
 			Prefs:                 *req.Preferences,
 			DefaultMode:           defaultMode,
 			ShowThinkingSummaries: req.ShowThinkingSummaries,
@@ -280,9 +280,9 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 
 	// The same apply as the CLI's: the rules' model slots and 1M window, the
 	// server's listen address, merged into the user's settings.
-	result, err := toolconfig.ApplyMainClaudeCodeSettings(cfg, cfg.LocalBaseURL(), applyReq)
+	result, err := agent.ApplyMainClaudeCodeSettings(cfg, cfg.LocalBaseURL(), applyReq)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, toolconfig.ApplyResult{
+		c.JSON(http.StatusInternalServerError, agent.ApplyResult{
 			Success: false,
 			Message: "Internal error: " + err.Error(),
 		})
@@ -330,7 +330,7 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 func (h *Handler) ApplyOpenCodeConfigFromState(c *gin.Context) {
 	cfg := h.config
 	if cfg == nil {
-		c.JSON(http.StatusInternalServerError, toolconfig.ApplyResult{
+		c.JSON(http.StatusInternalServerError, agent.ApplyResult{
 			Success: false,
 			Message: "Global config not available",
 		})
@@ -338,9 +338,9 @@ func (h *Handler) ApplyOpenCodeConfigFromState(c *gin.Context) {
 	}
 
 	// The same apply as the CLI's `agent apply opencode`.
-	result, err := toolconfig.ApplyOpenCode(cfg, cfg.LocalBaseURL())
+	result, err := agent.ApplyOpenCode(cfg, cfg.LocalBaseURL())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, toolconfig.ApplyResult{
+		c.JSON(http.StatusInternalServerError, agent.ApplyResult{
 			Success: false,
 			Message: "Internal error: " + err.Error(),
 		})
@@ -358,18 +358,18 @@ func (h *Handler) ApplyOpenCodeConfigFromState(c *gin.Context) {
 // RestoreClaudeConfig rolls back Claude Code config files to their most
 // recent backup. Mirrors the CLI 'agent restore claude-code' flow.
 func (h *Handler) RestoreClaudeConfig(c *gin.Context) {
-	h.restoreAgent(c, toolconfig.AgentTypeClaudeCode)
+	h.restoreAgent(c, agent.AgentTypeClaudeCode)
 }
 
 // RestoreOpenCodeConfig rolls back OpenCode config files to their most
 // recent backup. Mirrors the CLI 'agent restore opencode' flow.
 func (h *Handler) RestoreOpenCodeConfig(c *gin.Context) {
-	h.restoreAgent(c, toolconfig.AgentTypeOpenCode)
+	h.restoreAgent(c, agent.AgentTypeOpenCode)
 }
 
 // restoreAgent runs the shared restore flow for the given agent type and
 // writes the appropriate JSON response.
-func (h *Handler) restoreAgent(c *gin.Context, agentType toolconfig.AgentType) {
+func (h *Handler) restoreAgent(c *gin.Context, agentType agent.AgentType) {
 	if h.config == nil {
 		c.JSON(http.StatusInternalServerError, RestoreConfigResponse{
 			Success: false,
@@ -378,7 +378,7 @@ func (h *Handler) restoreAgent(c *gin.Context, agentType toolconfig.AgentType) {
 		return
 	}
 
-	result, err := toolconfig.RestoreAgent(agentType)
+	result, err := agent.RestoreAgent(agentType)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, RestoreConfigResponse{
 			Success:   false,
@@ -395,7 +395,7 @@ func (h *Handler) restoreAgent(c *gin.Context, agentType toolconfig.AgentType) {
 		c.JSON(http.StatusOK, resp)
 		return
 	}
-	if agentType == toolconfig.AgentTypeClaudeCode {
+	if agentType == agent.AgentTypeClaudeCode {
 		// Restoring the main settings also changes what agent sessions launch
 		// with; let a running one follow it.
 		h.agentConfigChanged()
@@ -420,7 +420,7 @@ func (h *Handler) GetOpenCodeConfigPreview(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, OpenCodeConfigPreviewResponse{Success: false, Message: err.Error()})
 		return
 	}
-	preview, err := toolconfig.PreviewOpenCode(cfg, baseURL)
+	preview, err := agent.PreviewOpenCode(cfg, baseURL)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, OpenCodeConfigPreviewResponse{Message: err.Error()})
 		return
@@ -434,7 +434,7 @@ func (h *Handler) GetOpenCodeConfigPreview(c *gin.Context) {
 func (h *Handler) ApplyCodexConfigFromState(c *gin.Context) {
 	cfg := h.config
 	if cfg == nil {
-		c.JSON(http.StatusInternalServerError, toolconfig.ApplyResult{
+		c.JSON(http.StatusInternalServerError, agent.ApplyResult{
 			Success: false,
 			Message: "Global config not available",
 		})
@@ -445,13 +445,13 @@ func (h *Handler) ApplyCodexConfigFromState(c *gin.Context) {
 	var req ApplyCodexConfigRequest
 	_ = c.ShouldBindJSON(&req)
 
-	authMode := toolconfig.CodexAuthMode(req.AuthMode)
+	authMode := agent.CodexAuthMode(req.AuthMode)
 	// ChatGPT mode requires a stored Codex OAuth provider; hybrid mode can use
 	// one (materialized into auth.json) but also works without (auth.json left
 	// untouched so an existing `codex login` survives).
-	var chatgptTokens *toolconfig.CodexChatGPTTokens
-	needsTokens := authMode == toolconfig.CodexAuthChatGPT ||
-		(authMode == toolconfig.CodexAuthHybrid && req.OAuthProviderUUID != "")
+	var chatgptTokens *agent.CodexChatGPTTokens
+	needsTokens := authMode == agent.CodexAuthChatGPT ||
+		(authMode == agent.CodexAuthHybrid && req.OAuthProviderUUID != "")
 	if needsTokens {
 		tokens, err := h.loadCodexChatGPTTokens(req.OAuthProviderUUID)
 		if err != nil {
@@ -465,7 +465,7 @@ func (h *Handler) ApplyCodexConfigFromState(c *gin.Context) {
 	}
 
 	// The same apply as the CLI's `agent apply codex`.
-	result, err := toolconfig.ApplyCodex(cfg, cfg.LocalBaseURL(), toolconfig.CodexApply{
+	result, err := agent.ApplyCodex(cfg, cfg.LocalBaseURL(), agent.CodexApply{
 		Prefs:              req.Preferences,
 		WriteCatalog:       req.WriteCatalog == nil || *req.WriteCatalog,
 		AuthMode:           authMode,
@@ -494,7 +494,7 @@ func (h *Handler) ApplyCodexConfigFromState(c *gin.Context) {
 // auth.json writer. We rely on the provider record (not oauth.Manager) because
 // configapply already has the global config in hand and providers are the
 // canonical persistence target for OAuth tokens.
-func (h *Handler) loadCodexChatGPTTokens(uuid string) (*toolconfig.CodexChatGPTTokens, error) {
+func (h *Handler) loadCodexChatGPTTokens(uuid string) (*agent.CodexChatGPTTokens, error) {
 	if uuid == "" {
 		return nil, fmt.Errorf("oauthProviderUuid is required for chatgpt auth mode")
 	}
@@ -505,7 +505,7 @@ func (h *Handler) loadCodexChatGPTTokens(uuid string) (*toolconfig.CodexChatGPTT
 	if !provider.IsCodexProvider() || provider.OAuthDetail == nil {
 		return nil, fmt.Errorf("provider %q is not a Codex OAuth provider", provider.Name)
 	}
-	return &toolconfig.CodexChatGPTTokens{
+	return &agent.CodexChatGPTTokens{
 		AccessToken:  provider.OAuthDetail.AccessToken,
 		RefreshToken: provider.OAuthDetail.RefreshToken,
 		IDToken:      provider.OAuthDetail.GetExtraFieldString("id_token"),
@@ -538,9 +538,9 @@ func (h *Handler) GetCodexConfigPreview(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, CodexConfigPreviewResponse{Success: false, Message: err.Error()})
 		return
 	}
-	preview, err := toolconfig.PreviewCodex(cfg, baseURL, toolconfig.CodexApply{
+	preview, err := agent.PreviewCodex(cfg, baseURL, agent.CodexApply{
 		Prefs: req.Preferences, WriteCatalog: req.WriteCatalog == nil || *req.WriteCatalog,
-		AuthMode: toolconfig.CodexAuthMode(req.AuthMode), RespectSystemProxy: req.RespectSystemProxy,
+		AuthMode: agent.CodexAuthMode(req.AuthMode), RespectSystemProxy: req.RespectSystemProxy,
 	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, CodexConfigPreviewResponse{Message: err.Error()})
@@ -551,10 +551,10 @@ func (h *Handler) GetCodexConfigPreview(c *gin.Context) {
 
 // RestoreCodexConfig rolls back Codex config files to their most recent backup.
 func (h *Handler) RestoreCodexConfig(c *gin.Context) {
-	h.restoreAgent(c, toolconfig.AgentTypeCodex)
+	h.restoreAgent(c, agent.AgentTypeCodex)
 }
 
-func restoreResponse(result *toolconfig.RestoreAgentResult) RestoreConfigResponse {
+func restoreResponse(result *agent.RestoreAgentResult) RestoreConfigResponse {
 	return RestoreConfigResponse{
 		Success:           result.Success,
 		AgentType:         string(result.AgentType),

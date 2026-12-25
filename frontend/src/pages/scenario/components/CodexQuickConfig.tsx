@@ -34,7 +34,7 @@ export interface CodexPrefs {
 }
 
 // Mirrors codexEffectiveContextWindowPercent / codexDefaultAutoCompactTokenLimitPct
-// and the min/max bounds in internal/toolconfig/apply_config_codex.go.
+// and the min/max bounds in internal/agent/apply_config_codex.go.
 const CONTEXT_PERCENT_DEFAULTS = { effective_context_window_percent: 82, auto_compact_percent: 75 } as const;
 const CONTEXT_PERCENT_MIN = 50;
 const CONTEXT_PERCENT_MAX = 100;
@@ -80,7 +80,7 @@ type PrefsKey = keyof CodexPrefs;
 type Kind = 'enum' | 'bool' | 'percent';
 
 // ── Field structure (language-agnostic) ────────────────────────────────
-// Keep in sync with codexPrefSpec in internal/toolconfig/apply_config_codex.go.
+// Keep in sync with codexPrefSpec in internal/agent/apply_config_codex.go.
 // Adding a key: append here AND add entries in FIELDS_TEXT_ZH / FIELDS_TEXT_EN /
 // FIELDS_TEXT_RU.
 

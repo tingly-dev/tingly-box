@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -88,7 +88,7 @@ func TestCodexStatus_AppliedRightAfterApply(t *testing.T) {
 	})
 	rig.apply(`{"authMode":"apikey"}`)
 	got := rig.status()
-	assert.Equal(t, toolconfig.ClientConfigApplied, got.State, "%+v", got.Differences)
+	assert.Equal(t, agent.ClientConfigApplied, got.State, "%+v", got.Differences)
 	assert.Empty(t, got.Differences)
 }
 
@@ -106,13 +106,13 @@ func TestCodexStatus_ModelPickedInCodexIsNotADiff(t *testing.T) {
 	require.NoError(t, os.WriteFile(rig.configPath(), edited, 0o644))
 
 	got := rig.status()
-	assert.Equal(t, toolconfig.ClientConfigApplied, got.State, "%+v", got.Differences)
+	assert.Equal(t, agent.ClientConfigApplied, got.State, "%+v", got.Differences)
 
 	// A model that no rule serves any more is a real difference.
 	edited = regexp.MustCompile(`(?m)^model = .*$`).ReplaceAll(raw, []byte(`model = 'deleted-model'`))
 	require.NoError(t, os.WriteFile(rig.configPath(), edited, 0o644))
 	got = rig.status()
-	assert.Equal(t, toolconfig.ClientConfigOutdated, got.State)
+	assert.Equal(t, agent.ClientConfigOutdated, got.State)
 	require.Len(t, got.Differences, 1)
 	assert.Equal(t, "model", got.Differences[0].Key)
 }
@@ -128,7 +128,7 @@ func TestCodexStatus_AppliedWithoutCatalogAfterRulesChange(t *testing.T) {
 	rig.apply(`{"writeCatalog":false}`)
 
 	got := rig.status()
-	assert.Equal(t, toolconfig.ClientConfigApplied, got.State, "%+v", got.Differences)
+	assert.Equal(t, agent.ClientConfigApplied, got.State, "%+v", got.Differences)
 }
 
 // With no active Codex rule an apply writes no model list, so there is
@@ -141,5 +141,5 @@ func TestCodexStatus_NoRulesLeavesNothingToCompare(t *testing.T) {
 	rig.apply(`{}`)
 
 	got := rig.status()
-	assert.Equal(t, toolconfig.ClientConfigApplied, got.State, "%+v", got.Differences)
+	assert.Equal(t, agent.ClientConfigApplied, got.State, "%+v", got.Differences)
 }

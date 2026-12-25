@@ -13,8 +13,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -171,7 +171,7 @@ func TestApplyClaudeConfig_SucceedsWithoutRules(t *testing.T) {
 	router.POST("/apply/claude", handler.ApplyClaudeConfig)
 
 	body, _ := json.Marshal(ApplyClaudeConfigRequest{
-		Preferences: &toolconfig.ClaudeCodePrefs{
+		Preferences: &agent.ClaudeCodePrefs{
 			AnthropicModel:   "tingly/cc",
 			APITimeoutMs:     "3000000",
 			DisableTelemetry: "1",
@@ -418,14 +418,14 @@ func TestGetOpenCodeConfigPreview_SucceedsWithoutRules(t *testing.T) {
 }
 
 func TestApplyConfigResponseStructure(t *testing.T) {
-	settingsResult := toolconfig.ApplyResult{
+	settingsResult := agent.ApplyResult{
 		Success:    true,
 		Created:    true,
 		BackupPath: "/backup/settings.json.backup",
 		Message:    "Settings applied successfully",
 	}
 
-	onboardingResult := toolconfig.ApplyResult{
+	onboardingResult := agent.ApplyResult{
 		Success:    true,
 		Created:    false,
 		BackupPath: "/backup/claude.json.backup",
@@ -467,7 +467,7 @@ func TestApplyConfigResponseStructure(t *testing.T) {
 }
 
 func TestApplyOpenCodeConfigResponseStructure(t *testing.T) {
-	applyResult := toolconfig.ApplyResult{
+	applyResult := agent.ApplyResult{
 		Success:    true,
 		Created:    true,
 		BackupPath: "/backup/opencode.json.backup",

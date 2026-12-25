@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/agentboot/claude"
+	internalagent "github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/protocoltest"
-	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 )
 
 // agentKillGrace is how long a timed-out run waits for the killed process's
@@ -158,7 +158,7 @@ func executeAgentCommand(agentType protocoltest.AgentType, prompt string, timeou
 
 // executeClaudeWithEnv writes settings.json and runs claude CLI against a pre-configured env.
 //
-// The settings env is built via toolconfig.DefaultClaudeCodePrefs — the
+// The settings env is built via internalagent.DefaultClaudeCodePrefs — the
 // same canonical defaults the GUI quick-config seeds from — so the harness
 // exercises the real Claude Code configuration shape (telemetry flags,
 // model routing vars) rather than a hand-rolled minimal subset.
@@ -178,7 +178,7 @@ func executeClaudeWithEnv(env *protocoltest.AgentTestEnv, prompt string, timeout
 	settingsPath := filepath.Join(settingsDir, "settings.json")
 	result.SettingsPath = settingsPath
 
-	claudeEnv, err := toolconfig.DefaultClaudeCodePrefs().ToEnv(env.BaseURL(), env.ModelToken())
+	claudeEnv, err := internalagent.DefaultClaudeCodePrefs().ToEnv(env.BaseURL(), env.ModelToken())
 	if err != nil {
 		return nil, fmt.Errorf("build claude env: %w", err)
 	}
@@ -215,14 +215,14 @@ func executeClaudeWithEnv(env *protocoltest.AgentTestEnv, prompt string, timeout
 
 // codexHomeFiles returns the config.toml and auth.json for an isolated
 // CODEX_HOME pointing codex at the gateway. config.toml is rendered by the same
-// function the GUI preview and `apply` use (toolconfig.RenderCodexConfigTOML, with
+// function the GUI preview and `apply` use (internalagent.RenderCodexConfigTOML, with
 // the default prefs), so the harness exercises the configuration real users
 // get — including requires_openai_auth, without which codex sends no key. The
 // classic gateway path keeps the key in auth.json's OPENAI_API_KEY, the file
-// toolconfig.ApplyCodexAuth writes; that function targets the real ~/.codex, so
+// internalagent.ApplyCodexAuth writes; that function targets the real ~/.codex, so
 // the payload is built here instead.
 func codexHomeFiles(gatewayURL, model, apiKey string) (configTOML, authJSON []byte, err error) {
-	configTOML, err = toolconfig.RenderCodexConfigTOML(gatewayURL, []string{model}, toolconfig.DefaultCodexPrefs(), false, "", false)
+	configTOML, err = internalagent.RenderCodexConfigTOML(gatewayURL, []string{model}, internalagent.DefaultCodexPrefs(), false, "", false)
 	if err != nil {
 		return nil, nil, fmt.Errorf("render codex config: %w", err)
 	}
@@ -285,7 +285,7 @@ func executeCodexWithEnv(env *protocoltest.AgentTestEnv, model string, prompt st
 
 // executeOpenCodeWithEnv writes XDG config and runs opencode CLI against a pre-configured env.
 //
-// The opencode config is built via toolconfig.BuildOpenCodeConfig — the
+// The opencode config is built via internalagent.BuildOpenCodeConfig — the
 // same logic the production `agent apply` flow uses — so the harness exercises
 // the real provider layout (provider key "tingly-box", model map shape)
 // instead of a hand-rolled variant that could drift from production.
@@ -312,7 +312,7 @@ func executeOpenCodeWithEnv(env *protocoltest.AgentTestEnv, model string, prompt
 		return nil, fmt.Errorf("create opencode config dir: %w", err)
 	}
 
-	configContent := toolconfig.BuildOpenCodeConfig(gatewayURL, apiKey, map[string]interface{}{
+	configContent := internalagent.BuildOpenCodeConfig(gatewayURL, apiKey, map[string]interface{}{
 		model: map[string]interface{}{"name": model},
 	})
 	configJSON, err := json.MarshalIndent(configContent, "", "  ")

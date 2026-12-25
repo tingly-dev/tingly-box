@@ -2,7 +2,7 @@ package tui
 
 import (
 	"github.com/stretchr/testify/require"
-	"github.com/tingly-dev/tingly-box/internal/toolconfig"
+	"github.com/tingly-dev/tingly-box/internal/agent"
 	"testing"
 )
 
@@ -14,10 +14,10 @@ func TestAgentApplyUsesRunningServerAddress(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	mgr := newTUIHarness(t)
 	t.Cleanup(func() { _ = mgr.GetGlobalConfig().CloseStores() })
-	result, err := agentUseCase(mgr).Apply(&toolconfig.ApplyAgentRequest{AgentType: toolconfig.AgentTypeClaudeCode})
+	result, err := agentUseCase(mgr).Apply(&agent.ApplyAgentRequest{AgentType: agent.AgentTypeClaudeCode})
 	require.NoError(t, err)
 	require.True(t, result.Success, result.Message)
-	settings, err := toolconfig.ReadMainClaudeCodeSettings()
+	settings, err := agent.ReadMainClaudeCodeSettings()
 	require.NoError(t, err)
 	require.Equal(t, mgr.RuntimeBaseURL()+"/tingly/claude_code", settings.Env["ANTHROPIC_BASE_URL"])
 }

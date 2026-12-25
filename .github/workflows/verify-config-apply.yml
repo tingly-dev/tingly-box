@@ -20,7 +20,7 @@ on:
       - 'internal/command/cc_command.go'
       - 'internal/server/configapply_harness_test.go'
       - 'internal/server/server.go'
-      - 'internal/toolconfig/**'
+      - 'internal/agent/**'
       - 'internal/usecase/agent*.go'
       - 'internal/command/tui/agent_mode.go'
       - 'internal/command/tui/quickstart.go'

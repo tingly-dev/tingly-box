@@ -1,7 +1,7 @@
 package configapply
 
 import (
-	"github.com/tingly-dev/tingly-box/internal/toolconfig"
+	"github.com/tingly-dev/tingly-box/internal/agent"
 )
 
 // ApplyClaudeConfigRequest is the request body for ApplyClaudeConfig.
@@ -13,14 +13,14 @@ import (
 type ApplyClaudeConfigRequest struct {
 	InstallStatusLine bool `json:"installStatusLine,omitempty"`
 	// Preferences are required unless Reapply is set.
-	Preferences *toolconfig.ClaudeCodePrefs `json:"preferences,omitempty"`
-	DefaultMode string                      `json:"defaultMode,omitempty"`
+	Preferences *agent.ClaudeCodePrefs `json:"preferences,omitempty"`
+	DefaultMode string                 `json:"defaultMode,omitempty"`
 	// ShowThinkingSummaries controls the top-level showThinkingSummaries key in
-	// settings.json. nil falls back to toolconfig.DefaultClaudeCodeShowThinkingSummaries.
+	// settings.json. nil falls back to agent.DefaultClaudeCodeShowThinkingSummaries.
 	ShowThinkingSummaries *bool `json:"showThinkingSummaries,omitempty"`
 	// CoAuthoredBy controls both includeCoAuthoredBy and attribution in
 	// settings.json. nil, or the value the file already has, leaves them as
-	// written; a file that says nothing gets toolconfig.DefaultClaudeCodeCoAuthoredBy
+	// written; a file that says nothing gets agent.DefaultClaudeCodeCoAuthoredBy
 	// (off).
 	CoAuthoredBy *bool `json:"coAuthoredBy,omitempty"`
 	// Nil leaves the existing setting unchanged.
@@ -35,7 +35,7 @@ type ApplyClaudeConfigRequest struct {
 type PreviewClaudeConfigRequest struct {
 	// Preferences are the dialog's values; nil means what settings.json holds
 	// (tb's defaults for what a file tb has not applied leaves out).
-	Preferences *toolconfig.ClaudeCodePrefs `json:"preferences,omitempty"`
+	Preferences *agent.ClaudeCodePrefs `json:"preferences,omitempty"`
 	// Defaults previews tb's defaults instead (the dialog's reset).
 	Defaults bool `json:"defaults,omitempty"`
 	// BaseURL is the address the manual config points at (the one the
@@ -46,21 +46,21 @@ type PreviewClaudeConfigRequest struct {
 // ClaudeConfigPreviewResponse is the dialog's preview: the preferences an
 // apply writes (the rules' model slots and window in them) and the env.
 type ClaudeConfigPreviewResponse struct {
-	Success     bool                       `json:"success"`
-	Preferences toolconfig.ClaudeCodePrefs `json:"preferences"`
-	Env         map[string]string          `json:"env"`
+	Success     bool                  `json:"success"`
+	Preferences agent.ClaudeCodePrefs `json:"preferences"`
+	Env         map[string]string     `json:"env"`
 }
 
-const DefaultClaudeCodeDefaultMode = toolconfig.DefaultClaudeCodeDefaultMode
+const DefaultClaudeCodeDefaultMode = agent.DefaultClaudeCodeDefaultMode
 
 // ApplyConfigResponse is the response for ApplyClaudeConfig
 type ApplyConfigResponse struct {
-	Success          bool                   `json:"success"`
-	SettingsResult   toolconfig.ApplyResult `json:"settingsResult"`
-	OnboardingResult toolconfig.ApplyResult `json:"onboardingResult"`
-	CreatedFiles     []string               `json:"createdFiles"`
-	UpdatedFiles     []string               `json:"updatedFiles"`
-	BackupPaths      []string               `json:"backupPaths"`
+	Success          bool              `json:"success"`
+	SettingsResult   agent.ApplyResult `json:"settingsResult"`
+	OnboardingResult agent.ApplyResult `json:"onboardingResult"`
+	CreatedFiles     []string          `json:"createdFiles"`
+	UpdatedFiles     []string          `json:"updatedFiles"`
+	BackupPaths      []string          `json:"backupPaths"`
 }
 
 // ClaudeCodeEnvResponse returns the gateway-routing environment variables
@@ -74,14 +74,14 @@ type ClaudeCodeEnvResponse struct {
 // ClaudeConfigResponse returns the typed values currently persisted in the
 // user's main ~/.claude/settings.json so the frontend can restore Apply state.
 type ClaudeConfigResponse struct {
-	Success               bool                       `json:"success"`
-	Exists                bool                       `json:"exists"`
-	Preferences           toolconfig.ClaudeCodePrefs `json:"preferences"`
-	DefaultMode           string                     `json:"defaultMode"`
-	InstallStatusLine     bool                       `json:"installStatusLine"`
-	ShowThinkingSummaries bool                       `json:"showThinkingSummaries"`
-	CoAuthoredBy          bool                       `json:"coAuthoredBy"`
-	SkipWebFetchPreflight *bool                      `json:"skipWebFetchPreflight,omitempty"`
+	Success               bool                  `json:"success"`
+	Exists                bool                  `json:"exists"`
+	Preferences           agent.ClaudeCodePrefs `json:"preferences"`
+	DefaultMode           string                `json:"defaultMode"`
+	InstallStatusLine     bool                  `json:"installStatusLine"`
+	ShowThinkingSummaries bool                  `json:"showThinkingSummaries"`
+	CoAuthoredBy          bool                  `json:"coAuthoredBy"`
+	SkipWebFetchPreflight *bool                 `json:"skipWebFetchPreflight,omitempty"`
 }
 
 // CodexConfigResponse returns the typed values currently persisted in the
@@ -90,10 +90,10 @@ type ClaudeConfigResponse struct {
 // returned — same safety stance as ClaudeConfigResponse. writeCatalog is inferred
 // from the presence of model_catalog_json in config.toml.
 type CodexConfigResponse struct {
-	Success      bool                  `json:"success"`
-	Exists       bool                  `json:"exists"`
-	Preferences  toolconfig.CodexPrefs `json:"preferences"`
-	WriteCatalog bool                  `json:"writeCatalog"`
+	Success      bool             `json:"success"`
+	Exists       bool             `json:"exists"`
+	Preferences  agent.CodexPrefs `json:"preferences"`
+	WriteCatalog bool             `json:"writeCatalog"`
 	// RespectSystemProxy is `[features] respect_system_proxy` in config.toml,
 	// whoever wrote it (see .design/codex-system-proxy.md).
 	RespectSystemProxy bool `json:"respectSystemProxy"`
@@ -101,7 +101,7 @@ type CodexConfigResponse struct {
 
 // ApplyOpenCodeConfigResponse is the response for ApplyOpenCodeConfigFromState
 type ApplyOpenCodeConfigResponse struct {
-	toolconfig.ApplyResult
+	agent.ApplyResult
 }
 
 // OpenCodeConfigPreviewResponse is the response for GetOpenCodeConfigPreview
@@ -115,12 +115,12 @@ type OpenCodeConfigPreviewResponse struct {
 
 // ApplyCodexConfigRequest is the request body for the Codex apply and preview
 // endpoints. `preferences` is the typed, whitelisted set of Codex config.toml
-// keys (see toolconfig.CodexPrefs). nil means "use built-in defaults".
+// keys (see agent.CodexPrefs). nil means "use built-in defaults".
 // `writeCatalog` controls whether ~/.codex/tingly-model-catalog.json is written
 // and model_catalog_json is set in config.toml. nil defaults to true.
 type ApplyCodexConfigRequest struct {
-	Preferences  *toolconfig.CodexPrefs `json:"preferences"`
-	WriteCatalog *bool                  `json:"writeCatalog"`
+	Preferences  *agent.CodexPrefs `json:"preferences"`
+	WriteCatalog *bool             `json:"writeCatalog"`
 
 	// RespectSystemProxy sets (true) or removes (false) `[features]
 	// respect_system_proxy` in config.toml, in every auth mode. nil leaves the
@@ -146,12 +146,12 @@ type ApplyCodexConfigRequest struct {
 
 // ApplyCodexConfigResponse is the response for ApplyCodexConfigFromState.
 type ApplyCodexConfigResponse struct {
-	Success        bool                   `json:"success"`
-	ConfigResult   toolconfig.ApplyResult `json:"configResult"`
-	AuthResult     toolconfig.ApplyResult `json:"authResult"`
-	CatalogWritten bool                   `json:"catalogWritten"`
-	Models         []string               `json:"models"`
-	Message        string                 `json:"message,omitempty"`
+	Success        bool              `json:"success"`
+	ConfigResult   agent.ApplyResult `json:"configResult"`
+	AuthResult     agent.ApplyResult `json:"authResult"`
+	CatalogWritten bool              `json:"catalogWritten"`
+	Models         []string          `json:"models"`
+	Message        string            `json:"message,omitempty"`
 }
 
 // CodexConfigPreviewResponse is the response for GetCodexConfigPreview.
@@ -176,10 +176,10 @@ type PreviewCodexConfigRequest struct {
 
 // ApplyDshConfigRequest is the request body for the DeepSeek Harness (dsh)
 // apply and preview endpoints. `preferences` is the typed, whitelisted set of
-// settings.yaml provider-stanza keys (see toolconfig.DshPrefs). nil means "use
+// settings.yaml provider-stanza keys (see agent.DshPrefs). nil means "use
 // built-in defaults".
 type ApplyDshConfigRequest struct {
-	Preferences *toolconfig.DshPrefs `json:"preferences"`
+	Preferences *agent.DshPrefs `json:"preferences"`
 }
 
 // PreviewDshConfigRequest is the body of the dsh preview: the apply body plus
@@ -191,11 +191,11 @@ type PreviewDshConfigRequest struct {
 
 // ApplyDshConfigResponse is the response for ApplyDshConfigFromState.
 type ApplyDshConfigResponse struct {
-	Success           bool                   `json:"success"`
-	SettingsResult    toolconfig.ApplyResult `json:"settingsResult"`
-	CredentialsResult toolconfig.ApplyResult `json:"credentialsResult"`
-	Models            []string               `json:"models"`
-	Message           string                 `json:"message,omitempty"`
+	Success           bool              `json:"success"`
+	SettingsResult    agent.ApplyResult `json:"settingsResult"`
+	CredentialsResult agent.ApplyResult `json:"credentialsResult"`
+	Models            []string          `json:"models"`
+	Message           string            `json:"message,omitempty"`
 }
 
 // DshConfigResponse returns the typed values currently persisted in the
@@ -203,9 +203,9 @@ type ApplyDshConfigResponse struct {
 // reopen. Routing/auth-owned fields (models, baseURL, the gateway token) are
 // NOT returned — same safety stance as CodexConfigResponse.
 type DshConfigResponse struct {
-	Success     bool                `json:"success"`
-	Exists      bool                `json:"exists"`
-	Preferences toolconfig.DshPrefs `json:"preferences"`
+	Success     bool           `json:"success"`
+	Exists      bool           `json:"exists"`
+	Preferences agent.DshPrefs `json:"preferences"`
 }
 
 // DshConfigPreviewResponse is the response for GetDshConfigPreview.
@@ -219,7 +219,7 @@ type DshConfigPreviewResponse struct {
 
 // ApplyWorkBuddyConfigResponse is the response for ApplyWorkBuddyConfigFromState.
 type ApplyWorkBuddyConfigResponse struct {
-	toolconfig.WorkBuddyApplyResult
+	agent.WorkBuddyApplyResult
 }
 
 // WorkBuddyConfigPreviewResponse is the response for GetWorkBuddyConfigPreview.
@@ -233,7 +233,7 @@ type WorkBuddyConfigPreviewResponse struct {
 }
 
 // RestoreConfigResponse is the response for the restore endpoints. It mirrors
-// the toolconfig.RestoreAgentResult so callers can drive UI from the same data
+// the agent.RestoreAgentResult so callers can drive UI from the same data
 // the CLI prints.
 type RestoreConfigResponse struct {
 	Success           bool     `json:"success"`

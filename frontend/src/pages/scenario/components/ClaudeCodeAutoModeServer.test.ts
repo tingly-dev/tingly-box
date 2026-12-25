@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CLAUDE_CODE_FIELD_STRUCT } from './ClaudeCodeQuickConfig';
 
 // Its default (off, "0") and the restore of an applied choice are the
-// backend's (internal/toolconfig withAutoModeServerDefault, the dialog preview).
+// backend's (internal/agent withAutoModeServerDefault, the dialog preview).
 describe('CLAUDE_CODE_AUTO_MODE_SERVER', () => {
     it('is a top-level row that switches off to an explicit 0', () => {
         const field = CLAUDE_CODE_FIELD_STRUCT.find(f => f.envName === 'CLAUDE_CODE_AUTO_MODE_SERVER');

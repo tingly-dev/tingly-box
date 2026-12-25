@@ -5,12 +5,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/tingly-dev/tingly-box/internal/toolconfig"
+	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
 // ClientConfigDifference preserves the HTTP schema name.
-type ClientConfigDifference toolconfig.ClientConfigDiff
+type ClientConfigDifference agent.ClientConfigDiff
 
 // ClientConfigStatusResponse reports how a tool's on-disk config relates to
 // the gateway's current state.
@@ -23,9 +23,9 @@ type ClientConfigStatusResponse struct {
 }
 
 // GetClaudeConfigStatus compares ~/.claude/settings.json with what Auto
-// Config would write for the current rules (toolconfig.BuildMainClaudeCodeEnv).
+// Config would write for the current rules (agent.BuildMainClaudeCodeEnv).
 func (h *Handler) GetClaudeConfigStatus(c *gin.Context) {
-	state, diffs, err := toolconfig.ClaudeConfigStatus(h.config)
+	state, diffs, err := agent.ClaudeConfigStatus(h.config)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ClientConfigStatusResponse{Error: err.Error()})
 		return
@@ -38,7 +38,7 @@ func (h *Handler) GetClaudeConfigStatus(c *gin.Context) {
 	})
 }
 
-func toDifferences(diffs []toolconfig.ClientConfigDiff) []ClientConfigDifference {
+func toDifferences(diffs []agent.ClientConfigDiff) []ClientConfigDifference {
 	out := make([]ClientConfigDifference, 0, len(diffs))
 	for _, d := range diffs {
 		out = append(out, ClientConfigDifference(d))
@@ -49,12 +49,12 @@ func toDifferences(diffs []toolconfig.ClientConfigDiff) []ClientConfigDifference
 // GetCodexConfigStatus compares ~/.codex (config.toml + the tingly model
 // catalog) with the models and context windows the Codex rules produce now.
 func (h *Handler) GetCodexConfigStatus(c *gin.Context) {
-	applied, err := toolconfig.ReadCodexAppliedState()
+	applied, err := agent.ReadCodexAppliedState()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ClientConfigStatusResponse{Error: err.Error()})
 		return
 	}
-	state, diffs := toolconfig.CompareCodexConfig(applied, toolconfig.ScenarioRuleModels(h.config, typ.ScenarioCodex), toolconfig.BuildContextWindowsFromRules(h.config))
+	state, diffs := agent.CompareCodexConfig(applied, agent.ScenarioRuleModels(h.config, typ.ScenarioCodex), agent.BuildContextWindowsFromRules(h.config))
 	c.JSON(http.StatusOK, ClientConfigStatusResponse{
 		Success:     true,
 		State:       state,
@@ -66,12 +66,12 @@ func (h *Handler) GetCodexConfigStatus(c *gin.Context) {
 // GetDshConfigStatus compares $DSH_HOME/settings.yaml with the models the dsh
 // rules produce now.
 func (h *Handler) GetDshConfigStatus(c *gin.Context) {
-	applied, err := toolconfig.ReadDshAppliedState()
+	applied, err := agent.ReadDshAppliedState()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ClientConfigStatusResponse{Error: err.Error()})
 		return
 	}
-	state, diffs := toolconfig.CompareDshConfig(applied, toolconfig.ScenarioRuleModels(h.config, typ.ScenarioDsh))
+	state, diffs := agent.CompareDshConfig(applied, agent.ScenarioRuleModels(h.config, typ.ScenarioDsh))
 	c.JSON(http.StatusOK, ClientConfigStatusResponse{
 		Success:     true,
 		State:       state,

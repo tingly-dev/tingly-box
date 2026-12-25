@@ -12,7 +12,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/server/module/bind"
 	"github.com/tingly-dev/tingly-box/internal/server/module/etag"
 
-	"github.com/tingly-dev/tingly-box/internal/toolconfig"
+	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -435,7 +435,7 @@ func (h *Handler) materializeNewProfileSettings(c *gin.Context, scenario typ.Rul
 	profiledScenario := string(typ.ProfiledScenarioName(scenario, meta.ID))
 	baseURL := h.config.LocalBaseURL()
 	apiKey := h.config.GetModelToken()
-	if _, err := toolconfig.MaterializeCCProfileSettings(h.config, baseURL, apiKey, profiledScenario, meta); err != nil {
+	if _, err := agent.MaterializeCCProfileSettings(h.config, baseURL, apiKey, profiledScenario, meta); err != nil {
 		logrus.WithError(err).Warn("failed to create Claude Code settings for new profile")
 	}
 }
@@ -527,9 +527,9 @@ func (h *Handler) UpdateProfile(c *gin.Context) {
 		profiledScenario := string(typ.ProfiledScenarioName(scenario, profileID))
 		baseURL := h.config.LocalBaseURL()
 		apiKey := h.config.GetModelToken()
-		if _, settingsErr := toolconfig.MaterializeCCProfileSettings(h.config, baseURL, apiKey, profiledScenario, updated); settingsErr != nil {
+		if _, settingsErr := agent.MaterializeCCProfileSettings(h.config, baseURL, apiKey, profiledScenario, updated); settingsErr != nil {
 			logrus.WithError(settingsErr).Warn("failed to rebuild Claude Code settings after profile rename")
-		} else if cleanupErr := toolconfig.RemoveRenamedCCProfileArtifacts(profileID, oldName, updated.Name); cleanupErr != nil {
+		} else if cleanupErr := agent.RemoveRenamedCCProfileArtifacts(profileID, oldName, updated.Name); cleanupErr != nil {
 			logrus.WithError(cleanupErr).Warn("failed to clean old Claude Code profile artifacts after rename")
 		}
 	}
@@ -537,34 +537,34 @@ func (h *Handler) UpdateProfile(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "profile updated", "data": updated})
 }
 
-func (h *Handler) resolveProfileClaudeConfig(c *gin.Context) (typ.ProfileMeta, string, toolconfig.CCProfileSettingsResolution, bool) {
+func (h *Handler) resolveProfileClaudeConfig(c *gin.Context) (typ.ProfileMeta, string, agent.CCProfileSettingsResolution, bool) {
 	scenario := typ.RuleScenario(c.Param("scenario"))
 	if scenario != typ.ScenarioClaudeCode {
 		apierr.Failure(c, http.StatusBadRequest, "Claude Code profile configuration is only available for claude_code")
-		return typ.ProfileMeta{}, "", toolconfig.CCProfileSettingsResolution{}, false
+		return typ.ProfileMeta{}, "", agent.CCProfileSettingsResolution{}, false
 	}
 	if h.config == nil {
 		apierr.Failure(c, http.StatusInternalServerError, "config not available")
-		return typ.ProfileMeta{}, "", toolconfig.CCProfileSettingsResolution{}, false
+		return typ.ProfileMeta{}, "", agent.CCProfileSettingsResolution{}, false
 	}
 	profileID := c.Param("id")
 	profile, ok := h.config.GetProfile(scenario, profileID)
 	if !ok {
 		apierr.Failure(c, http.StatusNotFound, "profile not found")
-		return typ.ProfileMeta{}, "", toolconfig.CCProfileSettingsResolution{}, false
+		return typ.ProfileMeta{}, "", agent.CCProfileSettingsResolution{}, false
 	}
 	profiledScenario := string(typ.ProfiledScenarioName(scenario, profileID))
 	baseURL := h.config.LocalBaseURL()
-	resolved, err := toolconfig.ResolveCCProfileSettings(h.config, baseURL, h.config.GetModelToken(), profiledScenario, profile)
+	resolved, err := agent.ResolveCCProfileSettings(h.config, baseURL, h.config.GetModelToken(), profiledScenario, profile)
 	if err != nil {
 		apierr.Failure(c, http.StatusInternalServerError, err.Error())
-		return typ.ProfileMeta{}, "", toolconfig.CCProfileSettingsResolution{}, false
+		return typ.ProfileMeta{}, "", agent.CCProfileSettingsResolution{}, false
 	}
 	return profile, profiledScenario, resolved, true
 }
 
-func profileClaudeConfigResponse(profile typ.ProfileMeta, resolved toolconfig.CCProfileSettingsResolution) (ProfileClaudeConfigResponse, error) {
-	settingsPath, settingsExists, err := toolconfig.InspectCCProfileSettings(profile.ID, profile.Name)
+func profileClaudeConfigResponse(profile typ.ProfileMeta, resolved agent.CCProfileSettingsResolution) (ProfileClaudeConfigResponse, error) {
+	settingsPath, settingsExists, err := agent.InspectCCProfileSettings(profile.ID, profile.Name)
 	if err != nil {
 		return ProfileClaudeConfigResponse{}, err
 	}
@@ -595,11 +595,11 @@ func (h *Handler) materializeAndRespondProfileClaudeConfig(
 		return
 	}
 	baseURL := h.config.LocalBaseURL()
-	if _, err := toolconfig.MaterializeCCProfileSettings(h.config, baseURL, h.config.GetModelToken(), profiledScenario, updated); err != nil {
+	if _, err := agent.MaterializeCCProfileSettings(h.config, baseURL, h.config.GetModelToken(), profiledScenario, updated); err != nil {
 		apierr.Failure(c, http.StatusInternalServerError, materializeErrorPrefix+err.Error())
 		return
 	}
-	refreshed, err := toolconfig.ResolveCCProfileSettings(h.config, baseURL, h.config.GetModelToken(), profiledScenario, updated)
+	refreshed, err := agent.ResolveCCProfileSettings(h.config, baseURL, h.config.GetModelToken(), profiledScenario, updated)
 	if err != nil {
 		apierr.Failure(c, http.StatusInternalServerError, err.Error())
 		return
@@ -646,17 +646,17 @@ func (h *Handler) UpdateProfileClaudeConfig(c *gin.Context) {
 	var overrides *typ.ClaudeCodeProfileConfig
 	var err error
 	if req.OverrideKeys != nil {
-		overrides, err = toolconfig.BuildCCProfileOverrides(*req.Preferences, req.DefaultMode, *req.OverrideKeys)
+		overrides, err = agent.BuildCCProfileOverrides(*req.Preferences, req.DefaultMode, *req.OverrideKeys)
 	} else {
 		desiredDefaultMode := req.DefaultMode
 		if desiredDefaultMode == "" {
 			desiredDefaultMode = resolved.InheritedDefaultMode
 		}
-		if _, valid := toolconfig.NormalizeClaudeCodeDefaultMode(desiredDefaultMode); !valid {
+		if _, valid := agent.NormalizeClaudeCodeDefaultMode(desiredDefaultMode); !valid {
 			apierr.Failure(c, http.StatusBadRequest, "invalid defaultMode: "+desiredDefaultMode)
 			return
 		}
-		overrides, err = toolconfig.DiffCCProfileConfig(resolved.BasePreferences, resolved.InheritedDefaultMode, *req.Preferences, desiredDefaultMode)
+		overrides, err = agent.DiffCCProfileConfig(resolved.BasePreferences, resolved.InheritedDefaultMode, *req.Preferences, desiredDefaultMode)
 	}
 	if err != nil {
 		apierr.Failure(c, http.StatusBadRequest, err.Error())
@@ -713,7 +713,7 @@ func (h *Handler) DeleteProfile(c *gin.Context) {
 		return
 	}
 
-	if cleanupErr := toolconfig.RemoveCCProfileArtifacts(profileID, profileName); cleanupErr != nil {
+	if cleanupErr := agent.RemoveCCProfileArtifacts(profileID, profileName); cleanupErr != nil {
 		logrus.WithError(cleanupErr).Warn("failed to clean Claude Code profile artifacts after delete")
 	}
 

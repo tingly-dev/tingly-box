@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/tingly-dev/tingly-box/internal/agent"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -28,7 +28,7 @@ func NewAgentUseCase(cfg *serverconfig.Config, baseURL string) *AgentUseCase {
 // ErrUnsupportedAgentType means RoutingKey was asked about an agent type
 // with no registered routing key.
 type ErrUnsupportedAgentType struct {
-	AgentType toolconfig.AgentType
+	AgentType agent.AgentType
 }
 
 func (e ErrUnsupportedAgentType) Error() string {
@@ -36,8 +36,8 @@ func (e ErrUnsupportedAgentType) Error() string {
 }
 
 // RoutingKey returns the registered default model and scenario.
-func (uc *AgentUseCase) RoutingKey(agentType toolconfig.AgentType) (string, typ.RuleScenario, error) {
-	info, ok := toolconfig.GetAgentInfo(agentType)
+func (uc *AgentUseCase) RoutingKey(agentType agent.AgentType) (string, typ.RuleScenario, error) {
+	info, ok := agent.GetAgentInfo(agentType)
 	if !ok {
 		return "", "", ErrUnsupportedAgentType{AgentType: agentType}
 	}
@@ -45,7 +45,7 @@ func (uc *AgentUseCase) RoutingKey(agentType toolconfig.AgentType) (string, typ.
 }
 
 // RoutingRule returns the rule an agent type routes through now, or nil.
-func (uc *AgentUseCase) RoutingRule(agentType toolconfig.AgentType) (*typ.Rule, error) {
+func (uc *AgentUseCase) RoutingRule(agentType agent.AgentType) (*typ.Rule, error) {
 	requestModel, scenario, err := uc.RoutingKey(agentType)
 	if err != nil {
 		return nil, err
@@ -55,8 +55,8 @@ func (uc *AgentUseCase) RoutingRule(agentType toolconfig.AgentType) (*typ.Rule, 
 
 // routingRule finds the Claude Code rule by its built-in UUID, so a renamed
 // rule is still the one; the others by their routing key.
-func (uc *AgentUseCase) routingRule(agentType toolconfig.AgentType, requestModel string, scenario typ.RuleScenario) *typ.Rule {
-	if agentType == toolconfig.AgentTypeClaudeCode {
+func (uc *AgentUseCase) routingRule(agentType agent.AgentType, requestModel string, scenario typ.RuleScenario) *typ.Rule {
+	if agentType == agent.AgentTypeClaudeCode {
 		if uuid := uc.cfg.ClaudeCodeRuleUUID(scenario, requestModel); uuid != "" {
 			return uc.cfg.GetRuleByUUID(uuid)
 		}
@@ -66,7 +66,7 @@ func (uc *AgentUseCase) routingRule(agentType toolconfig.AgentType, requestModel
 
 // ResolveRoutingRequest identifies the agent type to resolve routing for.
 type ResolveRoutingRequest struct {
-	AgentType toolconfig.AgentType `json:"agent_type"`
+	AgentType agent.AgentType `json:"agent_type"`
 }
 
 // ResolveRoutingResult reports what routing rule (if any) already exists
@@ -132,7 +132,7 @@ func (uc *AgentUseCase) ResolveRouting(req ResolveRoutingRequest) (ResolveRoutin
 
 // ShowRequest identifies the agent type to show.
 type ShowRequest struct {
-	AgentType toolconfig.AgentType `json:"agent_type"`
+	AgentType agent.AgentType `json:"agent_type"`
 }
 
 // ShowResult is the assembled data for the Show operation — replaces the
@@ -140,13 +140,13 @@ type ShowRequest struct {
 // internal/command/agent_command.go. Rendering (fmt.Printf calls) stays in
 // the caller.
 type ShowResult struct {
-	Info    toolconfig.AgentInfo `json:"info"`
+	Info    agent.AgentInfo      `json:"info"`
 	Routing ResolveRoutingResult `json:"routing"`
 }
 
 // Show assembles agent info plus its current routing rule status.
 func (uc *AgentUseCase) Show(req ShowRequest) (ShowResult, error) {
-	info, ok := toolconfig.GetAgentInfo(req.AgentType)
+	info, ok := agent.GetAgentInfo(req.AgentType)
 	if !ok {
 		return ShowResult{}, ErrUnsupportedAgentType{AgentType: req.AgentType}
 	}
@@ -161,7 +161,7 @@ func (uc *AgentUseCase) Show(req ShowRequest) (ShowResult, error) {
 
 // Apply updates optional routing rules before resolving the tool's configuration.
 // A rule update failure remains a warning, so existing rules can still be applied.
-func (uc *AgentUseCase) Apply(req *toolconfig.ApplyAgentRequest) (*toolconfig.ApplyAgentResult, error) {
+func (uc *AgentUseCase) Apply(req *agent.ApplyAgentRequest) (*agent.ApplyAgentResult, error) {
 	// Validate agent type
 	if !req.AgentType.IsValid() {
 		return nil, fmt.Errorf("unknown agent type: %s", req.AgentType)
@@ -178,7 +178,7 @@ func (uc *AgentUseCase) Apply(req *toolconfig.ApplyAgentRequest) (*toolconfig.Ap
 			warnings = append(warnings, fmt.Sprintf("provider %s not found; skipping routing rule update", req.Provider))
 		} else {
 			providerName, providerUUID, model = provider.Name, provider.UUID, req.Model
-			created, updated, err := toolconfig.UpdateRoutingRules(uc.cfg, req.AgentType, req.Provider, req.Model)
+			created, updated, err := agent.UpdateRoutingRules(uc.cfg, req.AgentType, req.Provider, req.Model)
 			if err != nil {
 				warnings = append(warnings, fmt.Sprintf("failed to create/update routing rules: %v", err))
 			} else {
@@ -189,7 +189,7 @@ func (uc *AgentUseCase) Apply(req *toolconfig.ApplyAgentRequest) (*toolconfig.Ap
 
 	// 2. The config files: the same applies as the Web UI's, re-run on what
 	// each file holds now.
-	fileResult, err := toolconfig.ApplyFiles(uc.cfg, uc.baseURL, req)
+	fileResult, err := agent.ApplyFiles(uc.cfg, uc.baseURL, req)
 	if err != nil {
 		return nil, err
 	}
@@ -202,12 +202,12 @@ func (uc *AgentUseCase) Apply(req *toolconfig.ApplyAgentRequest) (*toolconfig.Ap
 }
 
 // Restore rolls back the registered files without changing routing rules.
-func (uc *AgentUseCase) Restore(req *toolconfig.RestoreAgentRequest) (*toolconfig.RestoreAgentResult, error) {
-	return toolconfig.RestoreAgent(req.AgentType)
+func (uc *AgentUseCase) Restore(req *agent.RestoreAgentRequest) (*agent.RestoreAgentResult, error) {
+	return agent.RestoreAgent(req.AgentType)
 }
 
 // buildResultMessage builds a human-readable result message
-func buildResultMessage(result *toolconfig.ApplyAgentResult) string {
+func buildResultMessage(result *agent.ApplyAgentResult) string {
 	if !result.Success {
 		// Keep the reason the file apply gave: the CLI prints only this
 		// message.

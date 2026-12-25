@@ -8,20 +8,20 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 
-	"github.com/tingly-dev/tingly-box/internal/toolconfig"
+	"github.com/tingly-dev/tingly-box/internal/agent"
 )
 
 // GetDshConfig reads the values previously applied to the user's
 // $DSH_HOME/settings.yaml so reopening the editor restores durable state.
 // Routing/auth fields are not returned (see DshConfigResponse).
 func (h *Handler) GetDshConfig(c *gin.Context) {
-	prefs, exists, err := toolconfig.ReadDshSettings()
+	prefs, exists, err := agent.ReadDshSettings()
 	if err != nil {
 		apierr.Failure(c, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if prefs == nil {
-		prefs = toolconfig.DefaultDshPrefs()
+		prefs = agent.DefaultDshPrefs()
 	}
 	c.JSON(http.StatusOK, DshConfigResponse{
 		Success:     true,
@@ -48,7 +48,7 @@ func (h *Handler) ApplyDshConfigFromState(c *gin.Context) {
 	_ = c.ShouldBindJSON(&req)
 
 	// The same apply as the CLI's `agent apply dsh`.
-	result, err := toolconfig.ApplyDsh(cfg, cfg.LocalBaseURL(), req.Preferences)
+	result, err := agent.ApplyDsh(cfg, cfg.LocalBaseURL(), req.Preferences)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ApplyDshConfigResponse{
 			Success: false,
@@ -90,7 +90,7 @@ func (h *Handler) GetDshConfigPreview(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, DshConfigPreviewResponse{Success: false, Message: err.Error()})
 		return
 	}
-	preview, err := toolconfig.PreviewDsh(cfg, baseURL, req.Preferences)
+	preview, err := agent.PreviewDsh(cfg, baseURL, req.Preferences)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, DshConfigPreviewResponse{Message: err.Error()})
 		return
@@ -100,5 +100,5 @@ func (h *Handler) GetDshConfigPreview(c *gin.Context) {
 
 // RestoreDshConfig rolls back dsh config files to their most recent backup.
 func (h *Handler) RestoreDshConfig(c *gin.Context) {
-	h.restoreAgent(c, toolconfig.AgentTypeDsh)
+	h.restoreAgent(c, agent.AgentTypeDsh)
 }

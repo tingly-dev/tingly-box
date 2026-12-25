@@ -428,8 +428,8 @@ quote expansion; paths supplied via `--real` / `HARNESS_BIN` preserve spaces.
 ### Agent config
 
 Per-agent configuration is built by the production helpers:
-`internal/toolconfig` for Claude Code / OpenCode and
-`internal/toolconfig.RenderCodexConfigTOML` for Codex. Codex's self-hosted provider sets
+`internal/agent` for Claude Code / OpenCode and
+`internal/agent.RenderCodexConfigTOML` for Codex. Codex's self-hosted provider sets
 `requires_openai_auth = true`, so its isolated `auth.json` token is sent in
 `Authorization: Bearer ...`. This uses the gateway token and requires no
 OpenAI/ChatGPT account. The child also receives that token as `OPENAI_API_KEY`
