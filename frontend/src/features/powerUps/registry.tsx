@@ -12,6 +12,7 @@ import {
     Users as IconUsers,
     Folder as IconFolder,
     Palette,
+    Server as IconServer,
     Shield as IconShield,
 } from '@/components/icons';
 import { armProjectsImHint } from '@tingly/projects/im-hint';
@@ -75,6 +76,17 @@ export const POWER_UPS: readonly PowerUpDef[] = [
         name: 'Tingly-Design',
         descriptionKey: 'designWorkspace.description',
         path: '/design',
+        leavesPageWhenOff: true,
+    },
+    {
+        // Local models served in-process (.design/infer-extension.md); its
+        // page lives under the gateway nav.
+        key: 'infer',
+        icon: IconServer,
+        name: 'Infer',
+        descriptionKey: 'system.experimentalFeatures.enableInfer',
+        path: '/infer',
+        stage: 'exp',
         leavesPageWhenOff: true,
     },
     {

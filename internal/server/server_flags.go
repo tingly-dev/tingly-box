@@ -36,6 +36,14 @@ func (s *Server) projectsEnabled() bool {
 // remoteHostsEnabled reports whether the Workspace may browse remote
 // tingly-box instances over SSH (.design/remote-hosts.md). Off by default: it
 // opens outbound SSH connections and carries another instance's token.
+// inferEnabled reports the `_global.infer` switch (.design/infer-extension.md §4.6).
+func (s *Server) inferEnabled() bool {
+	if s.config == nil {
+		return false
+	}
+	return s.config.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionInfer)
+}
+
 func (s *Server) remoteHostsEnabled() bool {
 	if s.config == nil {
 		return false

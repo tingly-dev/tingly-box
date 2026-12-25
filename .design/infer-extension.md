@@ -138,9 +138,9 @@ what the service needs through small interfaces (§4.6).
 |---|---|---|
 | `GET /health` | host (`GOOS/GOARCH/profile`, total/available RAM, RAM known), install dir and free disk, engine state, `capabilities` (chat, embeddings, vision, speech, image; which runtimes are supported on this host) | cheap, polled by the page header |
 | `GET /catalog?hardware=` | every catalog entry with title, license, hardware, total bytes, `ram` (`RAMFit` verdict ok/tight/insufficient/unknown), `recommended` (best `ok` per hardware class), `installed` state | built from `setup.Plan` per entry (no network, no disk writes) + `Doctor` for installed ones |
-| `GET /catalog/{name}/plan?profile=` | full `ModelPlan`: files, runtimes (supported/required/reason/note), warnings | shown in the install confirmation |
+| `GET /catalog/{id}/plan` (id = catalog name) | full `ModelPlan`: files, runtimes (supported/required/reason/note), warnings | shown in the install confirmation |
 | `GET /models` | installed models: catalog name, id, doctor state, runtime state, engine status (`ManagedStatus`: state, leases, last load ms, load error), settings, scenarios routed to it | the main list |
-| `POST /models/{name}/install` `{id?, profile?, endpoint?, offline?}` | starts or joins the job → `202 {job}` | idempotent: an existing running job for that name is returned |
+| `POST /models/{id}/install` (id = catalog name) `{id?}`; profile, mirror and offline come from Settings | starts or joins the job → `202 {job}` | idempotent: an existing running job for that name is returned |
 | `GET /jobs/{id}` | job snapshot | |
 | `GET /jobs/{id}/events?after=` | `text/event-stream`: `progress` events, then one `done` | replays the ring buffer from `after` so a reload or second tab resumes |
 | `DELETE /jobs/{id}` | cancel (= pause) | partial downloads are kept; Install again resumes via Range |
@@ -390,6 +390,36 @@ Still as P1: the service starts when `infer.models` is non-empty (the
 `_global.infer` gate arrives with the API in L1, since adding the flag also
 needs the frontend power-up row).
 
+### 6.2 L1 status (2026-12-25, local branch)
+
+Done, and checked end to end on a real server with Qwen2.5-0.5B (install from
+a local HF cache, llama.cpp `b13368` downloaded, served through the gateway):
+
+- Switch: `constant.ExtensionInfer`, `AuthBootFlags.Infer`, power-up row
+  (`POWER_UP_FLAGS`, `POWER_UPS`, en/zh/ru `enableInfer`; its page `/infer`
+  arrives in L2). Off: every `/api/v1/infer/...` route is 403 and Infer
+  requests get 503 with the hint; on again: the engine reopens on first use.
+  With the switch off at boot, configured models are not opened (logged).
+- `internal/infer`: `Installer` over setup (`SetupInstaller`), catalog view
+  with RAM fit and a recommendation (largest `ok` chat model, else the catalog
+  default), `Plan`, install jobs (one per catalog name, joined while running,
+  two at a time, progress throttled to 10/s, 256-event replay, cancel =
+  pause), `Models` with engine status and scenarios, `SetRoutes`, `Uninstall`
+  (routes, config, files unless `keep_files`, provider with the last model),
+  `Doctor`, `Settings`; errors as `APIError{code, message, hint}` (§4.7).
+  API types carry an `Infer` prefix where the bare name would collide in the
+  OpenAPI schema (`InferModel`, `InferSettings`, `InferJob`, …).
+- `module/infer`: the §4.2 routes except load/unload/test/PATCH (L3), the
+  event stream (`id:` = seq, `?after=`), status mapping.
+- Route sync (`server_infer.go` `inferRoutes`): the Infer provider is found by
+  `infer://local` or created (`source: builtin`); "Use for…" writes one rule
+  per scenario for request model = model id (or `request_model`), refuses a
+  rule that routes elsewhere unless `fallback` (then the model joins behind
+  it, next tier), and removing touches only the Infer provider's entries
+  (a rule left empty is deleted).
+- Not yet: free-disk check (G3), job persistence across restarts, the
+  frontend (L2).
+
 ## 7. Phases, milestones, acceptance
 
 | Phase | Scope | Accept when |
@@ -461,9 +491,11 @@ All decided by the user (2026-12-25: the name, then "按文档默认" for the re
   An overall bytes/ETA field or file index would remove that bookkeeping.
 - **G3 disk check**: `setup.Plan` has no free-space verdict (the CLI doctor
   does); TB needs it before starting a multi-GB download.
-- **G4 cache duplication**: confirm whether `<Dir>/models/<name>/` copies or
-  links the HF cache blob (unverified here); if it copies, Uninstall frees
-  only half and the UI must say so, or setup should link.
+- **G4 cache duplication** (checked 2026-12-25): on the same filesystem
+  `<Dir>/models/<name>/model.gguf` is a hard link to the HF cache blob (same
+  inode), so the weights take disk once and Uninstall frees nothing until the
+  cache entry goes too. Across filesystems it is presumably a copy (not
+  checked). The UI should say "kept in the Hugging Face cache".
 - **G5 catalog metadata for UI**: tags such as "tool use", "thinking",
   context length and a sort/recommendation hint per RAM tier would let TB stop
   hard-coding the recommendation rule.

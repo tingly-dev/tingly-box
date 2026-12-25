@@ -415,6 +415,7 @@ export default {
       "enableRemoteHosts": "Browse projects and threads on another machine whose tingly-box you reach over SSH. Read-only; replies and approvals happen on that machine.",
       "teamRemoteHosts": "Remote · Team",
       "enableTeamRemoteHosts": "Manage the Teams of another machine's tingly-box, reached over SSH: their rules and Team Keys, from this box's Team section. That machine's providers stay read-only.",
+      "enableInfer": "Run open models on this machine and route scenarios to them, with no API key or network: pick a model that fits, install it with progress, then use it like any provider.",
       "title": "Experimental Features",
       "description": "These experimental features apply globally to all scenarios. Individual scenarios can override these settings.",
       "gearNote": "The same switches as the gear menu at the bottom left (Preferences → Power-ups). A switch in either place changes both.",

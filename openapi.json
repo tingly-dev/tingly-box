@@ -3986,6 +3986,449 @@
         }
       }
     },
+    "/api/v1/infer/catalog": {
+      "get": {
+        "tags": [
+          "infer"
+        ],
+        "summary": "Every pinned catalog model with size, license and RAM fit on this host; no network",
+        "description": "Every pinned catalog model with size, license and RAM fit on this host; no network",
+        "operationId": "apiV1InferCatalogGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/infer/catalog/{id}/plan": {
+      "get": {
+        "tags": [
+          "infer"
+        ],
+        "summary": "What installing the catalog model downloads and needs on this host",
+        "description": "What installing the catalog model downloads and needs on this host",
+        "operationId": "apiV1InferCatalogIdPlanGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "catalog model name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InferPlan"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/infer/health": {
+      "get": {
+        "tags": [
+          "infer"
+        ],
+        "summary": "Infer switch, this host (OS, profile, RAM, runtimes), install root, serving models and running jobs",
+        "description": "Infer switch, this host (OS, profile, RAM, runtimes), install root, serving models and running jobs",
+        "operationId": "apiV1InferHealthGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/infer/jobs": {
+      "get": {
+        "tags": [
+          "infer"
+        ],
+        "summary": "Install jobs of this process, newest first",
+        "description": "Install jobs of this process, newest first",
+        "operationId": "apiV1InferJobsGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/infer/jobs/{id}": {
+      "get": {
+        "tags": [
+          "infer"
+        ],
+        "summary": "One install job",
+        "description": "One install job",
+        "operationId": "apiV1InferJobsIdGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "job id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InferJob"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "infer"
+        ],
+        "summary": "Pause an install; installing again resumes from the downloaded part",
+        "description": "Pause an install; installing again resumes from the downloaded part",
+        "operationId": "apiV1InferJobsIdDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "job id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InferJob"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/infer/jobs/{id}/events": {
+      "get": {
+        "tags": [
+          "infer"
+        ],
+        "summary": "text/event-stream of InferJobEvent; the last has final=true",
+        "description": "text/event-stream of InferJobEvent; the last has final=true",
+        "operationId": "apiV1InferJobsIdEventsGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "job id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "replay events after this seq",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InferJobEvent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/infer/models": {
+      "get": {
+        "tags": [
+          "infer"
+        ],
+        "summary": "Configured local models with engine status and routed scenarios",
+        "description": "Configured local models with engine status and routed scenarios",
+        "operationId": "apiV1InferModelsGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/infer/models/{id}": {
+      "delete": {
+        "tags": [
+          "infer"
+        ],
+        "summary": "Stop routing, unload and remove the model (and its files unless keep_files)",
+        "description": "Stop routing, unload and remove the model (and its files unless keep_files)",
+        "operationId": "apiV1InferModelsIdDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "local model id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "keep_files",
+            "in": "query",
+            "description": "keep the downloaded files",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UninstallResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/infer/models/{id}/doctor": {
+      "post": {
+        "tags": [
+          "infer"
+        ],
+        "summary": "Re-verify a catalog model's files and runtime offline",
+        "description": "Re-verify a catalog model's files and runtime offline",
+        "operationId": "apiV1InferModelsIdDoctorPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "local model id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoctorReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/infer/models/{id}/install": {
+      "post": {
+        "tags": [
+          "infer"
+        ],
+        "summary": "Start (or join) the install job of a catalog model; 202 with the job",
+        "description": "Start (or join) the install job of a catalog model; 202 with the job",
+        "operationId": "apiV1InferModelsIdInstallPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "catalog model name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InferJob"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/infer/models/{id}/routes": {
+      "put": {
+        "tags": [
+          "infer"
+        ],
+        "summary": "Route exactly these scenarios to the model (Use for…); refuses to replace another target unless fallback",
+        "description": "Route exactly these scenarios to the model (Use for…); refuses to replace another target unless fallback",
+        "operationId": "apiV1InferModelsIdRoutesPut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "local model id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoutesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/infer/settings": {
+      "get": {
+        "tags": [
+          "infer"
+        ],
+        "summary": "Install root, HF mirror, offline, runtime profile and max loaded models",
+        "description": "Install root, HF mirror, offline, runtime profile and max loaded models",
+        "operationId": "apiV1InferSettingsGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InferSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "infer"
+        ],
+        "summary": "Save the settings; models re-resolve against them",
+        "description": "Save the settings; models re-resolve against them",
+        "operationId": "apiV1InferSettingsPut",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InferSettings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InferSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/info/config": {
       "get": {
         "tags": [
@@ -17772,6 +18215,27 @@
   },
   "components": {
     "schemas": {
+      "APIError": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Field code"
+          },
+          "hint": {
+            "type": "string",
+            "description": "Field hint"
+          },
+          "message": {
+            "type": "string",
+            "description": "Field message"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ]
+      },
       "APITokenInfo": {
         "type": "object",
         "properties": {
@@ -18493,6 +18957,10 @@
             "type": "boolean",
             "description": "Field guardrails"
           },
+          "infer": {
+            "type": "boolean",
+            "description": "Field infer"
+          },
           "projects": {
             "type": "boolean",
             "description": "Field projects"
@@ -18516,7 +18984,8 @@
           "projects",
           "design",
           "remote_hosts",
-          "team_remote_hosts"
+          "team_remote_hosts",
+          "infer"
         ]
       },
       "AuthValidateResponse": {
@@ -19303,6 +19772,91 @@
         },
         "required": [
           "action"
+        ]
+      },
+      "CatalogEntry": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "Field description"
+          },
+          "hardware": {
+            "type": "string",
+            "description": "Field hardware"
+          },
+          "installed": {
+            "type": "string",
+            "description": "Field installed"
+          },
+          "job": {
+            "type": "string",
+            "description": "Field job"
+          },
+          "license": {
+            "type": "string",
+            "description": "Field license"
+          },
+          "min_ram_gib": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field min_ram_gib"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "note": {
+            "type": "string",
+            "description": "Field note"
+          },
+          "ram": {
+            "type": "string",
+            "description": "Field ram"
+          },
+          "recommended": {
+            "type": "boolean",
+            "description": "Field recommended"
+          },
+          "recommended_ram_gib": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field recommended_ram_gib"
+          },
+          "title": {
+            "type": "string",
+            "description": "Field title"
+          },
+          "total_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field total_bytes"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "license",
+          "hardware",
+          "total_bytes",
+          "ram",
+          "min_ram_gib",
+          "recommended_ram_gib"
+        ]
+      },
+      "CatalogResponse": {
+        "type": "object",
+        "properties": {
+          "models": {
+            "type": "array",
+            "description": "Field models",
+            "items": {
+              "$ref": "#/components/schemas/CatalogEntry"
+            }
+          }
+        },
+        "required": [
+          "models"
         ]
       },
       "CatalogTool": {
@@ -21439,6 +21993,110 @@
           "ids"
         ]
       },
+      "DoctorFile": {
+        "type": "object",
+        "properties": {
+          "detail": {
+            "type": "string",
+            "description": "Field detail"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "role": {
+            "type": "string",
+            "description": "Field role"
+          },
+          "state": {
+            "type": "string",
+            "description": "Field state"
+          }
+        },
+        "required": [
+          "role",
+          "path",
+          "state"
+        ]
+      },
+      "DoctorReport": {
+        "type": "object",
+        "properties": {
+          "errors": {
+            "type": "array",
+            "description": "Field errors",
+            "items": {
+              "type": "string"
+            }
+          },
+          "files": {
+            "type": "array",
+            "description": "Field files",
+            "items": {
+              "$ref": "#/components/schemas/DoctorFile"
+            }
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "Field ok"
+          },
+          "runtimes": {
+            "type": "array",
+            "description": "Field runtimes",
+            "items": {
+              "$ref": "#/components/schemas/DoctorRuntime"
+            }
+          },
+          "took": {
+            "type": "string",
+            "description": "Field took"
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Field warnings",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "ok",
+          "files",
+          "runtimes",
+          "took"
+        ]
+      },
+      "DoctorRuntime": {
+        "type": "object",
+        "properties": {
+          "detail": {
+            "type": "string",
+            "description": "Field detail"
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Field required"
+          },
+          "runtime": {
+            "type": "string",
+            "description": "Field runtime"
+          },
+          "state": {
+            "type": "string",
+            "description": "Field state"
+          },
+          "version": {
+            "type": "string",
+            "description": "Field version"
+          }
+        },
+        "required": [
+          "runtime",
+          "version",
+          "state",
+          "required"
+        ]
+      },
       "DownloadLinkRequest": {
         "type": "object",
         "properties": {
@@ -21691,6 +22349,33 @@
             "description": "Field scheme"
           }
         }
+      },
+      "EngineStatus": {
+        "type": "object",
+        "properties": {
+          "last_load_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field last_load_ms"
+          },
+          "leases": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field leases"
+          },
+          "load_error": {
+            "type": "string",
+            "description": "Field load_error"
+          },
+          "state": {
+            "type": "string",
+            "description": "Field state"
+          }
+        },
+        "required": [
+          "state",
+          "leases"
+        ]
       },
       "Entry": {
         "type": "object",
@@ -22573,6 +23258,51 @@
           "health"
         ]
       },
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "dir": {
+            "type": "string",
+            "description": "Field dir"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Field enabled"
+          },
+          "host": {
+            "$ref": "#/components/schemas/InferHost"
+          },
+          "jobs": {
+            "type": "array",
+            "description": "Field jobs",
+            "items": {
+              "$ref": "#/components/schemas/InferJob"
+            }
+          },
+          "models": {
+            "type": "array",
+            "description": "Field models",
+            "items": {
+              "$ref": "#/components/schemas/ModelState"
+            }
+          },
+          "serving": {
+            "type": "array",
+            "description": "Field serving",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "enabled",
+          "host",
+          "dir",
+          "serving",
+          "models",
+          "jobs"
+        ]
+      },
       "HistoryRequest": {
         "type": "object",
         "properties": {
@@ -23091,6 +23821,296 @@
           "message"
         ]
       },
+      "InferHost": {
+        "type": "object",
+        "properties": {
+          "arch": {
+            "type": "string",
+            "description": "Field arch"
+          },
+          "available_ram_gib": {
+            "type": "number",
+            "format": "double",
+            "description": "Field available_ram_gib"
+          },
+          "os": {
+            "type": "string",
+            "description": "Field os"
+          },
+          "profile": {
+            "type": "string",
+            "description": "Field profile"
+          },
+          "ram_known": {
+            "type": "boolean",
+            "description": "Field ram_known"
+          },
+          "runtimes": {
+            "type": "array",
+            "description": "Field runtimes",
+            "items": {
+              "$ref": "#/components/schemas/RuntimeSupport"
+            }
+          },
+          "total_ram_gib": {
+            "type": "number",
+            "format": "double",
+            "description": "Field total_ram_gib"
+          }
+        },
+        "required": [
+          "os",
+          "arch",
+          "profile",
+          "ram_known",
+          "runtimes"
+        ]
+      },
+      "InferJob": {
+        "type": "object",
+        "properties": {
+          "bytes_done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field bytes_done"
+          },
+          "bytes_total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field bytes_total"
+          },
+          "ended_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field ended_at"
+          },
+          "error": {
+            "$ref": "#/components/schemas/APIError"
+          },
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "model_id": {
+            "type": "string",
+            "description": "Field model_id"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field started_at"
+          },
+          "state": {
+            "type": "string",
+            "description": "Field state"
+          },
+          "step": {
+            "type": "string",
+            "description": "Field step"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "model_id",
+          "state",
+          "bytes_done",
+          "bytes_total",
+          "started_at"
+        ]
+      },
+      "InferJobEvent": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "Field action"
+          },
+          "bytes_done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field bytes_done"
+          },
+          "bytes_total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field bytes_total"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field done"
+          },
+          "error": {
+            "$ref": "#/components/schemas/APIError"
+          },
+          "file": {
+            "type": "string",
+            "description": "Field file"
+          },
+          "final": {
+            "type": "boolean",
+            "description": "Field final"
+          },
+          "from_cache": {
+            "type": "boolean",
+            "description": "Field from_cache"
+          },
+          "message": {
+            "type": "string",
+            "description": "Field message"
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field seq"
+          },
+          "stage": {
+            "type": "string",
+            "description": "Field stage"
+          },
+          "state": {
+            "type": "string",
+            "description": "Field state"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field total"
+          }
+        },
+        "required": [
+          "seq",
+          "bytes_done",
+          "bytes_total",
+          "state"
+        ]
+      },
+      "InferModel": {
+        "type": "object",
+        "properties": {
+          "catalog": {
+            "type": "string",
+            "description": "Field catalog"
+          },
+          "engine": {
+            "$ref": "#/components/schemas/EngineStatus"
+          },
+          "error": {
+            "type": "string",
+            "description": "Field error"
+          },
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "manual": {
+            "type": "boolean",
+            "description": "Field manual"
+          },
+          "scenarios": {
+            "type": "array",
+            "description": "Field scenarios",
+            "items": {
+              "type": "string"
+            }
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ModelConfig"
+          },
+          "title": {
+            "type": "string",
+            "description": "Field title"
+          }
+        },
+        "required": [
+          "id",
+          "manual",
+          "scenarios",
+          "settings"
+        ]
+      },
+      "InferPlan": {
+        "type": "object",
+        "properties": {
+          "dir": {
+            "type": "string",
+            "description": "Field dir"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/CatalogEntry"
+          },
+          "files": {
+            "type": "array",
+            "description": "Field files",
+            "items": {
+              "$ref": "#/components/schemas/PlanFile"
+            }
+          },
+          "runtimes": {
+            "type": "array",
+            "description": "Field runtimes",
+            "items": {
+              "$ref": "#/components/schemas/PlanRuntime"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Field warnings",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "entry",
+          "dir",
+          "files",
+          "runtimes"
+        ]
+      },
+      "InferSettings": {
+        "type": "object",
+        "properties": {
+          "dir": {
+            "type": "string",
+            "description": "Field dir"
+          },
+          "effective_dir": {
+            "type": "string",
+            "description": "Field effective_dir"
+          },
+          "endpoint": {
+            "type": "string",
+            "description": "Field endpoint"
+          },
+          "max_loaded": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field max_loaded"
+          },
+          "offline": {
+            "type": "boolean",
+            "description": "Field offline"
+          },
+          "profile": {
+            "type": "string",
+            "description": "Field profile"
+          }
+        },
+        "required": [
+          "dir",
+          "endpoint",
+          "offline",
+          "profile",
+          "max_loaded",
+          "effective_dir"
+        ]
+      },
       "InspectDirectoryResponse": {
         "type": "object",
         "properties": {
@@ -23208,6 +24228,30 @@
         },
         "required": [
           "success"
+        ]
+      },
+      "InstallRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          }
+        }
+      },
+      "JobsResponse": {
+        "type": "object",
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "description": "Field jobs",
+            "items": {
+              "$ref": "#/components/schemas/InferJob"
+            }
+          }
+        },
+        "required": [
+          "jobs"
         ]
       },
       "KeyRevealResponse": {
@@ -25383,6 +26427,131 @@
           "display_name"
         ]
       },
+      "ModelConfig": {
+        "type": "object",
+        "properties": {
+          "backend": {
+            "type": "string",
+            "description": "Field backend"
+          },
+          "catalog": {
+            "type": "string",
+            "description": "Field catalog"
+          },
+          "context": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field context"
+          },
+          "context_overflow": {
+            "type": "string",
+            "description": "Field context_overflow"
+          },
+          "default_max_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field default_max_tokens"
+          },
+          "disable_thinking": {
+            "type": "boolean",
+            "description": "Field disable_thinking"
+          },
+          "disable_tools": {
+            "type": "boolean",
+            "description": "Field disable_tools"
+          },
+          "gpu_device": {
+            "type": "string",
+            "description": "Field gpu_device"
+          },
+          "gpu_layers": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field gpu_layers"
+          },
+          "gpu_split": {
+            "type": "string",
+            "description": "Field gpu_split"
+          },
+          "gpu_split_mode": {
+            "type": "string",
+            "description": "Field gpu_split_mode"
+          },
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "isolation": {
+            "type": "boolean",
+            "description": "Field isolation"
+          },
+          "keep_alive": {
+            "type": "string",
+            "description": "Field keep_alive"
+          },
+          "library": {
+            "type": "string",
+            "description": "Field library"
+          },
+          "max_output_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field max_output_tokens"
+          },
+          "min_prefix_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field min_prefix_tokens"
+          },
+          "mmproj": {
+            "type": "string",
+            "description": "Field mmproj"
+          },
+          "parallel": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field parallel"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "pinned_only": {
+            "type": "boolean",
+            "description": "Field pinned_only"
+          },
+          "prefix_slots": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field prefix_slots"
+          },
+          "preload": {
+            "type": "boolean",
+            "description": "Field preload"
+          },
+          "queue": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field queue"
+          },
+          "queue_timeout": {
+            "type": "string",
+            "description": "Field queue_timeout"
+          },
+          "session_ttl": {
+            "type": "string",
+            "description": "Field session_ttl"
+          },
+          "sessions": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field sessions"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
       "ModelInfo": {
         "type": "object",
         "properties": {
@@ -25669,6 +26838,31 @@
           "requests"
         ]
       },
+      "ModelState": {
+        "type": "object",
+        "properties": {
+          "catalog": {
+            "type": "string",
+            "description": "Field catalog"
+          },
+          "error": {
+            "type": "string",
+            "description": "Field error"
+          },
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "manual": {
+            "type": "boolean",
+            "description": "Field manual"
+          }
+        },
+        "required": [
+          "id",
+          "manual"
+        ]
+      },
       "ModelUsage": {
         "type": "object",
         "properties": {
@@ -25697,6 +26891,21 @@
           "threads",
           "input_tokens",
           "output_tokens"
+        ]
+      },
+      "ModelsResponse": {
+        "type": "object",
+        "properties": {
+          "models": {
+            "type": "array",
+            "description": "Field models",
+            "items": {
+              "$ref": "#/components/schemas/InferModel"
+            }
+          }
+        },
+        "required": [
+          "models"
         ]
       },
       "NotificationPatch": {
@@ -26622,6 +27831,74 @@
         },
         "required": [
           "permissions"
+        ]
+      },
+      "PlanFile": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "repo": {
+            "type": "string",
+            "description": "Field repo"
+          },
+          "role": {
+            "type": "string",
+            "description": "Field role"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field size"
+          }
+        },
+        "required": [
+          "role",
+          "path",
+          "repo",
+          "size"
+        ]
+      },
+      "PlanRuntime": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "description": "Field note"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Field reason"
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Field required"
+          },
+          "runtime": {
+            "type": "string",
+            "description": "Field runtime"
+          },
+          "supported": {
+            "type": "boolean",
+            "description": "Field supported"
+          },
+          "target": {
+            "type": "string",
+            "description": "Field target"
+          },
+          "version": {
+            "type": "string",
+            "description": "Field version"
+          }
+        },
+        "required": [
+          "runtime",
+          "version",
+          "target",
+          "required",
+          "supported"
         ]
       },
       "PlatformConfig": {
@@ -29420,6 +30697,44 @@
           "enabled"
         ]
       },
+      "RoutesRequest": {
+        "type": "object",
+        "properties": {
+          "fallback": {
+            "type": "boolean",
+            "description": "Field fallback"
+          },
+          "request_model": {
+            "type": "string",
+            "description": "Field request_model"
+          },
+          "scenarios": {
+            "type": "array",
+            "description": "Field scenarios",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "scenarios"
+        ]
+      },
+      "RoutesResponse": {
+        "type": "object",
+        "properties": {
+          "scenarios": {
+            "type": "array",
+            "description": "Field scenarios",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "scenarios"
+        ]
+      },
       "RoutingSnapshot": {
         "type": "object",
         "properties": {
@@ -29666,6 +30981,32 @@
         "required": [
           "success",
           "data"
+        ]
+      },
+      "RuntimeSupport": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Field reason"
+          },
+          "runtime": {
+            "type": "string",
+            "description": "Field runtime"
+          },
+          "supported": {
+            "type": "boolean",
+            "description": "Field supported"
+          },
+          "version": {
+            "type": "string",
+            "description": "Field version"
+          }
+        },
+        "required": [
+          "runtime",
+          "version",
+          "supported"
         ]
       },
       "SSHAuth": {
@@ -32724,6 +34065,21 @@
           "success"
         ]
       },
+      "UninstallResponse": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "array",
+            "description": "Field removed",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "removed"
+        ]
+      },
       "UpdateClientRequest": {
         "type": "object",
         "properties": {
@@ -34807,6 +36163,10 @@
     {
       "name": "imbot-settings",
       "description": "Operations related to imbot-settings"
+    },
+    {
+      "name": "infer",
+      "description": "Operations related to infer"
     },
     {
       "name": "info",
