@@ -28,7 +28,7 @@ import { useRowOverflowMenu } from '@/hooks/useRowOverflowMenu';
 import { useNotify } from '@/hooks/useNotify';
 import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/services/api';
-import { listCredentials, revealCredential, rotateCredential, type Credential, type CredentialKind } from '@/services/credentialsApi';
+import { listCredentials, revealCredential, rotateCredential, type Credential, type CredentialKind } from './credentialsApi';
 import { remoteHostsApi } from '@/features/remoteHosts/api';
 import { CredentialEditor, type EditTarget } from './CredentialEditors';
 

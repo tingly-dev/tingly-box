@@ -9,7 +9,7 @@ import {
 import {ArrowBack, Close} from '@/components/icons';
 import PasteDetectPanel from './PasteDetectPanel';
 import type {EnhancedProviderFormData} from '@/features/provider/ProviderFormDialog';
-import {emptyForm} from '@/hooks/useProviderDialog';
+import {emptyForm} from '@/features/provider/useProviderDialog';
 
 // Dialog shell for the Connect AI "Paste & detect" path. Wraps the shared
 // PasteDetectPanel so the experience is identical across every surface that

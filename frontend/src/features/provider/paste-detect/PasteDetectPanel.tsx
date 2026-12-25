@@ -17,9 +17,9 @@ import {
 import { AutoFixHigh as AutoFixHighIcon } from '@/components/icons';
 import { Link as LinkIcon } from '@/components/icons';
 import { VpnKey as VpnKeyIcon } from '@/components/icons';
-import {extractOnboardingCandidates, type OnboardingTokenCandidate} from '@/services/onboardingExtract';
+import {extractOnboardingCandidates, type OnboardingTokenCandidate} from '@/features/provider/onboardingExtract';
 import type {EnhancedProviderFormData} from '@/features/provider/ProviderFormDialog';
-import {emptyForm} from '@/hooks/useProviderDialog';
+import {emptyForm} from '@/features/provider/useProviderDialog';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 

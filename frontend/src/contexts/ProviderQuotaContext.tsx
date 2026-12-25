@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { useScopeApi } from '@/features/scenario/scopeApi';
+import { useScopeApi } from '@/services/scopeApi';
 import { usePageVisibility } from '@/hooks/usePageVisibility';
 import type { ProviderQuota } from '@/types/quota';
 

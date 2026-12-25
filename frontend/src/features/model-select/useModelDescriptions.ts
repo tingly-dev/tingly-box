@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
-import api from '../services/api';
-import type { OpenAIModelsResponse, AnthropicModelsResponse, ModelDescriptionMap } from '../types/model';
+import api from '@/services/api';
+import type { OpenAIModelsResponse, AnthropicModelsResponse, ModelDescriptionMap } from '@/types/model';
 
 // Module-level cache: the /v1/models description map is gateway-wide (the
 // `providerUuid` param is accepted for signature compatibility but the

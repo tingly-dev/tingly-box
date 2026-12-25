@@ -1,12 +1,12 @@
 import { Box } from '@mui/material';
 import React, { useEffect, useCallback, useMemo, useRef, useState } from 'react';
-import { useScopeApi } from '@/features/scenario/scopeApi';
-import { useCustomModels } from '@/hooks/useCustomModels';
-import { useProviderModels } from '@/hooks/useProviderModels';
+import { useScopeApi } from '@/services/scopeApi';
+import { useCustomModels } from './useCustomModels';
+import { useProviderModels } from './useProviderModels';
 import { useGridLayout } from '@/hooks/useGridLayout';
-import { useProviderGroups } from '@/hooks/useProviderGroups';
-import { useRecentModels } from '@/hooks/useRecentModels';
-import { useProviderEditDialog } from '@/hooks/useProviderEditDialog';
+import { useProviderGroups } from './useProviderGroups';
+import { useRecentModels } from './useRecentModels';
+import { useProviderEditDialog } from '@/features/provider/useProviderEditDialog';
 import { ModelSelectProvider, useModelSelectContext } from './ModelSelectContext';
 import type { Provider } from '@/types/provider';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';

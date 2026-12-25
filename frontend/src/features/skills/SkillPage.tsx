@@ -11,7 +11,7 @@ import { type SkillLocation, type Skill, type IDESource } from '@/types/prompt';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
 import PageHeader from '@tingly/ui/components/PageHeader';
 import UnifiedCard from '@/components/UnifiedCard';
-import { getIdeSourceLabel } from '@/constants/ideSources';
+import { getIdeSourceLabel } from './ideSources';
 import { api } from '@/services/api';
 import AddSkillLocationDialog from './AddSkillLocationDialog';
 import AutoDiscoveryDialog from './AutoDiscoveryDialog';

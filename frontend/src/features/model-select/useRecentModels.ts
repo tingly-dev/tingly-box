@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
-import { useLocalStorage } from './useLocalStorage';
-import { createPersistedCollection } from './createPersistedCollection';
+import { useLocalStorage } from '@/hooks/useLocalStorage';
+import { createPersistedCollection } from '@/hooks/createPersistedCollection';
 
 // Local storage key for recent models
 const RECENT_MODELS_STORAGE_KEY = 'tingly_recent_models';

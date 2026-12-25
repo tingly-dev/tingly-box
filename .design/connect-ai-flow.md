@@ -186,10 +186,10 @@ enter their key without unchecking a separate toggle.
 | `frontend/src/features/provider/ProviderFormDialog.tsx` | Step 2 — API key / custom / protocol-slot form; `onBack` prop for picker navigation |
 | `frontend/src/features/provider/OAuthDialog.tsx` | Step 2 — OAuth flow; `autoStartProviderId` for direct mode |
 | `frontend/src/pages/CredentialPage.tsx` | Credential-management surface; standard add flow uses `useProviderDialog`, edit flow uses `useProviderEditDialog` |
-| `frontend/src/hooks/useProviderDialog.tsx` | Single source of truth for the add flow: picker state + routing for every `ConnectSelection` kind, form submit, OAuth / paste / import dialog state |
+| `frontend/src/features/provider/useProviderDialog.tsx` | Single source of truth for the add flow: picker state + routing for every `ConnectSelection` kind, form submit, OAuth / paste / import dialog state |
 | `frontend/src/features/provider/ConnectAIDialogs.tsx` | Renders the full downstream dialog stack (picker, form, OAuth, paste & detect, import) from the hook's return; `inline` variant for onboarding |
 | `frontend/src/features/provider/ImportModal.tsx` | Paste/upload import UI; after a successful import, switches into a result-list view (no separate confirm dialog) |
-| `frontend/src/hooks/useProviderEditDialog.tsx` | Provider-edit dialog + submit logic; reused both by `CredentialPage` row-edit and `ImportModal`'s per-row Edit |
+| `frontend/src/features/provider/useProviderEditDialog.tsx` | Provider-edit dialog + submit logic; reused both by `CredentialPage` row-edit and `ImportModal`'s per-row Edit |
 | `frontend/src/features/provider/provider-form-dialog/ApiKeyField.tsx` | Key field; optional editable token state for self-hosted providers |
 | `frontend/src/features/provider/provider-form-dialog/ProtocolSlot.tsx` | OpenAI / Anthropic URL slot UI |
 | `frontend/src/features/provider/provider-form-dialog/ProxyUrlField.tsx` | Proxy URL and global quick-proxy selector |

@@ -50,7 +50,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import { Link as RouterLink, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import TimeRangeControl, { TOOLBAR_CONTROL_HEIGHT } from '@/components/TimeRangeControl';
 import { USAGE_MORE_RANGES, USAGE_PRESET_RANGES, usageRangeOption } from '@/features/dashboard/usageRanges';
-import { TIME_RANGE_CONFIG } from '@/hooks/useDashboardData';
+import { TIME_RANGE_CONFIG } from '@/features/dashboard/useDashboardData';
 import { useLocalTeams, useTeamContext } from '@/contexts/TeamContext';
 import { teamScopeValue } from '@/features/dashboard/identityScope';
 

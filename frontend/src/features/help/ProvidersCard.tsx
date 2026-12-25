@@ -11,7 +11,7 @@ import {
 } from '@mui/material';
 import ConnectAIDialogs from '@/features/provider/ConnectAIDialogs';
 import { ProviderListContent } from '@/features/provider/ConnectProviderDialog';
-import { useProviderDialog } from '@/hooks/useProviderDialog';
+import { useProviderDialog } from '@/features/provider/useProviderDialog';
 import { useNotify } from '@/hooks/useNotify.ts';
 
 /**

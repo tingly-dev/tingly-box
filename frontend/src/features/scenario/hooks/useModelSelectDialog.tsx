@@ -8,7 +8,7 @@ import type { ConfigRecord, Rule } from '@/features/routing/RoutingGraphTypes.ts
 import { v4 as uuidv4 } from 'uuid';
 import { useStableComponent } from '@/hooks/useStableComponent';
 import { buildRuleUpdatePayload } from '@/features/routing/rule-card/ruleUpdatePayload';
-import { useScopeApi } from '@/features/scenario/scopeApi';
+import { useScopeApi } from '@/services/scopeApi';
 
 export interface ModelSelectOptions {
     ruleUuid: string;

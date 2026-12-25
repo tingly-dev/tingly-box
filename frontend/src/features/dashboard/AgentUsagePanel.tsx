@@ -7,7 +7,7 @@ import { computeUsageSummary } from './RosterAxis';
 import { formatCacheBreakdown, formatNumber, getCacheHitRateColor, getErrorRateColor } from './chartStyles';
 import ServiceStatsTable, { type AggregatedStat } from './ServiceStatsTable';
 import StatCard from './StatCard';
-import { useScopeApi } from '@/features/scenario/scopeApi';
+import { useScopeApi } from '@/services/scopeApi';
 
 const REFRESH_MS = 30_000;
 

@@ -26,7 +26,7 @@ import type { LimitField } from './rule-card/LimitsChip';
 import {TierGuideDialog} from './tier/TierGuideDialog';
 import type {Provider} from '@/types/provider';
 import type {ConfigRecord} from './RoutingGraphTypes';
-import {useResponsesToggle} from '@/hooks/useResponsesToggle';
+import {useResponsesToggle} from './useResponsesToggle';
 import { overlay } from '@tingly/ui/theme/overlay';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { PhoneRuleTargets } from './rule-card/PhoneRuleTargets';

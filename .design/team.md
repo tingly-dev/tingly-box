@@ -266,7 +266,7 @@ Team 页 key 行、手机列表使用同一控件。
 `AccountPermission` 常量和 descriptor，在接受它的服务端路径用
 `APITokenStore.HasPermission(tokenID, p)` / `APITokenRecord.HasPermission(p)` 做
 check（或经窄接口传入，例如 `protocolserver.AccountPermissionReader`），再在前端
-`constants/accountPermissions.ts` 补 labelKey/hintKey 与 i18n 文案。UI 的 chip 组自动多一个。
+`features/team/accountPermissions.ts` 补 labelKey/hintKey 与 i18n 文案。UI 的 chip 组自动多一个。
 不需要 schema migration，也不需要改 grant/revoke API。
 
 回归覆盖：`internal/typ/account_permission_test.go`、`internal/db/api_token_store_test.go`、

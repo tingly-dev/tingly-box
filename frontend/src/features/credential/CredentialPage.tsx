@@ -11,11 +11,11 @@ import { PageLayout } from '@tingly/ui/components/PageLayout';
 import Surface from '@tingly/ui/components/Surface';
 import { MenuChoiceItem } from '@tingly/ui';
 import { SectionTitle } from './SectionTitle';
-import { useProviderQuota } from '@/hooks/useProviderQuota';
-import { useProviderEditDialog } from '@/hooks/useProviderEditDialog';
+import { useProviderQuota } from './useProviderQuota';
+import { useProviderEditDialog } from '@/features/provider/useProviderEditDialog';
 import { useProviderProxy } from './useProviderProxy';
 import { useCredentialList } from './useCredentialList';
-import { useProviderDialog } from '@/hooks/useProviderDialog';
+import { useProviderDialog } from '@/features/provider/useProviderDialog';
 import { IconArrowsSort, IconLayoutGrid, IconList, IconTable } from '@tabler/icons-react';
 import { Add, VpnKey } from '@/components/icons';
 import {

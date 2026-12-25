@@ -4,7 +4,7 @@ import ImportModal from './ImportModal';
 import OAuthDialog from './OAuthDialog';
 import PasteDetectDialog from './paste-detect/PasteDetectDialog';
 import ProviderFormDialog from './ProviderFormDialog';
-import type { UseProviderDialogReturn } from '@/hooks/useProviderDialog';
+import type { UseProviderDialogReturn } from './useProviderDialog';
 
 // The complete "Connect AI" dialog stack, driven by useProviderDialog. Every
 // surface that offers the picker renders this once, so all picker cards —

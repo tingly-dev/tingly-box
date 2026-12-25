@@ -3,7 +3,7 @@ import { api } from '../../services/api';
 import type { Provider } from '../../types/provider';
 import { notify } from '@/utils/notify';
 import { writeToClipboard } from '@tingly/ui/utils/clipboard';
-import { useScopeApi } from '@/features/scenario/scopeApi';
+import { useScopeApi } from '@/services/scopeApi';
 
 export const useFunctionPanelData = () => {
     const scope = useScopeApi();

@@ -19,7 +19,7 @@ import { QuotaRawResponseDialog } from './LazyQuotaRawResponseDialog';
 import { useQuotaBars } from './useQuotaBars';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
 import { useNotify } from '@/hooks/useNotify';
-import type { RedeemOutcome } from '@/hooks/useProviderQuota';
+import type { RedeemOutcome } from './useProviderQuota';
 import type { UsageRedeem } from '@/types/quota';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';

@@ -8,7 +8,7 @@ import {
 } from "@/features/routing/rule-card/utils";
 import {QuotaCell} from "./QuotaCell";
 import {SecretValueModal} from "./SecretValueModal";
-import type {RedeemOutcome} from "@/hooks/useProviderQuota";
+import type {RedeemOutcome} from "./useProviderQuota";
 import {ProviderLabel} from "@/components/ProviderLogo";
 import {
     ContentCopy,

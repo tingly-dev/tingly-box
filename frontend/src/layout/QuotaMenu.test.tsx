@@ -10,7 +10,7 @@ vi.mock('react-i18next', () => ({
 
 const getProviders = vi.hoisted(() => vi.fn().mockResolvedValue({ data: [] }));
 vi.mock('@/services/api', () => ({ api: { getProviders } }));
-vi.mock('@/hooks/useProviderQuota', () => ({
+vi.mock('@/features/credential/useProviderQuota', () => ({
     useProviderQuota: () => ({ quotaData: {}, refreshing: new Set(), loading: false }),
 }));
 vi.mock('@/utils/providerIcon', () => ({ useProviderIconId: () => () => undefined }));

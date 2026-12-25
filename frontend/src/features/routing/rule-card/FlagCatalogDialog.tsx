@@ -48,7 +48,7 @@ import { ModelPickerDialog } from '@/features/model-select/ModelPickerDialog';
 import WebToolRows from '@/features/webtool/WebToolRows';
 import { WEB_TOOL_FLAG, draftRequest, emptyDraft, keyInvalid, parseWebTool, type Inherited, type WebToolSetup } from '@/features/webtool/webToolUtils';
 import { saveWebToolSetup } from '@/features/webtool/useWebToolSetup';
-import { useScopeApi } from '@/features/scenario/scopeApi';
+import { useScopeApi } from '@/services/scopeApi';
 
 export interface FlagCatalogDialogProps {
     open: boolean;

@@ -13,7 +13,7 @@ import {
 } from '@mui/material';
 import { useState, useEffect } from 'react';
 import { type IDESource } from '@/types/prompt';
-import { IDE_SOURCES } from '@/constants/ideSources';
+import { IDE_SOURCES } from './ideSources';
 import DialogHeader from '@tingly/ui/components/DialogHeader';
 
 interface AddSkillLocationData {

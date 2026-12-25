@@ -18,8 +18,8 @@ import {
 } from '@/features/dashboard';
 import { visuallyHidden } from './visuallyHidden';
 import { useTranslation } from 'react-i18next';
-import { useDashboardData, TIME_RANGE_CONFIG } from '@/hooks/useDashboardData';
-import type { TimeRange } from '@/hooks/useDashboardData';
+import { useDashboardData, TIME_RANGE_CONFIG } from './useDashboardData';
+import type { TimeRange } from './useDashboardData';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 

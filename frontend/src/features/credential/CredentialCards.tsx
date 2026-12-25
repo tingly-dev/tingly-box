@@ -3,7 +3,7 @@ import ProviderLogo from '@/components/ProviderLogo';
 import { Edit, ListAlt, MoreVert } from '@/components/icons';
 import { ProxySwitch, type ProxyControl } from './ProxySwitch';
 import { QuotaCell } from './QuotaCell';
-import type { RedeemOutcome } from '@/hooks/useProviderQuota';
+import type { RedeemOutcome } from './useProviderQuota';
 import type { Provider } from '@/types/provider';
 import type { ProviderQuota } from '@/types/quota';
 import { Box, Button, IconButton, Paper, Stack, Switch, Tooltip, Typography } from '@mui/material';

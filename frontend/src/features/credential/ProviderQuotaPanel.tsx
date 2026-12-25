@@ -3,7 +3,7 @@ import { Box, Button, ButtonBase, CircularProgress, Divider, IconButton, Menu, P
 import { MenuChoiceItem } from '@tingly/ui';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Refresh, Sort } from '@/components/icons';
-import { useProviderQuota } from '@/hooks/useProviderQuota';
+import { useProviderQuota } from './useProviderQuota';
 import { ProviderLabel } from '@/components/ProviderLogo';
 import { useProviderIconId, type IconSource } from '@/utils/providerIcon';
 import { QuotaCell } from './QuotaCell';

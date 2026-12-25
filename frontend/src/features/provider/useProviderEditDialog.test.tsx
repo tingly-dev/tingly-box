@@ -4,7 +4,7 @@ import i18n from '@/i18n';
 import {api} from '@/services/api';
 import {useProviderEditDialog} from './useProviderEditDialog';
 vi.mock('@/services/serviceProviders', () => ({useProviderCatalogs: () => []}));
-vi.mock('@/features/provider/ProviderExportButton', () => ({default: () => null}));
+vi.mock('./ProviderExportButton', () => ({default: () => null}));
 vi.mock('@/services/api', () => ({api: {
     getConfig: vi.fn().mockResolvedValue({data: {}}), getProvider: vi.fn(), updateProvider: vi.fn(), probeProviderLightweight: vi.fn(),
 }}));

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getLocalMidnight, toLocalISOString } from '@/utils/datetime';
-import { useScopeApi } from '@/features/scenario/scopeApi';
+import { useScopeApi } from '@/services/scopeApi';
 
 /** What the status row says about one agent: when it last called, and today's numbers. */
 export interface AgentObservation {

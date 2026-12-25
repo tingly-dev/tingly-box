@@ -29,7 +29,7 @@ import {useTeamSharingKeys} from './hooks/useTeamSharingKeys';
 import TeamGuideDialog from '@/features/team/TeamGuideDialog';
 import {useScenarioPageInternal} from './hooks/useScenarioPageInternal.ts';
 import {ScenarioPageModalProvider} from './ScenarioPageContext';
-import {TeamScopeProvider, teamScenarioOf} from './scopeApi';
+import {TeamScopeProvider, teamScenarioOf} from '@/services/scopeApi';
 import {useRemoteHosts} from '@/features/remoteHosts/useRemoteHosts';
 import {findTeam, teamPath} from '@/utils/team';
 import type {Team} from '@/types/team';

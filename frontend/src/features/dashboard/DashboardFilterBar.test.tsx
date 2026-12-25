@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import DashboardFilterBar from './DashboardFilterBar';
-import type { UsageIdentity } from '@/hooks/useDashboardData';
+import type { UsageIdentity } from './useDashboardData';
 
 vi.mock('@/contexts/TeamContext', () => {
     const teams = [{ id: 'team-p', name: 'Platform' }, { id: 'team-d', name: 'Design' }];

@@ -3,12 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { getTotalTokens } from '@/features/dashboard';
 import type { TimeSeriesData, AggregatedStat } from '@/features/dashboard';
 import api from '@/services/api';
-import { loadUsageTokens } from '@/features/dashboard/usageTokens';
+import { loadUsageTokens } from './usageTokens';
 import { useLocalTeams } from '@/contexts/TeamContext';
 import { usageAccountLabel } from '@/utils/usageAccountLabel';
 import { toLocalISOString, getLocalMidnight } from '@/utils/datetime';
-import { identityQuery, teamScopeId } from '@/features/dashboard/identityScope';
-import { scopedUsage } from '@/features/dashboard/usageScope';
+import { identityQuery, teamScopeId } from './identityScope';
+import { scopedUsage } from './usageScope';
 
 export interface Provider {
     uuid: string;

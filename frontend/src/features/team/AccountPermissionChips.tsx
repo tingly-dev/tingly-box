@@ -2,7 +2,7 @@ import { Chip, Stack, Tooltip } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { Check as IconCheck } from '@/components/icons';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-import { ACCOUNT_PERMISSIONS, type AccountPermissionDescriptor } from '@/constants/accountPermissions';
+import { ACCOUNT_PERMISSIONS, type AccountPermissionDescriptor } from './accountPermissions';
 
 interface AccountPermissionChipsProps {
     /** Row subject, for accessible labels ("Platform CI Read quota"). */

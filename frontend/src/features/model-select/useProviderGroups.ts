@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { Provider } from '../types/provider';
+import type { Provider } from '@/types/provider';
 
 export interface ProviderGroup {
     authType: string;

@@ -24,7 +24,7 @@ import { isWildcardModelName } from './rule-card/utils';
 import { notify } from '@/utils/notify';
 import { writeToClipboard } from '@tingly/ui/utils/clipboard';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import type {OpenAIEndpointSelection} from '@/hooks/useResponsesToggle';
+import type {OpenAIEndpointSelection} from './useResponsesToggle';
 import {LimitsChip, type LimitField} from './rule-card/LimitsChip';
 import { radius } from '@tingly/ui/theme/radius';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';

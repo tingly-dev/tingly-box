@@ -1,5 +1,5 @@
-import type { ProviderModelsDataByUuid } from '../types/provider';
-import type { Provider } from '../types/provider';
+import type { ProviderModelsDataByUuid } from '@/types/provider';
+import type { Provider } from '@/types/provider';
 
 export interface CustomModelsData {
     [providerUuid: string]: string[];

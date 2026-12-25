@@ -7,7 +7,7 @@ import {
     exportProviderAsJsonlToClipboard,
 } from "@/features/routing/rule-card/utils";
 import {QuotaCell} from "./QuotaCell";
-import type {RedeemOutcome} from "@/hooks/useProviderQuota";
+import type {RedeemOutcome} from "./useProviderQuota";
 import {ProviderLabel} from "@/components/ProviderLogo";
 import ConfirmPopover from "@tingly/ui/components/ConfirmPopover";
 import {

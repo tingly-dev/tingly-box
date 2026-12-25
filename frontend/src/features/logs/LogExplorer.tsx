@@ -10,7 +10,7 @@ import AILogViewer, {
 } from './AILogViewer.tsx';
 import { type TraceDetail } from './RequestJourney';
 import { getControlApiClient, getControlApiHeaders } from '@/services/openapi';
-import { useScopeApi } from '@/features/scenario/scopeApi';
+import { useScopeApi } from '@/services/scopeApi';
 
 interface LogExplorerProps {
     // One agent's Log (the dialog its page opens): its requests only, plus a

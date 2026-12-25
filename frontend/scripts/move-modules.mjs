@@ -49,7 +49,7 @@ for (const [from, to] of pairs) {
 const newPath = (p) => moved.get(p) ?? p;
 
 const CODE = /\.(tsx?|mts|cts|jsx?|mjs)$/;
-const RESOLVE_EXT = ['', '.ts', '.tsx', '.js', '.jsx', '/index.ts', '/index.tsx', '/index.js'];
+const RESOLVE_EXT = ['', '.ts', '.tsx', '.d.ts', '.js', '.jsx', '/index.ts', '/index.tsx', '/index.js'];
 const isFile = (p) => fs.existsSync(p) && fs.statSync(p).isFile();
 
 // Resolve a specifier against the OLD layout. Returns { file, suffix } where suffix is the part
