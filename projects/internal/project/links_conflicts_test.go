@@ -256,7 +256,7 @@ func TestACoordinatorTurnThatFailsLeavesTheConflictLineInTheChat(t *testing.T) {
 // whatever it kept in memory is gone.
 func (f *linksFixture) restart() {
 	events := f.links.events
-	f.links = NewLinks(f.store, f.gh, func(id string) { f.events = append(f.events, id) })
+	f.links = newLinks(f.store, f.gh, func(id string) { f.events = append(f.events, id) })
 	f.links.now = func() time.Time { return *f.clock }
 	f.links.events = events
 	f.svc.Links = f.links

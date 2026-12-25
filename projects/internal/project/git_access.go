@@ -56,12 +56,6 @@ func ruleSafe(name string) bool {
 	return name != "" && !strings.ContainsAny(name, "()*? \t\n")
 }
 
-// GitHubAccess values of db.Project.ThreadGitHubAccess. Empty is allow.
-const (
-	GitHubAsk   = "ask"
-	GitHubAllow = "allow"
-)
-
 // builtinToolsServer is the Projects MCP server; builtinToolsRule is the
 // permission rule that names every tool of it, the ones added later included.
 const (

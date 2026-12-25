@@ -2238,14 +2238,6 @@ func (m *Threads) SetTitle(threadID, title string) (*db.Thread, error) {
 	return t, nil
 }
 
-// How a thread's branch is merged, on GitHub: its PR is squash-merged there, or
-// only opened (a merge request) and left for review. There is no third way, and
-// nothing is merged in the local checkout.
-const (
-	MergeSquash       = "squash"
-	MergeMergeRequest = "merge_request"
-)
-
 // MergeSpec says how and with which words a thread's branch is merged.
 type MergeSpec struct {
 	// Method is MergeSquash or MergeMergeRequest.

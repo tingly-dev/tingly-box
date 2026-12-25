@@ -275,12 +275,12 @@ func TestATurnIsFollowedByAReadingOnlyWhenAPRIsUnsettled(t *testing.T) {
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	f.setMerge(l.Number, "ready")
 	f.sweepAfter(linkInterval)
-	f.links.afterTurn(Report{Thread: *f.thread(t), Kind: ReportFinished})
+	f.links.afterTurn(f.thread(t).ID)
 	assert.Empty(t, f.links.followDue, "a PR that merges cleanly needs no reading")
 
 	f.setMerge(l.Number, "conflicts")
 	f.sweepAfter(linkInterval)
-	f.links.afterTurn(Report{Thread: *f.thread(t), Kind: ReportFinished})
+	f.links.afterTurn(f.thread(t).ID)
 	assert.Contains(t, f.links.followDue, f.worker.ID)
 
 	f.links.noteRate(github.Rate{Remaining: rateFloor - 1, ResetAt: f.clock.Add(time.Hour)})

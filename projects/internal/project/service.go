@@ -128,7 +128,7 @@ func NewService(store *db.Store, layout Layout, agents Agents, host Host) *Servi
 	threads.OnReply = func(r Report) {
 		relay.ThreadReply(r)
 		if l := svc.Links; l != nil {
-			l.afterTurn(r)
+			l.afterTurn(r.Thread.ID)
 		}
 	}
 	svc.Scheduler = NewScheduler(store, svc)
@@ -149,7 +149,7 @@ func NewService(store *db.Store, layout Layout, agents Agents, host Host) *Servi
 // SetGitHub replaces what the issue and PR tools talk to (the host's gh by
 // default). Call it before any thread session starts: tests give a fake.
 func (s *Service) SetGitHub(gh github.Client) {
-	s.Links = NewLinks(s.Store, gh, s.Threads.republish)
+	s.Links = newLinks(s.Store, gh, s.Threads.republish)
 	s.Links.approve = s.Threads.askApproval
 	if s.Coordinator != nil {
 		s.Links.events = s.Coordinator.onPRChanges
