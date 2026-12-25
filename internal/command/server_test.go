@@ -1,8 +1,10 @@
 package command
 
 import (
+	"net"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/tingly-dev/tingly-box/internal/app"
 	"github.com/tingly-dev/tingly-box/internal/lock"
@@ -176,4 +178,19 @@ func TestServerPortConfiguration(t *testing.T) {
 		// Note: Port persistence is handled by config file, not by SaveConfig
 		// The test just verifies that SetServerPort works within the same instance
 	})
+}
+
+// A free lock does not guarantee that the previous listener is gone.
+func TestWaitForStartPortDuringListenerShutdown(t *testing.T) {
+	listener, err := net.Listen("tcp", ":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	port := listener.Addr().(*net.TCPAddr).Port
+	timer := time.AfterFunc(150*time.Millisecond, func() { _ = listener.Close() })
+	defer timer.Stop()
+	if err := waitForStartPort(port); err != nil {
+		t.Fatal(err)
+	}
 }
