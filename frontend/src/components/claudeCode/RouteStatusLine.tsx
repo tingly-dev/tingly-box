@@ -6,7 +6,7 @@ import {useTranslation} from 'react-i18next';
 import {formatTokens} from '@tingly/projects/transcript';
 import {cacheHitPct, type SessionUsage} from './sessionUsage';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import {NOT_CURRENT_OPACITY, isQuotaCurrent} from '@/components/credential/quotaFreshness';
+import {NOT_CURRENT_OPACITY, isQuotaCurrent} from '@/features/credential/quotaFreshness';
 import type {components} from '@/client/schema';
 
 // Where a session's requests are routed and the quota they draw on: the

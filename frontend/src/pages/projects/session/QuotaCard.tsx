@@ -4,7 +4,7 @@ import {useTheme} from '@mui/material/styles';
 import {useTranslation} from 'react-i18next';
 import {Fact, RailCard, launchProfiles, useMachine, type LaunchRoute, type SessionLaunch, type Thread} from '@tingly/projects';
 import {quotaColor, resetsIn} from '@/components/claudeCode/RouteStatusLine';
-import {NOT_CURRENT_OPACITY, isQuotaCurrent} from '@/components/credential/quotaFreshness';
+import {NOT_CURRENT_OPACITY, isQuotaCurrent} from '@/features/credential/quotaFreshness';
 import { radius } from '@tingly/ui/theme/radius';
 
 // QuotaCard is what the terminal status line shows after the model, as a card

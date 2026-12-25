@@ -13,7 +13,7 @@ import { host } from '@/host';
 import { AiAgents, BarChart, Lock, Settings, TextSnippet } from '@/components/icons';
 import { useHealth } from '@/contexts/HealthContext';
 import { useVersion } from '@/contexts/VersionContext';
-import { ProviderQuotaPanel } from '@/components/ProviderQuotaPanel';
+import { ProviderQuotaPanel } from '@/features/credential/ProviderQuotaPanel';
 import { fetchUIAPI } from '@/services/api';
 import { SHELL_ROUTES } from '@/routes/shellRoutes';
 import { radius } from '@tingly/ui/theme/radius';

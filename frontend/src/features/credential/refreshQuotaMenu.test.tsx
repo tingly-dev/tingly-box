@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import ApiKeyTable from './ApiKeyTable';
 
-vi.mock('@/components/credential/QuotaCell', () => ({ QuotaCell: () => null }));
+vi.mock('./QuotaCell', () => ({ QuotaCell: () => null }));
 
 beforeAll(async () => { await i18n.changeLanguage('en'); });
 afterEach(cleanup);

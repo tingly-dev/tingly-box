@@ -2,7 +2,7 @@ import { ApiStyleBadge } from '@/components/ApiStyleBadge';
 import ProviderLogo from '@/components/ProviderLogo';
 import { Edit, ListAlt, MoreVert } from '@/components/icons';
 import { ProxySwitch, type ProxyControl } from './ProxySwitch';
-import { QuotaCell } from '@/components/credential/QuotaCell';
+import { QuotaCell } from './QuotaCell';
 import type { RedeemOutcome } from '@/hooks/useProviderQuota';
 import type { Provider } from '@/types/provider';
 import type { ProviderQuota } from '@/types/quota';

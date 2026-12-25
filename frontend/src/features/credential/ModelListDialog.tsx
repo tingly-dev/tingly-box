@@ -9,7 +9,7 @@ import {
 } from '@mui/material';
 import { useEffect, useState } from 'react';
 import ModelSelectDialog from '@/features/model-select/ModelSelectDialog.tsx';
-import type { Provider } from '../types/provider';
+import type { Provider } from '@/types/provider';
 
 interface ModelListDialogProps {
     open: boolean;

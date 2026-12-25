@@ -1,12 +1,12 @@
-import {CredentialCards} from "@/components/credential/CredentialCards";
-import {ProxySwitch, type ProxyControl} from "@/components/credential/ProxySwitch";
+import {CredentialCards} from "./CredentialCards";
+import {ProxySwitch, type ProxyControl} from "./ProxySwitch";
 import {ApiStyleBadge} from "@/components/ApiStyleBadge.tsx";
-import ModelListDialog from "@/components/ModelListDialog";
+import ModelListDialog from "./ModelListDialog";
 import {
     exportProviderAsBase64ToClipboard,
     exportProviderAsJsonlToClipboard,
 } from "@/features/routing/rule-card/utils";
-import {QuotaCell} from "@/components/credential/QuotaCell";
+import {QuotaCell} from "./QuotaCell";
 import type {RedeemOutcome} from "@/hooks/useProviderQuota";
 import {ProviderLabel} from "@/components/ProviderLogo";
 import ConfirmPopover from "@tingly/ui/components/ConfirmPopover";
@@ -43,7 +43,7 @@ import {useTranslation} from "react-i18next";
 import React, {useCallback, useState} from "react";
 import {useDeleteConfirm} from "@/hooks/useDeleteConfirm";
 import {useRowOverflowMenu} from "@/hooks/useRowOverflowMenu";
-import type {Provider} from "../../types/provider";
+import type {Provider} from "@/types/provider";
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { tableFrameSx } from '@tingly/ui/theme/table';

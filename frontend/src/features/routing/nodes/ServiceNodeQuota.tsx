@@ -5,7 +5,7 @@ import { useProviderQuotaOf } from '@/contexts/ProviderQuotaContext';
 import { useTheme } from '@mui/material/styles';
 import { getStatusColor } from '@tingly/ui/theme/status';
 import { formatNumber } from '@/components/dashboard/chartStyles';
-import { QuotaRing, formatQuotaDuration as formatDuration, quotaRingColor, quotaRingSpinSx } from '@/components/credential/QuotaRing';
+import { QuotaRing, formatQuotaDuration as formatDuration, quotaRingColor, quotaRingSpinSx } from '@/features/credential/QuotaRing';
 import {
     formatQuotaAvailable,
     formatQuotaRemaining,
@@ -15,7 +15,7 @@ import {
     tightestWindow,
 } from '@/types/quota';
 import NodeTooltip from './NodeTooltip.tsx';
-import { NOT_CURRENT_OPACITY, isQuotaCurrent } from '@/components/credential/quotaFreshness';
+import { NOT_CURRENT_OPACITY, isQuotaCurrent } from '@/features/credential/quotaFreshness';
 
 /**
  * The provider's binding quota on a service node: a ring showing the remaining

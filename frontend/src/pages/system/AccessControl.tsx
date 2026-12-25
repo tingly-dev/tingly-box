@@ -26,7 +26,7 @@ import { PageLayout } from '@tingly/ui/components/PageLayout';
 import UnifiedCard from '@/components/UnifiedCard.tsx';
 import CardGrid from "@/components/CardGrid.tsx";
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
-import { TokenResetSuccessAlert } from '@/components/credential/TokenResetSuccessAlert';
+import { TokenResetSuccessAlert } from '@/features/credential/TokenResetSuccessAlert';
 import { fontMono } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';

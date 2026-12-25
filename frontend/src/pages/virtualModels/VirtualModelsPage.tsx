@@ -6,7 +6,7 @@ import { Typography } from '@mui/material';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotify } from '@/hooks/useNotify';
-import { useCredentialList } from '@/pages/credential/useCredentialList';
+import { useCredentialList } from '@/features/credential/useCredentialList';
 
 const VirtualModelsPage = () => {
     const { t } = useTranslation();

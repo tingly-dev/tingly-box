@@ -7,7 +7,7 @@ import { NotificationProvider } from '@/contexts/NotificationContext';
 import { TeamProvider } from '@/contexts/TeamContext';
 import { handlers } from '@/mocks/handlers';
 import DashboardPage from '@/pages/DashboardPage';
-import SystemCredentialsPage from '@/pages/credential/SystemCredentialsPage';
+import SystemCredentialsPage from '@/features/credential/SystemCredentialsPage';
 import UserUsagePage from './UserUsagePage';
 
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ login: vi.fn() }) }));

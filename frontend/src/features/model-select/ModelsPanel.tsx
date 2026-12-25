@@ -16,9 +16,9 @@ import {
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Provider } from '@/types/provider';
 import type { ProviderQuota, ProviderUsage } from '@/types/quota';
-import { QuotaBarItem } from '@/components/credential/QuotaBarItem';
-import { useQuotaBars } from '@/components/credential/useQuotaBars';
-import { QuotaRawResponseButton } from '@/components/credential/QuotaRawResponseButton';
+import { QuotaBarItem } from '@/features/credential/QuotaBarItem';
+import { useQuotaBars } from '@/features/credential/useQuotaBars';
+import { QuotaRawResponseButton } from '@/features/credential/QuotaRawResponseButton';
 import SearchField from '@/components/SearchField';
 import { getModelTypeInfo } from '@/utils/modelUtils';
 import { useCustomModels } from '@/hooks/useCustomModels';

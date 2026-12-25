@@ -20,7 +20,7 @@ import {
 import { fetchUIAPI } from '@/services/api';
 import { formatNumber, formatNumberWithExact } from './chartStyles';
 import { ProviderLabel } from '@/components/ProviderLogo';
-import { QuotaRawResponseButton } from '@/components/credential/QuotaRawResponseButton';
+import { QuotaRawResponseButton } from '@/features/credential/QuotaRawResponseButton';
 import {
     formatQuotaUsage,
     isCountable,

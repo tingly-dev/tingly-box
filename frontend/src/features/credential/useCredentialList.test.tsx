@@ -4,7 +4,7 @@ import i18n from '@/i18n';
 import { api } from '@/services/api';
 import { fetchUIAPI } from '@/services/api';
 import { useProviderQuota } from '@/hooks/useProviderQuota';
-import { useCredentialList } from '@/pages/credential/useCredentialList';
+import { useCredentialList } from './useCredentialList';
 
 vi.mock('@/services/api', () => ({
     api: { getProviders: vi.fn(), getProvider: vi.fn(), toggleProvider: vi.fn(), deleteProvider: vi.fn() },

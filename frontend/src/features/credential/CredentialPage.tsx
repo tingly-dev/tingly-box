@@ -1,20 +1,20 @@
-import ApiKeyTable from '@/pages/credential/ApiKeyTable.tsx';
-import { sortCredentials, type CredentialSort } from '@/pages/credential/sortCredentials';
+import ApiKeyTable from './ApiKeyTable.tsx';
+import { sortCredentials, type CredentialSort } from './sortCredentials';
 import { providerIconId } from '@/utils/providerIcon';
 import { getServiceProvidersSync, useProviderCatalogLoaded } from '@/services/serviceProviders';
 import ConnectAIDialogs from '@/features/provider/ConnectAIDialogs';
 import EmptyState from '@tingly/ui/components/EmptyState';
 import OAuthDialog from '@/features/provider/OAuthDialog.tsx';
-import OAuthTable from '@/pages/credential/OAuthTable.tsx';
+import OAuthTable from './OAuthTable.tsx';
 import PageHeader from '@tingly/ui/components/PageHeader';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
 import Surface from '@tingly/ui/components/Surface';
 import { MenuChoiceItem } from '@tingly/ui';
-import { SectionTitle } from '@/components/credential/SectionTitle';
+import { SectionTitle } from './SectionTitle';
 import { useProviderQuota } from '@/hooks/useProviderQuota';
 import { useProviderEditDialog } from '@/hooks/useProviderEditDialog';
-import { useProviderProxy } from '@/pages/credential/useProviderProxy';
-import { useCredentialList } from '@/pages/credential/useCredentialList';
+import { useProviderProxy } from './useProviderProxy';
+import { useCredentialList } from './useCredentialList';
 import { useProviderDialog } from '@/hooks/useProviderDialog';
 import { IconArrowsSort, IconLayoutGrid, IconList, IconTable } from '@tabler/icons-react';
 import { Add, VpnKey } from '@/components/icons';
@@ -38,7 +38,7 @@ import {
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { useTranslation, Trans } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
-import { api } from '../../services/api';
+import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
 import { radius } from '@tingly/ui/theme/radius';
 

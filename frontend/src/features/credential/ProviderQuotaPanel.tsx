@@ -6,7 +6,7 @@ import { ChevronRight, Refresh, Sort } from '@/components/icons';
 import { useProviderQuota } from '@/hooks/useProviderQuota';
 import { ProviderLabel } from '@/components/ProviderLogo';
 import { useProviderIconId, type IconSource } from '@/utils/providerIcon';
-import { QuotaCell } from '@/components/credential/QuotaCell';
+import { QuotaCell } from './QuotaCell';
 import { quotaRemainingPercent, quotaToWindows, tightestWindow, type ProviderQuota } from '@/types/quota';
 import { api } from '@/services/api';
 import { SHELL_ROUTES } from '@/routes/shellRoutes';

@@ -3,12 +3,12 @@ import { useState } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import { api } from '@/services/api';
-import { useProviderProxy } from '@/pages/credential/useProviderProxy';
-import { CredentialCards } from '../../components/credential/CredentialCards';
-import { ProxySwitch } from '../../components/credential/ProxySwitch';
+import { useProviderProxy } from './useProviderProxy';
+import { CredentialCards } from './CredentialCards';
+import { ProxySwitch } from './ProxySwitch';
 
 vi.mock('@/services/api', () => ({ api: { updateProvider: vi.fn(), getConfig: vi.fn() } }));
-vi.mock('../../components/credential/QuotaCell', () => ({ QuotaCell: () => null }));
+vi.mock('./QuotaCell', () => ({ QuotaCell: () => null }));
 
 beforeAll(async () => { await i18n.changeLanguage('en'); });
 beforeEach(() => {
