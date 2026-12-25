@@ -19,6 +19,7 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // Local sessions: a Claude Code session started in a terminal, imported as a
@@ -235,7 +236,7 @@ func (m *Threads) LoadLocalSession(ctx context.Context, projectID string, req Lo
 	events = append(events, db.ThreadEvent{Kind: db.EvSystem, Content: "Imported from the terminal session " + sid + ": the conversation above is a copy; the next message continues it here, and the session in the terminal is left as it is."})
 	t := &db.Thread{
 		ProjectID: p.ID, Agent: db.AgentClaudeCode,
-		Title: firstLine(title, 60), Task: title, Status: db.ThreadIdle, Origin: "user",
+		Title: utils.FirstLine(title, 60), Task: title, Status: db.ThreadIdle, Origin: "user",
 		Cwd: cwd, HeadBranch: gitcli.HeadBranch(ctx, cwd),
 		// The first launch forks the session, cut at the message shown last.
 		SessionID: uuid.NewString(), ForkFrom: sid, ForkAt: conv.At, ImportedFrom: sid,

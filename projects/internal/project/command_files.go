@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/tingly-dev/tingly-box/agentskills"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // A project's composer skills are written to its own data directory as Agent
@@ -33,7 +34,7 @@ func (l Layout) SaveProjectSkills(projectID string, list []agentskills.Skill) er
 		if err := os.MkdirAll(sub, 0o755); err != nil {
 			return err
 		}
-		if err := writeFileIfChanged(filepath.Join(sub, agentskills.SkillFile), []byte(s.Markdown()), 0o644); err != nil {
+		if err := utils.WriteFileIfChanged(filepath.Join(sub, agentskills.SkillFile), []byte(s.Markdown()), 0o644); err != nil {
 			return err
 		}
 	}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // textTool adapts a handler that takes typed input and answers with text. A
@@ -201,7 +202,7 @@ func (c *Coordinator) startThread(ctx context.Context, p *db.Project, in startTh
 	if err != nil {
 		return nil, err
 	}
-	c.addEvent(p.ID, &db.ThreadEvent{Kind: db.EvThreadStarted, Payload: jsonString(map[string]any{"thread_ids": []string{t.ID}})})
+	c.addEvent(p.ID, &db.ThreadEvent{Kind: db.EvThreadStarted, Payload: utils.JSONString(map[string]any{"thread_ids": []string{t.ID}})})
 	return t, nil
 }
 
@@ -234,13 +235,13 @@ func (c *Coordinator) closeDecisionTool(_ context.Context, p *db.Project, in str
 	_, err = c.closeDecision(p.MainThreadID, m.ID, decisionClose{Reason: DecisionWithdrawn, Note: reason})
 	switch {
 	case errors.Is(err, ErrDecided):
-		return "", fmt.Errorf("card %s was already answered; its answer stands", short(m.ID))
+		return "", fmt.Errorf("card %s was already answered; its answer stands", utils.Short(m.ID))
 	case errors.Is(err, ErrDecisionClosed):
-		return fmt.Sprintf("card %s was already closed", short(m.ID)), nil
+		return fmt.Sprintf("card %s was already closed", utils.Short(m.ID)), nil
 	case err != nil:
 		return "", err
 	}
-	return fmt.Sprintf("closed card %s; it no longer waits for the user", short(m.ID)), nil
+	return fmt.Sprintf("closed card %s; it no longer waits for the user", utils.Short(m.ID)), nil
 }
 
 func (c *Coordinator) messageThread(ctx context.Context, p *db.Project, in struct {
@@ -350,7 +351,7 @@ func (c *Coordinator) getThread(_ context.Context, p *db.Project, in struct {
 			// The report repeats the turn's last reply: read it once, as the report.
 			entries = entries[:n-1]
 		}
-		entries = append(entries, readEntry{short(e.ID), e.Kind, e.Content})
+		entries = append(entries, readEntry{utils.Short(e.ID), e.Kind, e.Content})
 	}
 	lines, oldest, hidden := fit(entries, in.Full, func(id string) string { return "get_thread full for the whole" })
 	lines += footer(hidden, more, oldest, "get_thread")
@@ -361,7 +362,7 @@ func (c *Coordinator) getThread(_ context.Context, p *db.Project, in struct {
 	}
 	out := envelope(trustRelay, fmt.Sprintf("thread %s %q status=%s%s branch=%s base=%s commits_ahead=%d files_changed=%d waiting_on=%q\ntask: %s\nlast report: %s\n%srecent transcript:\n%s",
 		threadName(t), t.Title, coordinatorStatus(t), tasksNote(t.RunningTasks), orNone(t.Branch), orNone(t.BaseBranch), t.CommitsAhead, t.FilesChanged, t.WaitReason,
-		clip(t.Task, 1500), clip(t.LastReport, 2000), links, lines), "source", "thread", "kind", "get_thread")
+		utils.Clip(t.Task, 1500), utils.Clip(t.LastReport, 2000), links, lines), "source", "thread", "kind", "get_thread")
 	// What the user told the thread directly goes after, apart from the
 	// thread's own words and vouched for by the system.
 	if recent, err := c.store.RecentThreadEventsOfKinds(t.ID, userWordKinds, userWordEvents); err == nil {

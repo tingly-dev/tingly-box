@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 	"github.com/tingly-dev/tingly-box/remote/agent"
 )
 
@@ -187,7 +188,7 @@ func AttachmentsPayload(atts []Attachment) string {
 	if len(atts) == 0 {
 		return ""
 	}
-	return jsonString(map[string]any{"attachments": atts})
+	return utils.JSONString(map[string]any{"attachments": atts})
 }
 
 // ParseAttachments reads attachments back from a message payload.
@@ -328,9 +329,4 @@ func (l Layout) SaveUploads(owner string, files []*multipart.FileHeader, limit i
 		out = append(out, a)
 	}
 	return out, nil
-}
-
-func dirExists(p string) bool {
-	st, err := os.Stat(p)
-	return err == nil && st.IsDir()
 }

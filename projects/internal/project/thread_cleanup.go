@@ -22,6 +22,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // ErrNotArchived is a delete asked of a thread that is not archived: deleting
@@ -307,7 +308,7 @@ func (m *Threads) Restore(threadID string) (*db.Thread, error) {
 		switch {
 		case !gitcli.BranchExists(context.Background(), t.RepoPath, t.Branch):
 			note = "the branch " + t.Branch + " no longer exists; the thread is restored as a record only"
-		case dirExists(t.Cwd):
+		case utils.DirExists(t.Cwd):
 			return nil, fmt.Errorf("cannot restore: %s already exists", t.Cwd)
 		default:
 			if _, err := gitcli.Run(context.Background(), t.RepoPath, "worktree", "add", t.Cwd, t.Branch); err != nil {

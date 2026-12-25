@@ -16,6 +16,7 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 func TestFolderThreadRunsInItsFolder(t *testing.T) {
@@ -175,7 +176,7 @@ func TestRestartSessionExpiresApprovalAndResumesConversation(t *testing.T) {
 	waitStatus(t, f.store, s.ID, db.ThreadWaiting)
 	f.threads.addEvent(s, &db.ThreadEvent{
 		Kind:    db.EvAsk,
-		Payload: jsonString(requestPayload{RequestID: "stale", State: "pending"}),
+		Payload: utils.JSONString(requestPayload{RequestID: "stale", State: "pending"}),
 	})
 	_, err = f.threads.SendWith(ctx, s.ID, "queued", nil, Source{}, SendNextTurn)
 	require.NoError(t, err)

@@ -14,6 +14,7 @@ import (
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // Links runs the issue and PR tools and keeps the records they leave current.
@@ -238,8 +239,8 @@ func (l *Links) CreateIssue(ctx context.Context, t *db.Thread, title, body strin
 	}
 	if err := l.gate(ctx, t, gateCall{groups: []string{GitHubPublish}}, Approval{
 		Tool:    githubToolRule(toolCreateIssue),
-		Summary: fmt.Sprintf("Open an issue in %s: %q", lc.repo.Slug(), clip(strings.TrimSpace(title), 80)),
-		Input:   map[string]any{"title": strings.TrimSpace(title), "body": clip(body, 500)},
+		Summary: fmt.Sprintf("Open an issue in %s: %q", lc.repo.Slug(), utils.Clip(strings.TrimSpace(title), 80)),
+		Input:   map[string]any{"title": strings.TrimSpace(title), "body": utils.Clip(body, 500)},
 	}); err != nil {
 		return "", err
 	}
@@ -272,8 +273,8 @@ func (l *Links) Comment(ctx context.Context, t *db.Thread, number int, body stri
 	}
 	if err := l.gate(ctx, t, gateCall{groups: []string{GitHubPublish}}, Approval{
 		Tool:    githubToolRule(toolComment),
-		Summary: fmt.Sprintf("Comment on %s #%d %q", kind, number, clip(it.Title, 80)),
-		Input:   map[string]any{"number": number, "body": clip(body, 500)},
+		Summary: fmt.Sprintf("Comment on %s #%d %q", kind, number, utils.Clip(it.Title, 80)),
+		Input:   map[string]any{"number": number, "body": utils.Clip(body, 500)},
 	}); err != nil {
 		return "", err
 	}
@@ -889,7 +890,7 @@ func (l *Links) Update(ctx context.Context, t *db.Thread, number int, title, bod
 	shown := map[string]any{"number": number}
 	for k, v := range map[string]*string{"title": title, "body": body, "base": base} {
 		if v != nil {
-			shown[k] = clip(*v, 500)
+			shown[k] = utils.Clip(*v, 500)
 		}
 	}
 	link, role, err := l.editTarget(ctx, t, lc, number, what, shown)
@@ -974,7 +975,7 @@ func (l *Links) Close(ctx context.Context, t *db.Thread, number int) (string, er
 	opener := l.openerOf(t, role, slug, number, cur)
 	if err := l.gate(ctx, t, gateCall{groups: []string{GitHubClose}}, Approval{
 		Tool:    githubToolRule(toolClose),
-		Summary: fmt.Sprintf("Close %s #%d %q, opened by %s", kind, number, clip(cur.Title, 80), opener),
+		Summary: fmt.Sprintf("Close %s #%d %q, opened by %s", kind, number, utils.Clip(cur.Title, 80), opener),
 		Reason:  fmt.Sprintf("closing %s #%d on GitHub is the user's call (opened by %s)", kind, number, opener),
 		Input:   map[string]any{"number": number, "title": cur.Title, "url": cur.URL, "opened_by": opener},
 	}); err != nil {
@@ -1029,7 +1030,7 @@ func (l *Links) openerOf(t *db.Thread, role, repo string, number int, it github.
 			for _, k := range o.Links {
 				if k.Repo == repo && k.Number == number && k.Role == db.LinkOpened {
 					if ot, err := l.store.GetThread(o.ID); err == nil {
-						return fmt.Sprintf("another thread, %q", clip(ot.Title, 60))
+						return fmt.Sprintf("another thread, %q", utils.Clip(ot.Title, 60))
 					}
 					return "another thread"
 				}
@@ -1046,7 +1047,7 @@ func (l *Links) openerOf(t *db.Thread, role, repo string, number int, it github.
 func (l *Links) gateOwnEdit(ctx context.Context, t *db.Thread, link *db.ThreadLink, what []string, input map[string]any) error {
 	return l.gate(ctx, t, gateCall{groups: []string{GitHubPublish}}, Approval{
 		Tool:    githubToolRule(toolUpdate),
-		Summary: fmt.Sprintf("Edit the %s of %s #%d %q", strings.Join(what, ", "), link.Kind, link.Number, clip(link.Title, 80)),
+		Summary: fmt.Sprintf("Edit the %s of %s #%d %q", strings.Join(what, ", "), link.Kind, link.Number, utils.Clip(link.Title, 80)),
 		Input:   input,
 	})
 }
@@ -1078,7 +1079,7 @@ func (l *Links) editTarget(ctx context.Context, t *db.Thread, lc *linkContext, n
 	}
 	if err := l.gate(ctx, t, gateCall{groups: []string{GitHubOthers}}, Approval{
 		Tool:    githubToolRule(toolUpdate),
-		Summary: fmt.Sprintf("Edit the %s of %s #%d %q, which this thread did not open", strings.Join(what, ", "), kind, number, clip(it.Title, 80)),
+		Summary: fmt.Sprintf("Edit the %s of %s #%d %q, which this thread did not open", strings.Join(what, ", "), kind, number, utils.Clip(it.Title, 80)),
 		Reason:  fmt.Sprintf("%s #%d was not opened by this thread", kind, number),
 		Input:   input,
 		Key:     fmt.Sprintf("%s\x00%s\x00%d", toolUpdate, slug, number),
@@ -1250,7 +1251,7 @@ func describeItem(kind string, it github.Item) string {
 		fmt.Fprintf(&b, "\nchecks: %s\nmergeable: %s", orUnread(it.CI), orUnread(it.MergeState))
 	}
 	if body := strings.TrimSpace(it.Body); body != "" {
-		b.WriteString("\n\n" + clip(body, viewBodyMax))
+		b.WriteString("\n\n" + utils.Clip(body, viewBodyMax))
 	}
 	return envelope(trustRelay, b.String(), "source", "github", "kind", "view")
 }
@@ -1615,20 +1616,20 @@ func pushBranch(ctx context.Context, dir string, gr github.Remote, branch string
 			if now == "" && *lease != "" {
 				// The branch is gone from GitHub (deleted after a merge, say) but this
 				// checkout still has its tracking ref.
-				return fmt.Errorf("force-pushing %s was refused: GitHub no longer has branch %s, but this checkout still remembers it at %s. Nothing was pushed. Run `git fetch --prune origin` and call create_pr again (without force, a new branch needs none). git said: %s", branch, branch, (*lease)[:min(len(*lease), 10)], clip(msg, 400))
+				return fmt.Errorf("force-pushing %s was refused: GitHub no longer has branch %s, but this checkout still remembers it at %s. Nothing was pushed. Run `git fetch --prune origin` and call create_pr again (without force, a new branch needs none). git said: %s", branch, branch, (*lease)[:min(len(*lease), 10)], utils.Clip(msg, 400))
 			}
 			if now == "" {
 				now = "unknown"
 			}
-			return fmt.Errorf("force-pushing %s was refused to protect commits on GitHub: origin/%s is at %s, this checkout %s, so a force would overwrite commits you have not seen. Nothing was pushed. Run `git fetch origin`, look at `git log %s..origin/%s`, rebase onto origin/%s and call create_pr with force=true again. git said: %s", branch, branch, now, seen, branch, branch, branch, clip(msg, 400))
+			return fmt.Errorf("force-pushing %s was refused to protect commits on GitHub: origin/%s is at %s, this checkout %s, so a force would overwrite commits you have not seen. Nothing was pushed. Run `git fetch origin`, look at `git log %s..origin/%s`, rebase onto origin/%s and call create_pr with force=true again. git said: %s", branch, branch, now, seen, branch, branch, branch, utils.Clip(msg, 400))
 		// Only a push that lost to newer commits earns the rebase advice; a
 		// hook or a protected branch rejects for other reasons.
 		case strings.Contains(msg, "non-fast-forward") || strings.Contains(msg, "fetch first"):
-			return fmt.Errorf("pushing %s was rejected because GitHub has commits it does not: rebase onto origin/%s and try again (after a rebase, create_pr with force=true): %s", branch, branch, clip(msg, 400))
+			return fmt.Errorf("pushing %s was rejected because GitHub has commits it does not: rebase onto origin/%s and try again (after a rebase, create_pr with force=true): %s", branch, branch, utils.Clip(msg, 400))
 		case strings.Contains(msg, "Authentication failed") || strings.Contains(msg, "could not read Username") || strings.Contains(msg, "returned error: 403"):
-			return fmt.Errorf("pushing %s failed: GitHub did not accept the %s sign-in for it (the user can run `gh auth login`, or `gh auth refresh -s repo`): %s", branch, orGH(gr.Cred.Source), clip(msg, 400))
+			return fmt.Errorf("pushing %s failed: GitHub did not accept the %s sign-in for it (the user can run `gh auth login`, or `gh auth refresh -s repo`): %s", branch, orGH(gr.Cred.Source), utils.Clip(msg, 400))
 		}
-		return fmt.Errorf("pushing %s failed: %s", branch, clip(msg, 600))
+		return fmt.Errorf("pushing %s failed: %s", branch, utils.Clip(msg, 600))
 	}
 	if _, err := gitcli.Run(ctx, dir, "update-ref", "refs/remotes/origin/"+branch, sha); err != nil {
 		logrus.WithError(err).Warn("projects: cannot move origin's tracking branch after a push")
@@ -1690,7 +1691,7 @@ func orUnread(s string) string {
 func linksDetail(links []db.ThreadLink, now time.Time) string {
 	var b strings.Builder
 	for _, k := range links {
-		fmt.Fprintf(&b, "- %s #%d %q %s state=%s role=%s", k.Kind, k.Number, clip(k.Title, 120), k.URL, k.State, k.Role)
+		fmt.Fprintf(&b, "- %s #%d %q %s state=%s role=%s", k.Kind, k.Number, utils.Clip(k.Title, 120), k.URL, k.State, k.Role)
 		if k.Head != "" {
 			fmt.Fprintf(&b, " branch=%s→%s", k.Head, k.Base)
 		}
@@ -1699,7 +1700,7 @@ func linksDetail(links []db.ThreadLink, now time.Time) string {
 		}
 		fmt.Fprintf(&b, " read %s ago", now.Sub(k.RefreshedAt).Round(time.Minute))
 		if k.LastError != "" {
-			fmt.Fprintf(&b, " (the last refresh failed: %s)", clip(k.LastError, 120))
+			fmt.Fprintf(&b, " (the last refresh failed: %s)", utils.Clip(k.LastError, 120))
 		}
 		b.WriteString("\n")
 	}

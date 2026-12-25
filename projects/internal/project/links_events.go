@@ -10,6 +10,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // What a thread's PR changing on GitHub tells the coordinator. See
@@ -205,7 +206,7 @@ type prEvent struct {
 func (c prChange) sentence(withTitle bool) string {
 	name := fmt.Sprintf("PR #%d", c.Link.Number)
 	if withTitle && strings.TrimSpace(c.Link.Title) != "" {
-		name += fmt.Sprintf(" %q", clip(c.Link.Title, 120))
+		name += fmt.Sprintf(" %q", utils.Clip(c.Link.Title, 120))
 	}
 	switch c.Kind {
 	case EventPRMerged:
@@ -405,7 +406,7 @@ func (c *Coordinator) noteInThread(t *db.Thread, ev prEvent, f prFacts, inputID 
 	if inputID != "" {
 		pl["coordinator_event"] = inputID
 	}
-	e := &db.ThreadEvent{ThreadID: t.ID, Kind: db.EvSystem, Content: ev.Note, Payload: jsonString(pl)}
+	e := &db.ThreadEvent{ThreadID: t.ID, Kind: db.EvSystem, Content: ev.Note, Payload: utils.JSONString(pl)}
 	if err := c.store.AddThreadEvent(e); err != nil {
 		logrus.WithError(err).Warn("save thread event")
 		return
@@ -423,7 +424,7 @@ func renderGitHub(events []prEvent, at string) []string {
 			needs = "true"
 		}
 		out = append(out, envelope(trustRelay, e.Said+"\nThread now: "+e.Facts,
-			"source", "github", "kind", e.Kind, "needs_user", needs, "thread", e.Title, "id", short(e.ThreadID), "item", e.Item, "at", at))
+			"source", "github", "kind", e.Kind, "needs_user", needs, "thread", e.Title, "id", utils.Short(e.ThreadID), "item", e.Item, "at", at))
 	}
 	return out
 }
@@ -460,7 +461,7 @@ func (c *Coordinator) foldNeedsUser(projectID string, events []prEvent) {
 		}
 		c.final(&db.ThreadEvent{
 			ThreadID: p.MainThreadID, Kind: db.EvThreadUpdate, Content: ev.Line,
-			Payload: jsonString(map[string]any{"thread_id": ev.ThreadID, "seq": ev.Seq, "title": ev.Title, "kind": ReportGitHub, "events": []prEvent{ev}}),
+			Payload: utils.JSONString(map[string]any{"thread_id": ev.ThreadID, "seq": ev.Seq, "title": ev.Title, "kind": ReportGitHub, "events": []prEvent{ev}}),
 		})
 	}
 }

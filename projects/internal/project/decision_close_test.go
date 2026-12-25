@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // A new card about the same thread and PR replaces the one still waiting: the
@@ -47,8 +48,8 @@ func TestANewCardSupersedesTheOldOneAboutTheSameThreadAndPR(t *testing.T) {
 	// No number: the thread has two open PRs, so it is about the thread, and
 	// replaces every card still waiting about it.
 	assert.Contains(t, out, "replaces your earlier card")
-	assert.Contains(t, out, short(newer.ID))
-	assert.Contains(t, out, short(other.ID))
+	assert.Contains(t, out, utils.Short(newer.ID))
+	assert.Contains(t, out, utils.Short(other.ID))
 	assert.Contains(t, historyOf(t, c, newer.ID), "closed, superseded by a newer card")
 }
 
@@ -168,23 +169,23 @@ func TestCloseDecisionToolWithdrawsACard(t *testing.T) {
 	_, err := c.Choose(t.Context(), p.MainThreadID, answered.ID, 1, Source{})
 	require.NoError(t, err)
 
-	_, err = c.closeDecisionTool(context.Background(), p, struct{ Card, Reason string }{Card: short(card.ID)})
+	_, err = c.closeDecisionTool(context.Background(), p, struct{ Card, Reason string }{Card: utils.Short(card.ID)})
 	assert.ErrorContains(t, err, "reason is required")
 	_, err = c.closeDecisionTool(context.Background(), p, struct{ Card, Reason string }{Card: "zzzz", Reason: "x"})
 	assert.ErrorContains(t, err, "no decision card")
 
-	out, err := c.closeDecisionTool(context.Background(), p, struct{ Card, Reason string }{Card: short(card.ID), Reason: "the user answered in the chat"})
+	out, err := c.closeDecisionTool(context.Background(), p, struct{ Card, Reason string }{Card: utils.Short(card.ID), Reason: "the user answered in the chat"})
 	require.NoError(t, err)
-	assert.Contains(t, out, "closed card "+short(card.ID))
+	assert.Contains(t, out, "closed card "+utils.Short(card.ID))
 	d := decisionNow(t, c, card.ID)
 	assert.Equal(t, DecisionWithdrawn, d.Closed)
 	assert.Equal(t, "the user answered in the chat", d.ClosedNote)
 	assert.Contains(t, d.closedReason(), "the user answered in the chat")
 
-	out, err = c.closeDecisionTool(context.Background(), p, struct{ Card, Reason string }{Card: short(card.ID), Reason: "again"})
+	out, err = c.closeDecisionTool(context.Background(), p, struct{ Card, Reason string }{Card: utils.Short(card.ID), Reason: "again"})
 	require.NoError(t, err)
 	assert.Contains(t, out, "already closed")
-	_, err = c.closeDecisionTool(context.Background(), p, struct{ Card, Reason string }{Card: short(answered.ID), Reason: "moot"})
+	_, err = c.closeDecisionTool(context.Background(), p, struct{ Card, Reason string }{Card: utils.Short(answered.ID), Reason: "moot"})
 	assert.ErrorContains(t, err, "already answered")
 
 	hist := historyOf(t, c, card.ID)

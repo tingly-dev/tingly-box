@@ -13,6 +13,7 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot/claude/session"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // ErrNothingToFork is a fork of a thread whose session has no turn yet.
@@ -179,7 +180,7 @@ func forkTitle(title string) string {
 	if strings.HasSuffix(title, ForkNameSuffix) {
 		return title
 	}
-	return firstLine(title, 280) + ForkNameSuffix
+	return utils.FirstLine(title, 280) + ForkNameSuffix
 }
 
 // findRepo is the project's repository at path, or nil.

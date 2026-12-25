@@ -13,6 +13,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // Leftover kinds, in the order they are listed.
@@ -64,7 +65,7 @@ func (s *Service) Leftovers(ctx context.Context, projectID string) (*ProjectLeft
 	sort.SliceStable(threads, func(i, j int) bool { return threads[i].CreatedAt.Before(threads[j].CreatedAt) })
 
 	r := &ProjectLeftovers{ProjectID: p.ID, ProjectName: p.Name, Items: []ProjectLeftover{}}
-	if dir := s.Layout.Dir(p.ID); dirExists(dir) {
+	if dir := s.Layout.Dir(p.ID); utils.DirExists(dir) {
 		r.Items = append(r.Items, ProjectLeftover{Kind: LeftoverProjectDir, Path: dir, Bytes: dirSize(dir)})
 	}
 	var branches []ProjectLeftover
@@ -76,7 +77,7 @@ func (s *Service) Leftovers(ctx context.Context, projectID string) (*ProjectLeft
 		repo := filepath.Clean(t.RepoPath)
 		// A thread's own worktree: never the repository itself (a shared
 		// checkout is the user's), only a directory git registers for it.
-		if cwd := filepath.Clean(t.Cwd); t.Cwd != "" && cwd != repo && dirExists(cwd) && registeredWorktree(repo, cwd) {
+		if cwd := filepath.Clean(t.Cwd); t.Cwd != "" && cwd != repo && utils.DirExists(cwd) && registeredWorktree(repo, cwd) {
 			st, _ := gitcli.Run(ctx, cwd, "status", "--porcelain")
 			r.Items = append(r.Items, ProjectLeftover{Kind: LeftoverWorktree, Path: cwd, Repo: repo, Branch: t.Branch,
 				ThreadTitle: t.Title, ThreadSeq: t.Seq, Bytes: dirSize(cwd), Uncommitted: st != ""})

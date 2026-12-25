@@ -17,6 +17,7 @@ import (
 	"github.com/tingly-dev/tingly-box/projects/internal/coordtest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 func (f *linksFixture) setMerge(n int, state string) {
@@ -399,7 +400,7 @@ func TestAConflictAnswerReachesItsOwnThread(t *testing.T) {
 	mu.Unlock()
 	t.Logf("the coordinator's input for the answer:\n%s", got)
 	assert.Contains(t, got, fmt.Sprintf(`thread="#%d Fix export"`, w.Seq))
-	assert.Contains(t, got, fmt.Sprintf("(System: answer to your decision card %s, about #%d Fix export · PR #", short(card.ID), w.Seq))
+	assert.Contains(t, got, fmt.Sprintf("(System: answer to your decision card %s, about #%d Fix export · PR #", utils.Short(card.ID), w.Seq))
 	assert.Contains(t, got, "The user picked option 2:)\nI will handle it")
 	waitQuiet(t, f, svc, w.ID)
 }
