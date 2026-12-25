@@ -139,6 +139,12 @@ before(async () => {
 
     browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
     page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: 'en-US' });
+    // The first populated routing page can open the guide over Apply.
+    // Dismiss it wherever it first appears, including after a slow login.
+    const guide = page.getByRole('dialog').filter({ hasText: 'Direct Routing Guide' });
+    await page.addLocatorHandler(guide, async () => {
+        await guide.getByRole('button', { name: 'Close' }).click();
+    });
     // Login validates the token and then performs a full-page redirect. Its
     // bundle can still be initializing when the login page first goes idle.
     await page.goto(pageURL(`/login/${token}`), { waitUntil: 'domcontentloaded' });
