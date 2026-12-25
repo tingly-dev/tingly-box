@@ -59,8 +59,12 @@ stays at its published path because generated catalogs reference its URL.
 
 ### Generated values and existing files
 
-Use Go structs for the parts the gateway generates. For example,
-[OpenCodeConfigPayload](../internal/agent/opencode_models.go) describes the
+[internal/agent/model](../internal/agent/model) contains the Go structs for
+generated JSON, TOML and YAML, grouped by tool. It has no dependencies.
+Preferences, apply requests and results, launch settings and file operations
+stay in `internal/agent`.
+
+[OpenCodeConfigPayload](../internal/agent/model/opencode.go) describes the
 gateway provider, options and models. Preview serializes that payload directly.
 [Apply](../internal/agent/apply_config_opencode.go) decodes the existing
 document into maps and replaces only the managed provider. Decoding the

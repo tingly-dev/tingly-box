@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	agentmodel "github.com/tingly-dev/tingly-box/internal/agent/model"
 )
 
 func claudeSettingsPath(t *testing.T) string {
@@ -45,7 +47,7 @@ func writeClaudeFilesTwice(t *testing.T, first, second string) {
 	if _, err := ApplyClaudeSettingsFromEnv(doc.Env); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ApplyClaudeOnboarding(ClaudeOnboarding{HasCompletedOnboarding: true}); err != nil {
+	if _, err := ApplyClaudeOnboarding(agentmodel.ClaudeOnboarding{HasCompletedOnboarding: true}); err != nil {
 		t.Fatal(err)
 	}
 }

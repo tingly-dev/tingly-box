@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	yamlpkg "gopkg.in/yaml.v3"
+
+	agentmodel "github.com/tingly-dev/tingly-box/internal/agent/model"
 )
 
 // DeepSeek Harness (dsh) config/credentials application: render and merge the
@@ -124,22 +126,10 @@ func dshDefaultInputList(val string) []string {
 	}
 }
 
-type dshModel struct {
-	ID string `yaml:"id"`
-}
-
-type dshProvider struct {
-	API          string     `yaml:"api"`
-	APIKeyEnv    string     `yaml:"apiKeyEnv"`
-	BaseURL      string     `yaml:"baseURL"`
-	DefaultInput []string   `yaml:"defaultInput,omitempty"`
-	Models       []dshModel `yaml:"models"`
-}
-
-func buildDshProvider(baseURL string, models []string, prefs *DshPrefs) dshProvider {
-	provider := dshProvider{
+func buildDshProvider(baseURL string, models []string, prefs *DshPrefs) agentmodel.DshProvider {
+	provider := agentmodel.DshProvider{
 		API: dshDefaultProtocol, APIKeyEnv: dshAPIKeyEnvName,
-		BaseURL: baseURL, Models: make([]dshModel, 0, len(models)),
+		BaseURL: baseURL, Models: make([]agentmodel.DshModel, 0, len(models)),
 	}
 	if prefs != nil {
 		if protocol, ok := dshProtocolValue(prefs.Protocol); ok {
@@ -148,7 +138,7 @@ func buildDshProvider(baseURL string, models []string, prefs *DshPrefs) dshProvi
 		provider.DefaultInput = dshDefaultInputList(strings.TrimSpace(prefs.DefaultInput))
 	}
 	for _, model := range models {
-		provider.Models = append(provider.Models, dshModel{ID: model})
+		provider.Models = append(provider.Models, agentmodel.DshModel{ID: model})
 	}
 	return provider
 }

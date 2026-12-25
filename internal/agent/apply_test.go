@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	agentmodel "github.com/tingly-dev/tingly-box/internal/agent/model"
 )
 
 func TestBuildOpenCodeConfig_DefaultModels(t *testing.T) {
@@ -60,7 +62,7 @@ func TestBuildOpenCodeConfig_DefaultModels(t *testing.T) {
 }
 
 func TestBuildOpenCodeConfig_CustomModels(t *testing.T) {
-	customModels := map[string]OpenCodeModel{
+	customModels := map[string]agentmodel.OpenCodeModel{
 		"tingly/cc-default": {Name: "tingly/cc-default"},
 		"tingly/cc-haiku":   {Name: "tingly/cc-haiku"},
 	}

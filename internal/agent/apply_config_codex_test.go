@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tingly-dev/tingly-box/ai"
+	agentmodel "github.com/tingly-dev/tingly-box/internal/agent/model"
 	"github.com/tingly-dev/tingly-box/internal/catalog"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
@@ -837,7 +838,7 @@ func TestApplyCodexAuth_HybridWithTokens_WritesChatGPTLogin(t *testing.T) {
 	tempDir := t.TempDir()
 	t.Setenv("HOME", tempDir)
 
-	tokens := &CodexChatGPTTokens{
+	tokens := &agentmodel.CodexChatGPTTokens{
 		AccessToken:  "acc",
 		RefreshToken: "ref",
 		IDToken:      "idt",
@@ -1135,7 +1136,7 @@ func TestBuildThinkingLevelsFromRules(t *testing.T) {
 func TestCodexAuthFileModeFields(t *testing.T) {
 	home := useHome(t)
 	path := filepath.Join(home, ".codex", "auth.json")
-	tokens := &CodexChatGPTTokens{AccessToken: "access", RefreshToken: "refresh"}
+	tokens := &agentmodel.CodexChatGPTTokens{AccessToken: "access", RefreshToken: "refresh"}
 	result, err := ApplyCodexAuth(CodexAuthChatGPT, "", tokens)
 	require.NoError(t, err)
 	require.True(t, result.Success, result.Message)

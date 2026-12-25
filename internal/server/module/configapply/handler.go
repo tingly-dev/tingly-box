@@ -10,6 +10,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
+	agentmodel "github.com/tingly-dev/tingly-box/internal/agent/model"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/tbclient"
 )
@@ -449,7 +450,7 @@ func (h *Handler) ApplyCodexConfigFromState(c *gin.Context) {
 	// ChatGPT mode requires a stored Codex OAuth provider; hybrid mode can use
 	// one (materialized into auth.json) but also works without (auth.json left
 	// untouched so an existing `codex login` survives).
-	var chatgptTokens *agent.CodexChatGPTTokens
+	var chatgptTokens *agentmodel.CodexChatGPTTokens
 	needsTokens := authMode == agent.CodexAuthChatGPT ||
 		(authMode == agent.CodexAuthHybrid && req.OAuthProviderUUID != "")
 	if needsTokens {
@@ -494,7 +495,7 @@ func (h *Handler) ApplyCodexConfigFromState(c *gin.Context) {
 // auth.json writer. We rely on the provider record (not oauth.Manager) because
 // configapply already has the global config in hand and providers are the
 // canonical persistence target for OAuth tokens.
-func (h *Handler) loadCodexChatGPTTokens(uuid string) (*agent.CodexChatGPTTokens, error) {
+func (h *Handler) loadCodexChatGPTTokens(uuid string) (*agentmodel.CodexChatGPTTokens, error) {
 	if uuid == "" {
 		return nil, fmt.Errorf("oauthProviderUuid is required for chatgpt auth mode")
 	}
@@ -505,7 +506,7 @@ func (h *Handler) loadCodexChatGPTTokens(uuid string) (*agent.CodexChatGPTTokens
 	if !provider.IsCodexProvider() || provider.OAuthDetail == nil {
 		return nil, fmt.Errorf("provider %q is not a Codex OAuth provider", provider.Name)
 	}
-	return &agent.CodexChatGPTTokens{
+	return &agentmodel.CodexChatGPTTokens{
 		AccessToken:  provider.OAuthDetail.AccessToken,
 		RefreshToken: provider.OAuthDetail.RefreshToken,
 		IDToken:      provider.OAuthDetail.GetExtraFieldString("id_token"),

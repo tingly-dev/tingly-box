@@ -1,35 +1,8 @@
 package agent
 
+import agentmodel "github.com/tingly-dev/tingly-box/internal/agent/model"
+
 const openCodeSchema = "https://opencode.ai/config.json"
-
-// OpenCodeConfigPayload describes only the generated part of opencode.json.
-type OpenCodeConfigPayload struct {
-	Schema   string                            `json:"$schema"`
-	Provider map[string]OpenCodeProviderConfig `json:"provider"`
-}
-
-type OpenCodeProviderConfig struct {
-	Models  map[string]OpenCodeModel `json:"models"`
-	Name    string                   `json:"name"`
-	NPM     string                   `json:"npm"`
-	Options OpenCodeOptions          `json:"options"`
-}
-
-type OpenCodeOptions struct {
-	APIKey  string `json:"apiKey"`
-	BaseURL string `json:"baseURL"`
-}
-
-type OpenCodeModel struct {
-	Attachment bool                `json:"attachment,omitempty"`
-	Modalities *OpenCodeModalities `json:"modalities,omitempty"`
-	Name       string              `json:"name"`
-}
-
-type OpenCodeModalities struct {
-	Input  []string `json:"input"`
-	Output []string `json:"output"`
-}
 
 // openCodeModelEntry builds a single OpenCode provider model entry.
 //
@@ -43,8 +16,8 @@ type OpenCodeModalities struct {
 // conservative-but-permissive stance ApplyCodexConfig's RenderCodexModelCatalog
 // already takes for Codex (input_modalities always ["text", "image"]) — every
 // model tingly-box writes into opencode.json is declared attachment-capable.
-func openCodeModelEntry(name string) OpenCodeModel {
-	return OpenCodeModel{Name: name, Attachment: true, Modalities: &OpenCodeModalities{
+func openCodeModelEntry(name string) agentmodel.OpenCodeModel {
+	return agentmodel.OpenCodeModel{Name: name, Attachment: true, Modalities: &agentmodel.OpenCodeModalities{
 		Input: []string{"text", "image"}, Output: []string{"text"},
 	}}
 }
@@ -54,13 +27,13 @@ func openCodeModelEntry(name string) OpenCodeModel {
 // openCodeModelEntry). An empty list falls back to the single default model
 // "tingly-opencode" so a fresh setup with no routing rules yet still gets a
 // usable config.
-func BuildOpenCodeModels(names []string) map[string]OpenCodeModel {
+func BuildOpenCodeModels(names []string) map[string]agentmodel.OpenCodeModel {
 	if len(names) == 0 {
-		return map[string]OpenCodeModel{
+		return map[string]agentmodel.OpenCodeModel{
 			"tingly-opencode": openCodeModelEntry("tingly-opencode"),
 		}
 	}
-	models := make(map[string]OpenCodeModel, len(names))
+	models := make(map[string]agentmodel.OpenCodeModel, len(names))
 	for _, name := range names {
 		models[name] = openCodeModelEntry(name)
 	}
@@ -68,18 +41,18 @@ func BuildOpenCodeModels(names []string) map[string]OpenCodeModel {
 }
 
 // BuildOpenCodeConfig generates the gateway provider for preview and apply.
-func BuildOpenCodeConfig(configBaseURL, apiKey string, models map[string]OpenCodeModel) OpenCodeConfigPayload {
+func BuildOpenCodeConfig(configBaseURL, apiKey string, models map[string]agentmodel.OpenCodeModel) agentmodel.OpenCodeConfigPayload {
 	if len(models) == 0 {
 		models = BuildOpenCodeModels(nil)
 	}
-	provider := OpenCodeProviderConfig{
+	provider := agentmodel.OpenCodeProviderConfig{
 		Name:    "tingly-box",
 		NPM:     "@ai-sdk/anthropic",
-		Options: OpenCodeOptions{BaseURL: configBaseURL, APIKey: apiKey},
+		Options: agentmodel.OpenCodeOptions{BaseURL: configBaseURL, APIKey: apiKey},
 		Models:  models,
 	}
-	return OpenCodeConfigPayload{
+	return agentmodel.OpenCodeConfigPayload{
 		Schema:   openCodeSchema,
-		Provider: map[string]OpenCodeProviderConfig{"tingly-box": provider},
+		Provider: map[string]agentmodel.OpenCodeProviderConfig{"tingly-box": provider},
 	}
 }

@@ -9,31 +9,21 @@ import (
 	"path/filepath"
 
 	"github.com/tingly-dev/tingly-box/internal"
+	agentmodel "github.com/tingly-dev/tingly-box/internal/agent/model"
 )
 
-// ClaudeSettingsPayload contains the generated environment. Existing settings
-// remain dynamic so the merge preserves keys and values owned by the user.
-type ClaudeSettingsPayload struct {
-	Env map[string]string `json:"env"`
-}
-
-type claudeCommand struct {
-	Command string `json:"command"`
-	Type    string `json:"type"`
-}
-
 func withClaudeStatusLine(command string) ApplyOption {
-	return WithExtra("statusLine", claudeCommand{Type: "command", Command: command})
+	return WithExtra("statusLine", agentmodel.ClaudeCommand{Type: "command", Command: command})
 }
 
 // BuildClaudeSettings renders a complete Claude settings document from the
 // supplied base without touching disk. Generated runtime artifacts use this
 // to publish one complete snapshot instead of exposing intermediate writes.
 func BuildClaudeSettings(base []byte, env map[string]string, opts ...ApplyOption) ([]byte, error) {
-	return buildClaudeSettings(base, ClaudeSettingsPayload{Env: env}, resolveApplyOptions(opts...))
+	return buildClaudeSettings(base, agentmodel.ClaudeSettingsPayload{Env: env}, resolveApplyOptions(opts...))
 }
 
-func buildClaudeSettings(base []byte, payload ClaudeSettingsPayload, applyOpts *applyOptions) ([]byte, error) {
+func buildClaudeSettings(base []byte, payload agentmodel.ClaudeSettingsPayload, applyOpts *applyOptions) ([]byte, error) {
 	existingConfig := make(map[string]interface{})
 	if len(bytes.TrimSpace(base)) > 0 {
 		if err := json.Unmarshal(base, &existingConfig); err != nil {
@@ -150,7 +140,7 @@ func ApplyClaudeSettingsToPath(targetPath string, env map[string]string, opts ..
 		base = data
 	}
 
-	output, err := buildClaudeSettings(base, ClaudeSettingsPayload{Env: env}, applyOpts)
+	output, err := buildClaudeSettings(base, agentmodel.ClaudeSettingsPayload{Env: env}, applyOpts)
 	if err != nil {
 		result.Message = fmt.Sprintf("Failed to build settings JSON: %v", err)
 		return result, nil
@@ -267,29 +257,23 @@ func installScript(targetName, assetPath string) (scriptPath string, created boo
 	return scriptPath, created, nil
 }
 
-// ClaudeHookEntry describes a single generated command for a matcher.
-type ClaudeHookEntry struct {
-	Hooks   [1]claudeCommand `json:"hooks"`
-	Matcher string           `json:"matcher"`
-}
-
-func commandHook(matcher, command string) ClaudeHookEntry {
-	return ClaudeHookEntry{Matcher: matcher, Hooks: [1]claudeCommand{{Type: "command", Command: command}}}
+func commandHook(matcher, command string) agentmodel.ClaudeHookEntry {
+	return agentmodel.ClaudeHookEntry{Matcher: matcher, Hooks: [1]agentmodel.ClaudeCommand{{Type: "command", Command: command}}}
 }
 
 // NotifyHookEntries builds the optional push notification hooks.
-func NotifyHookEntries() map[string][]ClaudeHookEntry {
+func NotifyHookEntries() map[string][]agentmodel.ClaudeHookEntry {
 	const script = "~/.claude/tingly-notify.sh"
-	return map[string][]ClaudeHookEntry{
+	return map[string][]agentmodel.ClaudeHookEntry{
 		"Stop":         {commandHook("", script)},
 		"Notification": {commandHook("completion", script)},
 	}
 }
 
 // ImHookEntries builds the optional interactive approval hooks.
-func ImHookEntries() map[string][]ClaudeHookEntry {
+func ImHookEntries() map[string][]agentmodel.ClaudeHookEntry {
 	const script = "~/.claude/tingly-im-hook.sh"
-	return map[string][]ClaudeHookEntry{
+	return map[string][]agentmodel.ClaudeHookEntry{
 		"Notification": {commandHook("permission", script)},
 		"PreToolUse":   {commandHook("AskUserQuestion", script)},
 	}
@@ -319,7 +303,7 @@ func ApplyImHooks() (*ApplyResult, error) {
 	return mergeClaudeHooks(ImHookEntries())
 }
 
-func mergeClaudeHooks(newHooks map[string][]ClaudeHookEntry) (*ApplyResult, error) {
+func mergeClaudeHooks(newHooks map[string][]agentmodel.ClaudeHookEntry) (*ApplyResult, error) {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get home directory: %w", err)
@@ -418,12 +402,8 @@ func hasHookEntry(entries []interface{}, needleMatcher, command string) bool {
 	return false
 }
 
-type ClaudeOnboarding struct {
-	HasCompletedOnboarding bool `json:"hasCompletedOnboarding"`
-}
-
 // ApplyClaudeOnboarding updates only the managed field in ~/.claude.json.
-func ApplyClaudeOnboarding(payload ClaudeOnboarding) (*ApplyResult, error) {
+func ApplyClaudeOnboarding(payload agentmodel.ClaudeOnboarding) (*ApplyResult, error) {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get home directory: %w", err)
