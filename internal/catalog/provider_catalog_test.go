@@ -641,6 +641,28 @@ func TestEmbeddedGatewayProtocolEndpoints(t *testing.T) {
 	}
 }
 
+func TestTokenHubPlanAndPayAsYouGoMatchDifferentTemplates(t *testing.T) {
+	tm := NewProviderCatalogManager(EmbeddedOnly())
+	if err := tm.Initialize(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ baseURL, want string }{
+		{"https://tokenhub.tencentmaas.com/v1", "tencent-tokenhub"},
+		{"https://tokenhub.tencentmaas.com/plan/v3", "tencent-com-token"},
+		{"https://tokenhub.tencentmaas.com/plan/anthropic", "tencent-com-token"},
+		{"https://tokenhub-intl.tencentcloudmaas.com/plan/v3", "tencent-token-plan-intl"},
+	} {
+		t.Run(tc.want+"/"+tc.baseURL, func(t *testing.T) {
+			for i := 0; i < 10; i++ {
+				got := tm.findTemplateByProvider(&typ.Provider{APIBase: tc.baseURL})
+				if got == nil || got.ID != tc.want {
+					t.Fatalf("template = %v, want %q", got, tc.want)
+				}
+			}
+		})
+	}
+}
+
 // TestEmbeddedTemplatesLastUpdatedSourcesPaired checks the optional per-provider
 // last_updated/sources convention documented in providers.json's
 // _naming_rules.provider_meta_fields: whenever one is set, the other must be too,
