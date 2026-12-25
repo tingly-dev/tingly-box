@@ -11,6 +11,13 @@
 > Tingly-Design is.
 > Counterpart: tingly-infer main `df239fd` (2026-12-25), which adds the public
 > `setup` package (its `.design/setup.md`, `setup/example_test.go`).
+>
+> Re-checked against TB main `e07f09866` (2026-12-25, after the domain-first
+> frontend refactor, `.design/frontend-refactor.md` §5): the frontend is a
+> host domain `features/infer` plus the package `@tingly/infer` (§5); backend
+> placement (`internal/infer`, `internal/server/module/infer`,
+> `/api/v1/infer/...`), `ClientPool`, `ai.Provider`, `usecase.NewRuleUseCase`,
+> `module/apierr` and the extension-flag registry are unchanged upstream.
 
 ## 1. Goal
 
@@ -33,8 +40,8 @@ advanced option), and any change to tingly-infer from this TEP (gaps in §11).
 | Switch | `_global.design` scenario flag (`constant.ExtensionDesign`, `KnownExtensionBoolFlags`); routes 403 when off; long streams rechecked every second | `_global.infer` (`constant.ExtensionInfer`), same gating and stream recheck |
 | Side effects before enable | none (home untouched until enabled) | none: no dirs, no catalog host probe writes, no engine |
 | Capabilities | `health.backendCapabilities` drives the UI | `GET /health` → `capabilities` drives the UI |
-| Frontend engine | npm `@tingly-dev/tingly-design` (subpaths `/contract`, `/kinds`, `react/portal`) | workspace package `@tingly/infer` (`frontend/packages/infer`) |
-| TB frontend host | `pages/design/*`, `features/design/{client,EnableDesign}`, routes in `appRoutes.tsx`, sidebar in `useActivityItems.tsx`, `ExperimentalFeatureGate feature="design"` | `pages/infer/*` thin wrappers, same route/sidebar/gate pattern |
+| Frontend engine | npm `@tingly-dev/tingly-design` (subpaths `/contract`, `/kinds`, `react/portal`) | workspace package `@tingly/infer` (`frontend/packages/infer`), shaped like `@tingly/projects` |
+| TB frontend host | domain `features/design/` (`DesignPage`, `EnableDesign`, `client`; public list in `index.ts`), lazy routes in `routes/appRoutes.tsx`, `routes/ExperimentalFeatureGate`, nav in `layout/useActivityItems.tsx`, project store in `services/designProjects` | domain `features/infer/` (route pages + host wiring + public list), same route/gate/nav pattern; the projects pairing (`features/projects/ProjectsRoute.tsx` + `@tingly/projects`) is the model for host shell + package |
 
 Two differences are deliberate:
 
@@ -65,8 +72,10 @@ TB's habit of naming a feature by its engine, and every piece lives under an
 | Config section | `infer` in config.json (`Config.Infer`); P1's `local_inference` is read once and rewritten as `infer` |
 | Provider | name **Infer**, `api_base` `infer://local`, constant `ai.InferBase`, predicate `Provider.IsInfer()` (P1 `LocalInferenceBase` / `IsLocal` / `typ.NativeInferBase` renamed) |
 | Request client | `internal/client/infer_anthropic.go` (`InferEngine`, `inferAnthropicClient`, `ClientPool.SetInferEngine`) |
-| Frontend package | `@tingly/infer` in `frontend/packages/infer`; i18n namespace `infer`; exports `InferHostProvider`, `InferPage`, `InferModelPage`, `EnableInfer` |
-| Host pages and routes | `frontend/src/pages/infer/*`; routes `/infer`, `/infer/:id` |
+| Frontend package | `@tingly/infer` in `frontend/packages/infer` (follows `@tingly/<name>`: `ui`, `projects`, `vision`, `mannequin`); i18n namespace `infer`; exports `InferHostProvider` and the pages under `./pages/*` |
+| Host domain | `frontend/src/features/infer/` (`InferPage.tsx`, `InferModelPage.tsx`, `InferRoute.tsx`, `inferHost.ts`, `EnableInfer.tsx`, `index.ts` public list); routes `/infer`, `/infer/:id` |
+| Power-up flag | `POWER_UP_FLAGS` + `POWER_UPS` row (`constants/powerUpFlags.ts`, `features/powerUps/registry.tsx`), `AuthBootFlags` field |
+| Mocks | `frontend/src/mocks/inferHandlers.ts`, listed in `mocks/handlers.ts`, checked by `routes.test.ts` against `openapi.json` |
 | UI entry | **Infer** (subtitle "Local models" / 本地模型 so the purpose is clear at a glance) |
 | Tests | `internal/infer/*_test.go`, `internal/server/module/infer/*_test.go`, live `internal/servertest/infer_test.go` |
 
@@ -86,8 +95,8 @@ ai.Provider.IsInfer / infer://local          internal/infer                Servi
 client.ClientPool infer dispatch  ◀─engine── │                              install jobs, engine lifecycle,
 client/infer_anthropic.go (request path)     │                              config, provider/rule sync
 protocol.HTTPStatusError                     internal/server/module/infer  routes under /api/v1/infer/...
-auth, routing, rules, usage, scenarios       frontend/packages/infer       @tingly/infer
-cli main: tinfer.MaybeRunWorker()            frontend/src/pages/infer      host wrappers
+auth, routing, rules, usage, scenarios       frontend/src/features/infer   host domain: route pages, host wiring
+cli main: tinfer.MaybeRunWorker()            frontend/packages/infer       @tingly/infer: the UI itself
 config.json `infer` section
 ```
 
@@ -211,6 +220,10 @@ emits types; the stream endpoint is documented but called with raw `fetch`.
 
 ### 4.6 Lifecycle, hot reload, enable/disable
 
+- **Flag plumbing**: `constant.ExtensionInfer` + `KnownExtensionBoolFlags`
+  entry (`internal/constant/flag.go`), an `AuthBootFlags` field and
+  `bootFlags()` (`internal/server/server_webui_api.go`), then `task codegen`;
+  `TestAuthBootFlagsCoverEveryExtensionFlag` enforces it (`.design/power-ups.md`).
 - **Enable** (flag on): the first request builds the `Service` (resolve dir,
   detect host, load config, build engine if any models). No downloads happen
   until the user clicks Install.
@@ -243,39 +256,67 @@ Error bodies follow TB's `apierr` shape with `code`, `message`, `hint`.
 
 ## 5. Frontend
 
-### 5.1 Package `@tingly/infer` (`frontend/packages/infer`)
+Upstream moved to a domain-first layout (`.design/frontend-refactor.md` §5,
+2026-12-25): `src/pages/` is gone, every domain owns `features/<domain>/`
+with a public-module list in `index.ts`, shared layers never import a domain,
+and workspace packages import each other only by name through `exports`.
+Infer follows the projects pairing: **a host domain `features/infer` plus the
+package `@tingly/infer`**. The package holds the UI and its client; the
+domain holds only what touches the host (routes, auth'd transport, nav,
+flags, other domains).
+
+### 5.1 Host domain `features/infer/`
+
+| File | Role |
+|---|---|
+| `index.ts` | `export const publicModules = ['EnableInfer', 'InferNav', 'InferProviderCard'] as const;` — the files nav, power-ups and Credentials may import (`scripts/check-feature-boundaries.mjs`) |
+| `InferRoute.tsx` | host shell: `<InferHostProvider host={inferHost}>`; loaded next to each page like `features/projects/ProjectsRoute.tsx` |
+| `inferHost.ts` | the host object: `request` (wraps `controlFetch` from `services/openapi.ts`, so auth, coalescing and `ApiError` are TB's), `stream` (raw `fetch` with the same auth for `text/event-stream`), `navigate`, `notify` (`useNotify`), `scenarios` (from `features/scenario/scenarioRegistry`), `language` |
+| `InferPage.tsx`, `InferModelPage.tsx` | route entries (`*Page.tsx`), each `<InferRoute><Page /></InferRoute>` with the package page lazily imported |
+| `EnableInfer.tsx` | in-place enable card (like `features/design/EnableDesign`), public so the nav and deep links can show it |
+| `InferNav.tsx` | the nav row (job badge while an install runs); a widget, not a page, so `layout/` may import it eagerly without pulling a page chunk |
+| `InferProviderCard.tsx` | what `features/credential` renders for the Infer provider instead of the generic edit form (links to `/infer`) |
+
+Route table: `routes/appRoutes.tsx` adds `lazy(() => import('@/features/infer/InferPage'))`
+and `InferModelPage` under `routes/ExperimentalFeatureGate feature="infer"`
+(add `'infer'` to its feature union and parser). Nav: `layout/useActivityItems.tsx`
+/ `layout/GatewayGroups.tsx` (智能网关 group, placement still open). Flag:
+`constants/powerUpFlags.ts` `POWER_UP_FLAGS` + `features/powerUps/registry.tsx`
+row + en/zh/ru strings, per `.design/power-ups.md` "Adding a power-up flag"
+(the registry test fails until the Go flag and boot field exist). Mocks:
+`src/mocks/inferHandlers.ts` for every `/api/v1/infer/...` route, so mock mode
+and `ui-preview` screenshots work; `routes.test.ts` checks them against
+`openapi.json`.
+
+### 5.2 Package `@tingly/infer` (`frontend/packages/infer`)
 
 ```
 src/
-  embed.ts                 exports for the host (below)
-  host/InferHost.tsx InferHostProvider: fetch, navigate, notify, scenarios, routes
-  client/                  openapi-typescript types for /api/v1/infer + stream.ts
-  state/                   useHealth, useCatalog, useModels, useJob (SWR-style polling + stream)
-  pages/InferPage.tsx    Discover + Installed in one page
-  pages/ModelPage.tsx          one model: status, settings, routes, test, uninstall
-  components/ CatalogCard, RamFitBadge, InstallDialog, InstallProgress, JobToast,
-              UseForDialog, TestChatPanel, ModelStatusChip, MemoryBar,
-              SettingsDrawer, EmptyState, ErrorHint, EnableInfer
+  embed.ts                 InferHostProvider, InferHost type (the package root)
+  host/InferHost.tsx       context the host fills: request, stream, navigate, notify, scenarios
+  client/                  types for /api/v1/infer/* (gen:api from TB's openapi.json) + stream.ts
+  state/                   useHealth, useCatalog, useModels, useJob (poll + shared stream, reconnect with after=)
+  pages/InferPage.tsx      Discover + Installed in one page
+  pages/InferModelPage.tsx one model: status, settings, routes, test, uninstall
+  components/              CatalogCard, RamFitBadge, InstallDialog, InstallProgress, JobToast,
+                           UseForDialog, TestChatPanel, ModelStatusChip, MemoryBar,
+                           SettingsDrawer, ErrorHint
   i18n/{en,zh,ru}.ts       namespace `infer`
 ```
 
-`package.json` mirrors `@tingly/projects` (`exports`: `.`, `./locales/*`,
-`./pages/*`; scripts `typecheck`, `lint`, `test`, `gen:api`). MUI and icons
-come from `@tingly/ui` per `frontend/CLAUDE.md`. Version `0.1.0`, private;
-it versions with TB until the API stabilizes.
-
-### 5.2 Host wiring in TB
-
-- `frontend/src/pages/infer/{InferPage,ModelPage}.tsx`: wrap the
-  package pages in `InferHostProvider` with TB's `api` fetch, `useNotify`,
-  router and the scenario list.
-- Routes `/infer`, `/infer/:id` in `appRoutes.tsx`, lazy, inside
-  `ExperimentalFeatureGate feature="infer"` (add the value to the gate
-  and `parseExperimentalFeature`).
-- Sidebar: an entry under 智能网关 next to Credentials (`useActivityItems.tsx`),
-  with a small badge while a job runs; the Credentials page shows the Local
-  models provider card linking to the extension instead of a generic edit form.
-- Settings → Experimental: the `infer` toggle like Design.
+- `package.json` mirrors `@tingly/projects`: `exports` `.` (`embed.ts`),
+  `./locales/{en,zh,ru}`, `./pages/*`; scripts `typecheck`, `lint`, `test`,
+  `gen:api` (`openapi-typescript ../../../openapi.json`, kept to the infer
+  paths). Private, `0.1.0`, versions with TB.
+- Package rules (checked by `scripts/check-import-paths.mjs`): relative imports
+  inside, never its own name, never the host's `@/`; `@tingly/ui` by name for
+  MUI theme, icons (`tablerMui`), `PageLayout`, `PageHeader`, `EmptyState`,
+  `ConfirmDialog`, `useCopyFeedback`. Colours and sizes from the theme
+  (`scripts/check-style-literals.mjs`).
+- Each page is its own chunk (`./pages/*`, like `routes/routeChunks.ts` does
+  for projects); nothing from the package is reachable from `Layout`/`App`
+  except through `InferNav`, which stays tiny. Pollers stop when
+  `document.visibilityState` is hidden.
 
 ### 5.3 Flow and states
 
@@ -330,7 +371,7 @@ the fix; nothing auto-routes traffic to a local model without the user saying
 | `server.go` builds manager at startup | moves to `server_infer.go`, lazy and flag-gated |
 | `cli/tingly-box/main.go` `infer.MaybeRunWorker()` | stays, as `tinfer.MaybeRunWorker()` |
 | `internal/client/local_anthropic_test.go`, `servertest/local_inference_test.go` | renamed `infer_anthropic_test.go`, `infer_test.go`; the live test stays the gateway test, a second one drives `/api/v1/infer/...` end to end |
-| `go.mod` replace → `./infer` symlink | stays until tingly-infer is published; then a pinned version (G6); the root `./infer` symlink is easy to confuse with `internal/infer`, so L0 may move it to `./.deps/tingly-infer` |
+| `go.mod` replace → `./infer` symlink | stays until tingly-infer is published; then a pinned version (G6); the root `./infer` symlink is easy to confuse with `internal/infer`, so L0 may move it to `./.deps/tingly-infer`. The root `replace` does not reach `gui/wails3` (its own module imports `internal/client`), so `go-deps` fails there (`unknown revision 000000000000`) until that module gets the same `replace` or infer is published |
 
 ## 7. Phases, milestones, acceptance
 
@@ -338,7 +379,7 @@ the fix; nothing auto-routes traffic to a local model without the user saying
 |---|---|---|
 | **L0 rename + refactor** | `internal/localinfer` → `internal/infer`, all P1 names → infer (§2.1), Service/engine/config v2 with `local_inference` migration, `SetInferEngine`, lazy start, `ExtensionInfer`; P1 behaviour unchanged | P1 unit + live tests pass; `CGO_ENABLED=0 go build ./...`; enabling with an empty config creates nothing on disk |
 | **L1 backend API** | catalog/plan/health, install jobs + stream, cancel/resume, doctor, uninstall, provider+rule sync, errors | fake-Hub tests (below) green; live: install `smollm2-135m` from a clean dir via curl, test, Use for `anthropic`, uninstall |
-| **L2 frontend MVP** | package skeleton, Enable card, Discover/Install/Progress/Use for/Test/Uninstall, host routes + sidebar + gate, en/zh | vitest for components/state; ui-preview screenshots of every state in mock mode; one-click flow works on a real server |
+| **L2 frontend MVP** | `@tingly/infer` skeleton + `features/infer` host domain, power-up flag row, `inferHandlers` mocks, Enable card, Discover/Install/Progress/Use for/Test/Uninstall, routes + nav + gate, en/zh/ru | vitest for components/state; ui-preview screenshots of every state in mock mode; one-click flow works on a real server |
 | **L3 operate** | ModelPage status/memory/load/unload, lifecycle settings, Settings drawer (mirror/offline/profile/dir), doctor/repair, job badge | reload under load keeps in-flight requests; profile switch re-Ensures runtime |
 | **L4 capabilities** | embeddings → OpenAI `/embeddings`; vision/audio blocks; speech & image through existing TB image/audio surfaces; Prefix/Identity cache wiring | per-capability live tests with catalog fixtures |
 | **L5 ship** | published infer module version, CI on Go 1.27, third-party notices, desktop (Wails) build check, user docs | CI green; release build no-CGO on linux/darwin/windows |
@@ -356,9 +397,12 @@ the fix; nothing auto-routes traffic to a local model without the user saying
   running streams closed within 1 s; auth required; swagger routes registered.
 - **Routes sync**: rule creation, conflict response, uninstall removes only
   tagged rules.
-- **Frontend**: vitest + msw for `useJob` stream parsing/reconnect,
-  `InstallProgress`, `UseForDialog` conflict path, empty/error states;
-  `routes.contract.test.tsx` and gate tests extended for `/infer`.
+- **Frontend**: package vitest for `useJob` stream parsing/reconnect,
+  `InstallProgress`, `UseForDialog` conflict path, empty/error states; host:
+  `routes.contract.test.tsx` and `ExperimentalFeatureGate` tests for `/infer`,
+  `features/powerUps/registry.test.ts` (flag), `mocks/routes.test.ts`
+  (`inferHandlers` vs `openapi.json`), `pnpm lint` boundary and import-path
+  checks.
 - **E2E (gated, `TINGLY_INFER_E2E=1`)**: clean temp dir → install
   `smollm2-135m` (or reuse a warm HF cache) → test chat → Use for scenario →
   gateway request via Anthropic and OpenAI → uninstall → dir clean.
