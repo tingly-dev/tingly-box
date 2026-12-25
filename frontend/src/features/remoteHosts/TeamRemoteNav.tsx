@@ -16,7 +16,7 @@ import { remoteStateTone } from './RemoteStateLabel';
 import type { RemoteHostStatus } from './types';
 import { teamPath } from '@/utils/team';
 import RemoteHostDialog from './RemoteHostDialog';
-import { projectsHost } from '@/pages/projects/projectsHost';
+import { projectsHost } from '@/features/projects/projectsHost';
 
 export default function TeamRemoteNav({ onNavigate }: { onNavigate?: () => void }) {
     const { t } = useTranslation();

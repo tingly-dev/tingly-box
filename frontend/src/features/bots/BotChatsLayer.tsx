@@ -2,7 +2,7 @@
 // Lazy-loaded by BotOverviewPage only while the Workspace is on.
 import { useMemo, type ReactNode } from 'react';
 import { BotChatsProvider, ProjectsHostProvider, chatKey, imDestination, useBotChats } from '@tingly/projects';
-import { projectsHost } from '@/pages/projects/projectsHost';
+import { projectsHost } from '@/features/projects/projectsHost';
 import type { BotChatBindings } from './chatBindings';
 import { BotChatsSlotContext, type BotChatsSlot } from './botChatsSlot';
 

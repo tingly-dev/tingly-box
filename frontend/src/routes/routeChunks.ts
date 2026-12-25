@@ -13,7 +13,7 @@
 // the thread view (transcript, composer, markdown, code highlighting).
 // See .research/first-visit-bundle.md.
 
-export const projectsShell = () => import('@/pages/projects/ProjectsRoute');
+export const projectsShell = () => import('@/features/projects/ProjectsRoute');
 
 export const projectsPages = {
     home: () => import('@tingly/projects/pages/WorkspaceHomePage'),
