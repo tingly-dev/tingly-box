@@ -146,10 +146,12 @@ func inferUpstreamError(err error) error {
 		return err
 	case errors.Is(err, tinfer.ErrBusy), errors.Is(err, tinfer.ErrWorker):
 		return &protocol.HTTPStatusError{Status: http.StatusTooManyRequests, Message: err.Error(), Cause: err}
-	case errors.Is(err, tinfer.ErrClosed), errors.Is(err, infersvc.ErrDisabled), errors.Is(err, infersvc.ErrNotConfigured):
+	case errors.Is(err, tinfer.ErrClosed), errors.Is(err, infersvc.ErrDisabled), errors.Is(err, infersvc.ErrNotConfigured),
+		errors.Is(err, infersvc.ErrNotInstalled):
 		msg := err.Error()
-		if errors.Is(err, infersvc.ErrDisabled) {
-			msg += "; " + infersvc.ErrDisabled.Hint
+		var apiErr *infersvc.APIError
+		if errors.As(err, &apiErr) && apiErr.Hint != "" {
+			msg += "; " + apiErr.Hint
 		}
 		return &protocol.HTTPStatusError{Status: http.StatusServiceUnavailable, Message: msg, Cause: err}
 	case errors.Is(err, tinfer.ErrContextOverflow):

@@ -15,6 +15,9 @@ const (
 	AuthTypeAPIKey  AuthType = "api_key"
 	AuthTypeOAuth   AuthType = "oauth"
 	AuthTypeVirtual AuthType = "vmodel"
+	// AuthTypeInfer marks the builtin Infer providers (local models served
+	// in-process by tingly-infer); they carry no credential.
+	AuthTypeInfer AuthType = "infer"
 
 	// Multi-field credential auth types. These do not use a single bearer
 	// token; their credentials live in Provider.Credential (a CredentialBundle)
@@ -38,7 +41,7 @@ func (a AuthType) IsMultiFieldCredential() bool {
 // the constant block so adding a type can't miss the validity check.
 func (a AuthType) IsValid() bool {
 	switch a {
-	case AuthTypeAPIKey, AuthTypeOAuth, AuthTypeVirtual,
+	case AuthTypeAPIKey, AuthTypeOAuth, AuthTypeVirtual, AuthTypeInfer,
 		AuthTypeAWSSigV4, AuthTypeAzureKey, AuthTypeGCPVertex:
 		return true
 	}
@@ -276,14 +279,36 @@ func (p *Provider) IsVirtual() bool {
 	return p != nil && p.AuthType == AuthTypeVirtual
 }
 
-// InferBase marks the Infer provider: local models served in-process by
-// tingly-infer (.design/infer-extension.md). It is never dialled as a URL.
-const InferBase = "infer://local"
+// The builtin Infer providers (.design/infer-extension.md §0): one per local
+// engine, with fixed ids so rules that point at them survive the switch being
+// turned off and on. Their APIBase is never dialled as a URL; the part after
+// "infer://" names the engine.
+const (
+	InferEngineLlama = "llama"
+	InferEngineMLX   = "mlx"
+
+	InferLlamaUUID = "infer-llama"
+	InferLlamaName = "tingly-infer-llama"
+	InferLlamaBase = "infer://" + InferEngineLlama
+
+	InferMLXUUID = "infer-mlx"
+	InferMLXName = "tingly-infer-mlx"
+	InferMLXBase = "infer://" + InferEngineMLX
+)
 
 // IsInfer reports whether this provider is dispatched to the in-process Infer
 // engine instead of an HTTP client.
 func (p *Provider) IsInfer() bool {
 	return p != nil && strings.HasPrefix(p.APIBase, "infer://")
+}
+
+// InferEngine is the local engine an Infer provider serves ("llama", "mlx"),
+// or "" for any other provider.
+func (p *Provider) InferEngine() string {
+	if !p.IsInfer() {
+		return ""
+	}
+	return strings.TrimPrefix(p.APIBase, "infer://")
 }
 
 // IsBuiltin reports whether this provider was seeded by the system and is

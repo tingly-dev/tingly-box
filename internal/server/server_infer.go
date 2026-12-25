@@ -7,11 +7,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
 
 	"github.com/tingly-dev/tingly-box/ai"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
+	"github.com/tingly-dev/tingly-box/internal/constant"
 	infersvc "github.com/tingly-dev/tingly-box/internal/infer"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
@@ -20,7 +20,8 @@ import (
 )
 
 // startInfer builds the Infer service (.design/infer-extension.md) and hands
-// it to the client pool, so Infer providers (infer://local) dispatch to it.
+// it to the client pool, so the builtin Infer providers (infer://llama,
+// infer://mlx) dispatch to it.
 // Building it has no side effects; the engine opens at boot only when the
 // `_global.infer` switch is on and models are configured, otherwise on first
 // use after the switch is turned on. Models that fail to resolve are logged
@@ -33,6 +34,13 @@ func (s *Server) startInfer(cfg *serverconfig.Config) {
 	)
 	s.infer = svc
 	s.clientPool.SetInferEngine(svc)
+	// The builtin providers follow the switch (.design/infer-extension.md §0.2).
+	s.syncInferProviders()
+	cfg.RegisterScenarioFlagHook(func(scenario typ.RuleScenario, flag string, _ bool) {
+		if scenario == typ.ScenarioGlobal && flag == constant.ExtensionInfer {
+			s.syncInferProviders()
+		}
+	})
 	if !cfg.Infer.Enabled() {
 		return
 	}
@@ -71,36 +79,74 @@ func (st inferStore) SaveInfer(c infersvc.Config) error {
 	return st.cfg.Save()
 }
 
-// inferRoutes implements infersvc.RouteStore over the provider store and the
-// rules: the Infer provider (infer://local) and one service entry per routed
-// scenario. Only entries pointing at the Infer provider are touched; a rule
-// left with no service by a removal is deleted.
-type inferRoutes struct{ cfg *serverconfig.Config }
+// inferProviderSpecs are the builtin Infer providers, one per local engine.
+var inferProviderSpecs = []struct{ engine, uuid, name, base string }{
+	{ai.InferEngineLlama, ai.InferLlamaUUID, ai.InferLlamaName, ai.InferLlamaBase},
+	{ai.InferEngineMLX, ai.InferMLXUUID, ai.InferMLXName, ai.InferMLXBase},
+}
 
-func (r inferRoutes) provider(create bool) (*typ.Provider, error) {
-	for _, p := range r.cfg.ListProviders() {
-		if p.IsInfer() {
-			return p, nil
+// syncInferProviders makes the builtin Infer providers match the switch: on,
+// each engine this host supports has its provider, enabled; off, they stay
+// (so rules keep pointing at them) but are disabled, which hides them from
+// Model Select. They carry no credential.
+func (s *Server) syncInferProviders() {
+	if s.infer == nil {
+		return
+	}
+	on := s.inferEnabled()
+	for _, spec := range inferProviderSpecs {
+		want := on && s.infer.EngineAvailable(spec.engine)
+		if _, err := ensureInferProvider(s.config, spec.uuid, spec.name, spec.base, want); err != nil {
+			logrus.WithError(err).WithField("provider", spec.name).Warn("Infer: could not sync the builtin provider")
 		}
 	}
-	if !create {
+}
+
+// ensureInferProvider creates the builtin provider when enabled and missing,
+// and otherwise only flips Enabled. It returns the provider, or nil when it
+// does not exist and is not wanted.
+func ensureInferProvider(cfg *serverconfig.Config, id, name, base string, enabled bool) (*typ.Provider, error) {
+	if p, err := cfg.GetProviderByUUID(id); err == nil && p != nil {
+		if p.Enabled == enabled {
+			return p, nil
+		}
+		p.Enabled = enabled
+		return p, cfg.UpdateProvider(p.UUID, p)
+	}
+	if !enabled {
 		return nil, nil
 	}
 	p := &typ.Provider{
-		UUID:     uuid.New().String(),
-		Name:     "Infer",
-		APIBase:  ai.InferBase,
+		UUID:     id,
+		Name:     name,
+		APIBase:  base,
 		APIStyle: protocol.APIStyleAnthropic,
-		AuthType: typ.AuthTypeAPIKey,
-		Token:    "infer",
+		AuthType: typ.AuthTypeInfer,
 		Enabled:  true,
 		Timeout:  600,
 		Source:   ai.ProviderSourceBuiltin,
 	}
-	if err := r.cfg.AddProvider(p); err != nil {
+	if err := cfg.AddProvider(p); err != nil {
 		return nil, err
 	}
 	return p, nil
+}
+
+// inferRoutes implements infersvc.RouteStore over the rules for the L1
+// "Use for…" API (kept, not used by the MVP UI): one service entry per routed
+// scenario on the builtin tingly-infer-llama provider. Only entries pointing
+// at that provider are touched; a rule left with no service by a removal is
+// deleted.
+type inferRoutes struct{ cfg *serverconfig.Config }
+
+func (r inferRoutes) provider(create bool) (*typ.Provider, error) {
+	if p, err := r.cfg.GetProviderByUUID(ai.InferLlamaUUID); err == nil && p != nil {
+		return p, nil
+	}
+	if !create {
+		return nil, nil
+	}
+	return ensureInferProvider(r.cfg, ai.InferLlamaUUID, ai.InferLlamaName, ai.InferLlamaBase, true)
 }
 
 func ours(svc *loadbalance.Service, providerUUID, modelID string) bool {
@@ -239,13 +285,9 @@ func (r inferRoutes) Remove(modelID string) error {
 	return nil
 }
 
-func (r inferRoutes) DropProvider() error {
-	p, err := r.provider(false)
-	if err != nil || p == nil {
-		return err
-	}
-	return r.cfg.DeleteProvider(p.UUID)
-}
+// DropProvider keeps the builtin provider: it belongs to the switch, not to
+// the last installed model.
+func (r inferRoutes) DropProvider() error { return nil }
 
 func describeServices(cfg *serverconfig.Config, services []*loadbalance.Service) string {
 	names := make([]string, 0, len(services))

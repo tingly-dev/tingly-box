@@ -72,12 +72,14 @@ func (f *fakeResolver) Resolve(_ context.Context, _ Config, dir string, mc Model
 	return tinfer.ModelConfig{}, f.err
 }
 
-func TestServiceWithoutModelsIsNotConfigured(t *testing.T) {
+// A model that is not configured is "not installed" (the gateway answers 503
+// with the hint to install it from Model Select).
+func TestServiceChatUnknownModelIsNotInstalled(t *testing.T) {
 	svc := NewService(Config{}, t.TempDir())
 	require.NoError(t, svc.Start(context.Background()))
 	require.Empty(t, svc.IDs())
 	_, err := svc.Chat(context.Background(), "x", nil, tinfer.ChatOptions{}, nil)
-	require.ErrorIs(t, err, ErrNotConfigured)
+	require.ErrorIs(t, err, ErrNotInstalled)
 	require.NoError(t, svc.Close())
 }
 

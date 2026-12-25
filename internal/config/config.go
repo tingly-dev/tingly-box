@@ -169,6 +169,7 @@ type Config struct {
 	// Provider lifecycle hooks
 	providerUpdateHooks []ProviderUpdateHook
 	providerDeleteHooks []ProviderDeleteHook
+	scenarioFlagHooks   []ScenarioFlagHook
 	hookMu              sync.RWMutex
 
 	// rulesHydrated flips once hydrateRulesFromStore has run; after that,

@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	infersvc "github.com/tingly-dev/tingly-box/internal/infer"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
@@ -75,8 +76,41 @@ func TestInferRoutesSyncRulesAndProvider(t *testing.T) {
 	require.Equal(t, "remote-uuid", teamRule.Services[0].Provider)
 	require.Empty(t, r.Scenarios("chat"))
 
+	// The builtin provider belongs to the switch, not to the last model.
 	require.NoError(t, r.DropProvider())
 	p, err = r.provider(false)
 	require.NoError(t, err)
+	require.NotNil(t, p)
+	require.Equal(t, ai.InferLlamaUUID, p.UUID)
+}
+
+func TestEnsureInferProviderFollowsSwitch(t *testing.T) {
+	cfg, err := config.NewConfig(config.WithConfigDir(t.TempDir()))
+	require.NoError(t, err)
+	defer cfg.StoreManager().Close()
+
+	// Off and never created: nothing appears.
+	p, err := ensureInferProvider(cfg, ai.InferLlamaUUID, ai.InferLlamaName, ai.InferLlamaBase, false)
+	require.NoError(t, err)
 	require.Nil(t, p)
+
+	p, err = ensureInferProvider(cfg, ai.InferLlamaUUID, ai.InferLlamaName, ai.InferLlamaBase, true)
+	require.NoError(t, err)
+	require.Equal(t, typ.AuthTypeInfer, p.AuthType)
+	require.True(t, p.IsBuiltin())
+	require.Equal(t, ai.InferEngineLlama, p.InferEngine())
+
+	// Off again: kept (rules keep their provider id) but disabled.
+	_, err = ensureInferProvider(cfg, ai.InferLlamaUUID, ai.InferLlamaName, ai.InferLlamaBase, false)
+	require.NoError(t, err)
+	got, err := cfg.GetProviderByUUID(ai.InferLlamaUUID)
+	require.NoError(t, err)
+	require.False(t, got.Enabled)
+
+	// Its model list is the catalog's chat models, never fetched upstream.
+	resolved, err := cfg.ResolveProviderModels(false, false, ai.InferLlamaUUID)
+	require.NoError(t, err)
+	require.Equal(t, config.ModelListSourceInfer, resolved.Source)
+	require.Contains(t, resolved.Models, "qwen2.5-0.5b")
+	require.NotContains(t, resolved.Models, "whisper-small")
 }

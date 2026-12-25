@@ -3,6 +3,8 @@ package config
 import (
 	"fmt"
 
+	"github.com/sirupsen/logrus"
+
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -131,8 +133,40 @@ func (c *Config) findOrCreateScenarioConfigLocked(scenario typ.RuleScenario) *ty
 	return &c.Scenarios[len(c.Scenarios)-1]
 }
 
+// ScenarioFlagHook is told about every successful SetScenarioFlag, after the
+// config lock is released (an extension switch can react, e.g. Infer adds or
+// disables its builtin providers).
+type ScenarioFlagHook func(scenario typ.RuleScenario, flagName string, value bool)
+
+// RegisterScenarioFlagHook adds a hook called after each successful flag write.
+func (c *Config) RegisterScenarioFlagHook(hook ScenarioFlagHook) {
+	c.hookMu.Lock()
+	defer c.hookMu.Unlock()
+	c.scenarioFlagHooks = append(c.scenarioFlagHooks, hook)
+}
+
 // SetScenarioFlag sets a specific flag value for a scenario
 func (c *Config) SetScenarioFlag(scenario typ.RuleScenario, flagName string, value bool) error {
+	if err := c.setScenarioFlag(scenario, flagName, value); err != nil {
+		return err
+	}
+	c.hookMu.RLock()
+	hooks := append([]ScenarioFlagHook(nil), c.scenarioFlagHooks...)
+	c.hookMu.RUnlock()
+	for _, hook := range hooks {
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					logrus.Errorf("Scenario flag hook panic: %v", r)
+				}
+			}()
+			hook(scenario, flagName, value)
+		}()
+	}
+	return nil
+}
+
+func (c *Config) setScenarioFlag(scenario typ.RuleScenario, flagName string, value bool) error {
 	if !constant.IsScenarioBoolFlag(flagName) {
 		return fmt.Errorf("unknown flag name: %s", flagName)
 	}

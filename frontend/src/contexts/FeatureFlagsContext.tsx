@@ -11,6 +11,7 @@ interface FeatureFlagsContextType {
     enableGuardrails: boolean;
     enableProjects: boolean;
     enableDesign: boolean;
+    enableInfer: boolean;
     enableRemoteHosts: boolean;
     enableTeamRemoteHosts: boolean;
     loading: boolean;
@@ -93,6 +94,7 @@ export const FeatureFlagsProvider: React.FC<FeatureFlagsProviderProps> = ({ chil
         enableGuardrails: flags.guardrails,
         enableProjects: flags.projects,
         enableDesign: flags.design,
+        enableInfer: flags.infer,
         enableRemoteHosts: flags.remote_hosts,
         enableTeamRemoteHosts: flags.team_remote_hosts,
         loading,

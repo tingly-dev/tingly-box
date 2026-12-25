@@ -56,7 +56,7 @@ func (f *fakeInferEngine) IDs() []string { return []string{"local-test"} }
 func (f *fakeInferEngine) Close() error  { return nil }
 
 func newTestInferClient(engine InferEngine) *inferAnthropicClient {
-	p := &typ.Provider{Name: "Infer", APIBase: ai.InferBase}
+	p := &typ.Provider{Name: "Infer", APIBase: ai.InferLlamaBase}
 	return newInferAnthropicClient(p, "local-test", engine, nil).(*inferAnthropicClient)
 }
 

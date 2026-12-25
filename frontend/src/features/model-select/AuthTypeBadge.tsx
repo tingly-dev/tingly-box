@@ -25,6 +25,8 @@ export const AuthTypeBadge = ({ authType, sx = EMPTY_SX }: AuthTypeBadgeProps) =
                 return 'Basic';
             case 'vmodel':
                 return 'Virtual';
+            case 'infer':
+                return 'Infer';
             case 'aws_sigv4':
                 return 'Bedrock';
             case 'gcp_sa':
