@@ -253,3 +253,49 @@ internal/textutil 或 project 内部 text.go   统一 clip/firstLine/oneLine/sho
 - 截断和工具函数不建新包，只在 project 包内集中到 `text.go` 和 `fsutil.go`，避免出现 util 包。
 
 导出名去重前缀（例如 `GitHubRepo` → `Repo`）用 `tingly-go rename`，单独提 PR，不和搬移 PR 混在一起。
+
+## 6 第一轮落地（2026-12-25）
+
+用户定的范围：拆出 gitx 和 github，加上 (a) 里的修复；hub、workspace、links 先不动。
+gitx 最终名为 `gitcli`；github 保留包名，并去掉类型名里重复的前缀。
+
+### links 为什么不单独成包，也不并入 github
+
+links 的内容确实只和 GitHub 有关（线程开出的 issue 和 PR），但 `Links` 不是 GitHub 客户端，而是建在客户端之上的运行时逻辑。它依赖这些：
+- `db.Store`：`thread_links` 表。
+- `Approver`：线程审批，见 approval.go。
+- `githubToolRule`：线程的权限规则。
+- `changed`：重发线程页。
+- `events`：通知协调者 PR 已合并或关闭。
+- 合并方式常量，以及线程回合结束时的 `afterTurn`。
+
+如果并进 `github`，`github` 就要依赖 db 和线程审批，不再是一个纯粹的客户端。所以 links 留在核心包，只把真正属于客户端的部分搬进 `github`：
+- `Client` 接口与 `CLI` 实现。
+- `Repo/Item/Rate/File/Credential`。
+- 从 origin 读出仓库身份。
+- 工具自己的 git（`Remote`）。
+- `Redact`。
+
+### 提交（分支 tp/assess-go-projects-subproject-st-f690a5，基于 origin/main 5cf7e8e16）
+
+1. docs：修正门面注释、custom-composer-commands 链接，以及 worker-loop、coordinator-session、projects.md 的现状描述。
+2. 删除 5 个完全无引用的声明。
+3. 包内准备：为 gitcli 导出需要的符号、把函数挪到对应文件（tingly-go move/rename --verify）。
+4. test：新增 `internal/gittest`（Run/NewRepo，后来加了 MarkerScript/AssertNotRun）。
+5. 纯搬移：git.go、diff.go、weburl.go → `internal/project/gitcli`。除 package 行外逐字节相同，测试随代码搬走。
+6. 包内准备：为 github 导出符号；GitHubFile 从 pr_diff.go 移到 github.go；github.go 改用自己的 `clipMessage`；remote_test 拆成单元测试和端到端测试两部分。
+7. 纯搬移：github.go、remote.go → `internal/project/github`。
+8. 重命名：去掉 `GitHub` 前缀（`Repo/Item/Rate/Auth/Credential/File/Remote/IsHost/ErrUnavailable`，接口改名为 `Client`），同时更新设计文档里的旧标识符。
+
+### 验证
+
+- 每一步：`tingly-go … --verify`（声明集合只发生搬移或改名），然后 `go vet ./...`。
+- `openapi.json` 在 gitcli 和 github 两次搬移后都重新生成过，结果不变。
+- `go test -race`：`internal/project/...`、`internal/server/...`、`internal/db`、门面包，全部通过。
+- `script/ci/run changed`（quick 模式）：全部通过，compile-gui 因缺 gtk4 被环境跳过。
+
+### 本轮没做（等用户决定）
+
+- 合并截断函数（Q3：省略号是否统一）。github 里新加的 `clipMessage` 会在那一步一起合并。
+- handler 逻辑下沉、`updateMu` 改为服务层的锁、错误映射统一（Q6：错误码有用户可见的变化）、合并成对的 handler。
+- 只被测试使用的符号（Q5）。
