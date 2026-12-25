@@ -299,3 +299,29 @@ links 的内容确实只和 GitHub 有关（线程开出的 issue 和 PR），�
 - 合并截断函数（Q3：省略号是否统一）。github 里新加的 `clipMessage` 会在那一步一起合并。
 - handler 逻辑下沉、`updateMu` 改为服务层的锁、错误映射统一（Q6：错误码有用户可见的变化）、合并成对的 handler。
 - 只被测试使用的符号（Q5）。
+
+## 7 第二轮：utils 与 links（2026-12-25，分支 tp/projects-links-utils，叠在 #3408 上）
+
+用户决定：
+- 共享的辅助函数放到模块级 `projects/internal/utils`；
+- links 搬到 `internal/project/links`，类型改名为 `links.Service`；
+- 逐字节等价的重复函数直接合并；`oneLine` 和 `truncateRunes` 的省略号不同，等 Q3 再处理。
+
+提交：
+1. 辅助函数纯搬移到 `utils`（`text.go`、`fs.go`）；
+2. 合并三份等价副本：`shortID`、harness/live 的 `short` → `utils.Short`，`clipMessage` → `utils.Clip`；
+3. 包内把 `Links` 收拢到 links.go，其余文件不再被它依赖：
+   - `View` 的 envelope 包装移到调用方；
+   - `afterTurn` 改为只传线程 ID；
+   - 审批的规则名通过 `newLinks` 注入；
+4. 导出运行时和测试要用的符号；
+5. 搬到 `internal/project/links`，在新包里按原来的划分拆成 `gate.go`、`events.go`、`followup.go`、`pr.go`；
+6. 改名：`links.Service`、`links.New`。
+
+协调者那一侧（`onPRChanges`、线程笔记）、view 的 envelope、工具注册留在核心包。
+
+验证：
+- 每一步都用 tingly-go `--verify` 并跑 `go vet ./...`；
+- openapi.json 重新生成，没有变化；
+- `go test -race`（project、links、server、harness、门面）通过；
+- `script/ci/run changed` 全部通过，含 harness-projects-live；compile-gui 因环境缺依赖被跳过。
