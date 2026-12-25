@@ -137,6 +137,7 @@ export default {
     }
   },
   "designWorkspace": {
+    "search": "Поиск дизайнов",
     "importArchive": "Импорт ZIP или PowerPoint",
     "archive": "Скачать ZIP",
     "archiveFull": "Скачать полный ZIP",

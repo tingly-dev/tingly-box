@@ -11,7 +11,7 @@ import { Alert, Button, CircularProgress, Menu, Stack, Typography } from '@mui/m
 import { Add, Delete, FileUpload } from '@/components/icons';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
 import PageHeader from '@tingly/ui/components/PageHeader';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { getProjectKindInfo } from '@tingly-dev/tingly-design/kinds';
 import { useTheme } from '@mui/material/styles';
 import { useTranslation } from 'react-i18next';
@@ -53,6 +53,15 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
     const [error, setError] = useState('');
     const [asking, setAsking] = useState<{ project: Project; answer: (yes: boolean) => void }>();
     // Tab, search and sort live in the address (?tab=&q=&sort=), like Tingly Design's own launcher.
+    const location = useLocation();
+    const searchInput = useRef<HTMLInputElement>(null);
+    const focusSearch = location.state?.focusSearch === true;
+    useEffect(() => {
+        if (focusSearch) {
+            searchInput.current?.focus();
+            searchInput.current?.select();
+        }
+    }, [focusSearch, location.key]);
     const [params, setParams] = useSearchParams();
     const tab = (kinds as readonly string[]).includes(params.get('tab') ?? '') ? params.get('tab') as Kind : 'all';
     const query = params.get('q') ?? '';
@@ -206,7 +215,7 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
                         void settle(name);
                     }} />
             </Suspense>}
-            {view !== 'new' && projects.length > 0 && <ProjectToolbar {...look} tab={tab} onTab={next => setView('tab', next, 'all')} counts={counts}
+            {view !== 'new' && (projects.length > 0 || focusSearch || query) && <ProjectToolbar {...look} searchRef={searchInput} tab={tab} onTab={next => setView('tab', next, 'all')} counts={counts}
                 query={query} onQuery={next => setView('q', next, '')} sort={sort} onSort={next => setView('sort', next, 'modified')}
                 view={view_} onView={next => setView('view', next, 'list')} shortcut={!creation && !asking} disabled={busy} />}
             {view !== 'new' && projects.length > 0 && shown.length === 0 && <Typography color="text.secondary">{label('noMatch')}</Typography>}

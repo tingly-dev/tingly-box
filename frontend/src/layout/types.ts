@@ -25,6 +25,8 @@ export interface NavItemBase {
     /** Where the header's title links to (Design's overview). */
     sectionTo?: string;
     sectionToLabel?: string;
+    /** Show a shortcut to the overview's search input. */
+    sectionSearchLabel?: string;
     sectionExtra?: { path: string; label: string; icon: ReactNode };
     /**
      * Optional short status count rendered right-aligned on the label's own

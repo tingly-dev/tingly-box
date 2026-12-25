@@ -329,6 +329,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                     ...(enableDesign ? ([
                         { type: 'divider' },
                         { path: '/design/new/blank', label: t('designWorkspace.new'), sectionActionFor: t('designWorkspace.recent'), sectionTo: '/design', sectionToLabel: t('designWorkspace.projects'),
+                            sectionSearchLabel: t('designWorkspace.search'),
                             match: path => path === '/design' || path === '/design/trash/list' || path.startsWith('/design/new/'), sectionExtra: { path: '/design/trash/list', label: t('designWorkspace.trash'), icon: <IconTrash sx={{ fontSize: 18 }} /> }, icon: <IconPlus sx={{ fontSize: 18 }} /> },
                         ...(designsExpanded ? designProjects : designProjects.filter((p, i) => i < DESIGN_FOLDED_COUNT || pathname === `/design/${p.name}`)).map((p): NavItem => ({
                             path: `/design/${p.name}`, label: p.title || p.name,
