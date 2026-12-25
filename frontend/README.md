@@ -20,7 +20,12 @@ listed in the target's `package.json` exports. For example, the host loads
 `@tingly/projects/pages/ProjectPage` as a separate route chunk. Keep the
 corresponding page entry in `packages/projects/src/pages/`.
 
-## Project detail UI
+## Projects UI
+
+Under `packages/projects/src/components/`, `home/` holds the landing page's
+learning panel and recent threads. Use `panes/` for shared layout mechanics
+such as split views, floating windows and resizing. Project placement controls
+and drag state live in `project/`.
 
 Within `packages/projects/src/components/project/`, keep project-wide views
 such as `OverviewPane` and `NeedsYouView` at the top level. Put tests beside
@@ -29,7 +34,7 @@ the code they cover.
 | Directory | Contents |
 | --- | --- |
 | `conversation/` | Conversation pane, composer controls, message history, decisions and transcript mapping |
-| `threads/` | Thread panel, info rail, status, activity, requests and operations |
+| `threads/` | Thread panel, lists, boards, selection, status, activity and operations |
 | `library/` | Library tree, previews, published files and folder deletion |
 | `links/` | Project and thread links, conflict badges, PR review and merge dialogs |
 | `diff/` | Diff viewer and rendering helpers |

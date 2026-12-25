@@ -1,13 +1,13 @@
 import type { ReactNode, Ref } from 'react';
 import { Box, Checkbox } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import type { Thread } from '../../client';
-import { byRecentUpdate, NumberedTitle, STATUS_ORDER, ThreadBadges } from '../project/threads/threadStatus';
-import { ThreadRequestSubtitle, ThreadRequestsStrip } from '../project/threads/ThreadRequests';
-import { ListRow } from '../ListRow';
+import type { Thread } from '../../../client';
+import { byRecentUpdate, NumberedTitle, STATUS_ORDER, ThreadBadges } from './threadStatus';
+import { ThreadRequestSubtitle, ThreadRequestsStrip } from './ThreadRequests';
+import { ListRow } from '../../ListRow';
 import { PinStar, pinRevealSx, threadRunning } from './PinStar';
 import { StatusHeading } from './StatusGroups';
-import { timeAgo } from '../../utils/format';
+import { timeAgo } from '../../../utils/format';
 
 interface Props {
     threads: Thread[];

@@ -46,7 +46,7 @@
 | D5 | 文件夹会话列表（侧栏） | 先“需要你”，再 “working”，resolved 最后，然后 `updated_at` 倒序 | `frontend/packages/projects/src/components/NavTree.tsx:29-31` | 是（组内与组间都可能动） |
 | D6 | “需要你”聚合列表 | waiting 优先，然后 `updated_at` 倒序 | `frontend/packages/projects/src/hooks/useNeedsYou.ts:24-25` | 是 |
 | D7 | IM `/session` 列表 | 先 waiting/failed，再 working，最后 `Seq` 升序 | `projects/internal/project/address.go:158-215`（排序在 186-193） | 组内稳定（按 `Seq`），组间按状态变 |
-| D8 | Overview 列表 / 看板的渲染 | 直接按传入数组顺序分组渲染，不再排序；组内顺序 = 后端 `updated_at DESC` | `frontend/packages/projects/src/components/workspace/ThreadsView.tsx:129-138`、`StatusColumns.tsx:55`、`OverviewPane.tsx:67` | 继承 D1 |
+| D8 | Overview 列表 / 看板的渲染 | 直接按传入数组顺序分组渲染，不再排序；组内顺序 = 后端 `updated_at DESC` | `frontend/packages/projects/src/components/project/threads/ThreadsView.tsx:129-138`、`StatusColumns.tsx:55`、`OverviewPane.tsx:67` | 继承 D1 |
 | D9 | 实时事件 vs 重新加载 | 实时 `thread` 事件用 `upsert` **原地替换**或尾部追加，不重排；`load()` 用后端顺序整体替换 | `frontend/packages/projects/src/pages/ProjectPage.tsx:47-60,137,187` | **隐性问题**：一次会话内列表“粘住”不动，但刷新 / 重进项目时按新 `updated_at` 重排——用户会看到“刚才顺序变了” |
 | D10 | 前端置顶（pin） | 每浏览器 `localStorage`、**仅看板视图**、新 pin 在前，形成一个 `pinned` 伪分组 | `frontend/packages/projects/src/hooks/usePinnedThreads.ts` | 只影响本机看板；列表视图没有，跨端不一致 |
 | D11 | 搜索 / 筛选 | 后端先过滤再按原顺序返回；前端不过滤 | `projects/internal/db/projects.go:14-29`；`frontend/packages/projects/src/pages/ProjectsPage.tsx:40-54` | 过滤本身不重排；但底层是 D1/D3，过滤结果仍会跳 |

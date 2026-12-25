@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { ToggleButton, ToggleButtonGroup, Tooltip } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { readLocal, writeLocal } from '../../utils/storage';
-import { Kanban, ViewList } from '../icons';
+import { readLocal, writeLocal } from '../../../utils/storage';
+import { Kanban, ViewList } from '../../icons';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 

@@ -103,7 +103,7 @@ Desk 原来把文件夹叫“项目目录”（`desk.projectDirectory`），Proj
 作功能名、容易被读成动词时加「」（如「开启「项目」」）。
 
 只改文案：标识符、i18n key（`layout.workspace*`、`workspaceHome.*`、`workspace.title`）、路由 `/workspace`、
-组件和文件名（`WorkspaceHomePage`、`components/workspace/`）、localStorage key 都不变，所以用户的
+页面名（`WorkspaceHomePage`）、localStorage key 都不变，所以用户的
 设置、书签、已关的提示都不受影响。开关本来就叫 `projects`，API 本来就在 `/api/v1/projects`。
 
 仍叫 workspace 的是别的东西，不在此列：线程的目录模式（`workspace_mode`：shared / worktree）、

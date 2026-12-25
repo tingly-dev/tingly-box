@@ -8,7 +8,7 @@ import { Refresh, Spinner } from '../../icons';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { mobile } from '@tingly/ui/theme/mobile';
 import { DisclosureRow } from '../../common/Disclosure';
-import { useFoldTimeout } from '../../workspace/StatusGroups';
+import { useFoldTimeout } from '../threads/StatusGroups';
 import { collectLinks, type ProjectLink } from './LinksCard';
 import { spin, stop, subRowSx, subRowsSx } from './linkView';
 import { LinkItem } from './LinkItem';

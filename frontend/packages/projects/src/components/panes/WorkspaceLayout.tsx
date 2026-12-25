@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Badge, Box, Drawer, IconButton, Tooltip, useMediaQuery, useTheme } from '@mui/material';
 import { OverviewPane as PaneIcon } from '../icons';
-import { PANE_DEFAULT, PaneResizer, clampPane } from '../project/PaneResizer';
+import { PANE_DEFAULT, PaneResizer, clampPane } from './PaneResizer';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { usePaneCompact } from './paneScope';
 

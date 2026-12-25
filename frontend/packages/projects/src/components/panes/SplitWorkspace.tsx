@@ -14,10 +14,10 @@ import { useProjectsHost } from '../../host/ProjectsHost';
 import { useProjectList } from '../../hooks/useProjectList';
 import { readLocal, removeLocal, writeLocal } from '../../utils/storage';
 import { SLOTS, closeSlot, dropGrid, edgesFor, gridLocation, hasLegacySplit, paneCount, parseGrid, opensExact, restoreGrid, serializeGrid, setSplitShown, slotPrefix, type Edge, type Grid, type Slot } from '../../utils/splitView';
-import { SPLIT_COL_MIN, SplitColumnResizer, SplitResizer, clampSplit } from '../project/PaneResizer';
+import { SPLIT_COL_MIN, SplitColumnResizer, SplitResizer, clampSplit } from './PaneResizer';
 import { SplitRows } from '../icons';
 import { PaneScopeProvider, type PaneScope } from './paneScope';
-import { endProjectDrag, useProjectDrag, type DraggedProject } from './projectDrag';
+import { endProjectDrag, useProjectDrag, type DraggedProject } from '../project/projectDrag';
 
 /** Below this width a pane lays out as on a narrow screen (its Overview a drawer), so its conversation keeps room. */
 export const PANE_COMPACT_BELOW = 1000;
