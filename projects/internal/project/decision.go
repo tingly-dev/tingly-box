@@ -292,7 +292,7 @@ func (c *Coordinator) resolveSource(p *db.Project, d *Decision) error {
 	}
 	d.LinkKind = linkKind(th.Links, d.Number)
 	for _, l := range th.Links {
-		if l.Kind == db.LinkPR && l.Number == d.Number && conflicting(&l) {
+		if l.Kind == db.LinkPR && l.Number == d.Number && Conflicting(&l) {
 			d.Conflicts = true
 		}
 	}
@@ -446,7 +446,7 @@ func (c *Coordinator) DismissDecisions(mainThreadID string, ids []string, reason
 // cards asked while it had them. A card about the PR names its thread or no
 // thread at all; one about another thread's PR of the same number (another
 // repository) is left alone.
-func (c *Coordinator) closeCardsForPR(t *db.Thread, ch prChange) {
+func (c *Coordinator) closeCardsForPR(t *db.Thread, ch PRChange) {
 	var note string
 	switch ch.Kind {
 	case EventPRMerged:

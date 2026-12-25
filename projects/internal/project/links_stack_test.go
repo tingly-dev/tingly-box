@@ -72,7 +72,7 @@ func TestStackedPRsEachGetARecordAndABaseCanBeRetargeted(t *testing.T) {
 	assert.Equal(t, db.LinkOpened, bottom.Role)
 
 	// With the merged one out of the way a bare update means the open one.
-	_, err = f.links.record(f.thread(t), github.Repo{Owner: "acme", Name: "widgets"}, db.LinkPR, db.LinkOpened, f.gh.items[11])
+	_, err = f.links.Record(f.thread(t), github.Repo{Owner: "acme", Name: "widgets"}, db.LinkPR, db.LinkOpened, f.gh.items[11])
 	require.NoError(t, err)
 	out, isErr = f.call(t, cs, "update", map[string]any{"title": "Top, rebased"})
 	require.False(t, isErr, out)

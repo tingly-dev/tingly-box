@@ -22,7 +22,7 @@ import (
 func (f *linksFixture) openedPR(t *testing.T) *db.ThreadLink {
 	t.Helper()
 	it := f.gh.add(db.LinkPR, "Add a", func(it *github.Item) { it.CI, it.MergeState = "pending", "unknown" })
-	l, err := f.links.record(f.thread(t), github.Repo{Owner: "acme", Name: "widgets"}, db.LinkPR, db.LinkOpened, it)
+	l, err := f.links.Record(f.thread(t), github.Repo{Owner: "acme", Name: "widgets"}, db.LinkPR, db.LinkOpened, it)
 	require.NoError(t, err)
 	f.events = nil
 	return l
@@ -53,7 +53,7 @@ func TestSweepReadsOpenItemsOnSchedule(t *testing.T) {
 	f.links.Sweep(ctx)
 	assert.Equal(t, 0, f.reads(), "just read: not due")
 
-	f.advance(linkInterval - linkSweepEvery/4 - time.Second)
+	f.advance(LinkInterval - LinkSweepEvery/4 - time.Second)
 	f.links.Sweep(ctx)
 	assert.Equal(t, 0, f.reads(), "not yet due")
 
@@ -69,7 +69,7 @@ func TestSweepReadsOpenItemsOnSchedule(t *testing.T) {
 
 	// An unchanged reading moves the clock and publishes nothing.
 	f.events = nil
-	f.advance(linkInterval)
+	f.advance(LinkInterval)
 	f.links.Sweep(ctx)
 	assert.Equal(t, 2, f.reads())
 	assert.Empty(t, f.events)
@@ -80,7 +80,7 @@ func TestSweepNeverReadsAFinishedItemAgain(t *testing.T) {
 	f := newLinksFixture(t)
 	l := f.openedPR(t)
 	f.gh.set(l.Number, func(it *github.Item) { it.State = "merged" })
-	f.advance(linkInterval)
+	f.advance(LinkInterval)
 	f.links.Sweep(context.Background())
 	require.Equal(t, 1, f.reads())
 	assert.Equal(t, db.LinkStateMerged, f.link(t, l.Number).State)
@@ -100,7 +100,7 @@ func TestSweepBacksOffAfterFailuresAndKeepsTheLastReading(t *testing.T) {
 	// The waits double: 5, 10, 20, 40, 60 (the cap), 60 minutes.
 	for i, want := range []time.Duration{5, 10, 20, 40, 60, 60} {
 		wait := want * time.Minute
-		f.advance(wait - linkSweepEvery/4 - 2*time.Second)
+		f.advance(wait - LinkSweepEvery/4 - 2*time.Second)
 		before := f.reads()
 		f.links.Sweep(ctx)
 		require.Equal(t, before, f.reads(), "step %d: not read before %s", i, wait)
@@ -119,14 +119,14 @@ func TestOneSuccessClearsTheBackoff(t *testing.T) {
 	l := f.openedPR(t)
 	ctx := context.Background()
 	f.gh.fail = errors.New("boom")
-	f.advance(linkInterval)
+	f.advance(LinkInterval)
 	f.links.Sweep(ctx)
 	require.Equal(t, 1, f.link(t, l.Number).Failures)
 	assert.Equal(t, []string{f.worker.ID}, f.events, "the first failure is shown")
 
 	f.gh.fail = nil
 	f.gh.set(l.Number, func(it *github.Item) { it.CI = "passing" })
-	f.advance(2 * linkInterval)
+	f.advance(2 * LinkInterval)
 	f.links.Sweep(ctx)
 	got := f.link(t, l.Number)
 	assert.Equal(t, 0, got.Failures)
@@ -136,14 +136,14 @@ func TestOneSuccessClearsTheBackoff(t *testing.T) {
 
 func TestSweepIsBoundedAndSkipsArchivedProjects(t *testing.T) {
 	f := newLinksFixture(t)
-	for i := 0; i < linkSweepMax+5; i++ {
+	for i := 0; i < LinkSweepMax+5; i++ {
 		f.openedPR(t)
 	}
-	f.advance(linkInterval)
+	f.advance(LinkInterval)
 	f.links.Sweep(context.Background())
-	assert.Equal(t, linkSweepMax, f.reads(), "one sweep reads at most the cap")
+	assert.Equal(t, LinkSweepMax, f.reads(), "one sweep reads at most the cap")
 	f.links.Sweep(context.Background())
-	assert.Equal(t, linkSweepMax+5, f.reads(), "the rest follow on the next sweep, the ones just read are not due")
+	assert.Equal(t, LinkSweepMax+5, f.reads(), "the rest follow on the next sweep, the ones just read are not due")
 
 	p, err := f.store.GetProject(f.p.ID)
 	require.NoError(t, err)
@@ -152,7 +152,7 @@ func TestSweepIsBoundedAndSkipsArchivedProjects(t *testing.T) {
 	require.NoError(t, f.store.SaveProject(p))
 	f.advance(24 * time.Hour)
 	f.links.Sweep(context.Background())
-	assert.Equal(t, linkSweepMax+5, f.reads(), "an archived project is left alone")
+	assert.Equal(t, LinkSweepMax+5, f.reads(), "an archived project is left alone")
 }
 
 func TestThreadsCarryTheirLinks(t *testing.T) {
@@ -177,7 +177,7 @@ func TestGetThreadShowsLinksToTheCoordinator(t *testing.T) {
 	f := newLinksFixture(t)
 	l := f.openedPR(t)
 	f.gh.set(l.Number, func(it *github.Item) { it.CI, it.MergeState = "failing", "conflicts" })
-	f.advance(linkInterval)
+	f.advance(LinkInterval)
 	f.links.Sweep(context.Background())
 
 	f.svc.Coordinator.threads = &Threads{store: f.store, backgroundList: func(string) []engine.TaskBrief { return nil }}

@@ -69,7 +69,7 @@ func TestACardClosesWhenItsPRIsMergedOrClosed(t *testing.T) {
 			if kind == EventPRClosed {
 				state = db.LinkStateClosed
 			}
-			c.onPRChanges([]prChange{{ThreadID: a.ID, Kind: kind, Quiet: true,
+			c.onPRChanges([]PRChange{{ThreadID: a.ID, Kind: kind, Quiet: true,
 				Link: db.ThreadLink{Kind: db.LinkPR, Repo: "acme/widgets", Number: 21, State: state, Role: db.LinkOpened}}})
 
 			d := decisionNow(t, c, mine.ID)
@@ -97,7 +97,7 @@ func TestAConflictCardClosesWhenTheConflictIsGone(t *testing.T) {
 	assert.False(t, decisionNow(t, c, plain.ID).Conflicts)
 
 	gone := func(th *db.Thread, n int) {
-		c.onPRChanges([]prChange{{ThreadID: th.ID, Kind: EventPRConflictsGone, Quiet: true,
+		c.onPRChanges([]PRChange{{ThreadID: th.ID, Kind: EventPRConflictsGone, Quiet: true,
 			Link: db.ThreadLink{Kind: db.LinkPR, Repo: "acme/widgets", Number: n, State: db.LinkStateOpen, MergeState: "clean", Role: db.LinkOpened}}})
 	}
 	gone(b, 32)

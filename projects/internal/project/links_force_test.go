@@ -243,7 +243,7 @@ func TestAThreadMayPushABranchItsOwnRecordsHold(t *testing.T) {
 func TestNobodyToAskIsAnErrorNotAPush(t *testing.T) {
 	f := newLinksFixture(t)
 	f.stackBranch(t, "feat/side", "main")
-	f.links.approve = nil
+	f.links.Approve = nil
 	cs, _ := f.client(t, f.worker.ID)
 	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "x", "head": "feat/side", "force": true})
 	require.True(t, isErr, out)

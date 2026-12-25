@@ -181,7 +181,7 @@ func yesNo(b bool) string {
 // archived only records (the user has wrapped it up), and so does a folder's
 // thread (a folder has no coordinator); a project that is paused or archived
 // has no coordinator to wake, which onReport handles.
-func (c *Coordinator) onPRChanges(changes []prChange) {
+func (c *Coordinator) onPRChanges(changes []PRChange) {
 	type told struct {
 		t  *db.Thread
 		ev prEvent
@@ -204,10 +204,10 @@ func (c *Coordinator) onPRChanges(changes []prChange) {
 		ev := prEvent{
 			ThreadID: t.ID, Seq: t.Seq, Title: t.Title, Kind: ch.Kind,
 			Item:  fmt.Sprintf("%s#%d", ch.Link.Repo, ch.Link.Number),
-			Said:  ch.sentence(true),
-			Line:  ch.sentence(false),
+			Said:  ch.Sentence(true),
+			Line:  ch.Sentence(false),
 			Facts: f.state(ch.Kind),
-			Note:  ch.sentence(false) + " " + f.since(ch.Kind),
+			Note:  ch.Sentence(false) + " " + f.since(ch.Kind),
 
 			NeedsUser: ch.Kind == EventPRConflicts,
 		}

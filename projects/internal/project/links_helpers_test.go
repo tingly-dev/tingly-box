@@ -297,8 +297,8 @@ func newLinksFixture(t *testing.T) *linksFixture {
 	now := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
 	lf.clock = &now
 	lf.links = newLinks(f.store, gh, func(id string) { lf.events = append(lf.events, id) })
-	lf.links.now = func() time.Time { return *lf.clock }
-	lf.links.approve = func(_ context.Context, _ string, a Approval) (bool, string, error) {
+	lf.links.Now = func() time.Time { return *lf.clock }
+	lf.links.Approve = func(_ context.Context, _ string, a Approval) (bool, string, error) {
 		lf.approvals = append(lf.approvals, a)
 		if lf.answer == nil {
 			return false, "", nil

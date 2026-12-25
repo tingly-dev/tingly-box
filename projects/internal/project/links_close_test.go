@@ -88,7 +88,7 @@ func TestCloseOfWhatTheThreadDidNotOpenNamesWhoDidAndIsRecorded(t *testing.T) {
 
 	// Opened by another thread: the card says which.
 	other := f.gh.add(db.LinkPR, "Superseded", nil)
-	_, err = f.links.record(f.folder, github.Repo{Owner: "acme", Name: "widgets"}, db.LinkPR, db.LinkOpened, other)
+	_, err = f.links.Record(f.folder, github.Repo{Owner: "acme", Name: "widgets"}, db.LinkPR, db.LinkOpened, other)
 	require.NoError(t, err)
 	out, isErr = f.call(t, cs, "close", map[string]any{"number": other.Number})
 	require.False(t, isErr, out)

@@ -50,7 +50,7 @@ func (s *Service) ResolveConflicts(ctx context.Context, threadID, repo string, n
 	if err != nil {
 		return nil, err
 	}
-	if k.Kind != db.LinkPR || k.Role != db.LinkOpened || !conflicting(k) {
+	if k.Kind != db.LinkPR || k.Role != db.LinkOpened || !Conflicting(k) {
 		return nil, ErrNoConflict
 	}
 	t, err := s.Store.GetThread(threadID)

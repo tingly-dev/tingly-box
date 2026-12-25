@@ -54,7 +54,7 @@ func TestASweepFirstLeavesTheCommentNothingToSay(t *testing.T) {
 	approveAll(f)
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	f.gh.set(l.Number, func(it *github.Item) { it.State = "merged" })
-	f.sweepAfter(linkInterval)
+	f.sweepAfter(LinkInterval)
 	_, err := f.links.Comment(context.Background(), f.thread(t), l.Number, "done")
 	require.NoError(t, err)
 	assert.Len(t, githubNotes(t, f, f.worker.ID), 1)
@@ -119,7 +119,7 @@ func TestAFolderThreadOnlyRecords(t *testing.T) {
 	require.NoError(t, err)
 	f.gh.set(it.Number, func(it *github.Item) { it.State = "merged" })
 
-	f.sweepAfter(linkInterval)
+	f.sweepAfter(LinkInterval)
 
 	notes := githubNotes(t, f, f.folder.ID)
 	require.Len(t, notes, 1)
@@ -139,7 +139,7 @@ func TestTheNoteLeadsToTheCoordinatorsInput(t *testing.T) {
 	b := f.stackedPR(t, "B", "tp/b", "main")
 	f.gh.set(a.Number, func(it *github.Item) { it.State = "merged" })
 	f.gh.set(b.Number, func(it *github.Item) { it.State = "closed" })
-	f.sweepAfter(linkInterval)
+	f.sweepAfter(LinkInterval)
 
 	in := githubInputs(t, f)
 	require.Len(t, in, 1)
@@ -173,7 +173,7 @@ func TestANoteNobodyWasToldOfSaysSo(t *testing.T) {
 			l := f.stackedPR(t, "Fix", "tp/work", "main")
 			set(t, f)
 			f.gh.set(l.Number, func(it *github.Item) { it.State = "merged" })
-			f.sweepAfter(linkInterval)
+			f.sweepAfter(LinkInterval)
 			notes := githubNotes(t, f, f.worker.ID)
 			require.Len(t, notes, 1)
 			assert.NotContains(t, notes[0].Payload, "coordinator_event")

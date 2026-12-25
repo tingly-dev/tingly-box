@@ -259,7 +259,7 @@ func TestUpdatePROnlyEditsPRsTheThreadOpened(t *testing.T) {
 	// Two PRs and no number asks which.
 	f.gh.existing = nil
 	f.gh.add(db.LinkPR, "Second", nil)
-	_, err := f.links.record(f.thread(t), github.Repo{Owner: "acme", Name: "widgets"}, db.LinkPR, db.LinkOpened, f.gh.items[f.gh.next])
+	_, err := f.links.Record(f.thread(t), github.Repo{Owner: "acme", Name: "widgets"}, db.LinkPR, db.LinkOpened, f.gh.items[f.gh.next])
 	require.NoError(t, err)
 	out, isErr = f.call(t, cs, "update", map[string]any{"title": "x"})
 	assert.True(t, isErr)
@@ -305,7 +305,7 @@ func TestViewReadsAndThrottles(t *testing.T) {
 	f.advance(10 * time.Second)
 	_, _ = f.call(t, cs, "view", map[string]any{})
 	assert.Equal(t, 1, reads())
-	f.advance(linkMinGap)
+	f.advance(LinkMinGap)
 	_, _ = f.call(t, cs, "view", map[string]any{"number": 11})
 	assert.Equal(t, 2, reads())
 
@@ -410,7 +410,7 @@ func TestGitHubToolsBelongToThreadsNotTheCoordinator(t *testing.T) {
 	}{{f.worker.ID, true}, {f.folder.ID, true}, {f.p.MainThreadID, false}} {
 		cs, _ := f.client(t, c.id)
 		names := toolNames(listTools(t, cs))
-		for _, tool := range []string{toolCreateIssue, toolCreatePR, toolUpdate, toolComment, toolClose, toolView, toolMerge} {
+		for _, tool := range []string{ToolCreateIssue, ToolCreatePR, ToolUpdate, ToolComment, ToolClose, ToolView, ToolMerge} {
 			assert.Equal(t, c.want, slices.Contains(names, tool), "%s for %s", tool, c.id)
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -23,21 +24,22 @@ import (
 type Links struct {
 	store *db.Store
 	gh    github.Client
-	// toolRule is the permission rule an approval names a tool by (the host
+	// ToolRule is the permission rule an approval names a tool by (the host
 	// MCP server's name for it); the runtime sets it, see newLinks.
-	toolRule func(tool string) string
+	ToolRule func(tool string) string
 	// changed is told which thread's links changed; it publishes the thread.
 	changed func(threadID string)
-	// approve asks the user about a call that is outside what a thread may do
-	// on its own (see approval.go); nil means there is nobody to ask.
-	approve Approver
-	// events is told which of a thread's PRs were merged or closed, once each
-	// (see links_events.go); nil in a host without a coordinator.
-	events func([]prChange)
+	// Approve asks the user about a call that is outside what a thread may do
+	// on its own (the runtime's thread approval); nil means there is nobody to ask.
+	Approve Approver
+	// Events is told which of a thread's PRs were merged or closed, once each
+	// (the coordinator hears them); nil in a host without a coordinator.
+	Events func([]PRChange)
 	// transitions serialises reading a record's state and writing the new one,
 	// so a sweep and a manual refresh cannot both see the same change.
 	transitions sync.Mutex
-	now         func() time.Time
+	// Now is the clock; tests set a fake one.
+	Now func() time.Time
 	// sweeping keeps two sweeps from overlapping.
 	sweeping sync.Mutex
 	// views are the last answers of View, for linkMinGap.
@@ -64,28 +66,28 @@ type Links struct {
 // linkInterval, a failing one after linkInterval doubled per failure up to
 // linkBackoffMax, and a tool-triggered read is skipped under linkMinGap.
 const (
-	linkInterval   = 5 * time.Minute
+	LinkInterval   = 5 * time.Minute
 	linkBackoffMax = time.Hour
-	linkMinGap     = 30 * time.Second
-	// linkManualGap is how soon after a read a person's refresh asks GitHub
+	LinkMinGap     = 30 * time.Second
+	// LinkManualGap is how soon after a read a person's refresh asks GitHub
 	// again; linkProjectGap is the same for refreshing a whole project.
-	linkManualGap  = 30 * time.Second
-	linkProjectGap = time.Minute
-	// rateFloor is the request budget (of GitHub's 5000 an hour) under which
+	LinkManualGap  = 30 * time.Second
+	LinkProjectGap = time.Minute
+	// RateFloor is the request budget (of GitHub's 5000 an hour) under which
 	// no read is made until the window resets, the sweep's or a person's:
 	// what is left is for the tools that write. rateLimitedFor is how long
 	// an error that names the rate limit pauses reads when GitHub gave no reset.
-	rateFloor      = 300
-	rateLimitedFor = 10 * time.Minute
-	linkSweepMax   = 20
-	linkSweepEvery = time.Minute
+	RateFloor      = 300
+	RateLimitedFor = 10 * time.Minute
+	LinkSweepMax   = 20
+	LinkSweepEvery = time.Minute
 
 	titleMax = 250
 	bodyMax  = 60000
 )
 
-// noteRate keeps the request budget of GitHub's latest answer.
-func (l *Links) noteRate(r github.Rate) {
+// NoteRate keeps the request budget of GitHub's latest answer.
+func (l *Links) NoteRate(r github.Rate) {
 	if r.ResetAt.IsZero() {
 		return
 	}
@@ -94,11 +96,11 @@ func (l *Links) noteRate(r github.Rate) {
 	l.rateMu.Unlock()
 }
 
-// pausedUntil is when reads may resume, or zero when GitHub's budget is fine.
-func (l *Links) pausedUntil() time.Time {
+// PausedUntil is when reads may resume, or zero when GitHub's budget is fine.
+func (l *Links) PausedUntil() time.Time {
 	l.rateMu.Lock()
 	defer l.rateMu.Unlock()
-	if l.rate.ResetAt.IsZero() || l.rate.Remaining >= rateFloor || !l.now().Before(l.rate.ResetAt) {
+	if l.rate.ResetAt.IsZero() || l.rate.Remaining >= RateFloor || !l.Now().Before(l.rate.ResetAt) {
 		return time.Time{}
 	}
 	return l.rate.ResetAt
@@ -109,7 +111,7 @@ func NewLinks(store *db.Store, gh github.Client, changed func(threadID string)) 
 	if gh == nil {
 		gh = github.CLI{}
 	}
-	return &Links{store: store, gh: gh, changed: changed, now: time.Now, views: map[string]viewed{}, reading: map[string]bool{}, projectAsked: map[string]time.Time{}, files: map[string]prFilesEntry{}, followDue: map[string]time.Time{}}
+	return &Links{store: store, gh: gh, changed: changed, Now: time.Now, views: map[string]viewed{}, reading: map[string]bool{}, projectAsked: map[string]time.Time{}, files: map[string]prFilesEntry{}, followDue: map[string]time.Time{}}
 }
 
 // linkContext is where a thread's call lands: decided from the thread, never
@@ -173,14 +175,14 @@ func checkText(what, s string, max int) error {
 	return checkLength(what, s, max)
 }
 
-// record writes what GitHub said about an item as the thread's link to it and
+// Record writes what GitHub said about an item as the thread's link to it and
 // tells open pages.
-func (l *Links) record(t *db.Thread, repo github.Repo, kind, role string, it github.Item) (*db.ThreadLink, error) {
+func (l *Links) Record(t *db.Thread, repo github.Repo, kind, role string, it github.Item) (*db.ThreadLink, error) {
 	if cur, err := l.store.FindThreadLink(t.ID, repo.Slug(), it.Number); err == nil {
 		keepMergeState(cur, &it)
 	}
 	link := db.ThreadLink{Kind: kind, Repo: repo.Slug(), Number: it.Number, Role: role}
-	fillLink(&link, it, l.now())
+	fillLink(&link, it, l.Now())
 	stored, err := l.store.UpsertThreadLink(t.ID, link)
 	if err != nil {
 		return nil, err
@@ -242,7 +244,7 @@ func (l *Links) CreateIssue(ctx context.Context, t *db.Thread, title, body strin
 		return "", err
 	}
 	if err := l.gate(ctx, t, gateCall{groups: []string{GitHubPublish}}, Approval{
-		Tool:    l.toolRule(toolCreateIssue),
+		Tool:    l.ToolRule(ToolCreateIssue),
 		Summary: fmt.Sprintf("Open an issue in %s: %q", lc.repo.Slug(), utils.Clip(strings.TrimSpace(title), 80)),
 		Input:   map[string]any{"title": strings.TrimSpace(title), "body": utils.Clip(body, 500)},
 	}); err != nil {
@@ -252,7 +254,7 @@ func (l *Links) CreateIssue(ctx context.Context, t *db.Thread, title, body strin
 	if err != nil {
 		return "", err
 	}
-	_, rerr := l.record(t, lc.repo, db.LinkIssue, db.LinkOpened, it)
+	_, rerr := l.Record(t, lc.repo, db.LinkIssue, db.LinkOpened, it)
 	return fmt.Sprintf("opened issue #%d %s%s", it.Number, it.URL, saved(rerr)), nil
 }
 
@@ -271,12 +273,12 @@ func (l *Links) Comment(ctx context.Context, t *db.Thread, number int, body stri
 	// The issues API serves PRs too: look first, so the record has the right
 	// kind. The comment goes only once this has been read in full, so a record
 	// is never written from a partial reading.
-	kind, it, err := l.read(ctx, lc.repo, number)
+	kind, it, err := l.Read(ctx, lc.repo, number)
 	if err != nil {
 		return "", err
 	}
 	if err := l.gate(ctx, t, gateCall{groups: []string{GitHubPublish}}, Approval{
-		Tool:    l.toolRule(toolComment),
+		Tool:    l.ToolRule(ToolComment),
 		Summary: fmt.Sprintf("Comment on %s #%d %q", kind, number, utils.Clip(it.Title, 80)),
 		Input:   map[string]any{"number": number, "body": utils.Clip(body, 500)},
 	}); err != nil {
@@ -380,7 +382,7 @@ func (l *Links) Merge(ctx context.Context, t *db.Thread, in MergeInput) (MergeOu
 	}
 	if title == "" {
 		var filled string
-		title, filled, _ = fillPR(ctx, t)
+		title, filled, _ = FillPR(ctx, t)
 		if strings.TrimSpace(body) == "" {
 			body = filled
 		}
@@ -403,7 +405,7 @@ func (l *Links) Merge(ctx context.Context, t *db.Thread, in MergeInput) (MergeOu
 		return out, nil
 	}
 	if below := l.mergedBelow(ctx, t, r.repo, r.item); below != nil {
-		into := orBranch(below.Base)
+		into := OrBranch(below.Base)
 		return out, fmt.Errorf("PR #%d (%s → %s) was not merged: its base %s is the branch of PR #%d, already merged into %s, so this merge would land in %s and never reach %s. Point it at %s first with update (number %d, base %s), then merge again. The branch was pushed; nothing was merged",
 			r.item.Number, r.item.Head, r.item.Base, r.item.Base, below.Number, into, r.item.Base, into, into, r.item.Number, into)
 	}
@@ -595,7 +597,7 @@ func (l *Links) createPR(ctx context.Context, t *db.Thread, title, body, head, b
 	if err != nil {
 		return prResult{}, fmt.Errorf("the branch %s was pushed but the PR was not created: %w", lc.head, err)
 	}
-	_, rerr := l.record(t, lc.repo, db.LinkPR, db.LinkOpened, it)
+	_, rerr := l.Record(t, lc.repo, db.LinkPR, db.LinkOpened, it)
 	return prResult{item: it, repo: lc.repo, head: lc.head, base: base, recordErr: rerr, closed: closed, rival: l.rivalOf(t, lc.repo, it)}, nil
 }
 
@@ -659,7 +661,7 @@ func (l *Links) openPR(ctx context.Context, t *db.Thread, lc *linkContext, exist
 		}
 	}
 	r.notEdited = amend && !mine
-	_, r.recordErr = l.record(t, lc.repo, db.LinkPR, db.LinkOpened, r.item)
+	_, r.recordErr = l.Record(t, lc.repo, db.LinkPR, db.LinkOpened, r.item)
 	return r, nil
 }
 
@@ -684,14 +686,14 @@ func (l *Links) settleClosed(ctx context.Context, t *db.Thread, repo github.Repo
 		if k.Repo != repo.Slug() || k.Kind != db.LinkPR || k.Head != branch || k.State != db.LinkStateOpen {
 			continue
 		}
-		_, it, err := l.read(ctx, repo, k.Number)
+		_, it, err := l.Read(ctx, repo, k.Number)
 		var rerr error
 		if err != nil || it.State == db.LinkStateOpen {
 			// An open reading against OpenPR's answer is GitHub catching up, not a
 			// reason to keep the record open: it is closed here and a refresh corrects it.
 			// That is a guess, not GitHub's word, so nobody is told of it.
 			it = github.Item{Number: k.Number, URL: k.URL, Title: k.Title, Head: k.Head, Base: k.Base, State: db.LinkStateClosed, IsPR: true}
-			_, rerr = l.record(t, repo, db.LinkPR, k.Role, it)
+			_, rerr = l.Record(t, repo, db.LinkPR, k.Role, it)
 		} else {
 			_, rerr = l.recordAndTell(ctx, t, repo, db.LinkPR, k.Role, it)
 		}
@@ -801,19 +803,19 @@ type pusher struct {
 }
 
 func (p *pusher) run(ctx context.Context) error {
-	verb, tool := "Push", toolCreatePR
+	verb, tool := "Push", ToolCreatePR
 	if p.force {
 		verb = "Force-push (--force-with-lease)"
 	}
 	if p.then != "" {
-		tool = toolMerge
+		tool = ToolMerge
 	}
 	slug := ""
 	if lc, err := p.l.resolve(ctx, p.t); err == nil {
 		slug = lc.repo.Slug()
 	}
 	if err := p.l.gate(ctx, p.t, p.gc, Approval{
-		Tool:    p.l.toolRule(tool),
+		Tool:    p.l.ToolRule(tool),
 		Summary: fmt.Sprintf("%s branch %s to GitHub and open or update its PR (base %s)%s", verb, p.branch, p.base, p.then),
 		Reason:  strings.Join(p.why, "; "),
 		Input:   map[string]any{"head": p.branch, "base": p.base, "force": p.force, "title": p.title},
@@ -964,7 +966,7 @@ func (l *Links) Close(ctx context.Context, t *db.Thread, number int) (string, er
 	}
 	// Read first: the record may be stale, a merged PR must not be recorded as
 	// closed, and the card shows the title and who opened it.
-	kind, cur, err := l.read(ctx, lc.repo, number)
+	kind, cur, err := l.Read(ctx, lc.repo, number)
 	if err != nil {
 		return "", err
 	}
@@ -978,7 +980,7 @@ func (l *Links) Close(ctx context.Context, t *db.Thread, number int) (string, er
 	}
 	opener := l.openerOf(t, role, slug, number, cur)
 	if err := l.gate(ctx, t, gateCall{groups: []string{GitHubClose}}, Approval{
-		Tool:    l.toolRule(toolClose),
+		Tool:    l.ToolRule(ToolClose),
 		Summary: fmt.Sprintf("Close %s #%d %q, opened by %s", kind, number, utils.Clip(cur.Title, 80), opener),
 		Reason:  fmt.Sprintf("closing %s #%d on GitHub is the user's call (opened by %s)", kind, number, opener),
 		Input:   map[string]any{"number": number, "title": cur.Title, "url": cur.URL, "opened_by": opener},
@@ -1008,7 +1010,7 @@ func (l *Links) Close(ctx context.Context, t *db.Thread, number int) (string, er
 func (l *Links) recordAndTell(ctx context.Context, t *db.Thread, repo github.Repo, kind, role string, it github.Item) (*db.ThreadLink, error) {
 	l.transitions.Lock()
 	prev, _ := l.store.FindThreadLink(t.ID, repo.Slug(), it.Number)
-	rec, err := l.record(t, repo, kind, role, it)
+	rec, err := l.Record(t, repo, kind, role, it)
 	l.transitions.Unlock()
 	if err != nil || prev == nil || isByUser(ctx) {
 		return rec, err
@@ -1050,7 +1052,7 @@ func (l *Links) openerOf(t *db.Thread, role, repo string, number int, it github.
 // gateOwnEdit is the gate of an edit of what the thread opened.
 func (l *Links) gateOwnEdit(ctx context.Context, t *db.Thread, link *db.ThreadLink, what []string, input map[string]any) error {
 	return l.gate(ctx, t, gateCall{groups: []string{GitHubPublish}}, Approval{
-		Tool:    l.toolRule(toolUpdate),
+		Tool:    l.ToolRule(ToolUpdate),
 		Summary: fmt.Sprintf("Edit the %s of %s #%d %q", strings.Join(what, ", "), link.Kind, link.Number, utils.Clip(link.Title, 80)),
 		Input:   input,
 	})
@@ -1077,21 +1079,21 @@ func (l *Links) editTarget(ctx context.Context, t *db.Thread, lc *linkContext, n
 	if err == nil && link.Role == db.LinkOpened {
 		return link, db.LinkOpened, l.gateOwnEdit(ctx, t, link, what, input)
 	}
-	kind, it, err := l.read(ctx, lc.repo, number)
+	kind, it, err := l.Read(ctx, lc.repo, number)
 	if err != nil {
 		return nil, "", err
 	}
 	if err := l.gate(ctx, t, gateCall{groups: []string{GitHubOthers}}, Approval{
-		Tool:    l.toolRule(toolUpdate),
+		Tool:    l.ToolRule(ToolUpdate),
 		Summary: fmt.Sprintf("Edit the %s of %s #%d %q, which this thread did not open", strings.Join(what, ", "), kind, number, utils.Clip(it.Title, 80)),
 		Reason:  fmt.Sprintf("%s #%d was not opened by this thread", kind, number),
 		Input:   input,
-		Key:     fmt.Sprintf("%s\x00%s\x00%d", toolUpdate, slug, number),
+		Key:     fmt.Sprintf("%s\x00%s\x00%d", ToolUpdate, slug, number),
 	}); err != nil {
 		return nil, "", err
 	}
 	fresh := &db.ThreadLink{Kind: kind, Repo: slug, Number: number, Role: db.LinkCommented}
-	fillLink(fresh, it, l.now())
+	fillLink(fresh, it, l.Now())
 	return fresh, db.LinkCommented, nil
 }
 
@@ -1192,12 +1194,12 @@ func (l *Links) View(ctx context.Context, t *db.Thread, number int) (string, err
 	} else if err != nil {
 		return "", err
 	}
-	kind, it, err := l.read(ctx, lc.repo, number)
+	kind, it, err := l.Read(ctx, lc.repo, number)
 	if err != nil {
 		return "", err
 	}
 	if link != nil {
-		ch, err := l.applyReading(t.ID, link, it)
+		ch, err := l.ApplyReading(t.ID, link, it)
 		if err != nil {
 			logrus.WithError(err).Warn("projects: cannot save a link's reading")
 		}
@@ -1208,7 +1210,7 @@ func (l *Links) View(ctx context.Context, t *db.Thread, number int) (string, err
 	if len(l.views) > 200 {
 		l.views = map[string]viewed{}
 	}
-	l.views[viewKey(t, number)] = viewed{at: l.now(), text: text}
+	l.views[viewKey(t, number)] = viewed{at: l.Now(), text: text}
 	l.viewMu.Unlock()
 	return text, nil
 }
@@ -1223,21 +1225,21 @@ func (l *Links) viewedRecently(t *db.Thread, number int) (string, bool) {
 	l.viewMu.Lock()
 	defer l.viewMu.Unlock()
 	c, ok := l.views[viewKey(t, number)]
-	return c.text, ok && l.now().Sub(c.at) < linkMinGap
+	return c.text, ok && l.Now().Sub(c.at) < LinkMinGap
 }
 
-// read is an issue or PR in full, and which it is: one request to GitHub
+// Read is an issue or PR in full, and which it is: one request to GitHub
 // whatever the kind. Every answer also says how much of the request budget is
 // left; a failure that names the rate limit counts as having none.
-func (l *Links) read(ctx context.Context, repo github.Repo, number int) (string, github.Item, error) {
+func (l *Links) Read(ctx context.Context, repo github.Repo, number int) (string, github.Item, error) {
 	it, err := l.gh.Read(ctx, repo, number)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "rate limit") {
-			l.noteRate(github.Rate{Remaining: 0, ResetAt: l.now().Add(rateLimitedFor)})
+			l.NoteRate(github.Rate{Remaining: 0, ResetAt: l.Now().Add(RateLimitedFor)})
 		}
 		return "", github.Item{}, err
 	}
-	l.noteRate(it.Rate)
+	l.NoteRate(it.Rate)
 	if it.IsPR {
 		return db.LinkPR, it, nil
 	}
@@ -1252,7 +1254,7 @@ func describeItem(kind string, it github.Item) string {
 		b.WriteString(" (draft)")
 	}
 	if kind == db.LinkPR && it.State == db.LinkStateOpen {
-		fmt.Fprintf(&b, "\nchecks: %s\nmergeable: %s", orUnread(it.CI), orUnread(it.MergeState))
+		fmt.Fprintf(&b, "\nchecks: %s\nmergeable: %s", OrUnread(it.CI), OrUnread(it.MergeState))
 	}
 	if body := strings.TrimSpace(it.Body); body != "" {
 		b.WriteString("\n\n" + utils.Clip(body, viewBodyMax))
@@ -1262,14 +1264,14 @@ func describeItem(kind string, it github.Item) string {
 
 // refresh reads one record from GitHub. A failure keeps the last good reading,
 // and counts toward its back-off.
-func (l *Links) refresh(ctx context.Context, threadID string, k *db.ThreadLink) (*prChange, error) {
-	repo, err := repoOfLink(k)
+func (l *Links) refresh(ctx context.Context, threadID string, k *db.ThreadLink) (*PRChange, error) {
+	repo, err := RepoOfLink(k)
 	if err != nil {
 		return nil, err
 	}
-	_, it, err := l.read(ctx, repo, k.Number)
+	_, it, err := l.Read(ctx, repo, k.Number)
 	if err != nil {
-		k.AttemptedAt = l.now()
+		k.AttemptedAt = l.Now()
 		k.Failures++
 		k.LastError = github.Redact(err.Error())
 		if serr := l.store.SaveThreadLinkReading(threadID, *k); serr != nil {
@@ -1281,14 +1283,14 @@ func (l *Links) refresh(ctx context.Context, threadID string, k *db.ThreadLink) 
 		}
 		return nil, err
 	}
-	return l.applyReading(threadID, k, it)
+	return l.ApplyReading(threadID, k, it)
 }
 
-// applyReading stores what GitHub just said about a linked item and tells open
+// ApplyReading stores what GitHub just said about a linked item and tells open
 // pages when it changed anything they show. It returns the change when a PR
 // the thread opened was merged or closed, or entered or left conflicts: the
 // caller delivers it.
-func (l *Links) applyReading(threadID string, k *db.ThreadLink, it github.Item) (*prChange, error) {
+func (l *Links) ApplyReading(threadID string, k *db.ThreadLink, it github.Item) (*PRChange, error) {
 	l.transitions.Lock()
 	defer l.transitions.Unlock()
 	// What the store says, not the caller's copy: it may have been read since.
@@ -1305,7 +1307,7 @@ func (l *Links) applyReading(threadID string, k *db.ThreadLink, it github.Item) 
 	}
 	keepMergeState(&before, &it)
 	changed := k.State != it.State || k.Draft != it.Draft || k.CI != it.CI || k.MergeState != it.MergeState || k.Title != it.Title || (it.Head != "" && (k.Head != it.Head || k.Base != it.Base)) || k.LastError != ""
-	fillLink(k, it, l.now())
+	fillLink(k, it, l.Now())
 	if err := l.store.SaveThreadLinkReading(threadID, *k); err != nil {
 		return nil, err
 	}
@@ -1319,7 +1321,7 @@ func (l *Links) applyReading(threadID string, k *db.ThreadLink, it github.Item) 
 
 // due is when an open record may be read again.
 func due(k *db.ThreadLink) time.Time {
-	wait := linkInterval
+	wait := LinkInterval
 	for i := 0; i < k.Failures && wait < linkBackoffMax; i++ {
 		wait *= 2
 	}
@@ -1328,7 +1330,7 @@ func due(k *db.ThreadLink) time.Time {
 	}
 	// Ticks come at whole intervals and the last try finished a moment after
 	// its tick: a little slack keeps every wait from slipping by one tick.
-	return k.AttemptedAt.Add(wait - linkSweepEvery/4)
+	return k.AttemptedAt.Add(wait - LinkSweepEvery/4)
 }
 
 // Sweep refreshes the open records that are due, a few at a time. Closed and
@@ -1338,7 +1340,7 @@ func (l *Links) Sweep(ctx context.Context) {
 		return
 	}
 	defer l.sweeping.Unlock()
-	if until := l.pausedUntil(); !until.IsZero() {
+	if until := l.PausedUntil(); !until.IsZero() {
 		logrus.Debug("projects: GitHub's request budget is low; link refresh waits until ", until)
 		return
 	}
@@ -1360,14 +1362,14 @@ func (l *Links) Sweep(ctx context.Context) {
 		}
 	}
 	// What the sweep saw merged or closed goes out together when it ends.
-	var changes []*prChange
+	var changes []*PRChange
 	defer func() { l.deliver(changes...) }()
 	// The ones read longest ago go first when the cap leaves some for later.
 	sort.SliceStable(open, func(i, j int) bool { return open[i].link.RefreshedAt.Before(open[j].link.RefreshedAt) })
-	now := l.now()
+	now := l.Now()
 	done := 0
 	for i := range open {
-		if ctx.Err() != nil || done >= linkSweepMax {
+		if ctx.Err() != nil || done >= LinkSweepMax {
 			return
 		}
 		if now.Before(due(&open[i].link)) {
@@ -1385,7 +1387,7 @@ func (l *Links) Sweep(ctx context.Context) {
 // Run sweeps every minute, and makes the followUp readings as they fall due,
 // until ctx ends.
 func (l *Links) Run(ctx context.Context) {
-	tick := time.NewTicker(linkSweepEvery)
+	tick := time.NewTicker(LinkSweepEvery)
 	defer tick.Stop()
 	follow := time.NewTicker(followUpEvery)
 	defer follow.Stop()
@@ -1467,9 +1469,9 @@ func (l *Links) RefreshProject(ctx context.Context, projectID string) ([]Refresh
 		return nil, err
 	}
 	l.readingMu.Lock()
-	again := l.now().Sub(l.projectAsked[projectID]) < linkProjectGap
+	again := l.Now().Sub(l.projectAsked[projectID]) < LinkProjectGap
 	if !again {
-		l.projectAsked[projectID] = l.now()
+		l.projectAsked[projectID] = l.Now()
 	}
 	l.readingMu.Unlock()
 	type pending struct {
@@ -1485,8 +1487,8 @@ func (l *Links) RefreshProject(ctx context.Context, projectID string) ([]Refresh
 		}
 	}
 	sort.SliceStable(open, func(i, j int) bool { return open[i].link.RefreshedAt.Before(open[j].link.RefreshedAt) })
-	if len(open) > linkSweepMax {
-		open = open[:linkSweepMax]
+	if len(open) > LinkSweepMax {
+		open = open[:LinkSweepMax]
 	}
 	out := make([]RefreshResult, 0, len(open))
 	for _, p := range open {
@@ -1515,12 +1517,12 @@ func (l *Links) refreshNow(ctx context.Context, threadID string, k db.ThreadLink
 	}
 	key := threadID + "|" + k.Repo + "#" + strconv.Itoa(k.Number)
 	l.readingMu.Lock()
-	if l.reading[key] || l.now().Sub(k.AttemptedAt) < linkManualGap {
+	if l.reading[key] || l.Now().Sub(k.AttemptedAt) < LinkManualGap {
 		l.readingMu.Unlock()
 		res.Status = RefreshRecent
 		return res
 	}
-	if until := l.pausedUntil(); !until.IsZero() {
+	if until := l.PausedUntil(); !until.IsZero() {
 		l.readingMu.Unlock()
 		res.Status = RefreshLimited
 		res.Error = fmt.Sprintf("GitHub's request budget is nearly used up; reads resume at %s", until.Local().Format("15:04"))
@@ -1535,7 +1537,7 @@ func (l *Links) refreshNow(ctx context.Context, threadID string, k db.ThreadLink
 	}()
 
 	fail := func(err error) RefreshResult {
-		k.AttemptedAt = l.now()
+		k.AttemptedAt = l.Now()
 		k.LastError = github.Redact(err.Error())
 		if serr := l.store.SaveThreadLinkReading(threadID, k); serr != nil {
 			logrus.WithError(serr).Warn("projects: cannot save a link's refresh failure")
@@ -1544,15 +1546,15 @@ func (l *Links) refreshNow(ctx context.Context, threadID string, k db.ThreadLink
 		res.Status, res.Error = RefreshFailed, k.LastError
 		return res
 	}
-	repo, err := repoOfLink(&k)
+	repo, err := RepoOfLink(&k)
 	if err != nil {
 		return fail(err)
 	}
-	_, it, err := l.read(ctx, repo, k.Number)
+	_, it, err := l.Read(ctx, repo, k.Number)
 	if err != nil {
 		return fail(err)
 	}
-	ch, err := l.applyReading(threadID, &k, it)
+	ch, err := l.ApplyReading(threadID, &k, it)
 	if err != nil {
 		return fail(err)
 	}
@@ -1567,7 +1569,7 @@ func (l *Links) refreshNow(ctx context.Context, threadID string, k db.ThreadLink
 // NotifyPRConflicts on and was not told about the same PR within
 // conflictWakeGap. Otherwise the conflict is the card's (thread-events.md §11).
 // A told change stamps the record. The caller holds l.transitions.
-func (l *Links) capConflicts(ch *prChange) {
+func (l *Links) capConflicts(ch *PRChange) {
 	if ch == nil || ch.Kind != EventPRConflicts {
 		return
 	}
@@ -1575,7 +1577,7 @@ func (l *Links) capConflicts(ch *prChange) {
 		ch.Quiet = true
 		return
 	}
-	now := l.now()
+	now := l.Now()
 	if last := ch.Link.ConflictsToldAt; last != nil && now.Sub(*last) < conflictWakeGap {
 		ch.Quiet = true
 		return
@@ -1600,41 +1602,49 @@ func (l *Links) notifiesConflicts(threadID string) bool {
 }
 
 // deliver hands changes to whoever tells the coordinator; nils are skipped.
-func (l *Links) deliver(changes ...*prChange) {
-	var out []prChange
+func (l *Links) deliver(changes ...*PRChange) {
+	var out []PRChange
 	for _, c := range changes {
 		if c != nil {
 			out = append(out, *c)
 		}
 	}
-	if len(out) > 0 && l.events != nil {
-		l.events(out)
+	if len(out) > 0 && l.Events != nil {
+		l.Events(out)
 	}
 }
 
-// followUp asks for one reading of the thread's unsettled PRs, followUpAfter
+// FollowUp asks for one reading of the thread's unsettled PRs, followUpAfter
 // from now: after each of its GitHub calls and at the end of each of its
 // turns, so a push that cleared a conflict (through create_pr or a plain git
 // push) takes the mark off the card without anyone polling. One reading per
+// FollowUpsDue is a copy of the pending follow-up readings: when each
+// thread's is due.
+func (l *Links) FollowUpsDue() map[string]time.Time {
+	l.followMu.Lock()
+	defer l.followMu.Unlock()
+	return maps.Clone(l.followDue)
+}
+
 // thread is pending at a time; calls before it is due join it. Run makes it.
-func (l *Links) followUp(threadID string) {
+func (l *Links) FollowUp(threadID string) {
 	l.followMu.Lock()
 	defer l.followMu.Unlock()
 	if _, ok := l.followDue[threadID]; !ok {
-		l.followDue[threadID] = l.now().Add(followUpAfter)
+		l.followDue[threadID] = l.Now().Add(followUpAfter)
 	}
 }
 
-// afterTurn follows a thread's turn with a reading when it has a PR the card
+// AfterTurn follows a thread's turn with a reading when it has a PR the card
 // may show wrong; a thread without one costs nothing.
-func (l *Links) afterTurn(threadID string) {
+func (l *Links) AfterTurn(threadID string) {
 	links, err := l.store.ThreadLinks(threadID)
 	if err != nil {
 		return
 	}
 	for i := range links {
 		if unsettled(&links[i]) {
-			l.followUp(threadID)
+			l.FollowUp(threadID)
 			return
 		}
 	}
@@ -1643,7 +1653,7 @@ func (l *Links) afterTurn(threadID string) {
 // followUps makes the readings that are due: each thread's unsettled PRs,
 // one request each, skipped while GitHub's request budget is low.
 func (l *Links) followUps(ctx context.Context) {
-	now := l.now()
+	now := l.Now()
 	var due []string
 	l.followMu.Lock()
 	for id, at := range l.followDue {
@@ -1653,10 +1663,10 @@ func (l *Links) followUps(ctx context.Context) {
 		}
 	}
 	l.followMu.Unlock()
-	if len(due) == 0 || !l.pausedUntil().IsZero() {
+	if len(due) == 0 || !l.PausedUntil().IsZero() {
 		return
 	}
-	var changes []*prChange
+	var changes []*PRChange
 	defer func() { l.deliver(changes...) }()
 	for _, id := range due {
 		links, err := l.store.ThreadLinks(id)
@@ -1683,10 +1693,10 @@ func (l *Links) followUps(ctx context.Context) {
 // refusal is an error the model reads as the user's decision, not a failure to
 // retry; nothing has been changed when it returns one.
 func (l *Links) authorize(ctx context.Context, t *db.Thread, a Approval) error {
-	if l.approve == nil {
+	if l.Approve == nil {
 		return errors.New("this needs the user's approval, and there is no way to ask for it here: " + a.Reason)
 	}
-	ok, why, err := l.approve(ctx, t.ID, a)
+	ok, why, err := l.Approve(ctx, t.ID, a)
 	if err != nil {
 		return errors.New("the user was not asked: " + err.Error())
 	}
@@ -1710,7 +1720,7 @@ func (l *Links) PRFiles(ctx context.Context, t *db.Thread, number int) ([]github
 	l.filesMu.Lock()
 	e, ok := l.files[key]
 	l.filesMu.Unlock()
-	if ok && l.now().Sub(e.at) < prFilesCacheFor {
+	if ok && l.Now().Sub(e.at) < prFilesCacheFor {
 		return e.files, nil
 	}
 	files, err := l.gh.PRFiles(ctx, lc.repo, number)
@@ -1718,12 +1728,12 @@ func (l *Links) PRFiles(ctx context.Context, t *db.Thread, number int) ([]github
 		return nil, err
 	}
 	l.filesMu.Lock()
-	l.files[key] = prFilesEntry{at: l.now(), files: files}
+	l.files[key] = prFilesEntry{at: l.Now(), files: files}
 	l.filesMu.Unlock()
 	return files, nil
 }
 
-func repoOfLink(k *db.ThreadLink) (github.Repo, error) {
+func RepoOfLink(k *db.ThreadLink) (github.Repo, error) {
 	parts := strings.Split(k.Repo, "/")
 	if len(parts) != 2 {
 		return github.Repo{}, fmt.Errorf("unsupported repository %q", k.Repo)
@@ -1809,8 +1819,8 @@ func orGH(source string) string {
 	return source
 }
 
-// orUnread names a PR field GitHub has not been asked about yet.
-func orUnread(s string) string {
+// OrUnread names a PR field GitHub has not been asked about yet.
+func OrUnread(s string) string {
 	if s == "" {
 		return "unread"
 	}
@@ -1820,13 +1830,13 @@ func orUnread(s string) string {
 // The names of the GitHub tools, as their permission rules and approvals
 // name them; github_tools.go registers them.
 const (
-	toolCreateIssue = "create_issue"
-	toolCreatePR    = "create_pr"
-	toolUpdate      = "update"
-	toolComment     = "comment"
-	toolView        = "view"
-	toolMerge       = "merge"
-	toolClose       = "close"
+	ToolCreateIssue = "create_issue"
+	ToolCreatePR    = "create_pr"
+	ToolUpdate      = "update"
+	ToolComment     = "comment"
+	ToolView        = "view"
+	ToolMerge       = "merge"
+	ToolClose       = "close"
 )
 
 // How a thread's branch is merged, on GitHub: its PR is squash-merged there, or
@@ -1837,7 +1847,7 @@ const (
 	MergeMergeRequest = "merge_request"
 )
 
-func orBranch(base string) string {
+func OrBranch(base string) string {
 	if base == "" {
 		return "its base branch"
 	}
@@ -1861,17 +1871,17 @@ const (
 // the record keeps its merge state through unknown readings (keepMergeState).
 const conflictWakeGap = 30 * time.Minute
 
-// prChange is one change of a PR the thread opened: Link is the record as it
+// PRChange is one change of a PR the thread opened: Link is the record as it
 // is now. Quiet is set for a change that is only recorded in the thread.
-type prChange struct {
+type PRChange struct {
 	ThreadID string
 	Kind     string
 	Link     db.ThreadLink
 	Quiet    bool
 }
 
-// sentence is what happened to the PR; withTitle adds its title.
-func (c prChange) sentence(withTitle bool) string {
+// Sentence is what happened to the PR; withTitle adds its title.
+func (c PRChange) Sentence(withTitle bool) string {
 	name := fmt.Sprintf("PR #%d", c.Link.Number)
 	if withTitle && strings.TrimSpace(c.Link.Title) != "" {
 		name += fmt.Sprintf(" %q", utils.Clip(c.Link.Title, 120))
@@ -1893,8 +1903,8 @@ func (c prChange) sentence(withTitle bool) string {
 	return name + " was closed without merging."
 }
 
-// conflicting is a merge state of an open PR that cannot be merged as it is.
-func conflicting(k *db.ThreadLink) bool {
+// Conflicting is a merge state of an open PR that cannot be merged as it is.
+func Conflicting(k *db.ThreadLink) bool {
 	return k.State == db.LinkStateOpen && k.MergeState == "conflicts"
 }
 
@@ -1915,9 +1925,9 @@ func prTransition(before db.ThreadLink, after *db.ThreadLink) string {
 		return EventPRClosed
 	}
 	switch {
-	case conflicting(after) && !conflicting(&before):
+	case Conflicting(after) && !Conflicting(&before):
 		return EventPRConflicts
-	case conflicting(&before) && after.State == db.LinkStateOpen && after.MergeState != "" && after.MergeState != "unknown" && after.MergeState != "conflicts":
+	case Conflicting(&before) && after.State == db.LinkStateOpen && after.MergeState != "" && after.MergeState != "unknown" && after.MergeState != "conflicts":
 		return EventPRConflictsGone
 	}
 	return ""
@@ -1926,12 +1936,12 @@ func prTransition(before db.ThreadLink, after *db.ThreadLink) string {
 // changeOf is the change a record's move from before to the state it now has
 // is, or nil. A change of conflicts is recorded only (Quiet) when it is the
 // leaving of them.
-func changeOf(threadID string, before db.ThreadLink, after *db.ThreadLink) *prChange {
+func changeOf(threadID string, before db.ThreadLink, after *db.ThreadLink) *PRChange {
 	kind := prTransition(before, after)
 	if kind == "" {
 		return nil
 	}
-	return &prChange{ThreadID: threadID, Kind: kind, Link: *after, Quiet: kind == EventPRConflictsGone}
+	return &PRChange{ThreadID: threadID, Kind: kind, Link: *after, Quiet: kind == EventPRConflictsGone}
 }
 
 // unsettled is an open PR of the thread's own whose card may be out of date
@@ -1974,10 +1984,10 @@ type prFilesEntry struct {
 	files []github.File
 }
 
-// fillPR takes a new PR's title and description from the branch's commits the
+// FillPR takes a new PR's title and description from the branch's commits the
 // way `gh pr create --fill` does: one commit gives its subject and body; several
 // give the branch name, spelled out, and a list of their subjects.
-func fillPR(ctx context.Context, t *db.Thread) (title, body, source string) {
+func FillPR(ctx context.Context, t *db.Thread) (title, body, source string) {
 	if t.BaseBranch == "" {
 		return t.Title, "", "commits"
 	}
@@ -2074,9 +2084,9 @@ type gateCall struct {
 
 type userActsKey struct{}
 
-// byUser marks ctx as an action the user started themselves (the Merge
+// ByUser marks ctx as an action the user started themselves (the Merge
 // dialog): their click is the approval, so no gate asks again.
-func byUser(ctx context.Context) context.Context { return context.WithValue(ctx, userActsKey{}, true) }
+func ByUser(ctx context.Context) context.Context { return context.WithValue(ctx, userActsKey{}, true) }
 
 func isByUser(ctx context.Context) bool { v, _ := ctx.Value(userActsKey{}).(bool); return v }
 

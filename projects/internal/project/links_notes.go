@@ -54,7 +54,7 @@ func linksDetail(links []db.ThreadLink, now time.Time) string {
 			fmt.Fprintf(&b, " branch=%s→%s", k.Head, k.Base)
 		}
 		if k.Kind == db.LinkPR && k.State == db.LinkStateOpen {
-			fmt.Fprintf(&b, " draft=%t checks=%s merge=%s", k.Draft, orUnread(k.CI), orUnread(k.MergeState))
+			fmt.Fprintf(&b, " draft=%t checks=%s merge=%s", k.Draft, OrUnread(k.CI), OrUnread(k.MergeState))
 		}
 		fmt.Fprintf(&b, " read %s ago", now.Sub(k.RefreshedAt).Round(time.Minute))
 		if k.LastError != "" {
@@ -69,6 +69,6 @@ func linksDetail(links []db.ThreadLink, now time.Time) string {
 // MCP rule (githubToolRule).
 func newLinks(store *db.Store, gh github.Client, changed func(threadID string)) *Links {
 	l := NewLinks(store, gh, changed)
-	l.toolRule = githubToolRule
+	l.ToolRule = githubToolRule
 	return l
 }

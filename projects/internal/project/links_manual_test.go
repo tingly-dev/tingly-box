@@ -23,7 +23,7 @@ func TestManualRefreshReadsNowAndAlwaysPublishes(t *testing.T) {
 	f := newLinksFixture(t)
 	l := f.openedPR(t)
 	ctx := context.Background()
-	f.advance(linkManualGap + time.Second)
+	f.advance(LinkManualGap + time.Second)
 
 	got, err := f.links.RefreshThread(ctx, f.worker.ID, f.ref(l))
 	require.NoError(t, err)
@@ -45,7 +45,7 @@ func TestManualRefreshHasACooldownAndJoinsAReadInFlight(t *testing.T) {
 	assert.Equal(t, 0, f.reads())
 	assert.Empty(t, f.events)
 
-	f.advance(linkManualGap - time.Second)
+	f.advance(LinkManualGap - time.Second)
 	got, _ = f.links.RefreshThread(ctx, f.worker.ID, f.ref(l))
 	assert.Equal(t, RefreshRecent, got[0].Status)
 	f.advance(2 * time.Second)
@@ -75,7 +75,7 @@ func TestManualRefreshReadsFinishedItemsToo(t *testing.T) {
 	f := newLinksFixture(t)
 	l := f.openedPR(t)
 	f.gh.set(l.Number, func(it *github.Item) { it.State = "closed" })
-	f.advance(linkInterval)
+	f.advance(LinkInterval)
 	f.links.Sweep(context.Background())
 	require.Equal(t, db.LinkStateClosed, f.link(t, l.Number).State)
 	f.advance(24 * time.Hour)
@@ -95,7 +95,7 @@ func TestManualFailureSaysWhyAndDoesNotFeedTheBackoff(t *testing.T) {
 	ctx := context.Background()
 	f.gh.set(l.Number, func(it *github.Item) { it.CI = "failing" })
 	f.gh.fail = errors.New("GitHub is not available: gh is missing ghp_abcdefghijklmnopqrstuvwxyz0123456789")
-	f.advance(linkManualGap + time.Second)
+	f.advance(LinkManualGap + time.Second)
 
 	got, err := f.links.RefreshThread(ctx, f.worker.ID, f.ref(l))
 	require.NoError(t, err, "a failed read is a result, not an error")
@@ -109,7 +109,7 @@ func TestManualFailureSaysWhyAndDoesNotFeedTheBackoff(t *testing.T) {
 	assert.NotEmpty(t, f.events, "the page shows 'could not refresh'")
 
 	f.gh.fail = nil
-	f.advance(linkManualGap + time.Second)
+	f.advance(LinkManualGap + time.Second)
 	got, _ = f.links.RefreshThread(ctx, f.worker.ID, f.ref(l))
 	assert.Equal(t, RefreshDone, got[0].Status)
 	k = f.link(t, l.Number)
@@ -120,7 +120,7 @@ func TestManualFailureSaysWhyAndDoesNotFeedTheBackoff(t *testing.T) {
 func TestManualRefreshOfOneOrAllOfAThread(t *testing.T) {
 	f := newLinksFixture(t)
 	a, b := f.openedPR(t), f.openedPR(t)
-	f.advance(linkManualGap + time.Second)
+	f.advance(LinkManualGap + time.Second)
 	ctx := context.Background()
 
 	got, err := f.links.RefreshThread(ctx, f.worker.ID, f.ref(b))
@@ -129,7 +129,7 @@ func TestManualRefreshOfOneOrAllOfAThread(t *testing.T) {
 	assert.Equal(t, b.Number, got[0].Number)
 	assert.Equal(t, 1, f.reads())
 
-	f.advance(linkManualGap + time.Second)
+	f.advance(LinkManualGap + time.Second)
 	got, err = f.links.RefreshThread(ctx, f.worker.ID, nil)
 	require.NoError(t, err)
 	assert.Len(t, got, 2)
@@ -143,22 +143,22 @@ func TestManualRefreshOfOneOrAllOfAThread(t *testing.T) {
 
 func TestProjectRefreshReadsOnlyOpenItemsOldestFirstAndIsBounded(t *testing.T) {
 	f := newLinksFixture(t)
-	for i := 0; i < linkSweepMax+3; i++ {
+	for i := 0; i < LinkSweepMax+3; i++ {
 		f.openedPR(t)
 	}
 	done := f.openedPR(t)
 	f.gh.set(done.Number, func(it *github.Item) { it.State = "merged" })
-	f.advance(linkManualGap + time.Second)
+	f.advance(LinkManualGap + time.Second)
 	_, err := f.links.RefreshThread(context.Background(), f.worker.ID, f.ref(done))
 	require.NoError(t, err)
 	require.Equal(t, db.LinkStateMerged, f.link(t, done.Number).State)
 	before := f.reads()
-	f.advance(linkManualGap + time.Second)
+	f.advance(LinkManualGap + time.Second)
 
 	got, err := f.links.RefreshProject(context.Background(), f.p.ID)
 	require.NoError(t, err)
-	assert.Len(t, got, linkSweepMax, "bounded like the sweep")
-	assert.Equal(t, before+linkSweepMax, f.reads())
+	assert.Len(t, got, LinkSweepMax, "bounded like the sweep")
+	assert.Equal(t, before+LinkSweepMax, f.reads())
 	for _, r := range got {
 		assert.NotEqual(t, done.Number, r.Number, "a merged item is left to a row's own refresh")
 		assert.Equal(t, RefreshDone, r.Status)
@@ -170,7 +170,7 @@ func TestReadingsCarryTheChecksBreakdown(t *testing.T) {
 	l := f.openedPR(t)
 	checks := &db.LinkChecks{Passing: 3, Failing: 1, Pending: 1, Failed: []db.LinkCheck{{Name: "lint", URL: "https://github.com/acme/widgets/runs/1"}}}
 	f.gh.set(l.Number, func(it *github.Item) { it.Checks, it.CI = checks, "failing" })
-	f.advance(linkManualGap + time.Second)
+	f.advance(LinkManualGap + time.Second)
 	_, err := f.links.RefreshThread(context.Background(), f.worker.ID, f.ref(l))
 	require.NoError(t, err)
 	assert.Equal(t, checks, f.link(t, l.Number).Checks)
@@ -181,7 +181,7 @@ func TestProjectRefreshOfTheSameProjectWaitsAMinute(t *testing.T) {
 	f.openedPR(t)
 	f.openedPR(t)
 	ctx := context.Background()
-	f.advance(linkManualGap + time.Second)
+	f.advance(LinkManualGap + time.Second)
 
 	got, err := f.links.RefreshProject(ctx, f.p.ID)
 	require.NoError(t, err)
@@ -189,7 +189,7 @@ func TestProjectRefreshOfTheSameProjectWaitsAMinute(t *testing.T) {
 	assert.Equal(t, 2, f.reads())
 
 	// Past each item's own gap but inside the project's: nothing is asked.
-	f.advance(linkManualGap + time.Second)
+	f.advance(LinkManualGap + time.Second)
 	got, err = f.links.RefreshProject(ctx, f.p.ID)
 	require.NoError(t, err)
 	for _, r := range got {
@@ -197,7 +197,7 @@ func TestProjectRefreshOfTheSameProjectWaitsAMinute(t *testing.T) {
 	}
 	assert.Equal(t, 2, f.reads(), "a button pressed over and over is one round of requests a minute")
 
-	f.advance(linkProjectGap)
+	f.advance(LinkProjectGap)
 	got, _ = f.links.RefreshProject(ctx, f.p.ID)
 	assert.Equal(t, RefreshDone, got[0].Status)
 	assert.Equal(t, 4, f.reads())
@@ -207,13 +207,13 @@ func TestReadsStopWhileGitHubsRequestBudgetIsNearlyUsedUp(t *testing.T) {
 	f := newLinksFixture(t)
 	l := f.openedPR(t)
 	ctx := context.Background()
-	f.advance(linkInterval)
-	f.gh.rate = github.Rate{Remaining: rateFloor - 1, ResetAt: f.clock.Add(20 * time.Minute)}
+	f.advance(LinkInterval)
+	f.gh.rate = github.Rate{Remaining: RateFloor - 1, ResetAt: f.clock.Add(20 * time.Minute)}
 	f.links.Sweep(ctx)
 	require.Equal(t, 1, f.reads(), "the answer that says the budget is low is still an answer")
 
 	// Neither the sweep nor a person's refresh asks again until the window resets.
-	f.advance(linkInterval)
+	f.advance(LinkInterval)
 	f.links.Sweep(ctx)
 	got, err := f.links.RefreshThread(ctx, f.worker.ID, f.ref(l))
 	require.NoError(t, err)
@@ -235,19 +235,19 @@ func TestAnErrorThatNamesTheRateLimitPausesReads(t *testing.T) {
 	l := f.openedPR(t)
 	ctx := context.Background()
 	f.gh.fail = errors.New("GitHub POST graphql: API rate limit exceeded")
-	f.advance(linkManualGap + time.Second)
+	f.advance(LinkManualGap + time.Second)
 	got, _ := f.links.RefreshThread(ctx, f.worker.ID, f.ref(l))
 	assert.Equal(t, RefreshFailed, got[0].Status)
 	reads := f.reads()
 
 	f.gh.fail = nil
-	f.advance(linkManualGap + time.Second)
+	f.advance(LinkManualGap + time.Second)
 	got, _ = f.links.RefreshThread(ctx, f.worker.ID, f.ref(l))
 	assert.Equal(t, RefreshLimited, got[0].Status, "GitHub gave no reset time: wait a while rather than ask again")
 	f.links.Sweep(ctx)
 	assert.Equal(t, reads, f.reads())
 
-	f.advance(rateLimitedFor + time.Second)
+	f.advance(RateLimitedFor + time.Second)
 	got, _ = f.links.RefreshThread(ctx, f.worker.ID, f.ref(l))
 	assert.Equal(t, RefreshDone, got[0].Status)
 }

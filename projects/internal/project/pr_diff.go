@@ -172,9 +172,9 @@ func (m *Threads) MergeDraft(ctx context.Context, threadID string) (MergeDraft, 
 	for _, k := range t.Links {
 		if k.Kind == db.LinkPR && k.State == db.LinkStateOpen && k.Head == t.Branch {
 			// The description is not recorded, so GitHub is asked, unless its budget is spent.
-			if links := m.linksOrNil(); links != nil && links.pausedUntil().IsZero() {
-				if repo, err := repoOfLink(&k); err == nil {
-					if _, it, err := links.read(ctx, repo, k.Number); err == nil && it.IsPR {
+			if links := m.linksOrNil(); links != nil && links.PausedUntil().IsZero() {
+				if repo, err := RepoOfLink(&k); err == nil {
+					if _, it, err := links.Read(ctx, repo, k.Number); err == nil && it.IsPR {
 						return MergeDraft{Number: k.Number, Source: "pr", Title: it.Title, Body: strings.TrimSpace(it.Body)}, nil
 					}
 				}
@@ -183,6 +183,6 @@ func (m *Threads) MergeDraft(ctx context.Context, threadID string) (MergeDraft, 
 			return MergeDraft{Number: k.Number, Source: "pr", Title: k.Title}, nil
 		}
 	}
-	title, body, source := fillPR(ctx, t)
+	title, body, source := FillPR(ctx, t)
 	return MergeDraft{Source: source, Title: title, Body: body}, nil
 }
