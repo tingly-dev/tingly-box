@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/agentboot/claude"
+	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 	internalagent "github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/protocoltest"
 )
@@ -312,8 +313,8 @@ func executeOpenCodeWithEnv(env *protocoltest.AgentTestEnv, model string, prompt
 		return nil, fmt.Errorf("create opencode config dir: %w", err)
 	}
 
-	configContent := internalagent.BuildOpenCodeConfig(gatewayURL, apiKey, map[string]interface{}{
-		model: map[string]interface{}{"name": model},
+	configContent := internalagent.BuildOpenCodeConfig(gatewayURL, apiKey, map[string]aiagent.OpenCodeModel{
+		model: {Name: model},
 	})
 	configJSON, err := json.MarshalIndent(configContent, "", "  ")
 	if err != nil {

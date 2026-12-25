@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 )
 
 func TestApplyOpenCodeConfig_NewFile(t *testing.T) {
@@ -18,22 +20,11 @@ func TestApplyOpenCodeConfig_NewFile(t *testing.T) {
 	os.Setenv("HOME", tempDir)
 	defer os.Setenv("HOME", originalHome)
 
-	payload := map[string]interface{}{
-		"provider": map[string]interface{}{
-			"tingly-box": map[string]interface{}{
-				"name": "tingly-box",
-				"npm":  "@ai-sdk/anthropic",
-				"options": map[string]interface{}{
-					"baseURL": "http://localhost:12580/tingly/opencode",
-				},
-				"models": map[string]interface{}{
-					"test-model": map[string]interface{}{
-						"name": "test-model",
-					},
-				},
-			},
-		},
-	}
+	payload := aiagent.OpenCodeConfigPayload{Provider: map[string]aiagent.OpenCodeProviderConfig{
+		"tingly-box": {Name: "tingly-box", NPM: "@ai-sdk/anthropic",
+			Options: &aiagent.OpenCodeProviderOptions{BaseURL: "http://localhost:12580/tingly/opencode"},
+			Models:  map[string]aiagent.OpenCodeModel{"test-model": {Name: "test-model"}}},
+	}}
 
 	result, err := ApplyOpenCodeConfig(payload)
 	if err != nil {
@@ -80,14 +71,9 @@ func TestApplyOpenCodeConfig_ExistingFile(t *testing.T) {
 		t.Fatalf("Failed to create existing file: %v", err)
 	}
 
-	payload := map[string]interface{}{
-		"provider": map[string]interface{}{
-			"tingly-box": map[string]interface{}{
-				"name": "tingly-box",
-				"npm":  "@ai-sdk/anthropic",
-			},
-		},
-	}
+	payload := aiagent.OpenCodeConfigPayload{Provider: map[string]aiagent.OpenCodeProviderConfig{
+		"tingly-box": {Name: "tingly-box", NPM: "@ai-sdk/anthropic"},
+	}}
 
 	result, err := ApplyOpenCodeConfig(payload)
 	if err != nil {

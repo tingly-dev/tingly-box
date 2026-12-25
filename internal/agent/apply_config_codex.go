@@ -14,6 +14,7 @@ import (
 	"time"
 
 	tomlpkg "github.com/pelletier/go-toml/v2"
+	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/protocol/thinking"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -887,18 +888,8 @@ func ClearCodexGatewayConfig() (*ApplyResult, error) {
 	return result, nil
 }
 
-// CodexChatGPTTokens carries the OAuth credentials needed to materialize a
-// native ChatGPT-login `auth.json`.
-type CodexChatGPTTokens struct {
-	IDToken      string
-	AccessToken  string
-	RefreshToken string
-	AccountID    string
-}
-
-// ApplyCodexAuth writes `~/.codex/auth.json`. The previous version (if any) is
-// backed up before modification; existing top-level keys outside the managed
-// set are preserved.
+// ApplyCodexAuth writes `~/.codex/auth.json`. Each write backs up the previous file
+// and replaces its contents so credentials from the old mode are cleared.
 //
 // Mode semantics:
 //   - CodexAuthAPIKey: sets `OPENAI_API_KEY` to the supplied key (gateway mode).
@@ -909,7 +900,7 @@ type CodexChatGPTTokens struct {
 //     so auth.json only needs to carry the native ChatGPT login. With tokens
 //     supplied it behaves like CodexAuthChatGPT; with tokens nil it is a no-op
 //     that leaves any existing auth.json (e.g. a prior `codex login`) untouched.
-func ApplyCodexAuth(mode CodexAuthMode, apiKey string, tokens *CodexChatGPTTokens) (*ApplyResult, error) {
+func ApplyCodexAuth(mode CodexAuthMode, apiKey string, tokens *aiagent.CodexChatGPTTokens) (*ApplyResult, error) {
 	// Hybrid with no tokens: preserve whatever login already lives in auth.json.
 	if mode == CodexAuthHybrid && tokens == nil {
 		return &ApplyResult{Success: true, Message: "Left ~/.codex/auth.json untouched (kept existing ChatGPT login)"}, nil
@@ -923,17 +914,7 @@ func ApplyCodexAuth(mode CodexAuthMode, apiKey string, tokens *CodexChatGPTToken
 			return &ApplyResult{Message: "ChatGPT auth requires access_token and refresh_token"}, nil
 		}
 		payload["auth_mode"] = "chatgpt"
-		tokensMap := map[string]interface{}{
-			"access_token":  tokens.AccessToken,
-			"refresh_token": tokens.RefreshToken,
-		}
-		if tokens.IDToken != "" {
-			tokensMap["id_token"] = tokens.IDToken
-		}
-		if tokens.AccountID != "" {
-			tokensMap["account_id"] = tokens.AccountID
-		}
-		payload["tokens"] = tokensMap
+		payload["tokens"] = tokens
 		payload["last_refresh"] = time.Now().UTC().Format(time.RFC3339)
 	case "", CodexAuthAPIKey:
 		payload["OPENAI_API_KEY"] = apiKey

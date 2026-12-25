@@ -8,16 +8,12 @@ import (
 	"os"
 	"path/filepath"
 
+	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 	"github.com/tingly-dev/tingly-box/internal"
 )
 
 // Claude Code settings.json application: build/apply managed settings,
 // install hook scripts, and merge notify/IM hooks and onboarding state.
-
-// ClaudeSettingsPayload contains the payload for applying Claude settings
-type ClaudeSettingsPayload struct {
-	Env map[string]string `json:"env"`
-}
 
 // BuildClaudeSettings renders a complete Claude settings document from the
 // supplied base without touching disk. Generated runtime artifacts use this
@@ -37,21 +33,9 @@ func buildClaudeSettings(base []byte, env map[string]string, applyOpts *applyOpt
 		existingConfig = make(map[string]interface{})
 	}
 
-	// Replace the env key with the generated environment; with managed keys,
-	// keep the user's other keys (see WithManagedEnvKeys).
-	envInterface := make(map[string]interface{}, len(env))
-	if applyOpts.managedEnvKeys != nil {
-		if existing, ok := existingConfig["env"].(map[string]interface{}); ok {
-			maps.Copy(envInterface, existing)
-		}
-		for _, k := range applyOpts.managedEnvKeys {
-			delete(envInterface, k)
-		}
-	}
-	for k, v := range env {
-		envInterface[k] = v
-	}
-	existingConfig["env"] = envInterface
+	existingEnv, _ := existingConfig["env"].(map[string]any)
+	payload := aiagent.ClaudeSettingsPayload{Env: env}
+	existingConfig["env"] = payload.MergeEnv(existingEnv, applyOpts.managedEnvKeys)
 
 	if applyOpts.defaultMode != "" {
 		// Claude Code's settings-reference documents this key as nested under
