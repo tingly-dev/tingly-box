@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"net/http"
 	"sort"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol/ids"
 
+	"github.com/openai/openai-go/v4"
 	"github.com/openai/openai-go/v4/responses"
 	"github.com/sirupsen/logrus"
 
@@ -83,6 +85,10 @@ func (r *responsesToAnthropicConverter) Next() (interface{}, bool, error) {
 	}
 
 	if r.done {
+		// The refusal already terminated the wire stream. Keep its error for usage.
+		if protocol.IsCodexPolicyError(r.convErr) {
+			return nil, false, r.convErr
+		}
 		// convErr accessible via HookErr(); return done with no error so
 		// ProcessStream calls OnStreamCompleteHooks rather than OnStreamErrorHooks.
 		return nil, true, nil
@@ -511,6 +517,26 @@ func (r *responsesToAnthropicConverter) processEvent(currentEvent responses.Resp
 		logrus.WithContext(r.ctx).Debugf("[ResponsesAPI] MCP list tools failed")
 
 	case "error", "response.failed":
+		if code := string(currentEvent.Response.Error.Code); protocol.IsCodexPolicyCode(code) {
+			var category any // Anthropic uses null for policies without a named category.
+			switch code {
+			case "cyber_policy":
+				category = "cyber"
+			case "bio_policy":
+				category = "bio"
+			}
+			r.state.deltaExtras["stop_details"] = map[string]any{"type": "refusal", "category": category, "explanation": nil}
+			r.convErr = fmt.Errorf("%w (code=%s)", &openai.Error{StatusCode: http.StatusBadRequest, Code: code}, code)
+			for _, tc := range r.toolCalls {
+				if !tc.completed {
+					r.emitContentBlockStop(tc.blockIndex)
+				}
+			}
+			r.emitStopEvents()
+			r.emitMessageDelta("refusal")
+			r.emitMessageStop()
+			return
+		}
 		logrus.WithContext(r.ctx).Errorf("Responses API error event: %v", currentEvent)
 		errMsg := fmt.Sprintf("Responses API error: %v", currentEvent)
 		r.emitAnthropic("error", map[string]interface{}{
