@@ -129,6 +129,7 @@ export default {
     }
   },
   "designWorkspace": {
+    "search": "Search designs",
     "importArchive": "Import ZIP or PowerPoint",
     "archive": "Download ZIP",
     "archiveFull": "Download full ZIP",

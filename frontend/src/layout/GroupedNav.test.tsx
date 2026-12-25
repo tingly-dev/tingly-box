@@ -22,13 +22,13 @@ const items: NavItem[] = [
     { path: '/image/idea-to-prompt', label: 'Prompt assistant', match: (p) => p === '/image/idea-to-prompt' || p === '/image/to-prompt' },
     { path: '/image/library', label: 'Library' },
     { type: 'divider' },
-    { path: '/design/new/blank', label: 'New design', sectionActionFor: 'Design', sectionTo: '/design', sectionExtra: { path: '/design/trash/list', label: 'Trash', icon: null } },
+    { path: '/design/new/blank', label: 'New design', sectionActionFor: 'Design', sectionTo: '/design', sectionSearchLabel: 'Search designs', sectionExtra: { path: '/design/trash/list', label: 'Trash', icon: null } },
     { path: '/design/p1', label: 'Pitch' },
 ];
 
 function Where() {
     const l = useLocation();
-    return <output data-testid="where">{l.pathname}</output>;
+    return <output data-testid="where">{l.pathname}{l.search}{l.state?.focusSearch && ' focus search'}</output>;
 }
 
 const show = (path: string) => {
@@ -69,6 +69,13 @@ describe('GroupedNav', () => {
         const title = within(group('Design')).getByText('Design');
         expect(title.closest('a')).toHaveAttribute('href', '/design');
         expect(title.closest('a')).toHaveAttribute('aria-current', 'page');
+    });
+
+    it.each(['/image/library', '/design?q=pitch'])('opens search from a folded header at %s', path => {
+        show(path);
+        fireEvent.click(within(group('Design')).getByRole('button', { name: 'layout.sidebar.fold Design' }));
+        fireEvent.click(within(group('Design')).getByRole('button', { name: 'Search designs' }));
+        expect(screen.getByTestId('where').textContent).toBe(path === '/design?q=pitch' ? '/design?q=pitch focus search' : '/design focus search');
     });
 
     it('opens Trash from a button on the Design header', () => {

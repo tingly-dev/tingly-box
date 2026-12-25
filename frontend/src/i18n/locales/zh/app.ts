@@ -125,6 +125,7 @@ export default {
     }
   },
   "designWorkspace": {
+    "search": "搜索设计",
     "importArchive": "导入 ZIP 或 PowerPoint",
     "archive": "下载 ZIP",
     "archiveFull": "下载完整 ZIP",

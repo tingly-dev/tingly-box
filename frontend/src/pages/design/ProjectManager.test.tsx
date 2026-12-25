@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { createDesignClient } from '@tingly-dev/tingly-design/client';
 import type { DesignCreateProjectDialogProps } from '@tingly-dev/tingly-design/react/create';
@@ -281,6 +281,19 @@ it('keeps the row menu in one order: rename, duplicate, the host entry, then the
     const items = within(menu).getAllByRole('menuitem').map(item => item.textContent);
     expect(items).toEqual(['Rename', 'Duplicate', 'archive', 'Move to trash']);
     expect(items[3]).toBe(within(menu).getAllByRole('menuitem')[3].textContent);
+});
+
+it.each([{ projects: [] }, { projects: [source] }])('focuses toolbar search on repeated header navigation (%#)', ({ projects }) => {
+    render(<MemoryRouter>
+        <Link to="/design" state={{ focusSearch: true }}>Find designs</Link>
+        <ProjectManager api={setupApi()} projects={projects} capabilities={grants} open={vi.fn()} refresh={vi.fn()} />
+    </MemoryRouter>);
+    for (let i = 0; i < 2; i++) {
+        const link = screen.getByRole('link', { name: 'Find designs' });
+        link.focus();
+        fireEvent.click(link);
+        expect(document.querySelector('.lsearch input')).toHaveFocus();
+    }
 });
 
 it('filters the overview by kind and search, and sorts it', () => {

@@ -1,9 +1,10 @@
 // A sidebar of titled groups (Design: Image, Design), drawn like the Projects
 // sidebar: the same header line, row, icon slot and rule, from @tingly/ui.
 import { useState } from 'react';
-import { Box, Divider, List, ListItemButton, ListItemIcon, ListItemText, Tooltip } from '@mui/material';
+import { Box, Divider, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Tooltip } from '@mui/material';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { Search } from '@tingly/ui/icons';
 import { SidebarGroupHeader } from '@tingly/ui/components/SidebarGroupHeader';
 import { StatusDots } from '@tingly/ui/components/StatusDots';
 import { navRowTextSlotProps, SIDEBAR_DIVIDER_SX, SIDEBAR_ICON_SLOT_SX, SIDEBAR_ROW_BOX_SX, sidebarRowSx } from '@tingly/ui/theme/nav';
@@ -80,7 +81,8 @@ function Row({ item, active, onClose }: { item: NavItemBase; active: boolean; on
 function Group({ header, items, current, onClose }: { header: NavItemBase; items: NavItem[]; current?: NavItem; onClose: () => void }) {
     const { t } = useTranslation();
     const navigate = useNavigate();
-    const { pathname } = useLocation();
+    const { pathname, search } = useLocation();
+    const { sectionTo, sectionSearchLabel } = header;
     const title = header.sectionActionFor!;
     // Remembered per browser, like a Projects group; open until folded.
     const [folded, setFolded] = useState(() => readFold(header.path));
@@ -93,6 +95,19 @@ function Group({ header, items, current, onClose }: { header: NavItemBase; items
             <SidebarGroupHeader
                 title={title}
                 {...(header.sectionTo ? { to: header.sectionTo, linkComponent: RouterLink, selected: pathname === header.sectionTo, hint: header.sectionToLabel, onNavigate: onClose } : {})}
+                end={sectionTo && sectionSearchLabel && (
+                    <Tooltip title={sectionSearchLabel}>
+                        <IconButton size="small" aria-label={sectionSearchLabel}
+                            sx={{ color: 'text.secondary', '&:hover': { color: 'primary.main' } }}
+                            onClick={() => {
+                                const here = pathname === sectionTo;
+                                navigate({ pathname: sectionTo, search: here ? search : '' }, { replace: here, state: { focusSearch: true } });
+                                onClose();
+                            }}>
+                            <Search sx={{ fontSize: 18 }} />
+                        </IconButton>
+                    </Tooltip>
+                )}
                 extra={header.sectionExtra && { label: header.sectionExtra.label, icon: header.sectionExtra.icon, onClick: () => { navigate(header.sectionExtra!.path); onClose(); } }}
                 action={{ label: header.label, onClick: () => { navigate(header.path); onClose(); } }}
                 fold={{ folded, toggle, label: t(folded ? 'layout.sidebar.unfold' : 'layout.sidebar.fold', { name: title }) }}
