@@ -3,7 +3,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import RosterTable from './RosterTable';
 import { accountKey } from './userUsageModel';
-import type { AggregatedStat, RosterAxisState, SortDirection, SortField } from '..';
+import type { AggregatedStat } from '../ServiceStatsTable';
+import type { RosterAxis as RosterAxisState, SortDirection, SortField } from '../RosterAxis';
 import type { UserUsageRow } from './userUsageModel';
 
 // t() echoes the key so assertions read against the source, not a locale.

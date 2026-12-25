@@ -173,29 +173,28 @@ The user chose B. `src/pages/` is retired, and every page moves into its domain.
 | Folder | Holds |
 |---|---|
 | `features/<domain>/` | Everything a business domain owns: its route entries (`*Page.tsx`), components, hooks, state and API wrappers. Subfolders are free inside a domain. |
-| `features/<domain>/index.ts` | The domain's public entry: the components, hooks and types other domains or shared layers may use. It never re-exports a `*Page.tsx`, so pages stay lazy. |
+| `features/<domain>/index.ts` | The domain's public list: `export const publicModules = [...]` names the files other domains and shared layers may import, directly by path (`@/features/<domain>/<module>`). It is not a barrel, and nothing imports it. |
 | `components/` | UI that several domains share and that belongs to none: cards, code block, toggles, time range, error boundary, icons and brand logos. No business logic. |
 | `layout/`, `shell/`, `routes/`, `host/` | The app frame: desktop nav, mobile shell, route table and guards, desktop host bridge. |
 | `hooks/`, `utils/`, `services/`, `contexts/`, `types/`, `constants/` | Domain-agnostic infrastructure: the API client, read cache, storage and pagination hooks, auth, theme. Domain-specific entries move into their domain with it. |
 
 Rules (user-accepted):
-1. **A domain imports another only through its entry** (`@/features/<domain>`), never through an internal file. The only exception is the route table in `src/routes/`, which lazy-imports `@/features/<domain>/<X>Page`. Test files are exempt.
-2. **Shared UI that belongs to no domain goes in `components/`.** Business logic stays in its domain, and other domains use it through the entry.
+1. **A domain imports another only through its public modules.** These are the files listed in its `index.ts`, imported directly by path, never other internal files (user, 2026-12-25). The only exception is the route table in `src/routes/`, which lazy-imports `@/features/<domain>/<X>Page`. Test files and `src/mocks/` fixtures are exempt.
+2. **Shared UI that belongs to no domain goes in `components/`.** Business logic stays in its domain, and other domains use it through its public modules.
 3. **Moves land together.** The user dropped one-PR-per-domain (2026-12-25): the layout is one branch with a commit per domain, plus `scenario` stacked on top as the one large move.
 
 Two phases (user, 2026-12-25):
 1. **Layout first.** Each domain is a plain `git mv`, plus the import rewrites needed to build. Content stays as it is, so the diffs stay small and the PRs stay maintainable.
-2. **Then entries.** Each domain gets its `index.ts`, its outside imports switch to the entry, and it joins the check.
+2. **Then entries.** Each domain gets its `index.ts` list of public modules, and the check enforces it (done, see §5.4).
 
 Enforcement: `scripts/check-feature-boundaries.mjs` runs in `pnpm lint`.
-- It checks the domains listed in its `CHECKED`. In phase 2 a domain is added there once its imports go through the entry.
+- Every domain must have an `index.ts` list. Code outside a domain may import only listed modules, by static or dynamic import, and nothing may import an `index.ts`.
 - Shared layers may not import a `*Page.tsx`.
-- An entry may not re-export one.
 - `pages/` is gone, and with it the oxlint ban on `@/pages/*`.
 
 Mechanics:
 - Imports are relative (`./`, `../`) inside one area, meaning a `features/<domain>` or one shared folder (`components/`, `hooks/`, `layout/` …), and use `@/` across areas. Specifiers carry no `.ts`/`.tsx` extension and use single quotes. `scripts/check-import-paths.mjs` checks this in `pnpm lint`, and `--fix` rewrites violations (user, 2026-12-25, after the moves left three styles mixed). A path that starts with `@/features/` therefore always crosses a domain boundary.
-- `scripts/move-modules.mjs` performs the moves: `git mv` plus rewriting every specifier, including `vi.mock` paths. Imports from other domains are then switched to the entry by hand.
+- `scripts/move-modules.mjs` performs the moves: `git mv` plus rewriting every specifier, including `vi.mock` paths. A move that makes a file public adds it to its domain's list.
 - A move changes no behaviour. Typecheck, lint, test and build pass, and the `dist/index.html` modulepreload list is unchanged.
 - Names and header comments that a move shows to be wrong are fixed in the same branch. For example, `RuleLogDialog.tsx` exported `ScenarioLogDialog`, and the file now carries that name.
 
@@ -245,8 +244,15 @@ Still open:
 - `contexts/FeatureFlagsContext` imports `features/powerUps` flags.
 - `services/serviceProviders` imports the provider cloud schema.
 - `features/dashboard/chartStyles` is a dataviz palette used by `credential` and `routing`; it may belong in `theme/`.
-- Phase 2 entries.
 - Duplicate UI convergence (pickers, copy buttons, pills): it changes pixels, so it needs screenshots and the user's approval.
+
+### 5.4 Phase 2: public modules, not barrels (2026-12-25)
+
+The first attempt made `index.ts` a barrel that re-exported what outside code used, and switched 186 imports to `@/features/<domain>`. Two things went wrong:
+- **The first-visit bundle doubled.** The nav and contexts import a few domains, and the bundler kept every module those barrels re-export: `index.js` grew from 431 KB to 910 KB and `vendor` from 708 KB to 1363 KB. A `moduleSideEffects` override in `vite.config.ts` fixed the size but made it depend on a build setting.
+- **18 test files broke.** Vitest does not tree-shake, so importing a barrel evaluates the whole domain (i18n setup included), and the tests' `vi.mock` stubs no longer matched. The dev server pays the same cost on every page.
+
+The user chose a public list instead. `index.ts` exports `publicModules`, and outside code imports those files directly. The encapsulation is the same, because an unlisted file cannot be imported from outside, but nothing is evaluated or bundled beyond what an importer uses. The existing barrels (`bots`, `dashboard`, `logs`, `model-select`, `probe`) became lists, and their imports were split into direct imports of the declaring modules. 15 domains list public modules today; 10 domains (pages only) have empty lists.
 
 ## 6. Notes for whoever continues
 

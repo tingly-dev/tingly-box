@@ -1,39 +1,8 @@
-export { default as DashboardFilterBar } from './DashboardFilterBar';
-export { default as StatCard } from './StatCard';
-export { DailyTokenHistoryChart, HourlyTokenHistoryChart } from './TokenHistoryChart';
-export type { TimeSeriesData } from './TokenHistoryChart';
-export { default as ServiceStatsTable } from './ServiceStatsTable';
-export type { AggregatedStat } from './ServiceStatsTable';
-export type { DailyUsage } from './TokenHeatmap';
-export { default as DashboardHeatmapSection } from './DashboardHeatmapSection';
-export { default as QuotaHistoryView } from './QuotaHistoryView';
-export { default as AgentQuickNav } from './AgentQuickNav';
-export { default as RequestsView } from './RequestsView';
-export type { UsageRecord } from './RequestsView';
-export { default as PerformanceSummary } from './PerformanceSummary';
-export type { PerformanceQueryParams } from './PerformanceSummary';
-export {
-    UsageMetricValueCells,
-} from './UsageMetricCells';
-export { getUsageMetricColumns } from './usageMetricColumns';
-export type {
-    UsageMetricColumn,
-    UsageMetricKey,
-    UsageMetricLabels,
-    UsageMetricSource,
-} from './usageMetricColumns';
-export {
-    formatNumber,
-    getTotalTokens,
-    getCacheHitRate,
-    getCacheHitRateColor,
-    formatCacheBreakdown,
-    hasCacheWrites,
-    getErrorRateColor,
-} from './chartStyles';
-export {
-    computeUsageSummary,
-    useRosterAxis,
-    RosterBreakdownTable,
-} from './RosterAxis';
-export type { MetricRow, RosterAxis as RosterAxisState, SortField, SortDirection } from './RosterAxis';
+// Public modules of the dashboard domain (.design/frontend-refactor.md §5): the files other domains
+// and shared code may import, directly by path (`@/features/dashboard/<module>`). Everything else in
+// this folder is internal; scripts/check-feature-boundaries.mjs enforces it. This file is a list,
+// not a barrel: nothing imports it.
+export const publicModules = [
+    'AgentUsagePanel',
+    'chartStyles',
+] as const;

@@ -1,5 +1,6 @@
 import { useEntityLabels } from './entity/useEntityLabels';
-import { BotTable, BotConfigDialog } from '.';
+import BotTable from './BotTable';
+import BotConfigDialog from './BotConfigDialog';
 import EmptyState from '@tingly/ui/components/EmptyState';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
 import CollapsibleGuide from './CollapsibleGuide';

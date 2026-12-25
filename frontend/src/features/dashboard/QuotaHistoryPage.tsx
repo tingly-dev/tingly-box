@@ -13,7 +13,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { Refresh } from '@/components/icons';
 import { visuallyHidden } from './visuallyHidden';
-import { QuotaHistoryView } from '.';
+import QuotaHistoryView from './QuotaHistoryView';
 import api from '@/services/api';
 import { toLocalISOString } from '@/utils/datetime';
 import { radius } from '@tingly/ui/theme/radius';

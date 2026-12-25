@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import PageHeader from '@tingly/ui/components/PageHeader';
 import PageLayout from '@tingly/ui/components/PageLayout';
 import ProviderConfigCard from './components/ProviderConfigCard';
-import { ScenarioLogDialog } from '@/features/logs';
+import ScenarioLogDialog from '@/features/logs/ScenarioLogDialog';
 import type { EnvironmentMode } from './components/EnvironmentModeSwitcher';
 import { transformUrlByMode } from '@/utils/tokenUtils';
 import { type ClientConfigTool, useClientConfigStatus } from './hooks/useClientConfigStatus';
