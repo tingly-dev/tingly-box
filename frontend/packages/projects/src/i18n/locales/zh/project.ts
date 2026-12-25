@@ -131,6 +131,7 @@ export const project: Dict<typeof projectEn> = {
         collapseAll: '全部折叠', expandAll: '全部展开',
         needsYouIn_one: '{{count}} 个等你处理', needsYouIn_other: '{{count}} 个等你处理',
         searchThreads: '搜索线程名称',
+        searchLinks: '按标题或编号搜索 Issue 与 PR',
         clearSearch: '清空搜索',
         noMatches: '没有匹配的线程',
         selectGroup: '全选「{{group}}」中的线程',

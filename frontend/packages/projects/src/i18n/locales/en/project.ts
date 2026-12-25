@@ -128,6 +128,7 @@ export const project = {
         collapseAll: 'Collapse all groups', expandAll: 'Expand all groups',
         needsYouIn_one: '{{count}} waits on you', needsYouIn_other: '{{count}} wait on you',
         searchThreads: 'Search by thread name',
+        searchLinks: 'Search issues and PRs by title or number',
         clearSearch: 'Clear search',
         noMatches: 'No matching threads',
         selectGroup: 'Select all in {{group}}',

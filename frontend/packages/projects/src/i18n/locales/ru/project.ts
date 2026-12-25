@@ -131,6 +131,7 @@ export const project: PluralDict<typeof en> = {
         collapseAll: 'Свернуть все группы', expandAll: 'Развернуть все группы',
         needsYouIn_one: '{{count}} ждёт вас', needsYouIn_few: '{{count}} ждут вас', needsYouIn_many: '{{count}} ждут вас', needsYouIn_other: '{{count}} ждут вас',
         searchThreads: 'Поиск по названию потока',
+        searchLinks: 'Поиск issues и PR по названию или номеру',
         clearSearch: 'Очистить поиск',
         noMatches: 'Подходящих потоков нет',
         selectGroup: 'Выбрать все потоки в группе «{{group}}»',

@@ -15,6 +15,13 @@ import { LinkItem } from './LinkItem';
 export { rowParts } from './linkView';
 import { NumberedTitle, threadRef, ThreadStateMark } from './threadStatus';
 
+/** Whether an item matches a search term (trimmed, lower case): its title, `#N`, `repo#N`, or a thread it belongs to. */
+export function linkMatches({ link, owner }: ProjectLink, term: string): boolean {
+    if (!term) return true;
+    const num = `#${link.number}`;
+    return link.title.toLowerCase().includes(term) || owner.toLowerCase().includes(term) || term === num || term === String(link.number) || `${link.repo}${num}`.toLowerCase().includes(term);
+}
+
 /** Whether an item is still open; merged and closed ones are finished. */
 export const isOpenLink = ({ link }: ProjectLink) => link.state === 'open';
 
@@ -84,7 +91,7 @@ const CLOSED = 'closed';
  * the merged and closed ones folded at the bottom. Only the list scrolls; the
  * toolbar stays put. The coordinator's own items are listed with the threads'.
  */
-export function ProjectLinks({ projectId, threads, coordinator, onOpen, lead }: {
+export function ProjectLinks({ projectId, threads, coordinator, onOpen, lead, query = '' }: {
     projectId: string;
     threads: Thread[];
     /** The coordinator's thread: the PRs and issues it opened itself are listed too. */
@@ -92,6 +99,8 @@ export function ProjectLinks({ projectId, threads, coordinator, onOpen, lead }: 
     onOpen: (threadId: string) => void;
     /** Leads the toolbar: the view switch. */
     lead?: ReactNode;
+    /** Given, only the items it matches (`linkMatches`) are listed: the Threads tab's one search, shared with the thread view. */
+    query?: string;
 }) {
     const { t } = useTranslation('projects');
     const call = useCallback(() => unwrap(api.POST('/api/v1/projects/{id}/links/refresh', { params: { path: { id: projectId } } })), [projectId]);
@@ -101,9 +110,13 @@ export function ProjectLinks({ projectId, threads, coordinator, onOpen, lead }: 
     const timeout = useFoldTimeout();
     const base = useId();
     // Every thread event re-renders the list; the sort only moves when a thread's links do.
-    const rows = useMemo(() => projectLinks(threads, coordinator), [threads, coordinator]);
+    const all = useMemo(() => projectLinks(threads, coordinator), [threads, coordinator]);
+    const term = query.trim().toLowerCase();
+    const rows = useMemo(() => (term ? all.filter((r) => linkMatches(r, term)) : all), [all, term]);
     const byId = useMemo(() => new Map([...threads, ...(coordinator ? [coordinator] : [])].map((th) => [th.id, th])), [threads, coordinator]);
+    // Refresh all refreshes the project's open items, whatever the search shows.
     const open = rows.filter(isOpenLink);
+    const anyOpen = term ? all.some(isOpenLink) : open.length > 0;
     const closed = rows.filter((r) => !isOpenLink(r));
     const group = (key: string, label: string, rowsIn: ProjectLink[]) => {
         const list = itemsOf(rowsIn);
@@ -129,7 +142,7 @@ export function ProjectLinks({ projectId, threads, coordinator, onOpen, lead }: 
                 {lead && <Box sx={{ flexShrink: 0 }}>{lead}</Box>}
                 <Box sx={{ flex: 1 }} />
                 {said && <Typography role="status" sx={{ fontSize: fontSizes.sm, color: 'text.secondary', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{said}</Typography>}
-                {open.length > 0 && (
+                {anyOpen && (
                     <IconButton size="small" aria-label={busy ? t('links.refreshing') : t('links.refreshAll')} title={t('links.refreshAll')} aria-busy={busy} disabled={busy} onClick={() => void run()} sx={{ color: 'text.secondary' }}>
                         {busy ? <Spinner sx={{ fontSize: 18, animation: `${spin} 1s linear infinite` }} /> : <Refresh sx={{ fontSize: 18 }} />}
                     </IconButton>
@@ -138,7 +151,7 @@ export function ProjectLinks({ projectId, threads, coordinator, onOpen, lead }: 
             {/* A plain block, not a flex column: a flex item that clips (a card, a Collapse) shrinks to the pane and cuts its own rows instead of letting the pane scroll. */}
             <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }}>
                 {rows.length === 0
-                    ? <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>{t('links.empty')}</Typography>
+                    ? <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>{term ? t('links.noMatches') : t('links.empty')}</Typography>
                     : <Box sx={{ py: 1 }}>
                         {group('pr', t('links.prs'), open.filter((r) => r.link.kind === 'pr'))}
                         {group('issue', t('links.issues'), open.filter((r) => r.link.kind === 'issue'))}

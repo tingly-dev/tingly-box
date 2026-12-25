@@ -215,6 +215,35 @@ describe('OverviewPane tabs', () => {
         expect(screen.getByRole('group', { name: 'overview.view.label' })).toBeInTheDocument();
     });
 
+    it('keeps one search and its query across the two views', () => {
+        const link = (number: number, title: string) => ({ repo: 'acme/pay', kind: 'pr', number, title, state: 'open', url: `https://github.com/acme/pay/pull/${number}`, created_at: '2026-10-22T00:00:00Z', refreshed_at: '2026-10-22T00:00:00Z' });
+        const list = [
+            th('a', 'Cache keys', 'ready', { links: [link(7, 'Cache keys in Redis')], seq: 1 } as Partial<Thread>),
+            th('b', 'SDK retries', 'working', { links: [link(8, 'Retry budget')], seq: 2 } as Partial<Thread>),
+            th('c', 'Docs', 'waiting', { seq: 3 } as Partial<Thread>),
+        ];
+        show(vi.fn(), undefined, list);
+        fireEvent.change(screen.getByRole('textbox', { name: 'overview.searchThreads' }), { target: { value: 'retr' } });
+        fireEvent.click(screen.getByRole('button', { name: 'overview.by.links:2' }));
+        // The same field, the same query, worded for issues and PRs; only the matching PR is listed.
+        const field = screen.getByRole('textbox', { name: 'overview.searchLinks' });
+        expect(field).toHaveValue('retr');
+        const prs = screen.getByRole('region', { name: 'links.prs' });
+        expect(within(prs).getByText(/Retry budget/)).toBeInTheDocument();
+        expect(within(prs).queryByText(/Cache keys in Redis/)).not.toBeInTheDocument();
+        // Back on the threads: the query is still applied.
+        fireEvent.click(screen.getByRole('button', { name: 'overview.by.threads:3' }));
+        expect(screen.getByRole('textbox', { name: 'overview.searchThreads' })).toHaveValue('retr');
+        expect(within(screen.getByRole('region', { name: 'overview.group.working' })).getByText('SDK retries')).toBeInTheDocument();
+        expect(screen.queryByRole('region', { name: 'overview.group.waiting' })).not.toBeInTheDocument();
+        // A number finds its PR.
+        fireEvent.click(screen.getByRole('button', { name: 'overview.by.links:2' }));
+        fireEvent.change(field, { target: { value: '#7' } });
+        expect(within(screen.getByRole('region', { name: 'links.prs' })).getByText(/Cache keys in Redis/)).toBeInTheDocument();
+        fireEvent.change(field, { target: { value: 'nothing like it' } });
+        expect(screen.getByText('links.noMatches')).toBeInTheDocument();
+    });
+
     it('reads an old Issues & PRs tab choice as the Threads tab on its issues and PRs', () => {
         localStorage.setItem('tingly-project.overview.tab', 'links');
         show();

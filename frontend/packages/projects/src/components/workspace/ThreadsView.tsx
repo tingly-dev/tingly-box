@@ -1,7 +1,6 @@
 import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { alpha, Box, Button, ButtonBase, Checkbox, IconButton, Typography } from '@mui/material';
+import { alpha, Box, Button, ButtonBase, Checkbox, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { SearchField } from '@tingly/ui/components/SearchField';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { mobile } from '@tingly/ui/theme/mobile';
 import { radius } from '@tingly/ui/theme/radius';
@@ -9,7 +8,7 @@ import type { Thread } from '../../client';
 import { useGroupFolds } from '../../hooks/useGroupFolds';
 import { useThreadPins } from '../../hooks/useThreadPins';
 import { timeAgo } from '../../utils/format';
-import { Close, CollapseAll, ExpandAll, MultiSelect } from '../icons';
+import { CollapseAll, ExpandAll, MultiSelect } from '../icons';
 import { byRecentUpdate, needsUser, NumberedTitle, STATUS_ORDER, ThreadBadges } from '../project/threadStatus';
 import { ThreadRequestSubtitle, ThreadRequestsStrip } from '../project/ThreadRequests';
 import { ThreadLinkRows } from '../project/ThreadLinks';
@@ -40,6 +39,8 @@ interface Props {
     lead?: ReactNode;
     /** What the list says when there is nothing in it. */
     empty: string;
+    /** Given, only the threads it matches (`threadMatches`) are listed. The search field is the page's, above the view. */
+    query?: string;
     /** Given, the toolbar offers a select mode over the non-archived threads and the bar resolves or archives the picked ones. */
     bulk?: {
         resolve: (ids: string[]) => void;
@@ -49,14 +50,13 @@ interface Props {
 
 /** What the toolbar says about the list: how many, and the tasks they run — or,
  * in the select mode, what is picked and what the picked ones can do. */
-function Toolbar({ search, lead, threads, countLabel, onTasks, view, onView, canSelect, folding, selecting, picked, onToggleSelecting, onPick, onResolve, onArchive }: Pick<Props, 'threads' | 'countLabel' | 'onTasks' | 'lead'> & { search?: ReactNode; folding: { allFolded: boolean; toggleAll: () => void } | null; view: ReturnType<typeof useThreadsView>[0]; onView: ReturnType<typeof useThreadsView>[1]; canSelect: boolean; selecting: boolean; picked: number; onToggleSelecting: () => void; onPick: (all: boolean) => void; onResolve: () => void; onArchive: () => void }) {
+function Toolbar({ lead, threads, countLabel, onTasks, view, onView, canSelect, folding, selecting, picked, onToggleSelecting, onPick, onResolve, onArchive }: Pick<Props, 'threads' | 'countLabel' | 'onTasks' | 'lead'> & { folding: { allFolded: boolean; toggleAll: () => void } | null; view: ReturnType<typeof useThreadsView>[0]; onView: ReturnType<typeof useThreadsView>[1]; canSelect: boolean; selecting: boolean; picked: number; onToggleSelecting: () => void; onPick: (all: boolean) => void; onResolve: () => void; onArchive: () => void }) {
     const { t } = useTranslation('projects');
     const busy = threads.filter((th) => th.running_tasks > 0);
     const running = busy.reduce((n, th) => n + th.running_tasks, 0);
     const pickable = threads.filter((th) => !th.archived_at);
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', flexShrink: 0, px: 1.5, py: 0.75, minHeight: 40, borderBottom: 1, borderColor: 'divider' }}>
-            {search}
             {selecting ? (
                 <>
                     <Typography noWrap sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary' }}>{t('overview.selectedCount', { count: picked })}</Typography>
@@ -95,6 +95,11 @@ function Toolbar({ search, lead, threads, countLabel, onTasks, view, onView, can
     );
 }
 
+/** Whether a thread matches a search term (trimmed, lower case): its title or its `#N`. */
+export function threadMatches(th: Pick<Thread, 'title' | 'seq'>, term: string): boolean {
+    return !term || th.title.toLowerCase().includes(term) || (!!th.seq && `#${th.seq}` === term);
+}
+
 /**
  * A page's threads, one way wherever they are listed: a toolbar (how many, the
  * tasks they run, `List | Board`), then the list or the board, with pins and
@@ -102,12 +107,11 @@ function Toolbar({ search, lead, threads, countLabel, onTasks, view, onView, can
  * a working directory's sessions both draw this; they differ in the groups,
  * the subtitle and the words, never in how the list behaves.
  */
-export function ThreadsView({ scope, threads: source, selectedId, onOpen, onTasks, groups, groupOf = (th) => (th.archived_at ? 'archived' : th.status), subtitle, countLabel, empty: emptyLabel, bulk, lead }: Props) {
+export function ThreadsView({ scope, threads: source, selectedId, onOpen, onTasks, groups, groupOf = (th) => (th.archived_at ? 'archived' : th.status), subtitle, countLabel, empty: emptyLabel, bulk, lead, query = '' }: Props) {
     const { t, i18n } = useTranslation('projects');
     const [view, setView] = useThreadsView();
     const [pinnedAt, togglePin] = useThreadPins(scope, source);
     const lanes: StatusGroup[] = groups ?? [...STATUS_ORDER.map((status) => ({ key: status, label: t(`overview.group.${status}`), collapsed: status === 'resolved' })), { key: 'archived', label: t('overview.group.archived'), collapsed: true }];
-    const [query, setQuery] = useState('');
     const term = query.trim().toLowerCase();
     const empty = term ? t('overview.noMatches') : emptyLabel;
     const isPinned = (th: Thread) => pinnedAt(th) != null;
@@ -115,7 +119,7 @@ export function ThreadsView({ scope, threads: source, selectedId, onOpen, onTask
     // One scope for rendering, selection and actions. Pins form a separate lane.
     // Every group below filters this list, so each one reads updated last first.
     const threads = source.filter((th) => (isPinned(th) || lanes.some((g) => g.key === groupOf(th)))
-        && (!term || th.title.toLowerCase().includes(term))).sort(byRecentUpdate);
+        && threadMatches(th, term)).sort(byRecentUpdate);
     // The select mode and the picked threads. Archived ones are not pickable:
     // resolving or archiving them again says nothing.
     const [selecting, setSelecting] = useState(false);
@@ -199,15 +203,7 @@ export function ThreadsView({ scope, threads: source, selectedId, onOpen, onTask
     }));
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-            <Toolbar search={bulk && (
-                <SearchField fullWidth value={query} placeholder={t('overview.searchThreads')} onChange={(e) => setQuery(e.target.value)}
-                    slotProps={{
-                        htmlInput: { 'aria-label': t('overview.searchThreads') },
-                        input: { endAdornment: query && (
-                            <IconButton size="small" edge="end" aria-label={t('overview.clearSearch')} onClick={() => setQuery('')}><Close fontSize="small" /></IconButton>
-                        ) },
-                    }} />
-            )} lead={lead} threads={threads} countLabel={countLabel} onTasks={onTasks} view={view} onView={setView} canSelect={!!bulk}
+            <Toolbar lead={lead} threads={threads} countLabel={countLabel} onTasks={onTasks} view={view} onView={setView} canSelect={!!bulk}
                 folding={shownKeys.length > 0 ? { allFolded, toggleAll: () => setFolds(shownKeys, !allFolded) } : null}
                 selecting={selecting} picked={picked.size} onToggleSelecting={() => (selecting ? exit() : setSelecting(true))}
                 onPick={pick} onResolve={() => act(bulk!.resolve)} onArchive={() => act(bulk!.archive)} />
