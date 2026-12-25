@@ -14,25 +14,26 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/appconfig"
+	"github.com/tingly-dev/tingly-box/internal/infer"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
-	"github.com/tingly-dev/tingly-box/internal/localinfer"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 	"github.com/tingly-dev/tingly-box/internal/usecase"
 )
 
-// TestLocalInferenceLive drives the real gateway (auth, rule lookup, protocol
-// pipeline, local client) against a small GGUF through tingly-infer.
+// TestInferLive drives the real gateway (auth, rule lookup, protocol
+// pipeline, Infer client) against a small GGUF through tingly-infer.
 //
 // Set TINGLY_INFER_MODEL to a Qwen2.5-0.5B (or compatible) GGUF path.
 // TINGLY_INFER_MODEL_ID defaults to "qwen2.5-0.5b"; TINGLY_INFER_LIB selects
 // llama.cpp (with TINGLY_INFER_BACKEND=llama) and leaving it unset uses the
 // GoInfer CPU backend.
-func TestLocalInferenceLive(t *testing.T) {
+func TestInferLive(t *testing.T) {
 	modelPath := os.Getenv("TINGLY_INFER_MODEL")
 	if modelPath == "" {
-		t.Skip("set TINGLY_INFER_MODEL to a local GGUF to run the local inference gateway test")
+		t.Skip("set TINGLY_INFER_MODEL to a local GGUF to run the Infer gateway test")
 	}
 	modelID := os.Getenv("TINGLY_INFER_MODEL_ID")
 	if modelID == "" {
@@ -43,7 +44,7 @@ func TestLocalInferenceLive(t *testing.T) {
 	appConfig, err := appconfig.NewAppConfig(appconfig.WithConfigDir(t.TempDir()))
 	require.NoError(t, err)
 	cfg := appConfig.GetGlobalConfig()
-	cfg.LocalInference = localinfer.Config{Models: []localinfer.ModelConfig{{
+	cfg.Infer = infer.Config{Models: []infer.ModelConfig{{
 		ID:      modelID,
 		Path:    modelPath,
 		Backend: os.Getenv("TINGLY_INFER_BACKEND"),
@@ -56,9 +57,9 @@ func TestLocalInferenceLive(t *testing.T) {
 	defer ts.server.Cancel()()
 
 	require.NoError(t, appConfig.AddProvider(&typ.Provider{
-		UUID:     "local-infer",
-		Name:     "Local",
-		APIBase:  typ.NativeInferBase,
+		UUID:     "infer",
+		Name:     "Infer",
+		APIBase:  ai.InferBase,
 		APIStyle: protocol.APIStyleAnthropic,
 		AuthType: typ.AuthTypeAPIKey,
 		Token:    "local",
@@ -71,7 +72,7 @@ func TestLocalInferenceLive(t *testing.T) {
 			Scenario:     scn,
 			RequestModel: alias,
 			Services: []*loadbalance.Service{{
-				Provider: "local-infer",
+				Provider: "infer",
 				Model:    modelID,
 				Weight:   1,
 				Active:   true,

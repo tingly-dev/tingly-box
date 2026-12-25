@@ -8,55 +8,56 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/stretchr/testify/require"
-	"github.com/tingly-dev/tingly-infer"
+	tinfer "github.com/tingly-dev/tingly-infer"
 
+	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
-// fakeLocalEngine records the last Chat call and replays scripted results.
-type fakeLocalEngine struct {
+// fakeInferEngine records the last Chat call and replays scripted results.
+type fakeInferEngine struct {
 	gotModel string
-	gotMsgs  []infer.Message
-	gotOpt   infer.ChatOptions
+	gotMsgs  []tinfer.Message
+	gotOpt   tinfer.ChatOptions
 
-	result infer.Result
+	result tinfer.Result
 	err    error
 }
 
-func (f *fakeLocalEngine) Chat(ctx context.Context, model string, msgs []infer.Message, opt infer.ChatOptions, emit func(string) error) (infer.Result, error) {
+func (f *fakeInferEngine) Chat(ctx context.Context, model string, msgs []tinfer.Message, opt tinfer.ChatOptions, emit func(string) error) (tinfer.Result, error) {
 	f.gotModel, f.gotMsgs, f.gotOpt = model, msgs, opt
 	if f.err != nil {
-		return infer.Result{}, f.err
+		return tinfer.Result{}, f.err
 	}
 	if opt.OnBlock != nil {
 		for i, b := range f.result.Blocks {
-			if err := opt.OnBlock(infer.BlockEvent{Kind: infer.BlockStart, Index: i, Block: infer.Block{Type: b.Type, ID: b.ID, Name: b.Name}}); err != nil {
-				return infer.Result{}, err
+			if err := opt.OnBlock(tinfer.BlockEvent{Kind: tinfer.BlockStart, Index: i, Block: tinfer.Block{Type: b.Type, ID: b.ID, Name: b.Name}}); err != nil {
+				return tinfer.Result{}, err
 			}
-			if b.Type == infer.BlockToolUse {
-				if err := opt.OnBlock(infer.BlockEvent{Kind: infer.BlockDelta, Index: i, Block: infer.Block{Type: b.Type, Input: b.Input}}); err != nil {
-					return infer.Result{}, err
+			if b.Type == tinfer.BlockToolUse {
+				if err := opt.OnBlock(tinfer.BlockEvent{Kind: tinfer.BlockDelta, Index: i, Block: tinfer.Block{Type: b.Type, Input: b.Input}}); err != nil {
+					return tinfer.Result{}, err
 				}
 			} else {
 				delta := b
-				if err := opt.OnBlock(infer.BlockEvent{Kind: infer.BlockDelta, Index: i, Block: delta}); err != nil {
-					return infer.Result{}, err
+				if err := opt.OnBlock(tinfer.BlockEvent{Kind: tinfer.BlockDelta, Index: i, Block: delta}); err != nil {
+					return tinfer.Result{}, err
 				}
 			}
-			if err := opt.OnBlock(infer.BlockEvent{Kind: infer.BlockStop, Index: i, Block: infer.Block{Type: b.Type}}); err != nil {
-				return infer.Result{}, err
+			if err := opt.OnBlock(tinfer.BlockEvent{Kind: tinfer.BlockStop, Index: i, Block: tinfer.Block{Type: b.Type}}); err != nil {
+				return tinfer.Result{}, err
 			}
 		}
 	}
 	return f.result, nil
 }
-func (f *fakeLocalEngine) IDs() []string { return []string{"local-test"} }
-func (f *fakeLocalEngine) Close() error  { return nil }
+func (f *fakeInferEngine) IDs() []string { return []string{"local-test"} }
+func (f *fakeInferEngine) Close() error  { return nil }
 
-func newTestLocalClient(engine LocalEngine) *localAnthropicClient {
-	p := &typ.Provider{Name: "Local", APIBase: typ.NativeInferBase}
-	return newLocalAnthropicClient(p, "local-test", engine, nil).(*localAnthropicClient)
+func newTestInferClient(engine InferEngine) *inferAnthropicClient {
+	p := &typ.Provider{Name: "Infer", APIBase: ai.InferBase}
+	return newInferAnthropicClient(p, "local-test", engine, nil).(*inferAnthropicClient)
 }
 
 func decodeBetaParams(t *testing.T, raw string) *anthropic.BetaMessageNewParams {
@@ -67,15 +68,15 @@ func decodeBetaParams(t *testing.T, raw string) *anthropic.BetaMessageNewParams 
 	return &req
 }
 
-func TestLocalAnthropicMapsBlocksToolsAndOptions(t *testing.T) {
-	engine := &fakeLocalEngine{result: infer.Result{
-		Blocks:           []infer.Block{{Type: infer.BlockText, Text: "ok"}},
+func TestInferAnthropicMapsBlocksToolsAndOptions(t *testing.T) {
+	engine := &fakeInferEngine{result: tinfer.Result{
+		Blocks:           []tinfer.Block{{Type: tinfer.BlockText, Text: "ok"}},
 		Text:             "ok",
-		StopReason:       infer.StopEndTurn,
+		StopReason:       tinfer.StopEndTurn,
 		PromptTokens:     12,
 		CompletionTokens: 3,
 	}}
-	c := newTestLocalClient(engine)
+	c := newTestInferClient(engine)
 	req := decodeBetaParams(t, `{
 		"model": "local-test",
 		"max_tokens": 64,
@@ -118,10 +119,10 @@ func TestLocalAnthropicMapsBlocksToolsAndOptions(t *testing.T) {
 	require.Equal(t, "user", engine.gotMsgs[0].Role)
 	require.Equal(t, "Weather in Paris?", engine.gotMsgs[0].Blocks[0].Text)
 	require.Len(t, engine.gotMsgs[1].Blocks, 2)
-	require.Equal(t, infer.BlockToolUse, engine.gotMsgs[1].Blocks[0].Type)
+	require.Equal(t, tinfer.BlockToolUse, engine.gotMsgs[1].Blocks[0].Type)
 	require.Equal(t, "get_weather", engine.gotMsgs[1].Blocks[0].Name)
 	require.JSONEq(t, `{"city":"Paris"}`, string(engine.gotMsgs[1].Blocks[0].Input))
-	require.Equal(t, infer.BlockToolResult, engine.gotMsgs[2].Blocks[0].Type)
+	require.Equal(t, tinfer.BlockToolResult, engine.gotMsgs[2].Blocks[0].Type)
 	require.Equal(t, "call_1", engine.gotMsgs[2].Blocks[0].ToolUseID)
 	require.Len(t, engine.gotMsgs[2].Blocks[0].Content, 1)
 	require.Equal(t, "18C", engine.gotMsgs[2].Blocks[0].Content[0].Text)
@@ -133,20 +134,20 @@ func TestLocalAnthropicMapsBlocksToolsAndOptions(t *testing.T) {
 	require.EqualValues(t, 3, msg.Usage.OutputTokens)
 }
 
-func TestLocalAnthropicStreamsBlockEventsAndUsage(t *testing.T) {
-	engine := &fakeLocalEngine{result: infer.Result{
-		Blocks: []infer.Block{
-			{Type: infer.BlockThinking, Thinking: "hmm"},
-			{Type: infer.BlockText, Text: "hello"},
-			{Type: infer.BlockToolUse, ID: "call_2", Name: "get_weather", Input: json.RawMessage(`{"city":"Paris"}`)},
+func TestInferAnthropicStreamsBlockEventsAndUsage(t *testing.T) {
+	engine := &fakeInferEngine{result: tinfer.Result{
+		Blocks: []tinfer.Block{
+			{Type: tinfer.BlockThinking, Thinking: "hmm"},
+			{Type: tinfer.BlockText, Text: "hello"},
+			{Type: tinfer.BlockToolUse, ID: "call_2", Name: "get_weather", Input: json.RawMessage(`{"city":"Paris"}`)},
 		},
-		StopReason:       infer.StopToolUse,
+		StopReason:       tinfer.StopToolUse,
 		PromptTokens:     20,
 		CompletionTokens: 7,
 		CachedTokens:     5,
 		CacheWriteTokens: 4,
 	}}
-	c := newTestLocalClient(engine)
+	c := newTestInferClient(engine)
 	req := decodeBetaParams(t, `{"model":"local-test","max_tokens":32,"messages":[{"role":"user","content":"hi"}]}`)
 	stream := c.BetaMessagesNewStreaming(t.Context(), req)
 	defer stream.Close()
@@ -190,7 +191,7 @@ func TestLocalAnthropicStreamsBlockEventsAndUsage(t *testing.T) {
 	require.Equal(t, "hello", text)
 	require.Equal(t, "hmm", thinking)
 	require.JSONEq(t, `{"city":"Paris"}`, toolJSON)
-	// infer.Usage(): input = prompt - read - write = 20 - 5 - 4 = 11.
+	// tinfer.Usage(): input = prompt - read - write = 20 - 5 - 4 = 11.
 	require.EqualValues(t, 11, inputTokens)
 	require.EqualValues(t, 7, outputTokens)
 	require.EqualValues(t, 5, readTokens)
@@ -206,19 +207,19 @@ var surround = []string{
 	"message_stop",
 }
 
-func TestLocalAnthropicMapsErrors(t *testing.T) {
+func TestInferAnthropicMapsErrors(t *testing.T) {
 	cases := []struct {
 		err    error
 		status int
 	}{
-		{infer.ErrBusy, 429},
-		{infer.ErrWorker, 429},
-		{infer.ErrClosed, 503},
-		{infer.ErrContextOverflow, 400},
-		{infer.ErrUnsupported, 400},
+		{tinfer.ErrBusy, 429},
+		{tinfer.ErrWorker, 429},
+		{tinfer.ErrClosed, 503},
+		{tinfer.ErrContextOverflow, 400},
+		{tinfer.ErrUnsupported, 400},
 	}
 	for _, tc := range cases {
-		c := newTestLocalClient(&fakeLocalEngine{err: tc.err})
+		c := newTestInferClient(&fakeInferEngine{err: tc.err})
 		req := decodeBetaParams(t, `{"model":"local-test","max_tokens":8,"messages":[{"role":"user","content":"hi"}]}`)
 		_, err := c.BetaMessagesNew(t.Context(), req)
 		require.Error(t, err)
@@ -229,14 +230,14 @@ func TestLocalAnthropicMapsErrors(t *testing.T) {
 	}
 }
 
-func TestLocalAnthropicServesV1Wire(t *testing.T) {
-	engine := &fakeLocalEngine{result: infer.Result{
-		Blocks:           []infer.Block{{Type: infer.BlockText, Text: "one"}},
-		StopReason:       infer.StopEndTurn,
+func TestInferAnthropicServesV1Wire(t *testing.T) {
+	engine := &fakeInferEngine{result: tinfer.Result{
+		Blocks:           []tinfer.Block{{Type: tinfer.BlockText, Text: "one"}},
+		StopReason:       tinfer.StopEndTurn,
 		PromptTokens:     3,
 		CompletionTokens: 1,
 	}}
-	c := newTestLocalClient(engine)
+	c := newTestInferClient(engine)
 	var v1 anthropic.MessageNewParams
 	require.NoError(t, json.Unmarshal([]byte(`{"model":"local-test","max_tokens":8,"messages":[{"role":"user","content":"hi"}]}`), &v1))
 
@@ -245,7 +246,7 @@ func TestLocalAnthropicServesV1Wire(t *testing.T) {
 	require.Equal(t, "one", msg.Content[0].Text)
 	require.Equal(t, "local-test", string(msg.Model))
 
-	engine.result = infer.Result{Blocks: []infer.Block{{Type: infer.BlockText, Text: "one"}}, StopReason: infer.StopEndTurn, PromptTokens: 3, CompletionTokens: 1}
+	engine.result = tinfer.Result{Blocks: []tinfer.Block{{Type: tinfer.BlockText, Text: "one"}}, StopReason: tinfer.StopEndTurn, PromptTokens: 3, CompletionTokens: 1}
 	stream := c.MessagesNewStreaming(t.Context(), &v1)
 	defer stream.Close()
 	var text string

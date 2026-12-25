@@ -28,8 +28,8 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/db"
 	"github.com/tingly-dev/tingly-box/internal/guardrails"
 	guardrailsutils "github.com/tingly-dev/tingly-box/internal/guardrails/utils"
+	infersvc "github.com/tingly-dev/tingly-box/internal/infer"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
-	"github.com/tingly-dev/tingly-box/internal/localinfer"
 	mcpruntime "github.com/tingly-dev/tingly-box/internal/mcp/runtime"
 	"github.com/tingly-dev/tingly-box/internal/middleware"
 	"github.com/tingly-dev/tingly-box/internal/obs"
@@ -79,9 +79,9 @@ type Server struct {
 	// client pool for caching
 	clientPool *client.ClientPool
 
-	// localInference is the in-process tingly-infer manager for local
-	// providers (.design/local-inference.md). Nil unless configured.
-	localInference *localinfer.Manager
+	// infer is the in-process tingly-infer service behind the Infer provider
+	// (.design/infer-extension.md, server_infer.go). Nil unless configured.
+	infer *infersvc.Service
 
 	// OAuth manager
 	oauthManager *oauth.Manager
@@ -321,16 +321,7 @@ func NewServer(cfg *config.Config, opts ...ServerOption) *Server {
 	server.jwtManager = jwtManager
 	server.engine = gin.New()
 	server.clientPool = client.NewClientPool()
-	if cfg.LocalInference.Enabled() {
-		if local, err := localinfer.New(cfg.LocalInference); err != nil {
-			logrus.WithError(err).Error("Local inference is configured but failed to initialize")
-			server.clientPool.SetLocalInference(nil, err)
-		} else {
-			server.localInference = local
-			server.clientPool.SetLocalInference(local, nil)
-			logrus.Infof("Local inference ready with %d model(s)", len(local.IDs()))
-		}
-	}
+	server.startInfer(cfg)
 	server.scenarioRecordSinks = make(map[typ.RuleScenario]*obs.Sink)
 	historyStore := guardrailsutils.NewStore(200, config.HistoryPath(cfg.ConfigDir))
 	grRuntime := server.guardrailsState.Current()

@@ -313,14 +313,7 @@ func (s *Server) Stop(ctx context.Context) error {
 		log.Println("Remote host connections stopped")
 	}
 
-	if s.localInference != nil {
-		if err := s.localInference.Close(); err != nil {
-			log.Printf("Local inference close: %v", err)
-		} else {
-			log.Println("Local inference stopped")
-		}
-		s.localInference = nil
-	}
+	s.stopInfer()
 
 	// Stop token refresher
 	if s.oauthRefresher != nil {
