@@ -110,6 +110,10 @@ func newOpenAIClientWithTransport(provider *typ.Provider, baseURL string, transp
 		options = append(options, option.WithAPIKey(provider.GetAccessToken()))
 	}
 
+	if isTrustedRouter(baseURL) {
+		options = append(options, option.WithHeader("X-Title", appTitle))
+	}
+
 	httpClient := &http.Client{
 		Transport: wrapWithStringErrorEnvelope(transport),
 	}
