@@ -1,6 +1,6 @@
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField } from '@mui/material';
 import React, { useCallback } from 'react';
-import { useModelSelectContext } from '../../contexts/ModelSelectContext';
+import { useModelSelectContext } from './ModelSelectContext';
 import { radius } from '@tingly/ui/theme/radius';
 
 export interface CustomModelDialogProps {

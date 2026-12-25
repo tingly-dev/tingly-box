@@ -25,7 +25,7 @@ import { useCustomModels } from '@/hooks/useCustomModels';
 import { useProviderModels } from '@/hooks/useProviderModels';
 import { usePagination } from '@/hooks/usePagination';
 import { useSearchHistory } from '@/hooks/useSearchHistory';
-import { useModelSelectContext } from '@/contexts/ModelSelectContext';
+import { useModelSelectContext } from './ModelSelectContext';
 import { useRecentModels } from '@/hooks/useRecentModels';
 import { useNewModels } from '@/hooks/useNewModels';
 import { useModelDescriptions } from '@/hooks/useModelDescriptions';
@@ -41,7 +41,7 @@ import { useTheme } from '@mui/material/styles';
 import { getStatusColor } from '@tingly/ui/theme/status';
 import { useTranslation } from 'react-i18next';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
-import { ProviderLabel } from '../ProviderLogo';
+import { ProviderLabel } from '@/components/ProviderLogo';
 
 // Convert ProviderModelData.quota (the generated, wire-shaped ProviderUsage —
 // its windows carry a bare `kind?: string`) to the app's narrower

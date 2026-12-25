@@ -1,11 +1,11 @@
 import { CheckCircle, NavigateNext } from '@/components/icons';
 import { Box, Stack, Typography } from '@mui/material';
 import React, { useState, useMemo } from 'react';
-import type { Provider } from '../../types/provider';
-import { AuthTypeBadge } from '../AuthTypeBadge';
-import { ApiStyleBadge } from '../ApiStyleBadge';
-import SearchField from '../SearchField';
-import { ProviderLabel } from '../ProviderLogo';
+import type { Provider } from '@/types/provider';
+import { AuthTypeBadge } from './AuthTypeBadge';
+import { ApiStyleBadge } from '@/components/ApiStyleBadge';
+import SearchField from '@/components/SearchField';
+import { ProviderLabel } from '@/components/ProviderLogo';
 import { radius } from '@tingly/ui/theme/radius';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { mobile } from '@tingly/ui/theme/mobile';

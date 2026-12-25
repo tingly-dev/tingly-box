@@ -12,13 +12,13 @@ import {
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Rule } from '@/components/RoutingGraphTypes';
-import ModelSelectDialog, { type ProviderSelectTabOption } from '@/components/ModelSelectDialog';
+import ModelSelectDialog, { type ProviderSelectTabOption } from '@/features/model-select/ModelSelectDialog';
 import { Add } from '@/components/icons';
 import { api } from '@/services/api';
 import type { Provider } from '@/types/provider';
 import { resolveRuleName } from '@/pages/scenario/hooks/useTemplatePageRules';
 import { findDirectRule, imageModelOptions, type ImageModelOption } from './imageModelRules';
-import { ModelPickerDialog } from '@/components/model-select/ModelPickerDialog';
+import { ModelPickerDialog } from '@/features/model-select/ModelPickerDialog';
 
 const CHOOSE_ANOTHER = '__choose_another_model__';
 

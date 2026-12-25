@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { Box, Button, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import ModelSelectDialog, { type ProviderSelectTabOption } from '@/components/ModelSelectDialog';
+import ModelSelectDialog, { type ProviderSelectTabOption } from '@/features/model-select/ModelSelectDialog';
 import type { BenchTarget } from './benchState';
 import type { TargetCatalog } from './useTargetCatalog';
-import { ModelPickerDialog } from '@/components/model-select/ModelPickerDialog';
+import { ModelPickerDialog } from '@/features/model-select/ModelPickerDialog';
 
 // TargetPicker: the same card-based provider→model picker the routing graph
 // already trained users on (ModelSelectDialog — left rail of providers,

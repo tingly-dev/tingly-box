@@ -6,11 +6,11 @@ import {
 import React, { useState } from 'react';
 import { MenuChoiceItem } from '@tingly/ui';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-import ModelSelectDialog from '../ModelSelectDialog';
-import type { ProviderSelectTabOption } from '../ModelSelectDialog';
+import ModelSelectDialog from '@/features/model-select/ModelSelectDialog';
+import type { ProviderSelectTabOption } from '@/features/model-select/ModelSelectDialog';
 import type { Provider } from '@/types/provider';
 import PluginButton from './PluginButton';
-import { ModelPickerDialog } from '@/components/model-select/ModelPickerDialog';
+import { ModelPickerDialog } from '@/features/model-select/ModelPickerDialog';
 
 export interface VisionService {
     provider: string;

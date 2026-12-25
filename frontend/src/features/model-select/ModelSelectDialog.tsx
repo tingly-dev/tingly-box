@@ -7,10 +7,10 @@ import { useGridLayout } from '@/hooks/useGridLayout';
 import { useProviderGroups } from '@/hooks/useProviderGroups';
 import { useRecentModels } from '@/hooks/useRecentModels';
 import { useProviderEditDialog } from '@/hooks/useProviderEditDialog';
-import { ModelSelectProvider, useModelSelectContext } from '@/contexts/ModelSelectContext';
+import { ModelSelectProvider, useModelSelectContext } from './ModelSelectContext';
 import type { Provider } from '@/types/provider';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
-import { ProviderSidebar, ModelsPanel, CustomModelDialog } from './model-select';
+import { ProviderSidebar, ModelsPanel, CustomModelDialog } from '.';
 
 // The phone lists models in one column: a page is a screenful or two.
 const PHONE_MODELS_PER_PAGE = 30;
