@@ -301,7 +301,7 @@ type DirectoryInfo struct {
 }
 
 func InspectDirectory(ctx context.Context, raw string) (DirectoryInfo, error) {
-	return inspectDirectory(ctx, raw, wantDirty|wantRemote)
+	return inspectDirectory(ctx, raw, WantDirty|WantRemote)
 }
 
 // inspectDirectory is InspectDirectory reading what want asks for
@@ -315,14 +315,14 @@ func inspectDirectory(ctx context.Context, raw string, want int) (DirectoryInfo,
 	if err != nil {
 		return DirectoryInfo{}, err
 	}
-	root, err := git(ctx, path, "rev-parse", "--show-toplevel")
+	root, err := Run(ctx, path, "rev-parse", "--show-toplevel")
 	if err != nil {
 		if strings.Contains(err.Error(), "not a git repository") {
 			return DirectoryInfo{Root: path, Kind: db.RepoDirectory}, nil
 		}
 		return DirectoryInfo{}, err
 	}
-	info := inspectRoot(ctx, root, want)
+	info := InspectRoot(ctx, root, want)
 	root, err = filepath.EvalSymlinks(info.Root)
 	if err != nil {
 		return DirectoryInfo{}, err
@@ -398,7 +398,7 @@ func ResolveDirectories(ctx context.Context, specs []DirectorySpec, previous []d
 		slots <- struct{}{}
 		go func() {
 			defer func() { <-slots; wg.Done() }()
-			infos[i], errs[i] = inspectDirectory(ctx, spec.Path, wantRemote)
+			infos[i], errs[i] = inspectDirectory(ctx, spec.Path, WantRemote)
 		}()
 	}
 	wg.Wait()

@@ -400,7 +400,7 @@ func (l *Links) Merge(ctx context.Context, t *db.Thread, in MergeInput) (MergeOu
 		return out, fmt.Errorf("PR #%d (%s → %s) was not merged: its base %s is the branch of PR #%d, already merged into %s, so this merge would land in %s and never reach %s. Point it at %s first with update (number %d, base %s), then merge again. The branch was pushed; nothing was merged",
 			r.item.Number, r.item.Head, r.item.Base, r.item.Base, below.Number, into, r.item.Base, into, into, r.item.Number, into)
 	}
-	sha, err := git(ctx, t.Cwd, "rev-parse", "refs/heads/"+r.head)
+	sha, err := Run(ctx, t.Cwd, "rev-parse", "refs/heads/"+r.head)
 	if err != nil {
 		return out, err
 	}
@@ -495,7 +495,7 @@ func (l *Links) createPR(ctx context.Context, t *db.Thread, title, body, head, b
 	}
 	own := lc.head
 	if head = strings.TrimSpace(head); head != "" {
-		if err := checkBranchName(ctx, t.Cwd, head); err != nil {
+		if err := CheckBranchName(ctx, t.Cwd, head); err != nil {
 			return prResult{}, err
 		}
 		if !BranchExists(ctx, t.Cwd, head) {
@@ -546,7 +546,7 @@ func (l *Links) createPR(ctx context.Context, t *db.Thread, title, body, head, b
 	} else if protected {
 		gc.never = append(gc.never, fmt.Sprintf("branch %s is protected on GitHub", lc.head))
 	}
-	if bad := checkBranchName(ctx, t.Cwd, base); bad != nil {
+	if bad := CheckBranchName(ctx, t.Cwd, base); bad != nil {
 		return prResult{}, bad
 	}
 	if force {
@@ -615,7 +615,7 @@ func (l *Links) openPR(ctx context.Context, t *db.Thread, lc *linkContext, exist
 			if base == lc.head {
 				return prResult{}, fmt.Errorf("branch %s cannot be the base of its own PR", base)
 			}
-			if bad := checkBranchName(ctx, t.Cwd, base); bad != nil {
+			if bad := CheckBranchName(ctx, t.Cwd, base); bad != nil {
 				return prResult{}, bad
 			}
 			if !onOrigin(ctx, t.Cwd, lc.git, base) {
@@ -824,7 +824,7 @@ func (p *pusher) run(ctx context.Context) error {
 // trackedOrigin is the commit this checkout last saw on origin's branch (its
 // remote-tracking ref); empty when it never saw one.
 func trackedOrigin(ctx context.Context, dir, branch string) string {
-	out, _ := git(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+branch)
+	out, _ := Run(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+branch)
 	return strings.TrimSpace(out)
 }
 
@@ -908,7 +908,7 @@ func (l *Links) Update(ctx context.Context, t *db.Thread, number int, title, bod
 		it, err = l.gh.UpdateIssue(ctx, lc.repo, link.Number, title, body)
 	} else {
 		if base != nil {
-			if bad := checkBranchName(ctx, t.Cwd, *base); bad != nil {
+			if bad := CheckBranchName(ctx, t.Cwd, *base); bad != nil {
 				return "", bad
 			}
 		}
@@ -1567,7 +1567,7 @@ func repoOfLink(k *db.ThreadLink) (GitHubRepo, error) {
 // branch and then origin's. ok is false when neither could be read.
 func commitsAhead(ctx context.Context, dir, base, head string) (int, bool) {
 	for _, ref := range []string{base, "origin/" + base} {
-		out, err := git(ctx, dir, "rev-list", "--count", ref+".."+head)
+		out, err := Run(ctx, dir, "rev-list", "--count", ref+".."+head)
 		if err != nil {
 			continue
 		}
@@ -1588,7 +1588,7 @@ func commitsAhead(ctx context.Context, dir, base, head string) (int, bool) {
 // and whatever the thread pushed before it, and nothing a person or another
 // thread added since.
 func pushBranch(ctx context.Context, dir string, gr githubRemote, branch string, lease *string) error {
-	sha, err := git(ctx, dir, "rev-parse", "--verify", "refs/heads/"+branch+"^{commit}")
+	sha, err := Run(ctx, dir, "rev-parse", "--verify", "refs/heads/"+branch+"^{commit}")
 	if err != nil {
 		return fmt.Errorf("pushing %s failed: %w", branch, err)
 	}
@@ -1628,7 +1628,7 @@ func pushBranch(ctx context.Context, dir string, gr githubRemote, branch string,
 		}
 		return fmt.Errorf("pushing %s failed: %s", branch, clip(msg, 600))
 	}
-	if _, err := git(ctx, dir, "update-ref", "refs/remotes/origin/"+branch, sha); err != nil {
+	if _, err := Run(ctx, dir, "update-ref", "refs/remotes/origin/"+branch, sha); err != nil {
 		logrus.WithError(err).Warn("projects: cannot move origin's tracking branch after a push")
 	}
 	return nil

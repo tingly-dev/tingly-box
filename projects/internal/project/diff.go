@@ -67,7 +67,7 @@ type FileDiff struct {
 }
 
 const (
-	maxFilePatch = 512 << 10
+	MaxFilePatch = 512 << 10
 	// maxLineBytes keeps a line's start and drops the rest.
 	maxLineBytes = 2000
 )
@@ -76,26 +76,26 @@ const (
 // than anyone reviews one by one.
 var maxListedFiles = 10000
 
-// errNoLocalRefs says the PR's branches are not in the checkout.
-var errNoLocalRefs = errors.New("this PR's branches are not in this checkout, so its changes cannot be shown here: open it on GitHub")
+// ErrNoLocalRefs says the PR's branches are not in the checkout.
+var ErrNoLocalRefs = errors.New("this PR's branches are not in this checkout, so its changes cannot be shown here: open it on GitHub")
 
-// prRange is the three-dot range a PR's diff is read over: base's merge-base
+// PRRange is the three-dot range a PR's diff is read over: base's merge-base
 // with head, up to head, which is how GitHub shows a PR.
-type prRange struct {
+type PRRange struct {
 	spec string
 	// base and head are the refs it names.
 	base, head string
 }
 
 func refExists(ctx context.Context, dir, ref string) bool {
-	_, err := git(ctx, dir, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+	_, err := Run(ctx, dir, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
 	return err == nil
 }
 
-// localPRRange picks the refs a PR's diff is read between: origin's copy of a
+// LocalPRRange picks the refs a PR's diff is read between: origin's copy of a
 // branch when there is one (it is what GitHub has; `git push` keeps it current),
 // else the local branch. errNoLocalRefs when either side is in neither place.
-func localPRRange(ctx context.Context, dir, base, head string) (prRange, error) {
+func LocalPRRange(ctx context.Context, dir, base, head string) (PRRange, error) {
 	pick := func(name string) string {
 		for _, ref := range []string{"refs/remotes/origin/" + name, "refs/heads/" + name} {
 			if refExists(ctx, dir, ref) {
@@ -105,13 +105,13 @@ func localPRRange(ctx context.Context, dir, base, head string) (prRange, error) 
 		return ""
 	}
 	if base == "" || head == "" || strings.HasPrefix(base, "-") || strings.HasPrefix(head, "-") {
-		return prRange{}, errNoLocalRefs
+		return PRRange{}, ErrNoLocalRefs
 	}
 	b, h := pick(base), pick(head)
 	if b == "" || h == "" {
-		return prRange{}, errNoLocalRefs
+		return PRRange{}, ErrNoLocalRefs
 	}
-	return prRange{spec: b + "..." + h, base: b, head: h}, nil
+	return PRRange{spec: b + "..." + h, base: b, head: h}, nil
 }
 
 // fetchBase brings origin's copy of a branch up to date, so a diff against it
@@ -122,7 +122,7 @@ func fetchBase(ctx context.Context, dir, base string) bool {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", "-C", dir, "fetch", "--quiet", "--no-tags", "origin", "+refs/heads/"+base+":refs/remotes/origin/"+base)
 	// Origin as the user set it up, but SSH may not wait for a key's passphrase.
-	cmd.Env = nonInteractiveEnv(ctx, dir)
+	cmd.Env = NonInteractiveEnv(ctx, dir)
 	return cmd.Run() == nil
 }
 
@@ -134,7 +134,7 @@ func unpushedCommits(ctx context.Context, dir, head string) int {
 	if !refExists(ctx, dir, local) || !refExists(ctx, dir, remote) {
 		return 0
 	}
-	out, err := git(ctx, dir, "rev-list", "--count", remote+".."+local)
+	out, err := Run(ctx, dir, "rev-list", "--count", remote+".."+local)
 	if err != nil {
 		return 0
 	}
@@ -146,24 +146,24 @@ func unpushedCommits(ctx context.Context, dir, head string) int {
 // base is fetched first (briefly), so the range is the PR's own.
 func LocalPRDiff(ctx context.Context, dir string, number int, base, head string) (Diff, error) {
 	d := Diff{Number: number, Base: base, Head: head, Source: "local", Files: []DiffFile{}}
-	rng, err := localPRRange(ctx, dir, base, head)
+	rng, err := LocalPRRange(ctx, dir, base, head)
 	if err != nil {
 		return d, err
 	}
 	d.BaseStale = !fetchBase(ctx, dir, base)
 	d.Unpushed = unpushedCommits(ctx, dir, head)
 	// --raw and --numstat in one run: git computes the diff (and renames) once.
-	out, err := git(ctx, dir, "diff", "--raw", "--numstat", "-z", "-M", "--no-ext-diff", rng.spec)
+	out, err := Run(ctx, dir, "diff", "--raw", "--numstat", "-z", "-M", "--no-ext-diff", rng.spec)
 	if err != nil {
 		return d, err
 	}
-	d.setFiles(parseDiffSummary(out))
+	d.SetFiles(parseDiffSummary(out))
 	markGenerated(ctx, dir, d.Files)
 	return d, nil
 }
 
-// setFiles keeps the files, totals them and cuts the list at maxListedFiles.
-func (d *Diff) setFiles(files []DiffFile) {
+// SetFiles keeps the files, totals them and cuts the list at maxListedFiles.
+func (d *Diff) SetFiles(files []DiffFile) {
 	d.Files = files
 	if d.Files == nil {
 		d.Files = []DiffFile{}
@@ -256,7 +256,7 @@ var generatedSuffixes = []string{".min.js", ".min.css", ".map", ".pb.go", ".pb.c
 
 var generatedDirs = map[string]bool{"vendor": true, "node_modules": true, "dist": true, ".yarn": true}
 
-func generatedPath(p string) bool {
+func GeneratedPath(p string) bool {
 	if generatedNames[path.Base(p)] {
 		return true
 	}
@@ -277,7 +277,7 @@ func generatedPath(p string) bool {
 // the repository's own .gitattributes (linguist-generated, linguist-vendored).
 func markGenerated(ctx context.Context, worktree string, files []DiffFile) {
 	for i := range files {
-		files[i].Generated = generatedPath(files[i].Path)
+		files[i].Generated = GeneratedPath(files[i].Path)
 	}
 	if len(files) == 0 {
 		return
@@ -319,7 +319,7 @@ func LocalPRFileDiff(ctx context.Context, dir, base, head, filePath, oldPath str
 	if filePath == "" || strings.ContainsRune(filePath, 0) || strings.ContainsRune(oldPath, 0) {
 		return d, errors.New("path is required")
 	}
-	rng, err := localPRRange(ctx, dir, base, head)
+	rng, err := LocalPRRange(ctx, dir, base, head)
 	if err != nil {
 		return d, err
 	}
@@ -327,7 +327,7 @@ func LocalPRFileDiff(ctx context.Context, dir, base, head, filePath, oldPath str
 	if oldPath != "" && oldPath != filePath {
 		args = append(args, oldPath)
 	}
-	out, over, err := gitCapped(ctx, dir, maxFilePatch, args...)
+	out, over, err := gitCapped(ctx, dir, MaxFilePatch, args...)
 	if err != nil {
 		return d, err
 	}
@@ -339,14 +339,14 @@ func LocalPRFileDiff(ctx context.Context, dir, base, head, filePath, oldPath str
 		d.Binary = true
 		return d, nil
 	}
-	d.Patch, d.LinesCut = cutLongLines(string(out))
+	d.Patch, d.LinesCut = CutLongLines(string(out))
 	return d, nil
 }
 
-// cutLongLines shortens every line longer than maxLineBytes to its start plus
+// CutLongLines shortens every line longer than maxLineBytes to its start plus
 // a "[+N chars]" marker, and says how many it cut. The cut falls on a
 // character boundary.
-func cutLongLines(patch string) (string, int) {
+func CutLongLines(patch string) (string, int) {
 	if len(patch) <= maxLineBytes {
 		return patch, 0
 	}

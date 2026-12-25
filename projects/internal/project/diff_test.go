@@ -130,18 +130,18 @@ func TestPRFileDiffRenameAndPathspecs(t *testing.T) {
 
 func TestCutLongLines(t *testing.T) {
 	short := "@@ -1 +1 @@\n-a\n+b\n"
-	got, n := cutLongLines(short)
+	got, n := CutLongLines(short)
 	assert.Equal(t, short, got)
 	assert.Zero(t, n)
 
 	long := strings.Repeat("x", 5000)
-	got, n = cutLongLines("@@ -1 +1 @@\n+" + long + "\n+tail\n")
+	got, n = CutLongLines("@@ -1 +1 @@\n+" + long + "\n+tail\n")
 	assert.Equal(t, 1, n)
 	assert.Equal(t, "@@ -1 +1 @@\n+"+strings.Repeat("x", maxLineBytes-1)+" … [+"+"3001"+" chars]\n+tail\n", got)
 
 	// A cut never splits a character, and a last line with no newline stays so.
 	multi := "+" + strings.Repeat("é", 3000)
-	got, n = cutLongLines(multi)
+	got, n = CutLongLines(multi)
 	assert.Equal(t, 1, n)
 	assert.True(t, utf8.ValidString(got))
 	assert.True(t, strings.HasSuffix(got, "chars]"))
@@ -256,44 +256,8 @@ func TestLocalPRDiffWithoutTheBranchesAsksForTheRemote(t *testing.T) {
 	dir := diffRepo(t)
 	for _, c := range [][2]string{{"main", "gone"}, {"gone", "feature"}, {"", "feature"}, {"-x", "feature"}} {
 		_, err := LocalPRDiff(context.Background(), dir, 7, c[0], c[1])
-		assert.ErrorIs(t, err, errNoLocalRefs, "%v", c)
+		assert.ErrorIs(t, err, ErrNoLocalRefs, "%v", c)
 		_, err = LocalPRFileDiff(context.Background(), dir, c[0], c[1], "keep.txt", "")
-		assert.ErrorIs(t, err, errNoLocalRefs, "%v", c)
+		assert.ErrorIs(t, err, ErrNoLocalRefs, "%v", c)
 	}
-}
-
-func TestRemotePRDiffFromGitHubsFiles(t *testing.T) {
-	files := []GitHubFile{
-		{Path: "a.go", Status: "modified", Additions: 2, Deletions: 1, Patch: "@@ -1,2 +1,3 @@\n x\n-y\n+z\n+w"},
-		{Path: "new/b.go", OldPath: "old/b.go", Status: "renamed", Additions: 1, Patch: "@@ -1 +1,2 @@\n x\n+y"},
-		{Path: "gone.txt", Status: "removed", Deletions: 3, Patch: "@@ -1,3 +0,0 @@\n-a\n-b\n-c"},
-		{Path: "pic.png", Status: "added"},
-		{Path: "huge.txt", Status: "modified", Additions: 90000},
-		{Path: "package-lock.json", Status: "modified", Additions: 1, Patch: "@@ -1 +1 @@\n-a\n+b"},
-	}
-	d := remotePRDiff(7, "main", "feature", files)
-	assert.Equal(t, "github", d.Source)
-	assert.Equal(t, 90004, d.Additions)
-	require.Len(t, d.Files, 6)
-	assert.Equal(t, "deleted", d.Files[2].Status)
-	assert.True(t, d.Files[3].Binary)
-	assert.False(t, d.Files[4].Binary, "a file with changes and no patch is too large, not binary")
-	assert.True(t, d.Files[5].Generated)
-
-	fd, err := remotePRFileDiff(files, "new/b.go")
-	require.NoError(t, err)
-	assert.Contains(t, fd.Patch, "diff --git a/old/b.go b/new/b.go")
-	assert.Contains(t, fd.Patch, "@@ -1 +1,2 @@")
-	assert.True(t, strings.HasSuffix(fd.Patch, "+y\n"))
-	big, _ := remotePRFileDiff(files, "huge.txt")
-	assert.True(t, big.TooLarge)
-	bin, _ := remotePRFileDiff(files, "pic.png")
-	assert.True(t, bin.Binary)
-	_, err = remotePRFileDiff(files, "nope")
-	assert.Error(t, err)
-
-	empty := remotePRDiff(7, "main", "feature", nil)
-	b, err := json.Marshal(empty)
-	require.NoError(t, err)
-	assert.Contains(t, string(b), `"files":[]`)
 }

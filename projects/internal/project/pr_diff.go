@@ -84,10 +84,10 @@ func remotePRDiff(number int, base, head string, files []GitHubFile) Diff {
 			Path: f.Path, OldPath: f.OldPath, Status: githubStatus(f.Status),
 			Additions: f.Additions, Deletions: f.Deletions,
 			Binary:    f.Patch == "" && f.Additions+f.Deletions == 0 && f.Status != "renamed" && f.Status != "copied",
-			Generated: generatedPath(f.Path),
+			Generated: GeneratedPath(f.Path),
 		})
 	}
-	d.setFiles(list)
+	d.SetFiles(list)
 	return d
 }
 
@@ -102,7 +102,7 @@ func remotePRFileDiff(files []GitHubFile, path string) (FileDiff, error) {
 		switch {
 		case f.Patch == "" && f.Additions+f.Deletions == 0:
 			d.Binary = true
-		case f.Patch == "" || len(f.Patch) > maxFilePatch:
+		case f.Patch == "" || len(f.Patch) > MaxFilePatch:
 			d.TooLarge = true
 		default:
 			old := f.OldPath
@@ -110,7 +110,7 @@ func remotePRFileDiff(files []GitHubFile, path string) (FileDiff, error) {
 				old = f.Path
 			}
 			header := fmt.Sprintf("diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n", old, f.Path, old, f.Path)
-			d.Patch, d.LinesCut = cutLongLines(header + f.Patch + "\n")
+			d.Patch, d.LinesCut = CutLongLines(header + f.Patch + "\n")
 		}
 		return d, nil
 	}
@@ -152,12 +152,12 @@ func (m *Threads) prDiffSource(ctx context.Context, threadID string, number int)
 		return nil, k, nil, err
 	}
 	if t.Cwd != "" {
-		if _, err = localPRRange(ctx, t.Cwd, k.Base, k.Head); err == nil {
+		if _, err = LocalPRRange(ctx, t.Cwd, k.Base, k.Head); err == nil {
 			return t, k, nil, nil
 		}
 	}
 	if links = m.linksOrNil(); links == nil || !m.remoteDiff {
-		return nil, k, nil, errNoLocalRefs
+		return nil, k, nil, ErrNoLocalRefs
 	}
 	return t, k, links, nil
 }
@@ -243,7 +243,7 @@ func fillPR(ctx context.Context, t *db.Thread) (title, body, source string) {
 	var subjects, bodies []string
 	// The base may only be on origin (a checkout that never made it locally).
 	for _, ref := range []string{t.BaseBranch, "origin/" + t.BaseBranch} {
-		out, err := git(ctx, t.Cwd, "log", "--reverse", "--format=%s%x1f%b%x1e", ref+"..refs/heads/"+t.Branch)
+		out, err := Run(ctx, t.Cwd, "log", "--reverse", "--format=%s%x1f%b%x1e", ref+"..refs/heads/"+t.Branch)
 		if err != nil {
 			continue
 		}

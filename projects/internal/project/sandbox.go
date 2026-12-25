@@ -313,7 +313,7 @@ func hostEndpoints(opts *agentboot.ExecutionOptions) []sandbox.Endpoint {
 // when writable is set, with its config and hooks read-only on top, also a
 // submodule's and a worktree's own. Nothing for a directory outside git.
 func gitMounts(ctx context.Context, dir string, writable bool) []sandbox.Mount {
-	common, err := git(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	common, err := Run(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
 		return nil
 	}

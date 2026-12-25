@@ -254,13 +254,13 @@ func TestSSHNeverWaitsForAPerson(t *testing.T) {
 	t.Setenv("GIT_SSH_COMMAND", "")
 	t.Setenv("GIT_SSH", "")
 	repo := newRepo(t)
-	env := nonInteractiveEnv(context.Background(), repo)
+	env := NonInteractiveEnv(context.Background(), repo)
 	assert.Contains(t, env, "GIT_TERMINAL_PROMPT=0")
 	assert.Contains(t, env, "GIT_SSH_COMMAND=ssh -o BatchMode=yes -o ConnectTimeout=15")
 
 	// The user's own SSH command is theirs: it is not replaced.
 	run(t, repo, "git", "config", "core.sshCommand", "ssh -i ~/.ssh/work")
-	env = nonInteractiveEnv(context.Background(), repo)
+	env = NonInteractiveEnv(context.Background(), repo)
 	for _, kv := range env {
 		assert.NotContains(t, kv, "BatchMode")
 	}

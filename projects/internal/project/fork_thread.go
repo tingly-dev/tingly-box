@@ -109,7 +109,7 @@ func (m *Threads) ForkThread(ctx context.Context, id string) (*db.Thread, error)
 		if madeIn != "" {
 			if derr := RemoveWorktree(ctx, madeIn, t.Cwd); derr != nil {
 				logrus.WithError(derr).WithField("thread", t.ID).Error("roll back thread fork: remove its worktree")
-			} else if _, derr := git(ctx, madeIn, "branch", "-D", t.Branch); derr != nil {
+			} else if _, derr := Run(ctx, madeIn, "branch", "-D", t.Branch); derr != nil {
 				logrus.WithError(derr).WithField("thread", t.ID).Error("roll back thread fork: delete its branch")
 			}
 		}

@@ -858,7 +858,7 @@ func addThreadWorktree(ctx context.Context, repo, title, from string, t *db.Thre
 		t.Branch = fmt.Sprintf("tp/%s-%s", slugify(title), t.ID[:6])
 	}
 	inRepo := RepoWorktreeDir(repo, slugify(title), t.ID)
-	err = excludeWorktrees(ctx, repo)
+	err = ExcludeWorktrees(ctx, repo)
 	if err == nil {
 		err = AddWorktree(ctx, repo, inRepo, t.Branch, from)
 	}
@@ -890,7 +890,7 @@ func chooseBranch(ctx context.Context, p *db.Project, repo *db.Repo, spec StartS
 		return "", "", fmt.Errorf("base %q is not a local branch of %s", base, repo.Path)
 	}
 	if branch != "" {
-		if err := checkNewBranch(ctx, repo.Path, branch); err != nil {
+		if err := CheckNewBranch(ctx, repo.Path, branch); err != nil {
 			return "", "", err
 		}
 	}

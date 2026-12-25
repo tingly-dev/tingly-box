@@ -170,7 +170,7 @@ func factsOf(t *db.Thread, k db.ThreadLink, running bool) prFacts {
 	}
 	if t.RepoPath != "" && k.Head != "" {
 		ctx := context.Background()
-		if n, err := git(ctx, t.RepoPath, "rev-list", "--count", "refs/remotes/origin/"+k.Head+"..refs/heads/"+k.Head); err == nil {
+		if n, err := Run(ctx, t.RepoPath, "rev-list", "--count", "refs/remotes/origin/"+k.Head+"..refs/heads/"+k.Head); err == nil {
 			_, err = fmt.Sscan(n, &f.Commits)
 			f.CommitsKnown = err == nil
 		}

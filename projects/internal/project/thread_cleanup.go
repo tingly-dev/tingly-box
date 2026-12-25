@@ -217,7 +217,7 @@ func (m *Threads) deleteBranch(t *db.Thread, spec DeleteSpec) error {
 	if !merged {
 		// A cheap pointer, not a backup: the commits stay reachable until the
 		// repository's gc prunes unreferenced refs.
-		if _, err := git(context.Background(), t.RepoPath, "update-ref", "refs/tingly/trash/"+t.Branch, "refs/heads/"+t.Branch); err != nil {
+		if _, err := Run(context.Background(), t.RepoPath, "update-ref", "refs/tingly/trash/"+t.Branch, "refs/heads/"+t.Branch); err != nil {
 			return fmt.Errorf("keeping the trash ref: %w", err)
 		}
 	}
@@ -225,7 +225,7 @@ func (m *Threads) deleteBranch(t *db.Thread, spec DeleteSpec) error {
 	// branch is not an ancestor of the base and -d would refuse it. Nothing
 	// is lost — merged means GitHub holds the work, otherwise the trash ref
 	// above does.
-	if _, err := git(context.Background(), t.RepoPath, "branch", "-D", t.Branch); err != nil {
+	if _, err := Run(context.Background(), t.RepoPath, "branch", "-D", t.Branch); err != nil {
 		return err
 	}
 	return nil
@@ -264,10 +264,10 @@ func (m *Threads) Archive(threadID string) (*db.Thread, error) {
 	// The worktree goes, the branch stays. A dirty worktree was refused
 	// above; --force is for submodules and ignored files (node_modules).
 	if t.RepoPath != "" && t.Cwd != "" && t.WorktreeFreedAt == nil && registeredWorktree(t.RepoPath, t.Cwd) {
-		if _, err := git(context.Background(), t.RepoPath, "worktree", "remove", "--force", t.Cwd); err != nil {
+		if _, err := Run(context.Background(), t.RepoPath, "worktree", "remove", "--force", t.Cwd); err != nil {
 			return nil, fmt.Errorf("freeing the worktree: %w", err)
 		}
-		_, _ = git(context.Background(), t.RepoPath, "worktree", "prune")
+		_, _ = Run(context.Background(), t.RepoPath, "worktree", "prune")
 	}
 	t, err = m.close(threadID, func(t *db.Thread, now time.Time) {
 		if t.ArchivedAt == nil {
@@ -309,7 +309,7 @@ func (m *Threads) Restore(threadID string) (*db.Thread, error) {
 		case dirExists(t.Cwd):
 			return nil, fmt.Errorf("cannot restore: %s already exists", t.Cwd)
 		default:
-			if _, err := git(context.Background(), t.RepoPath, "worktree", "add", t.Cwd, t.Branch); err != nil {
+			if _, err := Run(context.Background(), t.RepoPath, "worktree", "add", t.Cwd, t.Branch); err != nil {
 				return nil, fmt.Errorf("rebuilding the worktree: %w", err)
 			}
 		}
@@ -343,7 +343,7 @@ func hasMergedPR(t *db.Thread) bool {
 // repo — the safety net that keeps every removal on real worktrees, never an
 // arbitrary path.
 func registeredWorktree(repo, dir string) bool {
-	out, err := git(context.Background(), repo, "worktree", "list", "--porcelain")
+	out, err := Run(context.Background(), repo, "worktree", "list", "--porcelain")
 	if err != nil {
 		return false
 	}
@@ -358,7 +358,7 @@ func registeredWorktree(repo, dir string) bool {
 // branchCheckedOut returns the worktree dir that has the branch checked out,
 // or "" when none does.
 func branchCheckedOut(repo, branch string) string {
-	out, err := git(context.Background(), repo, "worktree", "list", "--porcelain")
+	out, err := Run(context.Background(), repo, "worktree", "list", "--porcelain")
 	if err != nil {
 		return ""
 	}
@@ -379,11 +379,11 @@ func branchCheckedOut(repo, branch string) string {
 // branchPushed reports whether the local branch exists on the remote at the
 // same commit. An absent remote tracking branch counts as not pushed.
 func branchPushed(repo, branch string) bool {
-	local, err := git(context.Background(), repo, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch)
+	local, err := Run(context.Background(), repo, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch)
 	if err != nil {
 		return false
 	}
-	remote, err := git(context.Background(), repo, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+branch)
+	remote, err := Run(context.Background(), repo, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+branch)
 	return err == nil && local == remote
 }
 

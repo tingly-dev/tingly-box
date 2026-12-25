@@ -139,9 +139,9 @@ func TestHostGitDoesNotRunAThreadsFsmonitor(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	repo := newRepo(t)
 	marker := filepath.Join(t.TempDir(), "ran")
-	_, err := git(context.Background(), repo, "config", "core.fsmonitor", "touch "+marker+"; false")
+	_, err := Run(context.Background(), repo, "config", "core.fsmonitor", "touch "+marker+"; false")
 	require.NoError(t, err)
-	_, _ = git(context.Background(), repo, "status", "--porcelain")
+	_, _ = Run(context.Background(), repo, "status", "--porcelain")
 	_, err = os.Stat(marker)
 	assert.True(t, os.IsNotExist(err), "the host ran a command a sandboxed thread could have planted")
 }
