@@ -20,7 +20,7 @@ vi.mock('@/contexts/ProfileContext', () => ({ useProfileContext: () => ({ refres
 vi.mock('@/contexts/TeamContext', () => ({ useTeamContext: () => ({ refresh: () => {} }) }));
 vi.mock('@/hooks/useNotify', () => ({ useNotify: () => ({ error: () => {} }) }));
 vi.mock('@/contexts/VersionContext', () => ({ useVersion: () => ({ currentVersion: 'test' }) }));
-vi.mock('@/components/VersionDisplay', () => ({ VersionDisplay: () => null }));
+vi.mock('./VersionDisplay', () => ({ VersionDisplay: () => null }));
 
 const sections: RailSection[] = [
     { key: 'agent', label: 'Agent', icon: null, defaultPath: '/agent', groups: ['Claude Code', 'Agents', 'API'], ungrouped: true },

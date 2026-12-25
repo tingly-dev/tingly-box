@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
-import ProtectedRoute from '@/components/ProtectedRoute';
+import ProtectedRoute from './ProtectedRoute';
 import { loginDestination } from './returnLocation';
 
 vi.mock('@/contexts/AuthContext', () => ({

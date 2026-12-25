@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FloatingStatusIndicators } from './FloatingStatusIndicators';
 
 const health = vi.hoisted(() => ({ isHealthy: true, showDisconnectDialog: vi.fn() }));
-vi.mock('../contexts/HealthContext', () => ({ useHealth: () => health }));
-vi.mock('../contexts/VersionContext', () => ({ useVersion: () => ({ hasUpdate: false }) }));
+vi.mock('@/contexts/HealthContext', () => ({ useHealth: () => health }));
+vi.mock('@/contexts/VersionContext', () => ({ useVersion: () => ({ hasUpdate: false }) }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 afterEach(() => {

@@ -1,8 +1,8 @@
-import { saveLoginReturn } from '../routes/returnLocation';
+import { saveLoginReturn } from './returnLocation';
 import React from 'react';
 import { Box } from '@mui/material';
 import { Navigate, useLocation } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
