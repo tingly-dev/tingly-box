@@ -662,7 +662,9 @@ func TestCodexPrefs_RoundTrip(t *testing.T) {
 		{ModelReasoningEffort: "none", ModelReasoningSummary: "none"},
 	}
 	for i, original := range cases {
-		out := CodexPrefsFromConfig(original.toConfig())
+		cfg := map[string]any{}
+		mergeCodexConfig(cfg, "http://gateway", nil, "", original, "")
+		out := CodexPrefsFromConfig(cfg)
 		assert.Equal(t, original, out, "round-trip mismatch at case %d", i)
 	}
 }
@@ -1128,4 +1130,29 @@ func TestBuildThinkingLevelsFromRules(t *testing.T) {
 		"flagged": {"low", "high"},
 		"opus":    {"low", "medium", "high", "xhigh", "max"},
 	}, BuildThinkingLevelsFromRules(cfg))
+}
+
+func TestCodexAuthFileModeFields(t *testing.T) {
+	home := useHome(t)
+	path := filepath.Join(home, ".codex", "auth.json")
+	tokens := &CodexChatGPTTokens{AccessToken: "access", RefreshToken: "refresh"}
+	result, err := ApplyCodexAuth(CodexAuthChatGPT, "", tokens)
+	require.NoError(t, err)
+	require.True(t, result.Success, result.Message)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var login map[string]any
+	require.NoError(t, json.Unmarshal(data, &login))
+	require.Equal(t, "chatgpt", login["auth_mode"])
+	require.NotEmpty(t, login["last_refresh"])
+	require.Equal(t, map[string]any{"access_token": "access", "refresh_token": "refresh"}, login["tokens"])
+	require.NotContains(t, login, "OPENAI_API_KEY")
+
+	// An explicitly empty API key must still be written when switching modes.
+	result, err = ApplyCodexAuth(CodexAuthAPIKey, "", nil)
+	require.NoError(t, err)
+	require.True(t, result.Success, result.Message)
+	data, err = os.ReadFile(path)
+	require.NoError(t, err)
+	require.JSONEq(t, `{"OPENAI_API_KEY":""}`, string(data))
 }

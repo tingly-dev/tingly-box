@@ -57,6 +57,22 @@ stays at its published path because generated catalogs reference its URL.
   order and removes duplicates. Codex also derives context windows,
   compaction percentages and thinking levels from the rules.
 
+### Generated values and existing files
+
+Use Go structs for the parts the gateway generates. For example,
+[OpenCodeConfigPayload](../internal/agent/opencode_models.go) describes the
+gateway provider, options and models. Preview serializes that payload directly.
+[Apply](../internal/agent/apply_config_opencode.go) decodes the existing
+document into maps and replaces only the managed provider. Decoding the
+whole document into the generated type would discard other settings.
+
+The same boundary applies to Claude settings, Codex TOML, dsh YAML and
+WorkBuddy model entries. Dynamic keys such as environment variables and
+model IDs still use maps. Codex generates its entire catalog and replaces
+auth.json on credential changes according to [auth mode](codex-auth.md).
+Claude notification and IM hook installers remain opt-in and separate from
+normal Apply.
+
 ## Files and routes
 
 The HTTP routes below are relative to `/api/v1/config/`. Every listed tool supports

@@ -2,7 +2,6 @@ package agent
 
 import (
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -95,7 +94,7 @@ var dshProtocolValues = []string{"openai-completions", "openai-responses", "anth
 
 // dshProtocolValue validates val against dshProtocolValues, returning the
 // trimmed value and true when it is a member, or ""/false otherwise (empty
-// input also yields false). Shared by toConfig (write) and DshPrefsFromConfig
+// input also yields false). Shared by buildDshProvider (write) and DshPrefsFromConfig
 // (read) so the two stay in lockstep.
 func dshProtocolValue(val string) (string, bool) {
 	val = strings.TrimSpace(val)
@@ -125,28 +124,36 @@ func dshDefaultInputList(val string) []string {
 	}
 }
 
-// toConfig converts prefs into the provider-stanza fields it controls. Unlike
-// DefaultInput, "api" is always emitted — dsh requires a protocol, so a
-// nil/empty/invalid Protocol resolves to dshDefaultProtocol rather than
-// omitting the key.
-func (p *DshPrefs) toConfig() map[string]interface{} {
-	protocol := dshDefaultProtocol
-	if p != nil {
-		if v, ok := dshProtocolValue(p.Protocol); ok {
-			protocol = v
-		}
-	}
-	out := map[string]interface{}{"api": protocol}
-	if p == nil {
-		return out
-	}
-	if list := dshDefaultInputList(strings.TrimSpace(p.DefaultInput)); list != nil {
-		out["defaultInput"] = list
-	}
-	return out
+type dshModel struct {
+	ID string `yaml:"id"`
 }
 
-// DshPrefsFromConfig is the inverse of toConfig: it extracts DefaultInput and
+type dshProvider struct {
+	API          string     `yaml:"api"`
+	APIKeyEnv    string     `yaml:"apiKeyEnv"`
+	BaseURL      string     `yaml:"baseURL"`
+	DefaultInput []string   `yaml:"defaultInput,omitempty"`
+	Models       []dshModel `yaml:"models"`
+}
+
+func buildDshProvider(baseURL string, models []string, prefs *DshPrefs) dshProvider {
+	provider := dshProvider{
+		API: dshDefaultProtocol, APIKeyEnv: dshAPIKeyEnvName,
+		BaseURL: baseURL, Models: make([]dshModel, 0, len(models)),
+	}
+	if prefs != nil {
+		if protocol, ok := dshProtocolValue(prefs.Protocol); ok {
+			provider.API = protocol
+		}
+		provider.DefaultInput = dshDefaultInputList(strings.TrimSpace(prefs.DefaultInput))
+	}
+	for _, model := range models {
+		provider.Models = append(provider.Models, dshModel{ID: model})
+	}
+	return provider
+}
+
+// DshPrefsFromConfig is the inverse of buildDshProvider: it extracts DefaultInput and
 // Protocol from a parsed tingly-box provider stanza.
 func DshPrefsFromConfig(providerStanza map[string]interface{}) *DshPrefs {
 	prefs := &DshPrefs{}
@@ -301,21 +308,7 @@ func mergeDshSettings(cfg map[string]interface{}, baseURL string, models []strin
 		providers = map[string]interface{}{}
 	}
 
-	modelEntries := make([]map[string]interface{}, 0, len(models))
-	for _, model := range models {
-		modelEntries = append(modelEntries, map[string]interface{}{"id": model})
-	}
-
-	stanza := map[string]interface{}{
-		"apiKeyEnv": dshAPIKeyEnvName,
-		"baseURL":   baseURL,
-		"models":    modelEntries,
-	}
-	// prefs.toConfig() always emits "api" (defaulting when unset/invalid), so
-	// the stanza literal above no longer needs a hardcoded default.
-	maps.Copy(stanza, prefs.toConfig())
-
-	providers[dshGatewayProviderName] = stanza
+	providers[dshGatewayProviderName] = buildDshProvider(baseURL, models, prefs)
 	root["providers"] = providers
 	cfg["llm-pi-ai"] = root
 }
