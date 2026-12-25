@@ -352,7 +352,7 @@ read-only, showing what the rule gives:
 - `/config/claude/status` compares the file with the rule-derived slots, so a
   typed model left the page "outdated" for good;
 - the CLI, Projects threads and profiles all take slots from the rules
-  (`agent-config-ssot.md`), and the page that applied could hold stale rules
+  ([launch settings](agent-config.md#claude-code-launch-settings)), and the page that applied could hold stale rules
   (a rename in another tab, a 1M re-apply that dropped the split slots).
 
 So `POST /config/apply/claude` now overwrites the six slots with

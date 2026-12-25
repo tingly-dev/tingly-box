@@ -85,7 +85,8 @@ but Cursor (`scenarioRegistry.tsx` `DEFAULT_HIDDEN`).
       were restored (a partial restore reports what was restored and what failed).
     It no longer writes `~/.codebuddy/models.json` (that is CodeBuddy CLI/IDE's
     file); entries an older build left there are not cleaned up automatically.
-- **Auto Config behaviour** (`internal/agent/apply_config_workbuddy.go`,
+- [Auto Config](agent-config.md#files-and-routes) (`internal/agent/workbuddy.go`,
+  `internal/agent/apply_config_workbuddy.go`,
   `configapply/handler_workbuddy.go`; routes `GET /config/workbuddy/status`,
   `GET /config/preview/workbuddy`, `POST /config/apply/workbuddy`,
   `POST /config/restore/workbuddy`): one entry per active WorkBuddy rule

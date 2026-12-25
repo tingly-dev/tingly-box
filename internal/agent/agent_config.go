@@ -16,7 +16,7 @@ import (
 // `tingly-box profile`, Projects threads, folder sessions, the coordinator,
 // remote chats (Projects threads) and the tbclient env.
 //
-// See .design/agent-config-ssot.md.
+// See .design/agent-config.md for precedence and refresh behavior.
 type AgentConfigPreset int
 
 const (

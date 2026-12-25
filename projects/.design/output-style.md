@@ -3,7 +3,7 @@
 > Status: built (2026-12-09). Related: [coordinator-session.md](./coordinator-session.md)
 > (the coordinator's system prompt, Prompt tab), [project-defaults.md](./project-defaults.md)
 > (proposed, PR #3085), `../../.design/agentboot-primitives.md` (PR #3084),
-> `../../.design/agent-config-ssot.md` (launch signature).
+> [launch signature](../../.design/agent-config.md#when-changes-take-effect).
 
 ## Problem
 

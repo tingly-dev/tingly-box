@@ -278,8 +278,8 @@ Each catalog entry's `supported_reasoning_levels` is that model's own thinking
 level set (rule flag `thinking_levels`, else the model catalog; see
 `thinking-levels.md` D6), with `off` written as Codex's `none`. It rides in
 `CodexPrefs.ModelThinkingLevels` (`json:"-"`), filled by `agent.CodexRuleInputs`
-from `BuildThinkingLevelsFromRules`, so the UI Auto Config and the agent apply
-bridge both carry it. `default_reasoning_level` is the Quick form's effort clamped
+from `BuildThinkingLevelsFromRules`. The Web UI and CLI pass these levels to
+[the same writer](agent-config.md#files-and-routes). `default_reasoning_level` is the Quick form's effort clamped
 into the list. Models with no known set keep the four GPT-5 presets.
 
 ## Per-model auto-compact (rule flag `codex_compact_percent`)
