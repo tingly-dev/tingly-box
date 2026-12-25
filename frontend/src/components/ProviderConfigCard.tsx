@@ -1,20 +1,8 @@
-import { ContentCopy as CopyIcon } from '@/components/icons';
-import { Visibility as VisibilityIcon } from '@/components/icons';
-import {
-    Box,
-    type BoxProps,
-    IconButton,
-    Tooltip,
-    Typography,
-} from '@mui/material';
-import React, { type ReactNode, useState } from 'react';
-import { ConfigRow } from './ConfigRow';
+import { Box, type BoxProps } from '@mui/material';
+import React, { type ReactNode } from 'react';
 import { CompactConfigCard } from './CompactConfigCard';
 import PluginFeatures from './PluginFeatures';
-import { EnvironmentModeSwitcher, type EnvironmentMode } from './EnvironmentModeSwitcher';
-import { useScenarioPageModal } from '@/features/scenario/ScenarioPageContext';
-import { copyableTextStyle } from '@/styles/textStyles';
-import { maskToken, transformUrlByMode } from '@/utils/tokenUtils';
+import type { EnvironmentMode } from './EnvironmentModeSwitcher';
 
 export interface ProviderConfigCardProps {
     /** Card title */
@@ -38,7 +26,7 @@ export interface ProviderConfigCardProps {
     titleInfoTooltip?: string;
     /** Optional: custom label for base URL row */
     baseUrlLabel?: string;
-    /** Optional: use compact horizontal tab mode */
+    /** Optional: use the short URL copy label */
     compact?: boolean;
     /** Container props */
     containerProps?: BoxProps;
@@ -49,24 +37,6 @@ export interface ProviderConfigCardProps {
     showPlugins?: boolean;
 }
 
-/**
- * Unified provider configuration card component.
- * Provides a consistent layout for SDK configuration across all provider pages.
- *
- * Modal state (token, showTokenModal, setShowTokenModal) is obtained from
- * ScenarioPageModalProvider context, so the parent page doesn't need to pass them.
- *
- * Modes:
- * - Compact: Horizontal tab switching (Base URL | API Key) - saves vertical space
- * - Standard: Vertical rows with Base URL and API Key sections
- *
- * Standard Structure:
- * 1. Base URL row (when showBaseUrlRow=true)
- * 2. API Key row (when showApiKeyRow=true)
- * 3. Divider
- * 4. Mode selection (optional, e.g., ClaudeCode)
- * 5. Experimental features (optional, when scenario is provided)
- */
 export const ProviderConfigCard: React.FC<ProviderConfigCardProps> = ({
     title,
     baseUrlPath,
@@ -80,165 +50,26 @@ export const ProviderConfigCard: React.FC<ProviderConfigCardProps> = ({
     baseUrlLabel = 'Base URL',
     compact = false,
     containerProps,
-    envMode: envModeProp,
+    envMode,
     onEnvModeChange,
     showPlugins = true,
-}) => {
-    // Get modal state from context instead of props
-    const { token, setShowTokenModal } = useScenarioPageModal();
-
-    const [localEnvMode, setLocalEnvMode] = useState<EnvironmentMode>('local');
-    const envMode = envModeProp ?? localEnvMode;
-    const setEnvMode = onEnvModeChange ?? setLocalEnvMode;
-
-    // Compact mode: single horizontal layout with tab switching
-    if (compact) {
-        return (
-            <Box {...containerProps}>
-                <Box sx={{ px: 2, py: 0.5 }}>
-                    <CompactConfigCard
-                        baseUrlPath={baseUrlPath}
-                        baseUrl={baseUrl}
-                        onCopy={onCopy}
-                        baseUrlLabel={baseUrlLabel}
-                        title={title}
-                        envMode={envModeProp}
-                        onEnvModeChange={onEnvModeChange}
-                        showApiKeyRow={showApiKeyRow}
-                    />
-                </Box>
-
-                {/* Mode Selection - Optional */}
-                {modeSelection && (
-                    <Box sx={{ px: 2, pt: 0.5 }}>
-                        {modeSelection}
-                    </Box>
-                )}
-
-                {/* Extra Content - Optional */}
-                {extraContent && (
-                    <Box sx={{ px: 2, pt: 0.5 }}>
-                        {extraContent}
-                    </Box>
-                )}
-
-                {/* Scenario Features - Optional */}
-                {showPlugins && scenario && (
-                    <Box sx={{ px: 2, pt: 0.5 }}>
-                        <PluginFeatures scenario={scenario} />
-                    </Box>
-                )}
-            </Box>
-        );
-    }
-
-    const fullUrl = transformUrlByMode(`${baseUrl}${baseUrlPath}`, envMode);
-
-    return (
-        <Box {...containerProps}>
-            {/* Base URL Row - single tab mode */}
-            {showBaseUrlRow && (
-                <Box sx={{ px: 2, py: 0.5 }}>
-                    <ConfigRow
-                        tabs={[
-                            {
-                                key: 'baseUrl',
-                                label: baseUrlLabel,
-                                content: (
-                                    <Tooltip title={`Click to copy ${baseUrlLabel}`} arrow placement="top">
-                                        <Typography
-                                            variant="subtitle2"
-                                            onClick={() => onCopy(fullUrl, `${title} ${baseUrlLabel}`)}
-                                            sx={copyableTextStyle}
-                                        >
-                                            {fullUrl}
-                                        </Typography>
-                                    </Tooltip>
-                                ),
-                                actions: (
-                                    <>
-                                        <Tooltip title={`Copy ${baseUrlLabel}`} arrow>
-                                            <IconButton onClick={() => onCopy(fullUrl, `${title} ${baseUrlLabel}`)} size="small">
-                                                <CopyIcon fontSize="small" />
-                                            </IconButton>
-                                        </Tooltip>
-                                        <EnvironmentModeSwitcher
-                                            value={envMode}
-                                            onChange={setEnvMode}
-                                        />
-                                    </>
-                                ),
-                            },
-                        ]}
-                        activeTab="baseUrl"
-                        onTabChange={() => {}}
-                    />
-                </Box>
-            )}
-
-            {/* API Key Row - single tab mode */}
-            {showApiKeyRow && (
-                <Box sx={{ px: 2, py: 0.5 }}>
-                    <ConfigRow
-                        tabs={[
-                            {
-                                key: 'apiKey',
-                                label: 'API Key',
-                                content: (
-                                    <Tooltip title="Click to copy API Key" arrow placement="top">
-                                        <Typography
-                                            variant="subtitle2"
-                                            onClick={() => onCopy(token, 'API Key')}
-                                            sx={copyableTextStyle}
-                                        >
-                                            {maskToken(token)}
-                                        </Typography>
-                                    </Tooltip>
-                                ),
-                                actions: (
-                                    <>
-                                        <Tooltip title="Copy API Key" arrow>
-                                            <IconButton onClick={() => onCopy(token, 'API Key')} size="small">
-                                                <CopyIcon fontSize="small" />
-                                            </IconButton>
-                                        </Tooltip>
-                                        <Tooltip title="View Full Token">
-                                            <IconButton onClick={() => setShowTokenModal(true)} size="small">
-                                                <VisibilityIcon fontSize="small" />
-                                            </IconButton>
-                                        </Tooltip>
-                                    </>
-                                ),
-                            },
-                        ]}
-                        activeTab="apiKey"
-                        onTabChange={() => {}}
-                    />
-                </Box>
-            )}
-
-            {/* Mode Selection - Optional (e.g., ClaudeCode unified/separate) */}
-            {modeSelection && (
-                <Box sx={{ px: 2, py: 0.5 }}>
-                    {modeSelection}
-                </Box>
-            )}
-
-            {/* Extra Content - Optional */}
-            {extraContent && (
-                <Box sx={{ px: 2, py: 0.5 }}>
-                    {extraContent}
-                </Box>
-            )}
-
-            {/* Scenario Plugins (Thinking Effort + scenario-level plugins) - Optional (when scenario is provided) */}
-            {showPlugins && scenario && (
-                <Box sx={{ px: 2, py: 0.5 }}>
-                    <PluginFeatures scenario={scenario} />
-                </Box>
-            )}
-        </Box>
-    );
-};
+}) => (
+    <Box {...containerProps}>
+        <CompactConfigCard
+            baseUrlPath={baseUrlPath}
+            baseUrl={baseUrl}
+            onCopy={onCopy}
+            baseUrlLabel={baseUrlLabel}
+            title={compact ? title : `${title} ${baseUrlLabel}`}
+            envMode={envMode}
+            onEnvModeChange={onEnvModeChange}
+            showBaseUrlRow={showBaseUrlRow}
+            showApiKeyRow={showApiKeyRow}
+        />
+        {modeSelection && <Box sx={{ px: 2, py: 0.5 }}>{modeSelection}</Box>}
+        {extraContent && <Box sx={{ px: 2, py: 0.5 }}>{extraContent}</Box>}
+        {showPlugins && scenario && <PluginFeatures scenario={scenario} />}
+    </Box>
+);
 
 export default ProviderConfigCard;

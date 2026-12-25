@@ -341,17 +341,11 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
                                 onCopy={copyToClipboard}
                             />
                         )}
-                        {/* Slots live in the connection card (plugins are added
-                            by the section itself): they are per-connection settings,
-                            set alongside the URL. Rows use pt:1 so the gaps match
-                            the card's edge rhythm. */}
                         {agent.launchCommandRow && <ClaudeCodeLaunchCommandRow onCopy={copyToClipboard} />}
                         {slotRouting && agent.useProfileRow && (
                             <ClaudeCodeUseProfile onChanged={slots.reload} />
                         )}
-                        {slotRouting && (
-                            <Box sx={{ px: 2, pt: 1 }}>{slots.slotsRow}</Box>
-                        )}
+                        {slotRouting && slots.slotsRow}
                     </Box>
                 </AgentAccessSection>
 
