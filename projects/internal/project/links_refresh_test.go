@@ -16,6 +16,7 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 // openedPR gives the worker an open PR of its own, read just now.
@@ -53,7 +54,7 @@ func TestSweepReadsOpenItemsOnSchedule(t *testing.T) {
 	f.links.Sweep(ctx)
 	assert.Equal(t, 0, f.reads(), "just read: not due")
 
-	f.advance(LinkInterval - LinkSweepEvery/4 - time.Second)
+	f.advance(links.LinkInterval - links.LinkSweepEvery/4 - time.Second)
 	f.links.Sweep(ctx)
 	assert.Equal(t, 0, f.reads(), "not yet due")
 
@@ -69,7 +70,7 @@ func TestSweepReadsOpenItemsOnSchedule(t *testing.T) {
 
 	// An unchanged reading moves the clock and publishes nothing.
 	f.events = nil
-	f.advance(LinkInterval)
+	f.advance(links.LinkInterval)
 	f.links.Sweep(ctx)
 	assert.Equal(t, 2, f.reads())
 	assert.Empty(t, f.events)
@@ -80,7 +81,7 @@ func TestSweepNeverReadsAFinishedItemAgain(t *testing.T) {
 	f := newLinksFixture(t)
 	l := f.openedPR(t)
 	f.gh.set(l.Number, func(it *github.Item) { it.State = "merged" })
-	f.advance(LinkInterval)
+	f.advance(links.LinkInterval)
 	f.links.Sweep(context.Background())
 	require.Equal(t, 1, f.reads())
 	assert.Equal(t, db.LinkStateMerged, f.link(t, l.Number).State)
@@ -100,7 +101,7 @@ func TestSweepBacksOffAfterFailuresAndKeepsTheLastReading(t *testing.T) {
 	// The waits double: 5, 10, 20, 40, 60 (the cap), 60 minutes.
 	for i, want := range []time.Duration{5, 10, 20, 40, 60, 60} {
 		wait := want * time.Minute
-		f.advance(wait - LinkSweepEvery/4 - 2*time.Second)
+		f.advance(wait - links.LinkSweepEvery/4 - 2*time.Second)
 		before := f.reads()
 		f.links.Sweep(ctx)
 		require.Equal(t, before, f.reads(), "step %d: not read before %s", i, wait)
@@ -119,14 +120,14 @@ func TestOneSuccessClearsTheBackoff(t *testing.T) {
 	l := f.openedPR(t)
 	ctx := context.Background()
 	f.gh.fail = errors.New("boom")
-	f.advance(LinkInterval)
+	f.advance(links.LinkInterval)
 	f.links.Sweep(ctx)
 	require.Equal(t, 1, f.link(t, l.Number).Failures)
 	assert.Equal(t, []string{f.worker.ID}, f.events, "the first failure is shown")
 
 	f.gh.fail = nil
 	f.gh.set(l.Number, func(it *github.Item) { it.CI = "passing" })
-	f.advance(2 * LinkInterval)
+	f.advance(2 * links.LinkInterval)
 	f.links.Sweep(ctx)
 	got := f.link(t, l.Number)
 	assert.Equal(t, 0, got.Failures)
@@ -136,14 +137,14 @@ func TestOneSuccessClearsTheBackoff(t *testing.T) {
 
 func TestSweepIsBoundedAndSkipsArchivedProjects(t *testing.T) {
 	f := newLinksFixture(t)
-	for i := 0; i < LinkSweepMax+5; i++ {
+	for i := 0; i < links.LinkSweepMax+5; i++ {
 		f.openedPR(t)
 	}
-	f.advance(LinkInterval)
+	f.advance(links.LinkInterval)
 	f.links.Sweep(context.Background())
-	assert.Equal(t, LinkSweepMax, f.reads(), "one sweep reads at most the cap")
+	assert.Equal(t, links.LinkSweepMax, f.reads(), "one sweep reads at most the cap")
 	f.links.Sweep(context.Background())
-	assert.Equal(t, LinkSweepMax+5, f.reads(), "the rest follow on the next sweep, the ones just read are not due")
+	assert.Equal(t, links.LinkSweepMax+5, f.reads(), "the rest follow on the next sweep, the ones just read are not due")
 
 	p, err := f.store.GetProject(f.p.ID)
 	require.NoError(t, err)
@@ -152,7 +153,7 @@ func TestSweepIsBoundedAndSkipsArchivedProjects(t *testing.T) {
 	require.NoError(t, f.store.SaveProject(p))
 	f.advance(24 * time.Hour)
 	f.links.Sweep(context.Background())
-	assert.Equal(t, LinkSweepMax+5, f.reads(), "an archived project is left alone")
+	assert.Equal(t, links.LinkSweepMax+5, f.reads(), "an archived project is left alone")
 }
 
 func TestThreadsCarryTheirLinks(t *testing.T) {
@@ -177,7 +178,7 @@ func TestGetThreadShowsLinksToTheCoordinator(t *testing.T) {
 	f := newLinksFixture(t)
 	l := f.openedPR(t)
 	f.gh.set(l.Number, func(it *github.Item) { it.CI, it.MergeState = "failing", "conflicts" })
-	f.advance(LinkInterval)
+	f.advance(links.LinkInterval)
 	f.links.Sweep(context.Background())
 
 	f.svc.Coordinator.threads = &Threads{store: f.store, backgroundList: func(string) []engine.TaskBrief { return nil }}
@@ -197,7 +198,7 @@ func TestGetThreadShowsLinksToTheCoordinator(t *testing.T) {
 // SendMessage asks, which the approval prompt answers (native_channel.go).
 func TestBuiltinToolPermissionRules(t *testing.T) {
 	m := &Threads{layout: Layout{Root: t.TempDir()}, engine: renderEngine()}
-	for _, auto := range [][]string{nil, {}, GitHubGroups} {
+	for _, auto := range [][]string{nil, {}, links.GitHubGroups} {
 		c := m.threadConfig(&db.Project{ID: "p", GitHubAuto: auto}, &db.Thread{ID: "t", ProjectID: "p"}, "")
 		perms := renderedPerms(t, agentboot.SessionConfig{Isolated: c.Isolated, HostTools: c.HostTools})
 		assert.Equal(t, []any{"mcp__tingly-projects"}, perms["allow"], "the whole server, tools added later included: %v", auto)
@@ -205,7 +206,7 @@ func TestBuiltinToolPermissionRules(t *testing.T) {
 	}
 
 	// The Bash commands keep asking whatever the project says.
-	_, ask := autoGitRules(&db.Project{GitHubAuto: GitHubGroups, ThreadPermissionMode: "auto"}, &db.Thread{Branch: "tp/x", BaseBranch: "main"})
+	_, ask := autoGitRules(&db.Project{GitHubAuto: links.GitHubGroups, ThreadPermissionMode: "auto"}, &db.Thread{Branch: "tp/x", BaseBranch: "main"})
 	assert.Contains(t, ask, "Bash(gh pr create *)")
 	assert.Contains(t, ask, "Bash(gh pr merge *)")
 }

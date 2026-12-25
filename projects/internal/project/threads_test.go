@@ -19,6 +19,7 @@ import (
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/gittest"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 type staticEnv struct{}
@@ -218,8 +219,8 @@ func mergeFixtureWith(t *testing.T, script func(turn *enginetest.Turn) error) (*
 	run(t, f.repo, "git", "push", "-q", "origin", "main")
 	gh := newFakeGitHub()
 	gh.gitURL = remote
-	links := newLinks(f.store, gh, f.threads.republish)
-	f.threads.links = func() *Links { return links }
+	l := newLinks(f.store, gh, f.threads.republish)
+	f.threads.links = func() *links.Links { return l }
 	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Title: "Add feature", Task: "add feature.txt"})
 	require.NoError(t, err)
 	f.report(t)
@@ -232,7 +233,7 @@ func TestSquashMergesThePROnGitHubAndLeavesTheThreadOpen(t *testing.T) {
 	head := run(t, f.repo, "git", "rev-parse", "HEAD")
 	sha := run(t, f.repo, "git", "rev-parse", th.Branch)
 
-	got, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: MergeSquash, Message: "Add the feature\n\nBody."})
+	got, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: links.MergeSquash, Message: "Add the feature\n\nBody."})
 	require.NoError(t, err)
 	assert.Contains(t, run(t, remote, "git", "branch", "--list", th.Branch), th.Branch, "the branch was pushed")
 	calls := strings.Join(gh.called(), "\n")
@@ -253,7 +254,7 @@ func TestSquashMergesAnAlreadyOpenPR(t *testing.T) {
 	f, th, gh, _ := mergeFixture(t)
 	existing := gh.add(db.LinkPR, "Already open", func(it *github.Item) { it.Head, it.Base = th.Branch, "main" })
 	gh.existing = &existing
-	got, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: MergeSquash})
+	got, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: links.MergeSquash})
 	require.NoError(t, err)
 	calls := strings.Join(gh.called(), "\n")
 	assert.NotContains(t, calls, "create-pr", "no second PR")
@@ -265,7 +266,7 @@ func TestSquashMergesAnAlreadyOpenPR(t *testing.T) {
 func TestSquashRefusedByGitHubLeavesThePROpenAndTheThreadAlone(t *testing.T) {
 	f, th, gh, _ := mergeFixture(t)
 	gh.mergeFail = errors.New("GitHub PUT pulls/11/merge: Pull Request is not mergeable (HTTP 405)")
-	_, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: MergeSquash})
+	_, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: links.MergeSquash})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not mergeable")
 	assert.Contains(t, err.Error(), "stays open")
@@ -279,18 +280,18 @@ func TestSquashRefusedByGitHubLeavesThePROpenAndTheThreadAlone(t *testing.T) {
 
 func TestSquashAfterTheMergeToolOnlyRecordsTheMerge(t *testing.T) {
 	f, th, gh, _ := mergeFixture(t)
-	_, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: MergeMergeRequest})
+	_, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: links.MergeMergeRequest})
 	require.NoError(t, err)
 	gh.set(11, func(it *github.Item) { it.State = "merged" })
 	require.NoError(t, f.store.UpdateThreadLinks(th.ID, func(l []db.ThreadLink) []db.ThreadLink { l[0].State = db.LinkStateMerged; return l }))
 	before := len(gh.called())
 
-	got, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: MergeSquash})
+	got, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: links.MergeSquash})
 	require.NoError(t, err)
 	assert.Equal(t, db.ThreadIdle, got.Status)
 	assert.NotNil(t, got.MergedAt)
 	assert.Len(t, gh.called(), before, "GitHub is not asked again")
-	_, err = f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: MergeMergeRequest})
+	_, err = f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: links.MergeMergeRequest})
 	assert.ErrorContains(t, err, "already merged")
 }
 
@@ -298,7 +299,7 @@ func TestMergeRequestPushesTheBranchOpensAPRAndLinksIt(t *testing.T) {
 	f, th, gh, remote := mergeFixture(t)
 	head := run(t, f.repo, "git", "rev-parse", "HEAD")
 
-	got, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: MergeMergeRequest, Title: "Add the feature", Body: "Adds feature.txt."})
+	got, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: links.MergeMergeRequest, Title: "Add the feature", Body: "Adds feature.txt."})
 	require.NoError(t, err)
 	assert.Contains(t, run(t, remote, "git", "branch", "--list", th.Branch), th.Branch, "the branch was pushed")
 	assert.Contains(t, gh.called(), fmt.Sprintf(`create-pr acme/widgets "Add the feature" head=%s base=main draft=false`, th.Branch))
@@ -317,7 +318,7 @@ func TestMergeRequestPushesTheBranchOpensAPRAndLinksIt(t *testing.T) {
 
 func TestMergeRequestDefaultsTitleAndBodyFromTheCommits(t *testing.T) {
 	f, th, gh, _ := mergeFixture(t)
-	_, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: MergeMergeRequest})
+	_, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: links.MergeMergeRequest})
 	require.NoError(t, err)
 	// The branch has one commit: its subject is the title, as gh pr create --fill takes it.
 	subject := run(t, f.repo, "git", "log", "-1", "--format=%s", th.Branch)
@@ -327,7 +328,7 @@ func TestMergeRequestDefaultsTitleAndBodyFromTheCommits(t *testing.T) {
 // A description given without a title is kept; only the title comes from the commits.
 func TestMergeRequestKeepsAGivenBodyWithoutATitle(t *testing.T) {
 	f, th, gh, _ := mergeFixture(t)
-	got, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: MergeMergeRequest, Body: "Written by hand."})
+	got, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: links.MergeMergeRequest, Body: "Written by hand."})
 	require.NoError(t, err)
 	require.Len(t, got.Links, 1)
 	gh.mu.Lock()
@@ -339,7 +340,7 @@ func TestMergeRequestLinksAnExistingPRInsteadOfOpeningAnother(t *testing.T) {
 	f, th, gh, _ := mergeFixture(t)
 	existing := gh.add(db.LinkPR, "Already open", func(it *github.Item) { it.Head, it.Base = th.Branch, "main" })
 	gh.existing = &existing
-	got, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: MergeMergeRequest})
+	got, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: links.MergeMergeRequest})
 	require.NoError(t, err)
 	for _, c := range gh.called() {
 		assert.NotContains(t, c, "create-pr")
@@ -349,7 +350,7 @@ func TestMergeRequestLinksAnExistingPRInsteadOfOpeningAnother(t *testing.T) {
 }
 
 func TestMergeSaysWhyItCannotReachGitHub(t *testing.T) {
-	for _, method := range []string{MergeSquash, MergeMergeRequest} {
+	for _, method := range []string{links.MergeSquash, links.MergeMergeRequest} {
 		for _, c := range []struct {
 			name  string
 			setup func(f *testFixture, gh *fakeGitHub)
@@ -795,7 +796,7 @@ func TestThreadsShareRepositoryWhenWorktreesDisabled(t *testing.T) {
 	assert.Empty(t, first.Branch)
 	assert.Empty(t, second.Branch)
 	assert.Contains(t, threadSystemPrompt(f.threads.layout, f.project, first), "shared repository checkout")
-	_, err = f.threads.Merge(context.Background(), first.ID, MergeSpec{Method: MergeSquash})
+	_, err = f.threads.Merge(context.Background(), first.ID, MergeSpec{Method: links.MergeSquash})
 	require.Error(t, err)
 	_, err = f.threads.PRDiff(context.Background(), first.ID, 1)
 	require.Error(t, err)

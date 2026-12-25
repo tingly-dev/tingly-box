@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 // A thread may work on several branches (a stack of PRs): create_pr takes a
@@ -196,7 +197,7 @@ func TestGhCLIProtectedReadsTheBranchAndTreatsAMissingOneAsUnprotected(t *testin
 func TestGhCLIMergePRPutsAPinnedMerge(t *testing.T) {
 	repo := github.Repo{Owner: "acme", Name: "widgets"}
 	bin, logFile := fakeGH(t, `{"merged":true,"message":"Pull Request successfully merged","sha":"def"}`, 0)
-	require.NoError(t, github.CLI{Bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "Add a", "Body."))
+	require.NoError(t, github.CLI{Bin: bin}.MergePR(context.Background(), repo, 7, links.MergeSquash, "abc123", "Add a", "Body."))
 	b, _ := os.ReadFile(logFile)
 	got := string(b)
 	assert.Contains(t, got, "api -X PUT --input - repos/acme/widgets/pulls/7/merge")
@@ -205,22 +206,22 @@ func TestGhCLIMergePRPutsAPinnedMerge(t *testing.T) {
 	assert.Contains(t, got, `"commit_title":"Add a"`)
 
 	bin, logFile = fakeGH(t, `{"merged":true}`, 0)
-	require.NoError(t, github.CLI{Bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "", ""))
+	require.NoError(t, github.CLI{Bin: bin}.MergePR(context.Background(), repo, 7, links.MergeSquash, "abc123", "", ""))
 	b, _ = os.ReadFile(logFile)
 	assert.NotContains(t, string(b), "commit_title", "no message: GitHub's default")
 
 	bin, logFile = fakeGH(t, `{"merged":true}`, 0)
-	require.NoError(t, github.CLI{Bin: bin}.MergePR(context.Background(), repo, 7, MergeCommit, "abc123", "", ""))
+	require.NoError(t, github.CLI{Bin: bin}.MergePR(context.Background(), repo, 7, links.MergeCommit, "abc123", "", ""))
 	b, _ = os.ReadFile(logFile)
 	assert.Contains(t, string(b), `"merge_method":"merge"`, "a merge commit")
 
 	// GitHub answering "not merged" is an error, whatever the status.
 	bin, _ = fakeGH(t, `{"merged":false,"message":"Pull Request is not mergeable"}`, 0)
-	err := github.CLI{Bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "", "")
+	err := github.CLI{Bin: bin}.MergePR(context.Background(), repo, 7, links.MergeSquash, "abc123", "", "")
 	assert.ErrorContains(t, err, "not mergeable")
 
 	bin, _ = fakeGH(t, "", 1)
-	assert.Error(t, github.CLI{Bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "", ""))
+	assert.Error(t, github.CLI{Bin: bin}.MergePR(context.Background(), repo, 7, links.MergeSquash, "abc123", "", ""))
 }
 
 // merge takes a head, so a stack's PRs are merged one by one, bottom first, and
@@ -257,7 +258,7 @@ func TestMergeToolMergesAStackBottomFirstWithAMergeCommit(t *testing.T) {
 
 func TestMergeToolRefusesAMethodItDoesNotKnow(t *testing.T) {
 	f := newLinksFixture(t)
-	_, err := f.links.Merge(context.Background(), f.thread(t), MergeInput{Method: "rebase"})
+	_, err := f.links.Merge(context.Background(), f.thread(t), links.MergeInput{Method: "rebase"})
 	assert.ErrorContains(t, err, `"squash", "merge" or "merge_request"`)
 }
 

@@ -17,6 +17,7 @@ import (
 	"github.com/tingly-dev/tingly-box/projects/internal/coordtest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
@@ -30,7 +31,7 @@ func TestEnteringConflictsIsOneEventAndOneInputThatNeedsTheUser(t *testing.T) {
 	f.setMerge(l.Number, "conflicts")
 	before := f.thread(t)
 
-	f.sweepAfter(LinkInterval)
+	f.sweepAfter(links.LinkInterval)
 
 	notes := githubNotes(t, f, f.worker.ID)
 	require.Len(t, notes, 1)
@@ -45,7 +46,7 @@ func TestEnteringConflictsIsOneEventAndOneInputThatNeedsTheUser(t *testing.T) {
 	assert.Equal(t, before.Status, f.thread(t).Status)
 
 	// Still conflicting on the next sweep: nothing more.
-	f.sweepAfter(LinkInterval)
+	f.sweepAfter(links.LinkInterval)
 	assert.Len(t, githubNotes(t, f, f.worker.ID), 1)
 	assert.Equal(t, 1, f.pending(t))
 }
@@ -54,7 +55,7 @@ func TestMergedAndClosedNeverAskForTheUser(t *testing.T) {
 	f := eventsFixture(t)
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	f.gh.set(l.Number, func(it *github.Item) { it.State = "merged" })
-	f.sweepAfter(LinkInterval)
+	f.sweepAfter(links.LinkInterval)
 	assert.NotContains(t, renderHistory(githubInputs(t, f), "")[0].Content, "needs_user")
 }
 
@@ -62,11 +63,11 @@ func TestLeavingConflictsIsOnlyRecorded(t *testing.T) {
 	f := eventsFixture(t)
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	f.setMerge(l.Number, "conflicts")
-	f.sweepAfter(LinkInterval)
+	f.sweepAfter(links.LinkInterval)
 	require.Equal(t, 1, f.pending(t))
 
 	f.setMerge(l.Number, "ready")
-	f.sweepAfter(LinkInterval)
+	f.sweepAfter(links.LinkInterval)
 
 	notes := githubNotes(t, f, f.worker.ID)
 	require.Len(t, notes, 2)
@@ -79,11 +80,11 @@ func TestConflictsWakeTheCoordinatorOncePerPRInThirtyMinutes(t *testing.T) {
 	f := eventsFixture(t)
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	f.setMerge(l.Number, "conflicts")
-	f.sweepAfter(LinkInterval) // woke at +5
+	f.sweepAfter(links.LinkInterval) // woke at +5
 	f.setMerge(l.Number, "ready")
-	f.sweepAfter(LinkInterval) // +10
+	f.sweepAfter(links.LinkInterval) // +10
 	f.setMerge(l.Number, "conflicts")
-	f.sweepAfter(LinkInterval) // +15: entered again, within 30 minutes of the wake
+	f.sweepAfter(links.LinkInterval) // +15: entered again, within 30 minutes of the wake
 
 	notes := githubNotes(t, f, f.worker.ID)
 	require.Len(t, notes, 3, "entered, resolved, entered again: all recorded")
@@ -91,10 +92,10 @@ func TestConflictsWakeTheCoordinatorOncePerPRInThirtyMinutes(t *testing.T) {
 	assert.Equal(t, 1, f.pending(t), "but the coordinator was woken once")
 
 	f.setMerge(l.Number, "ready")
-	f.sweepAfter(LinkInterval) // +20
-	f.advance(conflictWakeGap - 10*time.Minute)
+	f.sweepAfter(links.LinkInterval) // +20
+	f.advance(links.ConflictWakeGap - 10*time.Minute)
 	f.setMerge(l.Number, "conflicts")
-	f.sweepAfter(LinkInterval) // past 30 minutes since the first wake
+	f.sweepAfter(links.LinkInterval) // past 30 minutes since the first wake
 	assert.Equal(t, 2, f.pending(t), "after the gap a new entry wakes it")
 }
 
@@ -105,7 +106,7 @@ func TestConflictsOfTwoPRsAreOneInputPerSweep(t *testing.T) {
 	f.setMerge(a.Number, "conflicts")
 	f.setMerge(b.Number, "conflicts")
 
-	f.sweepAfter(LinkInterval)
+	f.sweepAfter(links.LinkInterval)
 
 	assert.Len(t, githubNotes(t, f, f.worker.ID), 2)
 	require.Len(t, githubInputs(t, f), 1)
@@ -118,7 +119,7 @@ func TestAFirstReadingThatIsAlreadyConflictingCounts(t *testing.T) {
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	assert.Empty(t, f.link(t, l.Number).MergeState, "never read for merge state")
 	f.setMerge(l.Number, "conflicts")
-	f.sweepAfter(LinkInterval)
+	f.sweepAfter(links.LinkInterval)
 	assert.Equal(t, 1, f.pending(t))
 }
 
@@ -266,7 +267,7 @@ func TestAConflictThatStaysIsOneAlertThroughUnknownReadingsAndRestarts(t *testin
 	f := eventsFixture(t)
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	f.setMerge(l.Number, "conflicts")
-	f.sweepAfter(LinkInterval)
+	f.sweepAfter(links.LinkInterval)
 	require.Equal(t, 1, f.pending(t))
 
 	// Hours of the same conflict, GitHub recomputing in between (main moved),
@@ -280,7 +281,7 @@ func TestAConflictThatStaysIsOneAlertThroughUnknownReadingsAndRestarts(t *testin
 		if i == 9 || i == 20 {
 			f.restart()
 		}
-		f.sweepAfter(LinkInterval)
+		f.sweepAfter(links.LinkInterval)
 		if i%2 == 0 {
 			assert.Equal(t, "conflicts", f.link(t, l.Number).MergeState, "an unknown reading keeps the last settled one")
 		}
@@ -291,12 +292,12 @@ func TestAConflictThatStaysIsOneAlertThroughUnknownReadingsAndRestarts(t *testin
 
 	// Leaving and coming back, past the cap, is a new entry.
 	f.setMerge(l.Number, "ready")
-	f.sweepAfter(LinkInterval)
+	f.sweepAfter(links.LinkInterval)
 	f.setMerge(l.Number, "unknown")
-	f.sweepAfter(LinkInterval)
+	f.sweepAfter(links.LinkInterval)
 	assert.Equal(t, "ready", f.link(t, l.Number).MergeState)
 	f.setMerge(l.Number, "conflicts")
-	f.sweepAfter(LinkInterval)
+	f.sweepAfter(links.LinkInterval)
 	notes := githubNotes(t, f, f.worker.ID)
 	require.Len(t, notes, 3, "entered, resolved, entered again")
 	assert.Equal(t, 2, f.pending(t))
@@ -307,7 +308,7 @@ func TestACommentReadingUnknownDoesNotEnterConflictsAgain(t *testing.T) {
 	f.allowAll()
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	f.setMerge(l.Number, "conflicts")
-	f.sweepAfter(LinkInterval)
+	f.sweepAfter(links.LinkInterval)
 	require.Equal(t, 1, f.pending(t))
 
 	// The comment tool records its own reading of the PR.
@@ -317,8 +318,8 @@ func TestACommentReadingUnknownDoesNotEnterConflictsAgain(t *testing.T) {
 	assert.Equal(t, "conflicts", f.link(t, l.Number).MergeState)
 
 	f.setMerge(l.Number, "conflicts")
-	f.advance(conflictWakeGap)
-	f.sweepAfter(LinkInterval)
+	f.advance(links.ConflictWakeGap)
+	f.sweepAfter(links.LinkInterval)
 	assert.Len(t, githubNotes(t, f, f.worker.ID), 1)
 	assert.Equal(t, 1, f.pending(t))
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
@@ -124,7 +125,7 @@ type Threads struct {
 
 	// links opens a thread's merge request; it is read when needed because the
 	// service may swap its GitHub.
-	links  func() *Links
+	links  func() *links.Links
 	store  *db.Store
 	layout Layout
 	hub    *Hub
@@ -2258,7 +2259,7 @@ var ErrBadMergeMethod = errors.New(`method must be "squash" or "merge_request"`)
 // merged until the PR is. Neither closes the thread: whether anything is left
 // to do is the user's call (.design/thread-lifecycle.md).
 func (m *Threads) Merge(ctx context.Context, threadID string, spec MergeSpec) (*db.Thread, error) {
-	if spec.Method != MergeSquash && spec.Method != MergeMergeRequest {
+	if spec.Method != links.MergeSquash && spec.Method != links.MergeMergeRequest {
 		return nil, ErrBadMergeMethod
 	}
 	lock := m.lifecycleLock(threadID)
@@ -2276,20 +2277,20 @@ func (m *Threads) Merge(ctx context.Context, threadID string, spec MergeSpec) (*
 	}
 	// A merge tool call may have merged it already: only the record is left.
 	if k := mergedAsPushed(t); k != nil {
-		if spec.Method == MergeMergeRequest {
+		if spec.Method == links.MergeMergeRequest {
 			return nil, fmt.Errorf("PR #%d for this branch is already merged", k.Number)
 		}
 		return m.markMerged(threadID, fmt.Sprintf("PR #%d was already squash-merged into %s: %s", k.Number, t.BaseBranch, k.URL))
 	}
-	var links *Links
+	var l *links.Links
 	if m.links != nil {
-		links = m.links()
+		l = m.links()
 	}
-	if links == nil {
+	if l == nil {
 		return nil, errors.New("merging is not available here")
 	}
 	// The dialog is the user's own click: no card asks them again.
-	out, err := links.Merge(ByUser(ctx), t, MergeInput{Method: spec.Method, Message: spec.Message, Title: spec.Title, Body: spec.Body})
+	out, err := l.Merge(links.ByUser(ctx), t, links.MergeInput{Method: spec.Method, Message: spec.Message, Title: spec.Title, Body: spec.Body})
 	if err != nil {
 		return nil, err
 	}

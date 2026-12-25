@@ -1,11 +1,17 @@
-package project
+// Package links is the backend of a thread's GitHub tools: it opens, edits,
+// merges and closes the issues and PRs a thread works on, through the github
+// client and the tools' own git, asks for the user's approval where the
+// project's GitHub settings say so, and keeps each thread's link records
+// current (a sweep, manual refreshes, follow-ups after a push). It knows
+// threads only as their records: the runtime gives it the approval, the
+// publishing of a thread and the coordinator's ear (Approve, Events, ToolRule).
+// See .design/github-tools.md.
+package links
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,7 +31,7 @@ type Links struct {
 	store *db.Store
 	gh    github.Client
 	// ToolRule is the permission rule an approval names a tool by (the host
-	// MCP server's name for it); the runtime sets it, see newLinks.
+	// MCP server's name for it); the runtime sets it.
 	ToolRule func(tool string) string
 	// changed is told which thread's links changed; it publishes the thread.
 	changed func(threadID string)
@@ -194,7 +200,7 @@ func (l *Links) Record(t *db.Thread, repo github.Repo, kind, role string, it git
 // keepMergeState keeps the merge state of the record before when GitHub says
 // unknown of a PR that is still open: it says so while it works mergeability
 // out again (main moved, an edit), and a conflict that is still there would
-// otherwise be entered again on the next reading (links_events.go).
+// otherwise be entered again on the next reading (events.go).
 func keepMergeState(before *db.ThreadLink, it *github.Item) {
 	if it.State == db.LinkStateOpen && before.State == db.LinkStateOpen && (it.MergeState == "unknown" || it.MergeState == "") {
 		it.MergeState = before.MergeState
@@ -1003,7 +1009,7 @@ func (l *Links) Close(ctx context.Context, t *db.Thread, number int) (string, er
 
 // recordAndTell records it on thread t, like record, and delivers the change
 // when it moved a PR the thread opened from open to merged or closed (see
-// links_events.go): the merge, close, comment and update tools write the record
+// events.go): the merge, close, comment and update tools write the record
 // themselves, not through a reading, and may be the first to see a merge made
 // on GitHub. Conflicts are left to readings. The user's own Merge dialog
 // (byUser) is recorded only.
@@ -1398,7 +1404,7 @@ func (l *Links) Run(ctx context.Context) {
 		case <-tick.C:
 			l.Sweep(ctx)
 		case <-follow.C:
-			l.followUps(ctx)
+			l.FollowUps(ctx)
 		}
 	}
 }
@@ -1564,175 +1570,6 @@ func (l *Links) refreshNow(ctx context.Context, threadID string, k db.ThreadLink
 	return res
 }
 
-// capConflicts makes a change of entering conflicts quiet (recorded in the
-// thread only) unless the coordinator is to hear it: the project turned
-// NotifyPRConflicts on and was not told about the same PR within
-// conflictWakeGap. Otherwise the conflict is the card's (thread-events.md §11).
-// A told change stamps the record. The caller holds l.transitions.
-func (l *Links) capConflicts(ch *PRChange) {
-	if ch == nil || ch.Kind != EventPRConflicts {
-		return
-	}
-	if !l.notifiesConflicts(ch.ThreadID) {
-		ch.Quiet = true
-		return
-	}
-	now := l.Now()
-	if last := ch.Link.ConflictsToldAt; last != nil && now.Sub(*last) < conflictWakeGap {
-		ch.Quiet = true
-		return
-	}
-	stamped, err := l.store.UpdateThreadLink(ch.ThreadID, ch.Link.Repo, ch.Link.Kind, ch.Link.Number, func(k *db.ThreadLink) { k.ConflictsToldAt = &now })
-	if err != nil {
-		logrus.WithError(err).Warn("projects: cannot stamp a PR's conflict event")
-		return
-	}
-	ch.Link = stamped
-}
-
-// notifiesConflicts reports whether the project of a thread wakes its
-// coordinator about conflicts.
-func (l *Links) notifiesConflicts(threadID string) bool {
-	t, err := l.store.GetThread(threadID)
-	if err != nil {
-		return false
-	}
-	p, err := l.store.GetProject(t.ProjectID)
-	return err == nil && p.NotifyPRConflicts
-}
-
-// deliver hands changes to whoever tells the coordinator; nils are skipped.
-func (l *Links) deliver(changes ...*PRChange) {
-	var out []PRChange
-	for _, c := range changes {
-		if c != nil {
-			out = append(out, *c)
-		}
-	}
-	if len(out) > 0 && l.Events != nil {
-		l.Events(out)
-	}
-}
-
-// FollowUp asks for one reading of the thread's unsettled PRs, followUpAfter
-// from now: after each of its GitHub calls and at the end of each of its
-// turns, so a push that cleared a conflict (through create_pr or a plain git
-// push) takes the mark off the card without anyone polling. One reading per
-// FollowUpsDue is a copy of the pending follow-up readings: when each
-// thread's is due.
-func (l *Links) FollowUpsDue() map[string]time.Time {
-	l.followMu.Lock()
-	defer l.followMu.Unlock()
-	return maps.Clone(l.followDue)
-}
-
-// thread is pending at a time; calls before it is due join it. Run makes it.
-func (l *Links) FollowUp(threadID string) {
-	l.followMu.Lock()
-	defer l.followMu.Unlock()
-	if _, ok := l.followDue[threadID]; !ok {
-		l.followDue[threadID] = l.Now().Add(followUpAfter)
-	}
-}
-
-// AfterTurn follows a thread's turn with a reading when it has a PR the card
-// may show wrong; a thread without one costs nothing.
-func (l *Links) AfterTurn(threadID string) {
-	links, err := l.store.ThreadLinks(threadID)
-	if err != nil {
-		return
-	}
-	for i := range links {
-		if unsettled(&links[i]) {
-			l.FollowUp(threadID)
-			return
-		}
-	}
-}
-
-// followUps makes the readings that are due: each thread's unsettled PRs,
-// one request each, skipped while GitHub's request budget is low.
-func (l *Links) followUps(ctx context.Context) {
-	now := l.Now()
-	var due []string
-	l.followMu.Lock()
-	for id, at := range l.followDue {
-		if !now.Before(at) {
-			due = append(due, id)
-			delete(l.followDue, id)
-		}
-	}
-	l.followMu.Unlock()
-	if len(due) == 0 || !l.PausedUntil().IsZero() {
-		return
-	}
-	var changes []*PRChange
-	defer func() { l.deliver(changes...) }()
-	for _, id := range due {
-		links, err := l.store.ThreadLinks(id)
-		if err != nil {
-			continue
-		}
-		for i := range links {
-			if ctx.Err() != nil {
-				return
-			}
-			if !unsettled(&links[i]) {
-				continue
-			}
-			ch, err := l.refresh(ctx, id, &links[i])
-			changes = append(changes, ch)
-			if err != nil {
-				logrus.WithField("link", fmt.Sprintf("%s#%d", links[i].Repo, links[i].Number)).Debug("projects: reading a PR after the thread's work failed: ", github.Redact(err.Error()))
-			}
-		}
-	}
-}
-
-// authorize puts a to the user and returns nil only when they allow it. A
-// refusal is an error the model reads as the user's decision, not a failure to
-// retry; nothing has been changed when it returns one.
-func (l *Links) authorize(ctx context.Context, t *db.Thread, a Approval) error {
-	if l.Approve == nil {
-		return errors.New("this needs the user's approval, and there is no way to ask for it here: " + a.Reason)
-	}
-	ok, why, err := l.Approve(ctx, t.ID, a)
-	if err != nil {
-		return errors.New("the user was not asked: " + err.Error())
-	}
-	if !ok {
-		msg := "the user did not approve this (" + a.Reason + "), so nothing was changed"
-		if why != "" {
-			msg += ": " + why
-		}
-		return errors.New(msg)
-	}
-	return nil
-}
-
-// PRFiles lists a PR's files from GitHub, kept for prFilesCacheFor.
-func (l *Links) PRFiles(ctx context.Context, t *db.Thread, number int) ([]github.File, error) {
-	lc, err := l.resolve(ctx, t)
-	if err != nil {
-		return nil, err
-	}
-	key := lc.repo.Slug() + "#" + fmt.Sprint(number)
-	l.filesMu.Lock()
-	e, ok := l.files[key]
-	l.filesMu.Unlock()
-	if ok && l.Now().Sub(e.at) < prFilesCacheFor {
-		return e.files, nil
-	}
-	files, err := l.gh.PRFiles(ctx, lc.repo, number)
-	if err != nil {
-		return nil, err
-	}
-	l.filesMu.Lock()
-	l.files[key] = prFilesEntry{at: l.Now(), files: files}
-	l.filesMu.Unlock()
-	return files, nil
-}
-
 func RepoOfLink(k *db.ThreadLink) (github.Repo, error) {
 	parts := strings.Split(k.Repo, "/")
 	if len(parts) != 2 {
@@ -1828,7 +1665,7 @@ func OrUnread(s string) string {
 }
 
 // The names of the GitHub tools, as their permission rules and approvals
-// name them; github_tools.go registers them.
+// name them; the runtime registers the tools.
 const (
 	ToolCreateIssue = "create_issue"
 	ToolCreatePR    = "create_pr"
@@ -1853,287 +1690,3 @@ func OrBranch(base string) string {
 	}
 	return base
 }
-
-// Kinds of a GitHub event, as the envelope's kind attribute says them.
-// EventPRConflicts is the one that needs the user (needs_user="true");
-// EventPRConflictsGone is only ever recorded in the thread, never sent.
-const (
-	EventPRMerged        = "pr_merged"
-	EventPRClosed        = "pr_closed"
-	EventPRConflicts     = "pr_conflicts"
-	EventPRConflictsGone = "pr_conflicts_gone"
-)
-
-// conflictWakeGap is how soon after telling the coordinator about a PR's
-// conflicts it may be told about the same PR again, when it left them and came
-// back. The time is kept on the PR's record (ConflictsToldAt), so a restart
-// does not forget it. A conflict that stays is one event whatever this says:
-// the record keeps its merge state through unknown readings (keepMergeState).
-const conflictWakeGap = 30 * time.Minute
-
-// PRChange is one change of a PR the thread opened: Link is the record as it
-// is now. Quiet is set for a change that is only recorded in the thread.
-type PRChange struct {
-	ThreadID string
-	Kind     string
-	Link     db.ThreadLink
-	Quiet    bool
-}
-
-// Sentence is what happened to the PR; withTitle adds its title.
-func (c PRChange) Sentence(withTitle bool) string {
-	name := fmt.Sprintf("PR #%d", c.Link.Number)
-	if withTitle && strings.TrimSpace(c.Link.Title) != "" {
-		name += fmt.Sprintf(" %q", utils.Clip(c.Link.Title, 120))
-	}
-	switch c.Kind {
-	case EventPRMerged:
-		if c.Link.Base != "" {
-			return name + " was merged into " + c.Link.Base + "."
-		}
-		return name + " was merged."
-	case EventPRConflicts:
-		if c.Link.Base != "" {
-			return name + " has merge conflicts with " + c.Link.Base + "."
-		}
-		return name + " has merge conflicts."
-	case EventPRConflictsGone:
-		return fmt.Sprintf("Conflicts on PR #%d are resolved.", c.Link.Number)
-	}
-	return name + " was closed without merging."
-}
-
-// Conflicting is a merge state of an open PR that cannot be merged as it is.
-func Conflicting(k *db.ThreadLink) bool {
-	return k.State == db.LinkStateOpen && k.MergeState == "conflicts"
-}
-
-// prTransition is the kind of event a record's move from before to after is,
-// or "" when it is none. Only an open PR the thread opened counts (a new
-// record starts open, so its first reading counts too), and only a move out
-// of open, into conflicts from any other merge state, or out of them to a
-// state GitHub has settled on: a finished record read again, or a conflict
-// that is still there, is no change.
-func prTransition(before db.ThreadLink, after *db.ThreadLink) string {
-	if after.Kind != db.LinkPR || after.Role != db.LinkOpened || before.State != db.LinkStateOpen {
-		return ""
-	}
-	switch after.State {
-	case db.LinkStateMerged:
-		return EventPRMerged
-	case db.LinkStateClosed:
-		return EventPRClosed
-	}
-	switch {
-	case Conflicting(after) && !Conflicting(&before):
-		return EventPRConflicts
-	case Conflicting(&before) && after.State == db.LinkStateOpen && after.MergeState != "" && after.MergeState != "unknown" && after.MergeState != "conflicts":
-		return EventPRConflictsGone
-	}
-	return ""
-}
-
-// changeOf is the change a record's move from before to the state it now has
-// is, or nil. A change of conflicts is recorded only (Quiet) when it is the
-// leaving of them.
-func changeOf(threadID string, before db.ThreadLink, after *db.ThreadLink) *PRChange {
-	kind := prTransition(before, after)
-	if kind == "" {
-		return nil
-	}
-	return &PRChange{ThreadID: threadID, Kind: kind, Link: *after, Quiet: kind == EventPRConflictsGone}
-}
-
-// unsettled is an open PR of the thread's own whose card may be out of date
-// after a push: GitHub last said it conflicts, or has not said whether it
-// merges cleanly.
-func unsettled(k *db.ThreadLink) bool {
-	return k.Kind == db.LinkPR && k.Role == db.LinkOpened && k.State == db.LinkStateOpen &&
-		(k.MergeState == "conflicts" || k.MergeState == "unknown" || k.MergeState == "")
-}
-
-// Approval is a request a tool makes of the user from inside its own call: the
-// action is outside what a thread may do on its own (another thread's branch, a
-// force over commits it has not seen, a PR it did not open), so it is put to the
-// user as an ordinary approval card, in the web and in IM, and runs only if they
-// allow it. Permission rules name a tool and cannot see its arguments, which is
-// why the tool asks itself. See .design/github-tools.md ("Beyond the boundary").
-type Approval struct {
-	// Tool is the full name of the tool asking; Summary is the card's one line.
-	Tool, Summary string
-	// Reason says why this call needs the user (one clause per boundary crossed).
-	Reason string
-	// Input is shown on the card.
-	Input map[string]any
-	// Key, when set, lets "allow for this thread" remember the answer for this
-	// exact request; empty means the answer is for this call only.
-	Key string
-}
-
-// Approver asks the user about a. denied is why not, when the user said no.
-type Approver func(ctx context.Context, threadID string, a Approval) (allowed bool, denied string, err error)
-
-const (
-	// prFilesCacheFor is how long the files of one PR are kept, so that opening
-	// its files one after the other asks GitHub once.
-	prFilesCacheFor = 2 * time.Minute
-)
-
-type prFilesEntry struct {
-	at    time.Time
-	files []github.File
-}
-
-// FillPR takes a new PR's title and description from the branch's commits the
-// way `gh pr create --fill` does: one commit gives its subject and body; several
-// give the branch name, spelled out, and a list of their subjects.
-func FillPR(ctx context.Context, t *db.Thread) (title, body, source string) {
-	if t.BaseBranch == "" {
-		return t.Title, "", "commits"
-	}
-	var subjects, bodies []string
-	// The base may only be on origin (a checkout that never made it locally).
-	for _, ref := range []string{t.BaseBranch, "origin/" + t.BaseBranch} {
-		out, err := gitcli.Run(ctx, t.Cwd, "log", "--reverse", "--format=%s%x1f%b%x1e", ref+"..refs/heads/"+t.Branch)
-		if err != nil {
-			continue
-		}
-		for _, rec := range strings.Split(out, "\x1e") {
-			if rec = strings.Trim(rec, "\n"); rec != "" {
-				s, b, _ := strings.Cut(rec, "\x1f")
-				subjects, bodies = append(subjects, strings.TrimSpace(s)), append(bodies, strings.TrimSpace(b))
-			}
-		}
-		break
-	}
-	switch len(subjects) {
-	case 0:
-		return t.Title, "", "commits"
-	case 1:
-		return subjects[0], bodies[0], "commit"
-	}
-	var b strings.Builder
-	for _, s := range subjects {
-		b.WriteString("- " + s + "\n")
-	}
-	return humanBranch(t.Branch), strings.TrimSpace(b.String()), "commits"
-}
-
-// humanBranch spells a branch name out as gh does: separators become spaces
-// and the first letter is a capital.
-func humanBranch(name string) string {
-	s := strings.NewReplacer("-", " ", "_", " ").Replace(name)
-	if s == "" {
-		return s
-	}
-	return strings.ToUpper(s[:1]) + s[1:]
-}
-
-// followUpAfter is how long after a thread's GitHub call or turn its unsettled
-// PRs are read: GitHub works a PR's mergeability out a few seconds after a
-// push, and answers unknown until then. followUpEvery is how often Run looks
-// for readings that are due.
-const (
-	followUpAfter = 15 * time.Second
-	followUpEvery = 5 * time.Second
-)
-
-// The groups of GitHub actions a project can let its threads do without a
-// card (db.Project.GitHubAuto). Each call names the groups it belongs to; it
-// runs on its own only when the project auto-approves all of them, else the
-// tool puts it to the user. See .design/thread-permissions.md.
-const (
-	// GitHubPublish: open issues, comment, open and update the thread's own
-	// PRs (with a plain push of its own branches), edit what the thread opened.
-	GitHubPublish = "publish"
-	// GitHubRewrite: force-push (with a lease) a branch the thread created or
-	// opened a PR from.
-	GitHubRewrite = "rewrite"
-	// GitHubOthers: edit an issue or PR the thread did not open, push another
-	// thread's branch.
-	GitHubOthers = "others"
-	// GitHubClose: close an issue or PR, whoever opened it.
-	GitHubClose = "close"
-	// GitHubMerge: merge a PR on GitHub.
-	GitHubMerge = "merge"
-)
-
-// GitHubGroups are the groups, in the order the settings show them.
-var GitHubGroups = []string{GitHubPublish, GitHubRewrite, GitHubOthers, GitHubClose, GitHubMerge}
-
-// githubAutoOf is the groups p auto-approves. A project saved before the
-// setting existed keeps what thread_github_access gave it (the store migrates
-// such rows; this covers a row read before that).
-func githubAutoOf(p *db.Project) []string {
-	if p.GitHubAuto != nil {
-		return p.GitHubAuto
-	}
-	if p.ThreadGitHubAccess == GitHubAsk {
-		return []string{}
-	}
-	return []string{GitHubPublish}
-}
-
-// gateCall is what one tool call asks of the gate: the groups it belongs to,
-// and why it is never automatic (a default or protected head, a force on a
-// branch the thread does not own), when it is not.
-type gateCall struct {
-	groups []string
-	never  []string
-}
-
-type userActsKey struct{}
-
-// ByUser marks ctx as an action the user started themselves (the Merge
-// dialog): their click is the approval, so no gate asks again.
-func ByUser(ctx context.Context) context.Context { return context.WithValue(ctx, userActsKey{}, true) }
-
-func isByUser(ctx context.Context) bool { v, _ := ctx.Value(userActsKey{}).(bool); return v }
-
-// gate lets a call run when the project auto-approves all of its groups, or
-// puts it to the user on a. A call that is never automatic is always put to
-// the user, and "allow for this thread" then remembers only its exact target
-// (a.Key as the caller set it); any other remembers its groups.
-func (l *Links) gate(ctx context.Context, t *db.Thread, g gateCall, a Approval) error {
-	if isByUser(ctx) {
-		return nil
-	}
-	groups := slices.Clone(g.groups)
-	slices.Sort(groups)
-	groups = slices.Compact(groups)
-	if len(g.never) > 0 {
-		if a.Reason != "" {
-			a.Reason = strings.Join(g.never, "; ") + "; " + a.Reason
-		} else {
-			a.Reason = strings.Join(g.never, "; ")
-		}
-		return l.authorize(ctx, t, a)
-	}
-	p, err := l.store.GetProject(t.ProjectID)
-	if err != nil {
-		return err
-	}
-	auto := githubAutoOf(p)
-	var off []string
-	for _, g := range groups {
-		if !slices.Contains(auto, g) {
-			off = append(off, g)
-		}
-	}
-	if len(off) == 0 {
-		return nil
-	}
-	a.Key = "github\x00" + strings.Join(groups, "+")
-	if a.Reason == "" {
-		a.Reason = "the project does not auto-approve " + strings.Join(off, ", ")
-	} else {
-		a.Reason += "; the project does not auto-approve " + strings.Join(off, ", ")
-	}
-	return l.authorize(ctx, t, a)
-}
-
-// GitHubAccess values of db.Project.ThreadGitHubAccess. Empty is allow.
-const (
-	GitHubAsk   = "ask"
-	GitHubAllow = "allow"
-)

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 // close ends any issue or PR of the thread's repository, after the user
@@ -99,7 +100,7 @@ func TestCloseOfWhatTheThreadDidNotOpenNamesWhoDidAndIsRecorded(t *testing.T) {
 
 func TestCloseDoesNothingWhenTheUserSaysNo(t *testing.T) {
 	f := newLinksFixture(t)
-	f.answer = func(Approval) (bool, string) { return false, "keep it" }
+	f.answer = func(links.Approval) (bool, string) { return false, "keep it" }
 	cs, _ := f.client(t, f.worker.ID)
 	theirs := f.gh.add(db.LinkPR, "Theirs", nil)
 
@@ -201,7 +202,7 @@ func TestGhCLICloseIsOneRESTPatchOnTheIssuesEndpoint(t *testing.T) {
 // close is its own group: auto-approved only when the project says so.
 func TestCloseRunsWithoutACardWhenTheProjectAutoApprovesIt(t *testing.T) {
 	f := newLinksFixture(t)
-	f.setAuto(t, GitHubClose)
+	f.setAuto(t, links.GitHubClose)
 	cs, _ := f.client(t, f.worker.ID)
 	theirs := f.gh.add(db.LinkIssue, "Theirs", nil)
 	out, isErr := f.call(t, cs, "close", map[string]any{"number": theirs.Number})

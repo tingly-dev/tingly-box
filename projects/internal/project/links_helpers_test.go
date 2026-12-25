@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 // fakeGitHub stands in for GitHub: nothing in these tests reaches the network.
@@ -264,15 +265,15 @@ func (g *fakeGitHub) set(n int, mod func(*github.Item)) {
 type linksFixture struct {
 	*toolsFixture
 	gh     *fakeGitHub
-	links  *Links
+	links  *links.Links
 	clock  *time.Time
 	remote string
 	repo   string
 	events []string
 	// approvals are what the tools asked the user; answer is what the user
 	// says (by default no, with no reason).
-	approvals []Approval
-	answer    func(Approval) (bool, string)
+	approvals []links.Approval
+	answer    func(links.Approval) (bool, string)
 }
 
 func newLinksFixture(t *testing.T) *linksFixture {
@@ -298,7 +299,7 @@ func newLinksFixture(t *testing.T) *linksFixture {
 	lf.clock = &now
 	lf.links = newLinks(f.store, gh, func(id string) { lf.events = append(lf.events, id) })
 	lf.links.Now = func() time.Time { return *lf.clock }
-	lf.links.Approve = func(_ context.Context, _ string, a Approval) (bool, string, error) {
+	lf.links.Approve = func(_ context.Context, _ string, a links.Approval) (bool, string, error) {
 		lf.approvals = append(lf.approvals, a)
 		if lf.answer == nil {
 			return false, "", nil
@@ -353,4 +354,4 @@ func (f *linksFixture) setAuto(t *testing.T, groups ...string) {
 }
 
 // allowAll makes the user allow everything the tools ask.
-func (f *linksFixture) allowAll() { f.answer = func(Approval) (bool, string) { return true, "" } }
+func (f *linksFixture) allowAll() { f.answer = func(links.Approval) (bool, string) { return true, "" } }

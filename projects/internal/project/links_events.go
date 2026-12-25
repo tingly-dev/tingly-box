@@ -9,6 +9,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
@@ -116,9 +117,9 @@ func (f prFacts) since(kind string) string {
 	var parts []string
 	if f.CommitsKnown {
 		switch {
-		case kind == EventPRMerged && f.Commits == 1:
+		case kind == links.EventPRMerged && f.Commits == 1:
 			parts = append(parts, "1 new commit")
-		case kind == EventPRMerged:
+		case kind == links.EventPRMerged:
 			parts = append(parts, fmt.Sprintf("%d new commits", f.Commits))
 		case f.Commits == 1:
 			parts = append(parts, "1 unpushed commit")
@@ -149,7 +150,7 @@ func (f prFacts) state(kind string) string {
 	s := "status=" + f.Status
 	if f.CommitsKnown {
 		key := "unpushed_commits"
-		if kind == EventPRMerged {
+		if kind == links.EventPRMerged {
 			key = "commits_after_merge"
 		}
 		s += fmt.Sprintf(" %s=%d", key, f.Commits)
@@ -181,7 +182,7 @@ func yesNo(b bool) string {
 // archived only records (the user has wrapped it up), and so does a folder's
 // thread (a folder has no coordinator); a project that is paused or archived
 // has no coordinator to wake, which onReport handles.
-func (c *Coordinator) onPRChanges(changes []PRChange) {
+func (c *Coordinator) onPRChanges(changes []links.PRChange) {
 	type told struct {
 		t  *db.Thread
 		ev prEvent
@@ -209,12 +210,12 @@ func (c *Coordinator) onPRChanges(changes []PRChange) {
 			Facts: f.state(ch.Kind),
 			Note:  ch.Sentence(false) + " " + f.since(ch.Kind),
 
-			NeedsUser: ch.Kind == EventPRConflicts,
+			NeedsUser: ch.Kind == links.EventPRConflicts,
 		}
 		switch ch.Kind {
-		case EventPRConflicts:
+		case links.EventPRConflicts:
 			ev.Note = ev.Line + " " + f.now()
-		case EventPRConflictsGone:
+		case links.EventPRConflictsGone:
 			ev.Note = ev.Line
 		}
 		isFolder, seen := folder[t.ProjectID]

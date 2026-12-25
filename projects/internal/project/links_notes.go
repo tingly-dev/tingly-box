@@ -7,6 +7,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
@@ -46,15 +47,15 @@ func linksNote(links []db.ThreadLink) string {
 
 // linksDetail lists a thread's links one per line, with how old each reading
 // is, for get_thread.
-func linksDetail(links []db.ThreadLink, now time.Time) string {
+func linksDetail(ls []db.ThreadLink, now time.Time) string {
 	var b strings.Builder
-	for _, k := range links {
+	for _, k := range ls {
 		fmt.Fprintf(&b, "- %s #%d %q %s state=%s role=%s", k.Kind, k.Number, utils.Clip(k.Title, 120), k.URL, k.State, k.Role)
 		if k.Head != "" {
 			fmt.Fprintf(&b, " branch=%s→%s", k.Head, k.Base)
 		}
 		if k.Kind == db.LinkPR && k.State == db.LinkStateOpen {
-			fmt.Fprintf(&b, " draft=%t checks=%s merge=%s", k.Draft, OrUnread(k.CI), OrUnread(k.MergeState))
+			fmt.Fprintf(&b, " draft=%t checks=%s merge=%s", k.Draft, links.OrUnread(k.CI), links.OrUnread(k.MergeState))
 		}
 		fmt.Fprintf(&b, " read %s ago", now.Sub(k.RefreshedAt).Round(time.Minute))
 		if k.LastError != "" {
@@ -67,8 +68,8 @@ func linksDetail(links []db.ThreadLink, now time.Time) string {
 
 // newLinks is NewLinks with the approvals naming the tools by their Projects
 // MCP rule (githubToolRule).
-func newLinks(store *db.Store, gh github.Client, changed func(threadID string)) *Links {
-	l := NewLinks(store, gh, changed)
+func newLinks(store *db.Store, gh github.Client, changed func(threadID string)) *links.Links {
+	l := links.NewLinks(store, gh, changed)
 	l.ToolRule = githubToolRule
 	return l
 }

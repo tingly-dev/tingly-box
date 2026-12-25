@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
@@ -292,7 +293,7 @@ func (c *Coordinator) resolveSource(p *db.Project, d *Decision) error {
 	}
 	d.LinkKind = linkKind(th.Links, d.Number)
 	for _, l := range th.Links {
-		if l.Kind == db.LinkPR && l.Number == d.Number && Conflicting(&l) {
+		if l.Kind == db.LinkPR && l.Number == d.Number && links.Conflicting(&l) {
 			d.Conflicts = true
 		}
 	}
@@ -446,14 +447,14 @@ func (c *Coordinator) DismissDecisions(mainThreadID string, ids []string, reason
 // cards asked while it had them. A card about the PR names its thread or no
 // thread at all; one about another thread's PR of the same number (another
 // repository) is left alone.
-func (c *Coordinator) closeCardsForPR(t *db.Thread, ch PRChange) {
+func (c *Coordinator) closeCardsForPR(t *db.Thread, ch links.PRChange) {
 	var note string
 	switch ch.Kind {
-	case EventPRMerged:
+	case links.EventPRMerged:
 		note = fmt.Sprintf("PR #%d merged", ch.Link.Number)
-	case EventPRClosed:
+	case links.EventPRClosed:
 		note = fmt.Sprintf("PR #%d closed", ch.Link.Number)
-	case EventPRConflictsGone:
+	case links.EventPRConflictsGone:
 		note = fmt.Sprintf("conflicts on PR #%d resolved", ch.Link.Number)
 	default:
 		return
@@ -474,7 +475,7 @@ func (c *Coordinator) closeCardsForPR(t *db.Thread, ch PRChange) {
 		if d.ThreadID != "" && d.ThreadID != t.ID {
 			continue
 		}
-		if ch.Kind == EventPRConflictsGone && !d.Conflicts {
+		if ch.Kind == links.EventPRConflictsGone && !d.Conflicts {
 			continue
 		}
 		_, _ = c.closeDecision(p.MainThreadID, e.ID, decisionClose{Reason: DecisionResolved, Note: note, Event: ch.Kind})
@@ -724,11 +725,11 @@ func (d Decision) closedReason() string {
 	switch d.Closed {
 	case DecisionResolved:
 		switch d.ResolvedBy {
-		case EventPRMerged:
+		case links.EventPRMerged:
 			return msgcat.Text(msgcat.KeyRelayDecisionClosedMerged, d.Number)
-		case EventPRClosed:
+		case links.EventPRClosed:
 			return msgcat.Text(msgcat.KeyRelayDecisionClosedPRClosed, d.Number)
-		case EventPRConflictsGone:
+		case links.EventPRConflictsGone:
 			return msgcat.Text(msgcat.KeyRelayDecisionClosedConflictsGone, d.Number)
 		}
 	case DecisionSuperseded:

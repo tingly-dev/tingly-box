@@ -9,6 +9,7 @@ import (
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 // A PR's diff is read from this checkout's refs when they hold both of its
@@ -88,7 +89,7 @@ func prOf(t *db.Thread, number int) (db.ThreadLink, error) {
 	return db.ThreadLink{}, fmt.Errorf("#%d is not one of this thread's PRs", number)
 }
 
-func (m *Threads) linksOrNil() *Links {
+func (m *Threads) linksOrNil() *links.Links {
 	if m.links == nil {
 		return nil
 	}
@@ -98,7 +99,7 @@ func (m *Threads) linksOrNil() *Links {
 // prDiffSource finds one of a thread's open PRs and where its diff is read:
 // the checkout when it holds both branches (dir), else GitHub when that read
 // is switched on (links), else errNoLocalRefs.
-func (m *Threads) prDiffSource(ctx context.Context, threadID string, number int) (t *db.Thread, k db.ThreadLink, links *Links, err error) {
+func (m *Threads) prDiffSource(ctx context.Context, threadID string, number int) (t *db.Thread, k db.ThreadLink, links *links.Links, err error) {
 	if t, err = m.store.GetThread(threadID); err != nil {
 		return nil, k, nil, err
 	}
@@ -172,9 +173,9 @@ func (m *Threads) MergeDraft(ctx context.Context, threadID string) (MergeDraft, 
 	for _, k := range t.Links {
 		if k.Kind == db.LinkPR && k.State == db.LinkStateOpen && k.Head == t.Branch {
 			// The description is not recorded, so GitHub is asked, unless its budget is spent.
-			if links := m.linksOrNil(); links != nil && links.PausedUntil().IsZero() {
-				if repo, err := RepoOfLink(&k); err == nil {
-					if _, it, err := links.Read(ctx, repo, k.Number); err == nil && it.IsPR {
+			if l := m.linksOrNil(); l != nil && l.PausedUntil().IsZero() {
+				if repo, err := links.RepoOfLink(&k); err == nil {
+					if _, it, err := l.Read(ctx, repo, k.Number); err == nil && it.IsPR {
 						return MergeDraft{Number: k.Number, Source: "pr", Title: it.Title, Body: strings.TrimSpace(it.Body)}, nil
 					}
 				}
@@ -183,6 +184,6 @@ func (m *Threads) MergeDraft(ctx context.Context, threadID string) (MergeDraft, 
 			return MergeDraft{Number: k.Number, Source: "pr", Title: k.Title}, nil
 		}
 	}
-	title, body, source := FillPR(ctx, t)
+	title, body, source := links.FillPR(ctx, t)
 	return MergeDraft{Source: source, Title: title, Body: body}, nil
 }

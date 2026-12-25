@@ -15,6 +15,7 @@ import (
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 	"github.com/tingly-dev/tingly-box/remote/agent"
 )
 
@@ -48,7 +49,7 @@ type Service struct {
 	Coordinator *Coordinator
 	Relay       *Relay
 	// Links runs the thread's issue and PR tools; nil offers none.
-	Links *Links
+	Links *links.Links
 	// Scheduler fires the projects' scheduled prompts while Start's ctx lives.
 	Scheduler *Scheduler
 	Host      Host
@@ -133,7 +134,7 @@ func NewService(store *db.Store, layout Layout, agents Agents, host Host) *Servi
 	}
 	svc.Scheduler = NewScheduler(store, svc)
 	svc.SetGitHub(nil)
-	threads.links = func() *Links { return svc.Links }
+	threads.links = func() *links.Links { return svc.Links }
 	svc.sessionToolsMCP = &sessionToolsMCP{service: svc}
 	threads.SessionToolsConfig = svc.sessionToolsMCP.config
 	threads.RevokeTools = svc.sessionToolsMCP.revoke

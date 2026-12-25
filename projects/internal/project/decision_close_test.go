@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
@@ -57,7 +58,7 @@ func TestANewCardSupersedesTheOldOneAboutTheSameThreadAndPR(t *testing.T) {
 // coordinator hears of it, with the reason on the card. A card about another
 // thread's PR of the same number is left alone.
 func TestACardClosesWhenItsPRIsMergedOrClosed(t *testing.T) {
-	for _, kind := range []string{EventPRMerged, EventPRClosed} {
+	for _, kind := range []string{links.EventPRMerged, links.EventPRClosed} {
 		t.Run(kind, func(t *testing.T) {
 			c, p := citeFixture(t)
 			a := conflictThread(t, c, p, "Fix login", 21)
@@ -66,10 +67,10 @@ func TestACardClosesWhenItsPRIsMergedOrClosed(t *testing.T) {
 			theirs := askAbout(t, c, p, `{"question":"Merge theirs?",`+conflictOptions+`,"thread_id":"`+b.ID[:8]+`","number":21}`)
 
 			state := db.LinkStateMerged
-			if kind == EventPRClosed {
+			if kind == links.EventPRClosed {
 				state = db.LinkStateClosed
 			}
-			c.onPRChanges([]PRChange{{ThreadID: a.ID, Kind: kind, Quiet: true,
+			c.onPRChanges([]links.PRChange{{ThreadID: a.ID, Kind: kind, Quiet: true,
 				Link: db.ThreadLink{Kind: db.LinkPR, Repo: "acme/widgets", Number: 21, State: state, Role: db.LinkOpened}}})
 
 			d := decisionNow(t, c, mine.ID)
@@ -97,7 +98,7 @@ func TestAConflictCardClosesWhenTheConflictIsGone(t *testing.T) {
 	assert.False(t, decisionNow(t, c, plain.ID).Conflicts)
 
 	gone := func(th *db.Thread, n int) {
-		c.onPRChanges([]PRChange{{ThreadID: th.ID, Kind: EventPRConflictsGone, Quiet: true,
+		c.onPRChanges([]links.PRChange{{ThreadID: th.ID, Kind: links.EventPRConflictsGone, Quiet: true,
 			Link: db.ThreadLink{Kind: db.LinkPR, Repo: "acme/widgets", Number: n, State: db.LinkStateOpen, MergeState: "clean", Role: db.LinkOpened}}})
 	}
 	gone(b, 32)
@@ -105,7 +106,7 @@ func TestAConflictCardClosesWhenTheConflictIsGone(t *testing.T) {
 	gone(a, 31)
 	d := decisionNow(t, c, conflict.ID)
 	assert.Equal(t, DecisionResolved, d.Closed)
-	assert.Equal(t, EventPRConflictsGone, d.ResolvedBy)
+	assert.Equal(t, links.EventPRConflictsGone, d.ResolvedBy)
 }
 
 // With an expiry set, a card still waiting that long closes as expired; it

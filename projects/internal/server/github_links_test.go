@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
-	rt "github.com/tingly-dev/tingly-box/projects/internal/project"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 func TestProjectGitHubAutoIsValidatedAndANewProjectAutoApprovesNothing(t *testing.T) {
@@ -16,20 +16,20 @@ func TestProjectGitHubAutoIsValidatedAndANewProjectAutoApprovesNothing(t *testin
 	assert.Equal(t, []string{}, p.GitHubAuto, "a new project asks for every GitHub write")
 
 	var out db.Project
-	require.Equal(t, 200, c.do("PATCH", "/projects/"+p.ID, map[string]any{"github_auto": []string{rt.GitHubPublish, rt.GitHubMerge, rt.GitHubPublish}}, &out))
-	assert.Equal(t, []string{rt.GitHubPublish, rt.GitHubMerge}, out.GitHubAuto)
+	require.Equal(t, 200, c.do("PATCH", "/projects/"+p.ID, map[string]any{"github_auto": []string{links.GitHubPublish, links.GitHubMerge, links.GitHubPublish}}, &out))
+	assert.Equal(t, []string{links.GitHubPublish, links.GitHubMerge}, out.GitHubAuto)
 	for _, bad := range []any{[]string{"everything"}, "publish", []any{1}} {
 		assert.Equal(t, 400, c.do("PATCH", "/projects/"+p.ID, map[string]any{"github_auto": bad}, nil), bad)
 	}
 	saved, err := store.GetProject(p.ID)
 	require.NoError(t, err)
-	assert.Equal(t, []string{rt.GitHubPublish, rt.GitHubMerge}, saved.GitHubAuto, "a rejected value changes nothing")
+	assert.Equal(t, []string{links.GitHubPublish, links.GitHubMerge}, saved.GitHubAuto, "a rejected value changes nothing")
 	require.Equal(t, 200, c.do("PATCH", "/projects/"+p.ID, map[string]any{"github_auto": []string{}}, &out))
 	assert.Equal(t, []string{}, out.GitHubAuto)
 
 	// The setting it replaced is still taken: allow turns publish on, ask turns all off.
 	require.Equal(t, 200, c.do("PATCH", "/projects/"+p.ID, map[string]any{"thread_github_access": "allow"}, &out))
-	assert.Equal(t, []string{rt.GitHubPublish}, out.GitHubAuto)
+	assert.Equal(t, []string{links.GitHubPublish}, out.GitHubAuto)
 	require.Equal(t, 200, c.do("PATCH", "/projects/"+p.ID, map[string]any{"thread_github_access": "ask"}, &out))
 	assert.Equal(t, []string{}, out.GitHubAuto)
 	assert.Equal(t, 400, c.do("PATCH", "/projects/"+p.ID, map[string]any{"thread_github_access": "always"}, nil))
@@ -74,10 +74,10 @@ func TestRefreshLinksOverTheAPI(t *testing.T) {
 		URL: "https://github.com/acme/widgets/pull/12", Title: "Add a", Role: db.LinkOpened, State: db.LinkStateOpen, CI: "passing"})
 	require.NoError(t, err)
 
-	var out rt.RefreshLinksResponse
+	var out links.RefreshLinksResponse
 	require.Equal(t, 200, c.do("POST", "/projects/threads/"+th.ID+"/links/refresh", map[string]any{"repo": "acme/widgets", "kind": "pr", "number": 12}, &out))
 	require.Len(t, out.Results, 1)
-	assert.Equal(t, rt.RefreshFailed, out.Results[0].Status)
+	assert.Equal(t, links.RefreshFailed, out.Results[0].Status)
 	assert.Contains(t, out.Results[0].Error, "GitHub is not available", "the cause is said, not hidden")
 	got, err := store.FindThreadLink(th.ID, "acme/widgets", 12)
 	require.NoError(t, err)
@@ -88,7 +88,7 @@ func TestRefreshLinksOverTheAPI(t *testing.T) {
 	// Within the cooldown nothing is asked of GitHub.
 	require.Equal(t, 200, c.do("POST", "/projects/threads/"+th.ID+"/links/refresh", nil, &out), "an empty body means all of the thread's links")
 	require.Len(t, out.Results, 1)
-	assert.Equal(t, rt.RefreshRecent, out.Results[0].Status)
+	assert.Equal(t, links.RefreshRecent, out.Results[0].Status)
 
 	assert.Equal(t, 404, c.do("POST", "/projects/threads/"+th.ID+"/links/refresh", map[string]any{"repo": "acme/widgets", "number": 99}, nil))
 	assert.Equal(t, 404, c.do("POST", "/projects/threads/nope/links/refresh", nil, nil))

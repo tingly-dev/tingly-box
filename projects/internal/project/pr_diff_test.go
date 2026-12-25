@@ -13,6 +13,7 @@ import (
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 func TestPRDiffOfAThreadsOpenPRIsReadLocally(t *testing.T) {
@@ -97,7 +98,7 @@ func TestMergeDraftIsThePRsOwnWordsOrTheCommits(t *testing.T) {
 	draft, err = f.threads.MergeDraft(context.Background(), th.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "commits", draft.Source)
-	assert.Equal(t, humanBranch(th.Branch), draft.Title)
+	assert.Equal(t, links.HumanBranch(th.Branch), draft.Title)
 	assert.Equal(t, fmt.Sprintf("- %s\n- second step\n- third step", subject), draft.Body)
 
 	// With an open PR the draft is what the PR says now on GitHub, not what was recorded.
@@ -111,9 +112,9 @@ func TestMergeDraftIsThePRsOwnWordsOrTheCommits(t *testing.T) {
 }
 
 func TestHumanBranch(t *testing.T) {
-	assert.Equal(t, "Fix the bug", humanBranch("fix-the-bug"))
-	assert.Equal(t, "Add feature 20925b", humanBranch("add_feature-20925b"))
-	assert.Equal(t, "", humanBranch(""))
+	assert.Equal(t, "Fix the bug", links.HumanBranch("fix-the-bug"))
+	assert.Equal(t, "Add feature 20925b", links.HumanBranch("add_feature-20925b"))
+	assert.Equal(t, "", links.HumanBranch(""))
 }
 
 func TestRemotePRDiffFromGitHubsFiles(t *testing.T) {

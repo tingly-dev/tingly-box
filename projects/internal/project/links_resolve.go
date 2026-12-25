@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 // Resolving a PR's conflicts from the thread's card (thread-events.md §11):
@@ -50,7 +51,7 @@ func (s *Service) ResolveConflicts(ctx context.Context, threadID, repo string, n
 	if err != nil {
 		return nil, err
 	}
-	if k.Kind != db.LinkPR || k.Role != db.LinkOpened || !Conflicting(k) {
+	if k.Kind != db.LinkPR || k.Role != db.LinkOpened || !links.Conflicting(k) {
 		return nil, ErrNoConflict
 	}
 	t, err := s.Store.GetThread(threadID)

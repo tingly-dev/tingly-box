@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 // call runs a tool as the worker's session would and returns its text.
@@ -76,7 +77,7 @@ func TestCreatePRRefusals(t *testing.T) {
 		{"base is the head", func(*linksFixture) {}, map[string]any{"title": "x", "base": "tp/work"}, "base of its own PR"},
 		{"head is the default branch and the user says no", func(f *linksFixture) {
 			f.gh.def = "tp/work"
-			f.answer = func(Approval) (bool, string) { return false, "not main" }
+			f.answer = func(links.Approval) (bool, string) { return false, "not main" }
 		}, map[string]any{"title": "x"}, "did not approve"},
 		{"origin is not GitHub", func(f *linksFixture) {
 			run(t, f.repo, "git", "remote", "set-url", "origin", "https://gitlab.com/acme/widgets.git")
@@ -305,7 +306,7 @@ func TestViewReadsAndThrottles(t *testing.T) {
 	f.advance(10 * time.Second)
 	_, _ = f.call(t, cs, "view", map[string]any{})
 	assert.Equal(t, 1, reads())
-	f.advance(LinkMinGap)
+	f.advance(links.LinkMinGap)
 	_, _ = f.call(t, cs, "view", map[string]any{"number": 11})
 	assert.Equal(t, 2, reads())
 
@@ -410,7 +411,7 @@ func TestGitHubToolsBelongToThreadsNotTheCoordinator(t *testing.T) {
 	}{{f.worker.ID, true}, {f.folder.ID, true}, {f.p.MainThreadID, false}} {
 		cs, _ := f.client(t, c.id)
 		names := toolNames(listTools(t, cs))
-		for _, tool := range []string{ToolCreateIssue, ToolCreatePR, ToolUpdate, ToolComment, ToolClose, ToolView, ToolMerge} {
+		for _, tool := range []string{links.ToolCreateIssue, links.ToolCreatePR, links.ToolUpdate, links.ToolComment, links.ToolClose, links.ToolView, links.ToolMerge} {
 			assert.Equal(t, c.want, slices.Contains(names, tool), "%s for %s", tool, c.id)
 		}
 	}

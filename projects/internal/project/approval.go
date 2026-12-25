@@ -6,11 +6,12 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 // askApproval is the Approver of a running service: a card in the thread's
 // transcript that the turn waits on, answered like any other approval.
-func (m *Threads) askApproval(ctx context.Context, threadID string, a Approval) (bool, string, error) {
+func (m *Threads) askApproval(ctx context.Context, threadID string, a links.Approval) (bool, string, error) {
 	if a.Key != "" && m.isAllowed(threadID, a.Key) {
 		return true, "", nil
 	}

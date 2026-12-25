@@ -16,13 +16,14 @@ import (
 	"github.com/tingly-dev/tingly-box/projects/internal/coordtest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 // A merge made on GitHub may first be seen by a tool's own record rather
 // than by a reading: the thread comments on, edits or opens another PR from
 // the branch before the sweep comes round. It is the same one event.
 
-func approveAll(f *linksFixture) { f.answer = func(Approval) (bool, string) { return true, "" } }
+func approveAll(f *linksFixture) { f.answer = func(links.Approval) (bool, string) { return true, "" } }
 
 func TestACommentIsTheFirstToSeeAMerge(t *testing.T) {
 	f := eventsFixture(t)
@@ -54,7 +55,7 @@ func TestASweepFirstLeavesTheCommentNothingToSay(t *testing.T) {
 	approveAll(f)
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	f.gh.set(l.Number, func(it *github.Item) { it.State = "merged" })
-	f.sweepAfter(LinkInterval)
+	f.sweepAfter(links.LinkInterval)
 	_, err := f.links.Comment(context.Background(), f.thread(t), l.Number, "done")
 	require.NoError(t, err)
 	assert.Len(t, githubNotes(t, f, f.worker.ID), 1)
@@ -119,7 +120,7 @@ func TestAFolderThreadOnlyRecords(t *testing.T) {
 	require.NoError(t, err)
 	f.gh.set(it.Number, func(it *github.Item) { it.State = "merged" })
 
-	f.sweepAfter(LinkInterval)
+	f.sweepAfter(links.LinkInterval)
 
 	notes := githubNotes(t, f, f.folder.ID)
 	require.Len(t, notes, 1)
@@ -139,7 +140,7 @@ func TestTheNoteLeadsToTheCoordinatorsInput(t *testing.T) {
 	b := f.stackedPR(t, "B", "tp/b", "main")
 	f.gh.set(a.Number, func(it *github.Item) { it.State = "merged" })
 	f.gh.set(b.Number, func(it *github.Item) { it.State = "closed" })
-	f.sweepAfter(LinkInterval)
+	f.sweepAfter(links.LinkInterval)
 
 	in := githubInputs(t, f)
 	require.Len(t, in, 1)
@@ -173,7 +174,7 @@ func TestANoteNobodyWasToldOfSaysSo(t *testing.T) {
 			l := f.stackedPR(t, "Fix", "tp/work", "main")
 			set(t, f)
 			f.gh.set(l.Number, func(it *github.Item) { it.State = "merged" })
-			f.sweepAfter(LinkInterval)
+			f.sweepAfter(links.LinkInterval)
 			notes := githubNotes(t, f, f.worker.ID)
 			require.Len(t, notes, 1)
 			assert.NotContains(t, notes[0].Payload, "coordinator_event")

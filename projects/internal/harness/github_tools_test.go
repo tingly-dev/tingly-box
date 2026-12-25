@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/coordtest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
-	"github.com/tingly-dev/tingly-box/projects/internal/project"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 // These scenarios guard the issue and PR tools (.design/github-tools.md):
@@ -162,7 +162,7 @@ func TestJourneyThreadOpensAPRThroughItsTool(t *testing.T) {
 	gh.bare = bare
 	w.Service.SetGitHub(gh)
 	// The user lets threads publish on their own (a new project asks).
-	w.UpdateProject(func(p *db.Project) { p.GitHubAuto = []string{project.GitHubPublish} })
+	w.UpdateProject(func(p *db.Project) { p.GitHubAuto = []string{links.GitHubPublish} })
 
 	w.Say("Add the end-of-turn tool and open a PR.")
 	th := w.ThreadIs(endTool, db.ThreadReady)
@@ -305,7 +305,7 @@ func TestJourneyThreadOpensAStackOfPRs(t *testing.T) {
 	gh.bare = bare
 	w.Service.SetGitHub(gh)
 	// The user lets threads publish on their own (a new project asks).
-	w.UpdateProject(func(p *db.Project) { p.GitHubAuto = []string{project.GitHubPublish} })
+	w.UpdateProject(func(p *db.Project) { p.GitHubAuto = []string{links.GitHubPublish} })
 
 	w.Say("Add the tool as a stack of two PRs.")
 	th := w.ThreadIs(endTool, db.ThreadReady)
@@ -410,7 +410,7 @@ func TestJourneyAStackedPRIsNotMergedIntoAMergedBranch(t *testing.T) {
 	})
 	gh.bare = pointOriginAtGitHub(t, w.Repo)
 	w.Service.SetGitHub(gh)
-	w.UpdateProject(func(p *db.Project) { p.GitHubAuto = []string{project.GitHubPublish, project.GitHubMerge} })
+	w.UpdateProject(func(p *db.Project) { p.GitHubAuto = []string{links.GitHubPublish, links.GitHubMerge} })
 
 	w.Say("Merge the stack.")
 	th := w.ThreadIs(endTool, db.ThreadReady)
