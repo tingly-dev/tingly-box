@@ -1,7 +1,7 @@
 import CardGrid from "@/components/CardGrid.tsx";
 import PageLayout from '@tingly/ui/components/PageLayout';
 import PageHeader from '@tingly/ui/components/PageHeader';
-import ScenarioLogDialog from '@/features/logs/ScenarioLogDialog';
+import { ScenarioLogDialog } from '@/features/logs';
 import AgentStatusRow, { AgentLogButton } from './components/AgentStatusRow';
 import AgentAccessSection, { useAccessExpanded } from './components/AgentAccessSection';
 import ProfileSetupDialog from './components/ProfileSetupDialog';

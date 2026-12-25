@@ -10,11 +10,11 @@ Supplements the root `CLAUDE.md`. Covers frontend-specific build/bundle conventi
 
 ## Where code lives
 
-`components/` holds domain-agnostic UI only. Code a domain owns and several pages or the shell use goes in `features/<domain>/` (for example `features/logs`); page-only code goes next to its page in `pages/<page>/`. Use `./` inside a folder and `@/` across folders. Move files with `node scripts/move-modules.mjs <from>:<to> …`, which also rewrites imports and `vi.mock` paths. The rules and the domain map are in `.design/frontend-refactor.md` §5.
+Code is organised by business domain: each domain owns its pages, components, hooks and API wrappers in `features/<domain>/` and exposes what others may use through `features/<domain>/index.ts` (other domains import only that; `pnpm lint` checks it). `components/` holds UI shared by several domains and owned by none. `pages/` is being retired. Use `./` inside a folder and `@/` across folders. Move files with `node scripts/move-modules.mjs <from>:<to> …`, which also rewrites imports and `vi.mock` paths. The rules and the domain order are in `.design/frontend-refactor.md` §5.
 
 ## Code-splitting
 
-Every route element in `src/routes/appRoutes.tsx` (the route table `App.tsx` renders) must be `React.lazy(() => import('./pages/...'))`, not a static import — except `Login`, the only screen reachable before auth. Even `Onboarding` is a normal post-auth route (picked at runtime by `OnboardingGate`), so it's lazy too. Adding a new page means adding a new `lazy()` entry, not a static `import`.
+Every route element in `src/routes/appRoutes.tsx` (the route table `App.tsx` renders) must be `React.lazy(() => import('@/features/<domain>/<X>Page'))` (or `@/pages/...` for pages not moved yet), not a static import — except `Login`, the only screen reachable before auth. Even `Onboarding` is a normal post-auth route (picked at runtime by `OnboardingGate`), so it's lazy too. Adding a new page means adding a new `lazy()` entry, not a static `import`.
 
 **Never export nav-level shared state from a page file.** If something outside `pages/**` (layout, sidebar, contexts, a widget used on another page) needs a constant/hook that happens to live in a page component's file, importing that one named export still pulls in the *whole module* — including the page component and everything it imports — because ES modules are the code-splitting unit. This silently defeats `lazy()` for that page.
 

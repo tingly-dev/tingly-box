@@ -55,7 +55,7 @@
             "patterns": [
               {
                 "group": ["@/pages", "@/pages/**", "**/pages/**"],
-                "message": "Shared code must not import from pages/. Put what several screens (or the nav) need in src/features/<area>/ and import it from there."
+                "message": "Shared code must not import from pages/. pages/ is being retired: each page moves into its domain under src/features/<domain>/ (.design/frontend-refactor.md §5); import the domain through its index."
               }
             ]
           }

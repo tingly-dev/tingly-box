@@ -54,7 +54,7 @@ const SystemCredentialsPage = lazy(() => import('@/pages/credential/SystemCreden
 const ToolCredentialsPage = lazy(() => import('@/pages/credential/ToolCredentialsPage'));
 const System = lazy(() => import('@/pages/system/System'));
 const AccessControl = lazy(() => import('@/pages/system/AccessControl'));
-const LogsPage = lazy(() => import('@/pages/LogsPage'));
+const LogsPage = lazy(() => import('@/features/logs/LogsPage'));
 const ExperimentalPage = lazy(() => import('@/pages/system/ExperimentalPage'));
 const DevelopPage = lazy(() => import('@/pages/system/DevelopPage'));
 const GuardrailsPage = lazy(() => import('@/pages/guardrails/GuardrailsPage'));

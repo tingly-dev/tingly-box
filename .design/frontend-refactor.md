@@ -158,43 +158,65 @@ Stack (each PR is based on the previous one): #2644 → #2651 → #2654 → #265
 | 4 | #3180 | Unused i18n keys | done: 164 retired key families removed with a usage audit; parity and t-key coverage tests guard it |
 | 5 | — | Package boundaries (§3.5) | **decided against for now**: `embed.ts` exports (`WorkspaceLayout`, `Composer`, `StatusGroups`, `timeAgo`, sidebar prop types) have no host consumer today but are the documented host surface (`.design/projects-panel.md`, `projects-desk-absorption.md`, `workspace-home.md`); the `@tingly/ui` palette constants are an intentional palette API. Trimming either is an owner call, not a refactor |
 
-## 5. Pass 3 (2026-12): directory layout
+## 5. Pass 3 (2026-12): domain-first layout
 
-Goal (user, 2026-12-24): a rational architecture, a clear organisation, every module in the folder it belongs to, no duplication, accurate names and comments. Large files are fine when their contents belong together, so splitting is not a goal. The first assessment is in `.research/frontend-refactor-pass3-assessment.md`. This section records the layout decision, and the status table below tracks the moves.
+Goal (user, 2026-12-24): a rational architecture, a clear organisation, every module in the folder it belongs to, no duplication, accurate names and comments. Large files are fine when their contents belong together, so splitting is not a goal. The first assessment is in `.research/frontend-refactor-pass3-assessment.md`.
 
-### 5.1 Decision: where code lives in `src/`
+### 5.1 Decision: organise by business domain, no `pages/` (user, 2026-12-25)
 
-| Folder | Holds | Not |
-|---|---|---|
-| `components/` | Domain-agnostic UI that several areas reuse: cards, code block, toggles, time range, error boundary, icons and brand logos. | Anything named after a product concept (provider, rule, bot, log, quota…). |
-| `features/<domain>/` | What a domain owns and more than one page, or the shell, uses: its UI, hooks, state and small API wrappers. It is page-free (lint bans `@/pages/*`). | Code that only one page uses: that goes to the page. |
-| `pages/<page>/` | Page-only code, colocated with the page shell. | Code imported by another page: move it to `features/`. |
-| `layout/`, `shell/`, `routes/` | The app frame: desktop nav, mobile shell, route table and guards. | |
-| `hooks/`, `utils/`, `services/`, `contexts/`, `types/`, `constants/` | Domain-agnostic infrastructure. Domain-specific entries move to their `features/<domain>/` as each domain moves. | |
+Two layouts were compared:
+- **A**, `pages/` + `features/`: shared code moves out of pages, so a domain lives in two places.
+- **B**, domain-first: each domain owns its pages.
 
-Imports use `./` inside a folder and the `@/` alias across folders, never `../` chains. `scripts/move-modules.mjs` performs a move: `git mv` plus rewriting every specifier that points at a moved file, including `vi.mock` paths. A move PR changes no behaviour. It passes typecheck, lint and test, and leaves the `dist/index.html` modulepreload list unchanged. Names and header comments that a move shows to be wrong are fixed in the same PR (for example, `RuleLogDialog.tsx` exported `ScenarioLogDialog`, and the file now carries that name).
+The user chose B. `src/pages/` is retired, and every page moves into its domain.
 
-### 5.2 Domain map for `components/` (proposed; each row is one PR)
+| Folder | Holds |
+|---|---|
+| `features/<domain>/` | Everything a business domain owns: its route entries (`*Page.tsx`), components, hooks, state and API wrappers. Subfolders are free inside a domain. |
+| `features/<domain>/index.ts` | The domain's public entry: the components, hooks and types other domains or shared layers may use. It never re-exports a `*Page.tsx`, so pages stay lazy. |
+| `components/` | UI that several domains share and that belongs to none: cards, code block, toggles, time range, error boundary, icons and brand logos. No business logic. |
+| `layout/`, `shell/`, `routes/`, `host/` | The app frame: desktop nav, mobile shell, route table and guards, desktop host bridge. |
+| `hooks/`, `utils/`, `services/`, `contexts/`, `types/`, `constants/` | Domain-agnostic infrastructure: the API client, read cache, storage and pagination hooks, auth, theme. Domain-specific entries move into their domain with it. |
 
-| Target | From `src/components/` | Status |
-|---|---|---|
-| `features/logs` | `AILogViewer`, `SystemLogViewer`, `LogExplorer`, `LogSplitView`, `LogLimitSelect`, `RequestJourney`, `logHold`, `RuleLogDialog` (→ `ScenarioLogDialog`) | done (this PR) |
-| `features/provider` | `ConnectAIDialogs`, `ConnectProviderDialog`, `RegionBadge`, `ProviderFormDialog`, `provider-form-dialog/`, `ProviderExportButton`, `OAuthDialog`, `OAuthDetailDialog`, `oauth/`, `cloud/`, `paste-detect/`, `ImportModal` | proposed |
-| `features/credential` | `credential/`, `ProviderQuotaPanel`, `ModelListDialog` | proposed |
-| `features/routing` | `RuleCard`, `rule-card/`, `UnifiedRoutingGraph`, `RoutingGraphTypes`, `nodes/`, `tier/`, `limits/`, `flags/`, `GraphSettingsMenu`, `ModelRequestHeader`, `PluginFeatures` | proposed |
-| `features/model-select` | `model-select/`, `ModelSelectDialog`, `AuthTypeBadge` | proposed |
-| `features/probe` | `probe/` | proposed |
-| `features/bot` | `bot/`, `notify/`, `entity/`, `GuideAction`, `GuideDrawer` | proposed |
-| `features/dashboard` | `dashboard/` (joins the existing scope helpers) | proposed |
-| `features/team` | `SharingKeysList`, `SharingKeysTable`, `AccountPermissionChips`, `AccountPermissionsButton`, `TeamGuideDialog`, `TeamKeyScopeAlert` | proposed |
-| `features/scenario` | `ConfigRow`, `CompactConfigCard`, `ProviderConfigCard`, `EnvironmentModeSwitcher`, `AdvancedSection` | proposed; `ConfigRow` is also used by `pages/mcp` |
-| `pages/projects/session` | `claudeCode/` (the launch pickers; only `pages/projects` uses them) | proposed |
-| `layout/` | `VersionDisplay`, `FloatingStatusIndicators` (only the layout uses them) | proposed |
-| `routes/` | `ProtectedRoute` | proposed |
-| delete | `SearchField` (a re-export of `@tingly/ui`); importers switch to `@tingly/ui/components/SearchField` | proposed |
-| stay | `AppErrorBoundary`, `CardGrid`, `ChoiceToggle`, `CodeBlock` + `prism*`, `CollapsibleCard`, `UnifiedCard`, `TimeRangeControl`, `ExperimentalFeatureGate`, `UpdatePanelDialog`, `ApiStyleBadge`, `BrandIcons`, `ProviderIcon`, `ProviderLogo`, `icons/` | |
+Rules (user-accepted):
+1. **A domain imports another only through its entry** (`@/features/<domain>`), never through an internal file. The only exception is the route table in `src/routes/`, which lazy-imports `@/features/<domain>/<X>Page`. Test files are exempt.
+2. **Shared UI that belongs to no domain goes in `components/`.** Business logic stays in its domain, and other domains use it through the entry.
+3. **One domain per branch/PR, least-dependent first.** The large `agents` (was `pages/scenario`) domain goes last.
 
-After `components/`: `pages/scenario/{components,hooks}` (the library used by `pages/image` and `pages/mcp`, §3.3) and the domain-specific entries in `hooks/` and `services/`.
+Enforcement: `scripts/check-feature-boundaries.mjs` runs in `pnpm lint`.
+- It checks every folder under `features/` that has an `index.ts`, so a domain becomes checked the moment its entry lands.
+- Shared layers may not import a `*Page.tsx`.
+- An entry may not re-export one.
+- The oxlint ban on `@/pages/*` stays until `pages/` is empty.
+
+Mechanics:
+- Inside a folder, imports use `./`; across folders they use `@/`.
+- `scripts/move-modules.mjs` performs the moves: `git mv` plus rewriting every specifier, including `vi.mock` paths. Imports from other domains are then switched to the entry by hand.
+- A move changes no behaviour. Typecheck, lint, test and build pass, and the `dist/index.html` modulepreload list is unchanged.
+- Names and header comments that a move shows to be wrong are fixed in the same branch. For example, `RuleLogDialog.tsx` exported `ScenarioLogDialog`, and the file now carries that name.
+
+### 5.2 Domains and order
+
+The order is a plan; dependencies are re-checked per branch. Sizes are non-test files.
+
+| # | Domain | From | Status |
+|---|---|---|---|
+| 1 | `logs` | log viewers in `components/`, `pages/LogsPage` | done |
+| 2 | `probe` | `components/probe/` | |
+| 3 | `model-select` | `components/model-select/`, `ModelSelectDialog`, `AuthTypeBadge`, `ModelSelectContext` | |
+| 4 | `bench` | `pages/bench/`, `pages/ModelTestPage` | |
+| 5 | small page domains | `help`, `system`, `virtualModels`, `remoteHosts`, `prompt` (skills), `design` | |
+| 6 | `guardrails` | `pages/guardrails/`, `guardrailsApi` | |
+| 7 | `team` | sharing keys, permissions, `pages/userUsage`, `teamApi`, `TeamContext` | |
+| 8 | `provider` / `credential` | connect/edit dialogs, oauth, cloud, paste-detect, `components/credential/`, `pages/credential/`, quota | |
+| 9 | `dashboard` | `components/dashboard/`, `DashboardPage`, `QuotaHistoryPage`, `HubPage` | |
+| 10 | `bots` | `pages/bots/`, `components/{bot,notify,entity}`, `botApi`, `imbotApi` | |
+| 11 | `routing` | `RuleCard`, `rule-card/`, `UnifiedRoutingGraph`, `nodes/`, `tier/`, `limits/`, `flags/`, `rulesApi` | |
+| 12 | `mcp`, `image` | `pages/{mcp,image}` + existing `features/{mcp,image,webtool,powerUps}` | |
+| 13 | `projects` | `pages/projects/` (route shell, nav, host glue, session slots), `projects*` services | |
+| 14 | `agents` | `pages/scenario/` + `features/scenario`, config rows | |
+| — | `components/` leftovers | `ProtectedRoute` → `routes/`; `VersionDisplay`, `FloatingStatusIndicators` → `layout/`; delete the `SearchField` re-export | |
+| — | `login`, `hub` | `Login`, `RetiredRecordingsPage` | |
 
 ## 6. Notes for whoever continues
 
