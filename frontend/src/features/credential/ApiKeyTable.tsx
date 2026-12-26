@@ -1,12 +1,12 @@
-import {CredentialTable} from "./CredentialTable";
-import type {ProxyControl} from "./ProxySwitch";
-import ModelListDialog from "./ModelListDialog";
+import {CredentialTable} from './CredentialTable';
+import type {ProxyControl} from './ProxySwitch';
+import ModelListDialog from './ModelListDialog';
 import {
     exportProviderAsBase64ToClipboard,
     exportProviderAsJsonlToClipboard,
-} from "@/features/routing/rule-card/utils";
-import {SecretValueModal} from "./SecretValueModal";
-import type {RedeemOutcome} from "./useProviderQuota";
+} from '@/features/routing/rule-card/utils';
+import {SecretValueModal} from './SecretValueModal';
+import type {RedeemOutcome} from './useProviderQuota';
 import {
     ContentCopy,
     Delete,
@@ -25,13 +25,13 @@ import {
     Tooltip,
     Typography,
 } from "@mui/material";
-import type {ProviderQuota} from "@/types/quota";
+import type {ProviderQuota} from '@/types/quota';
 import {useTranslation} from "react-i18next";
 import {useCallback, useState} from "react";
-import {useDeleteConfirm} from "@/hooks/useDeleteConfirm";
+import {useDeleteConfirm} from '@/hooks/useDeleteConfirm';
 import {useRowOverflowMenu} from "@tingly/ui/hooks/useRowOverflowMenu";
-import api from "@/services/api";
-import type {Provider} from "@/types/provider";
+import api from '@/services/api';
+import type {Provider} from '@/types/provider';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { tableFrameSx } from '@tingly/ui/theme/table';
 
