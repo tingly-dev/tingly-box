@@ -28,18 +28,12 @@ type Handler struct {
 	teamsEnabled func() bool
 	// legacy remembers which hosts serve threads at the old paths.
 	legacy legacyHosts
-	// projects and teams are the gateway policies of Projects' and Team's routes (engine.go).
-	projects *gatewayAPI
-	teams    *gatewayAPI
 }
 
 // NewHandler builds the handler. mgr is nil during schema generation; enabled
 // is then false, so no handler runs.
 func NewHandler(cfg *config.Config, mgr *remotehost.Manager, enabled func() bool) *Handler {
-	h := &Handler{cfg: cfg, mgr: mgr, enabled: enabled}
-	h.projects = h.projectsAPI()
-	h.teams = h.teamsAPI()
-	return h
+	return &Handler{cfg: cfg, mgr: mgr, enabled: enabled}
 }
 
 // SetTeamsEnabled sets the Team side's switch (TeamGateway).

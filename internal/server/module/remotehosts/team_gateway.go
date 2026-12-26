@@ -21,6 +21,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/remotehost"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 	"github.com/tingly-dev/tingly-box/internal/server/module/sharing"
+	"github.com/tingly-dev/tingly-box/swagger"
 )
 
 var (
@@ -78,9 +79,9 @@ func hideKeyStrings(body []byte) []byte {
 }
 
 // teamsAPI is the Team policy.
-func (h *Handler) teamsAPI() *gatewayAPI {
+func (h *Handler) teamsAPI(group *swagger.RouteGroup) *gatewayAPI {
 	return &gatewayAPI{
-		routes: teamRoutes,
+		group: group,
 		prefix: func(c *gin.Context, host string, body []byte) []byte {
 			if strings.Contains(c.FullPath(), "/keys") {
 				body = hideKeyStrings(body)
@@ -135,13 +136,19 @@ func isCatchAll404(raw []byte) bool {
 	return json.Unmarshal(raw, &body) == nil && body.Error.Code == "not_found" && body.Error.Message == "API endpoint not found"
 }
 
-// TeamGateway is the middleware Team's routes run after user auth.
-func (h *Handler) TeamGateway(c *gin.Context) {
+// TeamGateway is the middleware Team's routes run after user auth, for the
+// group it is installed on (see Gateway).
+func (h *Handler) TeamGateway(group *swagger.RouteGroup) gin.HandlerFunc {
+	api := h.teamsAPI(group)
+	return func(c *gin.Context) { h.teamGateway(c, api) }
+}
+
+func (h *Handler) teamGateway(c *gin.Context, api *gatewayAPI) {
 	if !h.teamsOn() || h.mgr == nil {
 		c.Next()
 		return
 	}
-	if h.dispatch(c, h.teams) {
+	if h.dispatch(c, api) {
 		return
 	}
 	if c.Request.Method == http.MethodGet {

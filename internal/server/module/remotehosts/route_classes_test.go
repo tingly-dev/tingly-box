@@ -5,8 +5,6 @@ import (
 	"os"
 	"strings"
 	"testing"
-
-	"github.com/tingly-dev/tingly-box/swagger"
 )
 
 // specClasses reads the x-remote class of every operation of a committed
@@ -40,19 +38,6 @@ func specClasses(t *testing.T, file string) map[string]routeClass {
 		}
 	}
 	return out
-}
-
-// classOf reads an x-remote value.
-func classOf(v any) (routeClass, bool) {
-	switch v {
-	case string(swagger.RemoteRewrite):
-		return routeRewrite, true
-	case string(swagger.RemotePlain):
-		return routePlain, true
-	case string(swagger.RemoteLocal):
-		return routeLocal, true
-	}
-	return 0, false
 }
 
 func diffClasses(t *testing.T, name string, got, want map[string]routeClass) {

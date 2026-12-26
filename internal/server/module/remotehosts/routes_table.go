@@ -5,18 +5,6 @@ package remotehosts
 // remote host's request on it is handled; TestRouteTableMatchesProjects fails
 // when Projects gains a route that is not here (or loses one that is).
 
-// routeClass is what the gateway does with a route for a remote host.
-type routeClass int
-
-const (
-	// routeRewrite: forwarded, ids stripped on the way and prefixed on the answer.
-	routeRewrite routeClass = iota + 1
-	// routePlain: forwarded; the answer carries no entity ids and passes as is.
-	routePlain
-	// routeLocal: this box's only (IM bindings, Chats, settings); never forwarded.
-	routeLocal
-)
-
 var projectsRoutes = map[string]routeClass{
 	"GET /api/v1/projects/bookmarks":                          routeRewrite,
 	"PUT /api/v1/projects/threads/{id}/bookmarks/{target}":    routeRewrite,

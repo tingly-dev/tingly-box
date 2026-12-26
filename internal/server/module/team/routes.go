@@ -118,7 +118,7 @@ func (a *API) RegisterRoutes(rt *module.Routes) {
 		g.Router.Use(rt.UserAuth)
 	}
 	if a.gateway != nil {
-		g.Router.Use(a.gateway)
+		g.Router.Use(a.gateway(g))
 	}
 	tags := swagger.WithTags("teams")
 

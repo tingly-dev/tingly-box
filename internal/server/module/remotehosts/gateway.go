@@ -16,7 +16,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -26,6 +25,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/remotehost"
 	"github.com/tingly-dev/tingly-box/projects"
+	"github.com/tingly-dev/tingly-box/swagger"
 )
 
 // Origin is where a merged list's entry comes from; absent for this box's.
@@ -35,21 +35,20 @@ type Origin struct {
 	State    string `json:"state"`
 }
 
-// routePattern turns gin's matched route (`/threads/:id`) into the route
-// table's form (`/threads/{id}`).
-func routePattern(full string) string {
-	return paramSeg.ReplaceAllString(full, "{$1}")
+// Gateway is the middleware Projects' routes run after user auth. group is
+// the route group it is installed on: a route's declared class
+// (swagger.WithRemoteClass) is read from it.
+func (h *Handler) Gateway(group *swagger.RouteGroup) gin.HandlerFunc {
+	api := h.projectsAPI(group)
+	return func(c *gin.Context) { h.projectsGateway(c, api) }
 }
 
-var paramSeg = regexp.MustCompile(`:([A-Za-z0-9_]+)`)
-
-// Gateway is the middleware Projects' routes run after user auth.
-func (h *Handler) Gateway(c *gin.Context) {
+func (h *Handler) projectsGateway(c *gin.Context, api *gatewayAPI) {
 	if !h.projectsOn() || h.mgr == nil {
 		c.Next()
 		return
 	}
-	if h.dispatch(c, h.projects) {
+	if h.dispatch(c, api) {
 		return
 	}
 	r := c.Request

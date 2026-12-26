@@ -22,6 +22,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/db"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
+	"github.com/tingly-dev/tingly-box/swagger"
 )
 
 // Router is the part of the engine the aliases need: its route list, to find
@@ -136,12 +137,13 @@ type API struct {
 	// gateway, when set, runs before the Team routes: Remote's, which sends a
 	// request naming a remote host's Team to that host
 	// (.design/team-remote-hosts.md G1).
-	gateway gin.HandlerFunc
+	gateway func(*swagger.RouteGroup) gin.HandlerFunc
 }
 
 // SetGateway puts a handler in front of the Team routes. Call it before the
-// routes are registered.
-func (a *API) SetGateway(g gin.HandlerFunc) { a.gateway = g }
+// routes are registered; it is built for the Team group, which it reads each
+// route's declared remote class from.
+func (a *API) SetGateway(g func(*swagger.RouteGroup) gin.HandlerFunc) { a.gateway = g }
 
 // NewAPI builds the Team API. Stores may be nil for schema generation.
 func NewAPI(deps APIDeps) *API {
