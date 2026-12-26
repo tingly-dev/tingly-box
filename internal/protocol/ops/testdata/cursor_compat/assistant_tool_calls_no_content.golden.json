@@ -1,0 +1,1 @@
+{"messages":[{"tool_calls":[{"id":"c1","function":{"arguments":"{}","name":"f"},"type":"function"}],"role":"assistant"},{"tool_calls":[{"id":"c2","function":{"arguments":"{\"a\":1}","name":"g"},"type":"function"}],"role":"assistant"},{"content":"r","tool_call_id":"c1","role":"tool"}],"model":"m"}
