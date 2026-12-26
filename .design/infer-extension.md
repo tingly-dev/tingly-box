@@ -99,8 +99,8 @@ back with the L3 pages). Changes, reusing what exists:
 | `features/model-select/ModelsPanel.tsx` | for `auth_type === 'infer'`: `InferModelCard` in the model grid, custom models as `InferCustomModelCard` (§0.6); no recent/new/starred sections or Edit Provider |
 | `features/model-select/useProviderGroups.ts`, `AuthTypeBadge.tsx` | `infer` first, labelled "Infer" (also in the dashboard's provider filter) |
 | `features/infer/inferApi.ts` | typed `controlRequest` calls: catalog, install, jobs, job, pause; raw `fetch` for the event stream |
-| `features/infer/stream.ts`, `jobStore.ts` | one app-wide store, one SSE stream per running job, resume with `?after=` |
-| `features/infer/useInferCatalog.ts` | the catalog by model name, reloaded when an install ends |
+| `features/infer/stream.ts`, `jobStore.ts` | one app-wide store, one SSE stream per running job, resume with `?after=`; a dropped stream is not retried from a hidden tab (`whenVisible`), like the app's other periodic reads (`useAutoRefresh`) |
+| `features/infer/useInferCatalog.ts` | the catalog by model name, reloaded when an install ends and after a stale return to the tab (`usePageVisibility`); an older response never replaces a newer one |
 | `features/infer/InferJobsPanel.tsx` | corner progress panel (Pause / Resume / Retry) and the "installed" toast, lazy in `Layout` while the switch is on |
 | `features/powerUps/registry.tsx` | the Infer row opens `/agent` (where models are picked) and no longer closes a page when turned off |
 
