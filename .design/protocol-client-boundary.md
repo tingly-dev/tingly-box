@@ -53,7 +53,7 @@ Date: 2026-08-25
 > **`protocol/ops` 拥有"改什么"（纯函数、可单测），
 > client 的 round tripper 拥有"何时/在哪调用它"（transport hook）。**
 
-`protocol/ops` 中的 `request_openai_codex.go`、`request_openai_kimi.go`、
+`protocol/ops` 中的 `request_openai_kimi.go`、
 `request_anthropic_claude_code_compat.go` 即是此模式；`client/claude_client.go`
 import `protocol/ops` 调用它们，round tripper 退化为薄接线层。
 
