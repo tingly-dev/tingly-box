@@ -36,7 +36,10 @@ exported by another check. It does not upgrade dependencies to newer releases.
 Review and commit the resulting manifests and checksums. Initialize the pinned
 `libs/*` submodules before running it; `--dry-run` previews the update commands.
 The default check is read-only, so it can run alongside other checks.
-`verify-ci.yml` runs it before the license gate on dependency changes.
+`verify-ci.yml` runs it before the license gate on dependency changes, and
+`daily.yml` runs it every day, because a code-only change (removing an import)
+can leave a module untidy without touching its `go.mod`. For the same reason
+`run changed` picks it for any `*.go` change; with empty `libs/*` it skips.
 
 `go-license.sh --update` sorts notices by module/package path inside its
 generator with C-locale ordering before writing the rows. CI uses that same
@@ -50,8 +53,8 @@ there). Quick mode changes four things and notes each in the summary:
 
 | Check | Quick | Left for `--full` and CI |
 |---|---|---|
-| `go-root`, `go-projects`, `go-remote`, `go-sandbox`, `go-agentskills`, `go-agentboot`, `imbot-harness` | `go test -race -short` | tests that skip under `testing.Short()`, e.g. the Duo memory regressions (about 170 s of `go-root`) |
-| `go-root`, `go-projects`, `go-remote`, `go-sandbox`, `go-agentskills`, `go-agentboot`, `go-ai`, `go-afk` | `go vet` / `go test` only the packages the change reaches (`go_packages`, below); none, and the check passes at once, when it reaches none | the module's other packages |
+| `go-root`, `go-projects`, `go-remote`, `go-sandbox`, `go-agentskills`, `go-agentboot`, `go-imbot`, `go-swagger`, `imbot-harness` | `go test -race -short` | tests that skip under `testing.Short()`, e.g. the Duo memory regressions (about 170 s of `go-root`) |
+| `go-root`, `go-projects`, `go-remote`, `go-sandbox`, `go-agentskills`, `go-agentboot`, `go-ai`, `go-afk`, `go-imbot`, `go-swagger` | `go vet` / `go test` only the packages the change reaches (`go_packages`, below); none, and the check passes at once, when it reaches none | the module's other packages |
 | `frontend-test`, `frontend-projects` | `vitest --changed <merge-base>`: only the test files that import a changed file | test files that import nothing changed. Vitest runs them all when a `package.json`, a vite/vitest config or a setup file changed, and the check does when `pnpm-lock.yaml` did |
 | `frontend-typecheck`, `frontend-projects` | `tsc --incremental`, the build info in `CI_CACHE_DIR/tsbuildinfo/<worktree>/` | nothing (incremental tsc reports the same errors); the first run in a worktree is a full check |
 
@@ -117,7 +120,7 @@ Selected by (first changed file → glob):
 
 A check whose environment is missing on this machine (no gtk4 for
 `compile-gui`; no docker, passwordless sudo or `libs/*` submodules for
-`docker-smoke`; the bubblewrap suite skipped by `go-sandbox`) stops through
+`docker-smoke`; no `libs/*` submodules for `go-deps`; the bubblewrap suite skipped by `go-sandbox`) stops through
 `skip` in `lib.sh`: exit 3, listed as `skip` with its reason in the summary,
 and the run still passes. In CI (`CI` set) `skip` fails like `die`, since the
 workflow installs what the check needs.

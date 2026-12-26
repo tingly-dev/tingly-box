@@ -9,15 +9,20 @@ run-name: 🌙 Daily (${{ github.event_name }}) ${{ github.sha }}
 #   compile-gui       go build/vet of the Wails3 GUI (Linux, GTK4 + WebKitGTK via cgo)
 #   test-root         go vet and go test -race of the root module (Tingly Box itself)
 #   test-agentskills  go vet and go test -race of agentskills/
-#   test-ai           go vet and go test -race of ai/
+#   test-ai           boundary check, go vet and go test -race of ai/
 #   test-afk          go vet and go test -race of afk/
-#   test-agentboot    go vet and go test -race of agentboot/
+#   test-agentboot    boundary check, go vet and go test -race of agentboot/
 #   test-projects     boundary check, go vet and go test -race of projects/,
 #                     and the harness coverage report (job summary, not a gate)
 #   test-remote       boundary check, go vet and go test -race of remote/
 #   test-sandbox      boundary check, go vet and go test -race of sandbox/, with
 #                     bubblewrap installed so its conformance suite runs
+#   test-imbot-module boundary check, go vet and go test -race of imbot/
+#   test-swagger      go vet and go test -race of swagger/
 #   test-imbot        the Tingly IM and Projects integration harness
+#   go-deps           every Go module tidy and listed in go.work (code-only
+#                     changes, such as removing an import, never trigger
+#                     verify-ci.yml's dependency check)
 #   catalog-check     offline validity check of the model catalogs
 #   harness           harness-template.yml, the full matrix (same as the release gate)
 #
@@ -175,6 +180,10 @@ jobs:
           go-version: '1.26'
           cache-dependency-path: '**/go.sum'
 
+      # ai is a leaf library; its public ai/agent package is stdlib-only.
+      - name: Boundary
+        run: script/ci/checks/boundary-ai.sh
+
       - name: Vet and test
         run: script/ci/checks/go-ai.sh
 
@@ -214,6 +223,10 @@ jobs:
         with:
           go-version: '1.26'
           cache-dependency-path: '**/go.sum'
+
+      # agentboot sits under Projects and Remote: it imports only sandbox.
+      - name: Boundary
+        run: script/ci/checks/boundary-agentboot.sh
 
       - name: Vet and test
         run: script/ci/checks/go-agentboot.sh
@@ -305,6 +318,72 @@ jobs:
       # microVM one needs KVM and skips here; run it locally, see sandbox/microvm).
       - name: Vet and test
         run: script/ci/checks/go-sandbox.sh
+
+  test-imbot-module:
+    name: Test imbot
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          cache-dependency-path: '**/go.sum'
+
+      # imbot (the IM platform adapters) imports no other module of this
+      # repository; Remote and Tingly Box import it.
+      - name: Boundary
+        run: script/ci/checks/boundary-imbot.sh
+
+      - name: Vet and test
+        run: script/ci/checks/go-imbot.sh
+
+  test-swagger:
+    name: Test swagger
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          cache-dependency-path: '**/go.sum'
+
+      - name: Vet and test
+        run: script/ci/checks/go-swagger.sh
+
+  go-deps:
+    name: Go module tidy
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          cache-dependency-path: '**/go.sum'
+
+      # GOWORK=off tidy of every module reads the libs/* submodules.
+      - name: Check every Go module and workspace coverage
+        run: script/ci/checks/go-deps.sh
 
   test-imbot:
     name: Tingly IM and Projects harness
