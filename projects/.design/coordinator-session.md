@@ -60,7 +60,7 @@ Coordinator 还可以用 Claude Code 的 `Read` 读取本 Project 自己的文�
 4. 后续回合将当前输入追加到同一 session；首次上下文含一份当前设置，之后仅在设置相对于已确认快照变化或确认状态未知时附完整替换信封（含空值）。多次修改合并，改回已确认值不重复投递。模型和启动选项取领取输入后的项目快照；回合期间再改设置时，下条真实输入使用新快照。工作线程状态可以通过 `list_threads`、`get_thread` 等工具按需读取。agentboot 有常驻进程时复用，进程被回收或重启后以保存的 session ID 恢复。Claude Code 的 init 事件记录 session 已启动，以便后续使用 resume。
 5. Coordinator 的 MCP 配置文件指向仅监听 loopback 的随机 capability URL，按主线程作用域注册工具。启用 `ENABLE_TOOL_SEARCH=false`，让首个模型请求直接看到 Projects 工具；一次回合开始时记录项目配置快照和触发来源，结束后关闭该回合的工具权限。
 6. MCP 调用序列化执行，并在执行前检查活动回合、项目暂停/归档状态及配置快照；配置变化时返回错误，要求模型根据新设置重新评估。用户确认仍通过 `message_thread` 的 `cite` 由系统原样引用，线程汇报和共享文件内容不能冒充用户授权。
-7. 用户触发回合的文本投影到主线程事件，并向前端发布更新；报告触发的文本在回合结束后决定是否发布。`no_update` 在用户消息回合被拒绝；其他回合调用后标记静默并拒绝后续工具调用，最终不发布该回合文本。它是 MCP 结果，不能假定会立即停止 Claude Code 进程。
+7. 用户触发回合的文本投影到主线程事件，并向前端发布更新；报告触发的文本在回合结束后决定是否发布。`no_update` 在用户消息回合被拒绝；其他回合调用后标记静默并拒绝后续工具调用（`no_update` 表示进入等待，新信息留到下一次交互；同一回合再调 `no_update` 不算错误，返回成功），最终不发布该回合文本。它是 MCP 结果，不能假定会立即停止 Claude Code 进程。
 8. 成功结束将输入标为 `done`；失败、中断或启动后结果无法确定时标为 `uncertain`，并显示错误。运行中的输入不能被越过；`uncertain` 的输入不再挡住后续输入（worker-loop.md Q4）。
 
 工具定义与原 Coordinator 共用，包括 `start_thread`、`message_thread`、`get_thread`、`list_threads`、`read_conversation`、决策、记忆、指令更新和静默工具；MCP 层不接受模型传入的 Project ID。工作线程的 capability 不获得 Coordinator 工具。实现入口分别在 [coordinator_session.go](../internal/project/coordinator_session.go)、[coordinator.go](../internal/project/coordinator.go)、[coordinator_mcp.go](../internal/project/coordinator_mcp.go) 和 [session_tools_mcp.go](../internal/project/session_tools_mcp.go)。

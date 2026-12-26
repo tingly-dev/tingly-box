@@ -136,6 +136,10 @@ func (t *coordinatorToolTurn) run(store *db.Store, tool string, editsProject boo
 		return textResult("Not done: no coordinator turn is active, so this tool did nothing. Tell the user it was not done and ask them to send the request again.", true), nil
 	}
 	if t.quiet.Load() {
+		if tool == toolNoUpdate {
+			// Already done what it asks: not a failure, or the model retries.
+			return textResult("This coordinator turn already ended with no_update and is waiting for the next message; nothing more to do.", false), nil
+		}
 		return textResult("This coordinator turn has already ended with no_update.", true), nil
 	}
 	current, err := store.GetProject(snapshot.ID)
