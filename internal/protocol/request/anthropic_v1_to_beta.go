@@ -69,8 +69,9 @@ func ConvertAnthropicV1ToBetaRequestWithError(req *anthropic.MessageNewParams) (
 // ConvertAnthropicBetaToV1Request is the provider-edge downgrade: the inverse
 // projection for providers reached over the V1 wire. It is lossless for any
 // request that originated as V1, so it refuses, rather than silently drops,
-// what V1 cannot express: anthropic-beta header values and Beta-only
-// top-level fields.
+// what V1 cannot express: anthropic-beta header values, Beta-only top-level
+// fields, and anything nested V1 would drop or read as something else
+// (Beta-only blocks, tools and fields; see checkDowngradeLoss).
 func ConvertAnthropicBetaToV1Request(req *anthropic.BetaMessageNewParams) (*anthropic.MessageNewParams, error) {
 	if req == nil {
 		return nil, nil
@@ -99,6 +100,9 @@ func ConvertAnthropicBetaToV1Request(req *anthropic.BetaMessageNewParams) (*anth
 	}
 	if betaOnly := betaOnlyTopLevelFields(data); len(betaOnly) > 0 {
 		return nil, fmt.Errorf("downgrade Anthropic Beta request: Beta-only fields %v have no V1 form", betaOnly)
+	}
+	if err := checkDowngradeLoss(data, v1Data, &v1); err != nil {
+		return nil, err
 	}
 	return &v1, nil
 }

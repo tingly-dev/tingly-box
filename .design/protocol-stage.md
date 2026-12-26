@@ -74,7 +74,10 @@ endpoint, _ := stage.Compose(beta, betaStages...)                       // 工�
 横切逻辑需要稳定、表达力最强的消息模型（thinking、tool_use / tool_result、缓存控制）。Beta 是这些能力的超集，所以链内的 Anthropic 一律是 Beta。
 
 - **V1 不进入链**：客户端边缘把 V1 请求升级为 Beta（无损，V1/Beta 等价语料钉住）；provider 需要 V1 wire 时，终端 Endpoint 在转发前才降级。`Compose`、`Adapt` 遇到 `anthropic_v1` 直接拒绝。
-- **降级不静默丢字段**：`request.ConvertAnthropicBetaToV1Request` 遇到 `anthropic-beta` 头或 V1 无法表达的 Beta 字段时返回错误，而不是丢掉。
+- **降级不静默丢字段**：`request.ConvertAnthropicBetaToV1Request` 遇到 `anthropic-beta` 头或 V1 无法表达的 Beta 内容时返回错误（指明路径和 type，如 `messages[1].content[0] (type "mcp_tool_use") has no V1 form`），而不是丢掉或改读。范围包括顶层字段，也包括嵌套的内容：messages / tool_result 里的 block、tools、tool_choice、system、thinking 等处的 Beta-only 变体与字段。
+  - V1 SDK 解码时不会报错，而是以三种方式丢内容：丢掉它不认识的字段（`computer_20250124` 的 `display_*_px`）；union 数组里有一个它没有的变体时**整个数组**丢掉，合法元素一起丢（带 `mcp_tool_use` 的 assistant 消息变成 `{"role":"assistant"}`）；把没有的变体猜成另一个变体，wire 上 type 字符串不变（`bash_20241022` 被当作 `bash_20250124`，`mcp_toolset` 多出 `"name":"bash"`）。
+  - 因此检查分两步（`anthropic_downgrade_loss.go`）：Beta wire 与 V1 wire 逐节点比较（两边字节相同时直接跳过），V1 多出的默认字段不算丢失；整个数组丢失时逐个元素单独降级，定位到具体 block。再按类型遍历 V1 结构里的 SDK 常量字段（`type` 判别符、固定工具名），值不等于该常量就说明变体是猜的。这是通用检查，不维护 Beta-only 名单，SDK 新增类型时不需要改。
+  - 错误的去向：V1 wire 只在 V1 客户端打到 Anthropic provider 时使用（`serveAnthropicV1Stage`），转换错误由终端 Endpoint 在发出请求前返回，客户端边缘写成 500（`failForward` / `handlePreStreamFailure`），消息里带上述路径。单服务规则直接返回给客户端；priority 多服务规则下 500 可重试，会换下一个候选（可能是 Beta wire 或 OpenAI 的 provider）再试。
 
 ### 2. 协议转换只发生在 Bridge，且逐次调用
 
