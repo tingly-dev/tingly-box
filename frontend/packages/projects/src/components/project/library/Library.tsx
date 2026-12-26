@@ -53,6 +53,14 @@ const leafIcon = (n: Node) => n.kind === 'link'
     : n.blocked ? <Lock sx={{ fontSize: 18, color: 'text.disabled' }} />
         : n.kind === 'other' ? <FileUnknown sx={{ fontSize: 18, color: 'text.disabled' }} /> : undefined;
 
+/** The icon buttons a hit row reveals on hover or focus (Download, Show in tree). */
+const hitActionSx = {
+    display: 'inline-flex', p: 0.5, border: 0, borderRadius: radius.chip, bgcolor: 'transparent',
+    color: 'text.secondary', cursor: 'pointer', flexShrink: 0,
+    '&:hover': { bgcolor: 'action.hover', color: 'text.primary' },
+    '&:focus-visible': { outline: 2, outlineStyle: 'solid', outlineColor: 'primary.main' },
+} as const;
+
 /** The search box looks either across the whole library (server) or in the loaded folders (browser). */
 type SearchScope = 'tree' | 'here';
 
@@ -491,8 +499,8 @@ export function Library({ projectId, source = 'library', refreshKey: askedKey, f
                                         sx={{
                                             display: 'flex', alignItems: 'center', gap: 0.75, minHeight: 34, px: 1, borderRadius: radius.card, cursor: 'pointer', outline: 'none',
                                             '&:hover': { bgcolor: 'action.hover' }, '&:focus-visible': { outline: 2, outlineStyle: 'solid', outlineColor: 'primary.main', outlineOffset: -2 },
-                                            '& .locate': { opacity: 0 }, '&:hover .locate, &:focus-within .locate': { opacity: 1 },
-                                            '@media (hover: none)': { '& .locate': { opacity: 1 } },
+                                            '& .locate, & .download': { opacity: 0 }, '&:hover .locate, &:hover .download, &:focus-within .locate, &:focus-within .download': { opacity: 1 },
+                                            '@media (hover: none)': { '& .locate, & .download': { opacity: 1 } },
                                         }}>
                                         {isDir ? <Folder sx={{ fontSize: 18, color: 'primary.main' }} /> : (leafIcon(n) ?? <Description sx={{ fontSize: 18, color: 'text.secondary' }} />)}
                                         <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -501,11 +509,19 @@ export function Library({ projectId, source = 'library', refreshKey: askedKey, f
                                         </Box>
                                         {n.kind === 'file' && <Typography sx={{ fontSize: fontSizes.micro, color: 'text.secondary', whiteSpace: 'nowrap', flexShrink: 0 }}>{formatBytes(n.size)}</Typography>}
                                         {n.kind === 'link' && <Typography noWrap title={n.target} sx={{ fontSize: fontSizes.micro, color: 'text.secondary', fontFamily: fontMono, maxWidth: '40%' }}>→ {n.target}</Typography>}
+                                        {n.kind === 'file' && (
+                                            // A plain button with a native title: a page of hits holds hundreds of these.
+                                            <Box component="button" type="button" className="download" title={t('library.download')} aria-label={t('library.download')}
+                                                onClick={(e) => { e.stopPropagation(); void download(n.path, n.name); }}
+                                                sx={hitActionSx}>
+                                                <Download fontSize="small" />
+                                            </Box>
+                                        )}
                                         {n.kind !== 'dir' && (
                                             // A plain button with a native title: a page of hits holds hundreds of these.
                                             <Box component="button" type="button" className="locate" title={t('library.showInTree')} aria-label={t('library.showInTree')}
                                                 onClick={(e) => { e.stopPropagation(); revealPath(n.path, false); }}
-                                                sx={{ display: 'inline-flex', p: 0.5, border: 0, borderRadius: radius.chip, bgcolor: 'transparent', color: 'text.secondary', cursor: 'pointer', flexShrink: 0, '&:hover': { bgcolor: 'action.hover', color: 'text.primary' }, '&:focus-visible': { outline: 2, outlineStyle: 'solid', outlineColor: 'primary.main' } }}>
+                                                sx={hitActionSx}>
                                                 <FolderOpen fontSize="small" />
                                             </Box>
                                         )}
