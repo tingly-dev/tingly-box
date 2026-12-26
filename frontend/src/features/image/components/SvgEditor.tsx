@@ -4,6 +4,7 @@ import { Highlight, themes } from 'prism-react-renderer';
 import { IconCode, IconEye, IconLayoutColumns } from '@tabler/icons-react';
 import { Close, ContentCopy, Download, RestartAlt } from '@/components/icons';
 import { downloadText, slugify } from '@/utils/download';
+import { useCopyFeedback } from '@tingly/ui/hooks/useCopyFeedback';
 import { fontMono } from '@tingly/ui/theme/fonts';
 import { overlay } from '@tingly/ui/theme/overlay';
 import type { SelectedImage } from '../ImageGenPlayground.types';
@@ -55,7 +56,7 @@ export default function SvgEditor({ image, zh, onClose }: Props) {
     const [error, setError] = useState<ReturnType<typeof svgError>>(null);
     const [compare, setCompare] = useState(false);
     const [confirm, setConfirm] = useState<'reset' | 'close'>();
-    const [copyStatus, setCopyStatus] = useState('');
+    const { copied, failed, copy, reset: resetCopy } = useCopyFeedback();
     const dirty = original !== undefined && source !== original;
     const ready = source === preview?.source && !error;
     const close = () => dirty ? setConfirm('close') : onClose();
@@ -104,14 +105,11 @@ export default function SvgEditor({ image, zh, onClose }: Props) {
     const change = (value: string) => {
         setSource(value);
         setCompare(false);
-        setCopyStatus('');
+        resetCopy();
     };
-    const copy = async () => {
-        try {
-            await navigator.clipboard.writeText(source);
-            setCopyStatus(zh ? '已复制' : 'Copied');
-        } catch { setCopyStatus(zh ? '复制失败' : 'Copy failed'); }
-    };
+    const copyLabel = copied ? (zh ? '已复制' : 'Copied')
+        : failed ? (zh ? '复制失败' : 'Copy failed')
+        : (zh ? '复制源码' : 'Copy source');
     const reset = zh ? '还原原稿' : 'Reset';
     const exportSvg = () => downloadText(source, slugify(image.prompt || image.label || 'image') + '-edited.svg', 'image/svg+xml');
     const status = error ? error.message + (preview ? (zh ? ' · 保留上次有效预览' : ' · Showing last valid preview') : '')
@@ -154,7 +152,7 @@ export default function SvgEditor({ image, zh, onClose }: Props) {
                 <Stack direction="row" sx={{ alignItems: 'center', gap: 1, px: 1.5, height: 48 }}>
                     <Typography variant="subtitle2" noWrap sx={{ flex: 1 }}>source.svg{dirty && ' *'}</Typography>
                     <Button size="small" startIcon={<RestartAlt />} disabled={!dirty} onClick={() => setConfirm('reset')}>{reset}</Button>
-                    <Button size="small" startIcon={<ContentCopy />} disabled={!source} onClick={copy}>{copyStatus || (zh ? '复制源码' : 'Copy source')}</Button>
+                    <Button size="small" startIcon={<ContentCopy />} disabled={!source} onClick={() => copy(source)}>{copyLabel}</Button>
                 </Stack>
                 {original !== undefined && <SourceField errorLine={error?.line} text={source} change={change} zh={zh}/>}
             </Stack>
