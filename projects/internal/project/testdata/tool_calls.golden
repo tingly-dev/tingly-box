@@ -210,8 +210,8 @@ ok
 error=true
 This coordinator turn has already ended with no_update.
 == no_update {}
-error=true
-This coordinator turn has already ended with no_update.
+error=false
+This coordinator turn already ended with no_update and is waiting for the next message; nothing more to do.
 == update_instructions {"instructions":"Be brief."}
 error=false
 instructions updated
