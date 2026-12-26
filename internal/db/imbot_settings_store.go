@@ -55,11 +55,16 @@ func NewImBotSettingsStore(baseDir string) (*ImBotSettingsStore, error) {
 // newImBotSettingsStore finishes setting up an ImBotSettingsStore (migrate)
 // over an already-open connection.
 func newImBotSettingsStore(conn storeConn) (*ImBotSettingsStore, error) {
-	if err := conn.db.AutoMigrate(&ImBotSettingsRecord{}); err != nil {
+	if err := conn.autoMigrate(&ImBotSettingsRecord{}); err != nil {
 		return nil, fmt.Errorf("failed to migrate imbot settings database: %w", err)
 	}
-	if err := migrateBotAccessTables(conn.db); err != nil {
-		return nil, fmt.Errorf("failed to migrate bot access tables: %w", err)
+	if !conn.schemaCurrent {
+		if err := migrateBotAccessSchema(conn.db); err != nil {
+			return nil, fmt.Errorf("failed to migrate bot access tables: %w", err)
+		}
+	}
+	if err := backfillBotAccess(conn.db); err != nil {
+		return nil, fmt.Errorf("failed to backfill bot access defaults: %w", err)
 	}
 	return &ImBotSettingsStore{storeConn: conn}, nil
 }

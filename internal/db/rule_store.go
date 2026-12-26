@@ -145,7 +145,7 @@ type RuleStore struct {
 // newRuleStore finishes setting up a RuleStore (schema migration) over an
 // already-open connection — see newProviderStore.
 func newRuleStore(conn storeConn) (*RuleStore, error) {
-	if err := conn.db.AutoMigrate(&RuleRecord{}); err != nil {
+	if err := conn.autoMigrate(&RuleRecord{}); err != nil {
 		return nil, fmt.Errorf("failed to migrate rules table: %w", err)
 	}
 	return &RuleStore{storeConn: conn}, nil
