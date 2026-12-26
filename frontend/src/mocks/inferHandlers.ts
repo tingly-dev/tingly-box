@@ -23,12 +23,16 @@ const catalog: CatalogEntry[] = [
     entry('llama-3.2-3b', 'Llama 3.2 3B', 2 * GiB, 'ok', { license: 'Llama 3.2' }),
     entry('phi-4-mini', 'Phi-4 mini', 2.4 * GiB, 'ok', { license: 'MIT' }),
     entry('qwen2.5-vl-3b', 'Qwen2.5-VL 3B', 18.6 * GiB, 'insufficient', { hardware: 'vision' }),
+    entry('mlx-qwen2.5-0.5b', 'Qwen2.5 0.5B Instruct (MLX 4-bit)', 278 * MiB, 'ok', { hardware: 'mlx', installed: 'mlx-qwen2.5-0.5b' }),
+    entry('mlx-qwen3-0.6b', 'Qwen3 0.6B (MLX 4-bit)', 335 * MiB, 'ok', { hardware: 'mlx' }),
+    entry('mlx-smollm2-135m', 'SmolLM2 135M Instruct (MLX 8-bit)', 145 * MiB, 'ok', { hardware: 'mlx' }),
 ]
 
 // Custom model names this mock computer "has": an HF cache repo and a file.
 const localModels: Record<string, Partial<LocateResult>> = {
     'Qwen/Qwen3-1.7B-GGUF': { source: 'hf_cache', path: '/home/me/.cache/huggingface/hub/models--Qwen--Qwen3-1.7B-GGUF/snapshots/abc/Qwen3-1.7B-Q8_0.gguf' },
     '/models/my-finetune.gguf': { source: 'file', path: '/models/my-finetune.gguf' },
+    'mlx-community/Qwen3-1.7B-4bit': { source: 'hf_cache', path: '/home/me/.cache/huggingface/hub/models--mlx-community--Qwen3-1.7B-4bit/snapshots/abc' },
 }
 
 const locate = (model: string): LocateResult => {

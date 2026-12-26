@@ -110,7 +110,7 @@ func (c *inferAnthropicClient) BetaMessagesNew(ctx context.Context, req *anthrop
 	if err != nil {
 		return nil, err
 	}
-	res, err := c.engine.Chat(ctx, model, msgs, opt, nil)
+	res, err := c.engine.Chat(c.engineCtx(ctx), model, msgs, opt, nil)
 	if err != nil {
 		return nil, inferUpstreamError(err)
 	}
@@ -650,6 +650,15 @@ type inferStreamDecoder struct {
 	done   chan struct{}
 }
 
+// engineCtx tells the engine which builtin provider (llama, mlx) the request
+// came through, so a custom model name is looked up for that engine.
+func (c *inferAnthropicClient) engineCtx(ctx context.Context) context.Context {
+	if c.provider == nil {
+		return ctx
+	}
+	return infersvc.WithEngine(ctx, c.provider.InferEngine())
+}
+
 func newInferStreamDecoder(ctx context.Context, c *inferAnthropicClient, req *anthropic.BetaMessageNewParams) *inferStreamDecoder {
 	sctx, cancel := context.WithCancel(ctx)
 	d := &inferStreamDecoder{
@@ -767,7 +776,7 @@ func (d *inferStreamDecoder) run(c *inferAnthropicClient, req *anthropic.BetaMes
 		return nil
 	}
 
-	res, err := c.engine.Chat(d.ctx, model, msgs, opt, nil)
+	res, err := c.engine.Chat(c.engineCtx(d.ctx), model, msgs, opt, nil)
 	opt.OnBlock = nil
 	if err != nil {
 		if errors.Is(err, context.Canceled) {

@@ -47,7 +47,7 @@ func newError(code, hint string, err error) *APIError {
 // ErrNotInstalled is returned by Chat for a model that is not installed yet;
 // the gateway answers 503 with the hint.
 var ErrNotInstalled = &APIError{Code: CodeNotInstalled, Message: "this local model is not installed",
-	Hint: "Install it from Model Select (tingly-infer-llama), then try again."}
+	Hint: "Install it from Model Select (tingly-infer-llama or tingly-infer-mlx), then try again."}
 
 var ErrDisabled = &APIError{Code: CodeDisabled, Message: "Infer is turned off", Hint: "Turn Infer on in Power-ups or System → Experimental."}
 

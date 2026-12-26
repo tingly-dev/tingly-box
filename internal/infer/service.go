@@ -248,15 +248,24 @@ func (s *Service) Apply(ctx context.Context, cfg Config) error {
 		if !mc.Manual() {
 			base, err = s.resolver.Resolve(ctx, cfg, dir, mc)
 		} else if mc.Source != "" && mc.Library == "" {
-			// A custom model uses the pinned llama.cpp runtime, verified
+			// A custom model uses the pinned runtime of its engine, verified
 			// offline like a catalog install's.
 			opts := s.setupOptions(cfg)
 			opts.Offline = true
-			base.Options.Library, err = s.installer.Runtime(ctx, setup.RuntimeLlama, s.host(), opts)
+			kind := setup.RuntimeLlama
+			if mc.Backend == tinfer.BackendMLX {
+				kind = setup.RuntimeMLX
+			}
+			base.Options.Library, err = s.installer.Runtime(ctx, kind, s.host(), opts)
 		}
 		var entry tinfer.ModelConfig
 		if err == nil {
 			entry, err = mc.apply(base)
+		}
+		if err == nil {
+			// One unsupported MLX entry must not stop the other models:
+			// tinfer refuses the whole catalog when one entry fails.
+			err = checkMLX(entry, s.host())
 		}
 		if err != nil {
 			st.Error = err.Error()

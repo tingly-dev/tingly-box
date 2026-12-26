@@ -42,8 +42,7 @@ This supersedes the page-based UX of §1 and §5 for the MVP. Mockups: the
    the provider sidebar, above OAuth / API Key / Virtual, with fixed providers
    `tingly-infer-llama` and, only on macOS arm64, `tingly-infer-mlx`. Elsewhere
    mlx is **not shown** (not greyed out: a disabled row invites a click that
-   can never work), and on a Mac it appears only once infer's catalog has MLX
-   models (G7). The group badge reads "Infer".
+   can never work), and on a Mac it lists infer's MLX catalog models (§0.7). The group badge reads "Infer".
 3. **Model cards**: the unchanged Model Select card (same size and style as
    every other provider's). An installed model has no extra text and selects
    on click. Any other card uses the card's existing description line for one
@@ -71,7 +70,7 @@ This supersedes the page-based UX of §1 and §5 for the MVP. Mockups: the
 | Piece | Change |
 |---|---|
 | Provider | new `ai.AuthTypeInfer = "infer"` (reserved: `POST /providers` refuses it); two builtin records with fixed UUIDs `infer-llama` (`APIBase infer://llama`) and `infer-mlx` (`infer://mlx`, only when `infer.EngineAvailable`: darwin/arm64 with MLX catalog models), names `tingly-infer-llama` / `tingly-infer-mlx`, `Source builtin`, so not editable or deletable. `server.syncInferProviders` runs at boot and from a new `config.RegisterScenarioFlagHook` when `_global.infer` changes: on creates or enables them, off sets `Enabled=false`, so Model Select (which lists enabled providers) drops the group and existing rules keep their provider id. Replaces L1's single lazily created `Infer` (`infer://local`) provider; the Credentials page and Claude Code's "provider connected" check skip `infer` like `vmodel`. |
-| Model list | `config.ResolveProviderModels` answers an Infer provider first with `infer.EngineModels(engine)`: the catalog's chat models (`cpu`/`gpu`/`vision` hardware) for llama, none for mlx yet (G7); source `infer`, never cached or fetched upstream. |
+| Model list | `config.ResolveProviderModels` answers an Infer provider first with `infer.EngineModels(engine)`: the catalog's chat models (`cpu`/`gpu`/`vision` hardware) for llama, the `mlx` hardware entries for mlx (§0.7); source `infer`, never cached or fetched upstream. |
 | Card state | `GET /api/v1/infer/catalog` unchanged: it already carries `installed`, `job`, `ram` per model; the card looks its model up by name. Model Select reads it when an Infer provider's models show and after each install ends. |
 | Install | unchanged L1 jobs: `POST /infer/models/{id}/install`, `GET /infer/jobs/{id}/events` (SSE, `?after=`), `GET /infer/jobs` (pick up running jobs after a reload), `GET /infer/jobs/{id}`, `DELETE /infer/jobs/{id}` (pause). A finished install already adds the model to `infer.models`, so it serves at once. |
 | Request path | `Provider.IsInfer()` dispatch stays (`Provider.InferEngine()` names the engine); the model comes from the rule. A model that is not configured answers 503 "this local model is not installed" with the hint to install it from Model Select (`infer.ErrNotInstalled`, code `not_installed`). |
@@ -160,6 +159,60 @@ selecting; a found model selects like any other. On the first request
 pinned runtime verified offline) and serves it. A name that matches nothing
 answers 503 `model_not_found` with the hint, so failover moves on. The Add
 Custom Model dialog shows the accepted forms for Infer providers.
+
+### 0.7 MLX (tingly-infer #184, 2026-12-25)
+
+TB requires tingly-infer `v0.2.0` (`5f7c0db`; same code as the main
+`048f09b` pseudo-version it was built on, only docs differ) in the root and
+`gui/wails3`. Validated on the user's Mac (all steps below pass).
+
+- **Provider**: `tingly-infer-mlx` (`infer://mlx`) exists only on macOS
+  arm64 (`EngineAvailable`); elsewhere it is not created or stays disabled.
+- **Catalog models**: `EngineModels("mlx")` lists the `hardware: mlx` entries
+  (`mlx-qwen2.5-0.5b`, `mlx-qwen3-0.6b`, `mlx-smollm2-135m`). Their cards and
+  install dialog are the llama ones; install is the same job
+  (`setup.Plan`/`Ensure`, mlx-c runtime included), and `Result.ModelConfig`
+  gives the ready MLX config (`Path` = model folder, `Backend: mlx`,
+  `Library` = mlx-c).
+- **Custom models**: on `tingly-infer-mlx` the Custom Model card takes an
+  absolute MLX folder, a folder under `<infer dir>/models`, or an MLX
+  `org/repo` in the Hugging Face cache; the folder must hold `config.json`,
+  `tokenizer.json` and `model*.safetensors` (no `:selector`). Requests carry
+  the provider engine (`infer.WithEngine`, set by the Infer client), so the
+  same name on llama is a GGUF lookup. Adopting saves `{backend: mlx, path,
+  source}` and ensures the mlx-c runtime.
+- **Limits**: TB never sets llama-only options for MLX, and `Apply` checks
+  each MLX entry (`checkMLX`): not macOS arm64, `parallel > 1`, `sessions`,
+  `prefix_slots`, batching, `mmproj` or `isolation` mark that model with an
+  error instead of failing the whole engine. Concurrency is replicas, which
+  TB does not expose yet.
+
+**Mac validation (the user's; TB side).** On a Mac with Apple silicon:
+
+1. Check out branch `tp/file-tep-issue-for-infer-integra-dfc37d` and build:
+   `task build` (binary in `./build/`).
+2. Start with a scratch config: `./build/tingly-box --config-dir /tmp/tb-mlx
+   start --no-daemon --port 12580`, open the printed UI URL.
+3. Turn Infer on (Power-ups, or `PUT /api/v1/scenario/_global/flag/infer`
+   with body `{"value":true}` and the `user_token` as Bearer). Expect two providers in Model Select's Infer
+   group: `tingly-infer-llama` and `tingly-infer-mlx`.
+4. In a scenario (for example Anthropic) click **New Model** →
+   `tingly-infer-mlx` → `mlx-smollm2-135m` (smallest) → **Install**. The
+   first install also fetches and builds the mlx-c runtime (watch progress in
+   the dialog / corner panel). On success the rule
+   `mlx-smollm2-135m → tingly-infer-mlx` is created.
+5. Chat through it:
+   `curl -s http://127.0.0.1:12580/tingly/anthropic/v1/messages -H
+   "Authorization: Bearer <model_token from /tmp/tb-mlx/config.json>" -H
+   'content-type: application/json' -H 'anthropic-version: 2023-06-01' -d
+   '{"model":"mlx-smollm2-135m","max_tokens":32,"messages":[{"role":"user","content":"Say hi"}]}'`
+   → a text reply; streaming (`"stream":true`) should also work.
+6. Custom model: with an MLX repo already in `~/.cache/huggingface/hub`
+   (e.g. `huggingface-cli download mlx-community/Qwen3-0.6B-4bit`), add it on
+   `tingly-infer-mlx` via **Custom Model**; the card shows no "Not found",
+   selecting it creates the rule and the first chat loads it.
+7. Report: the install log line for the runtime, the time of the first and a
+   warm reply, and anything under `GET /api/v1/infer/health` → `models[].error`.
 
 ## 1. Goal
 
@@ -641,11 +694,8 @@ All decided by the user (2026-12-25: the name, then "按文档默认" for the re
 
 ## 11. Infer-side gaps (follow-ups, do not change infer here)
 
-- **G7 MLX catalog** (2026-12-25): `catalog/models.yaml` has only GGUF,
-  whisper and sd.cpp entries, and `setup.Plan` picks the runtime from the
-  hardware tag, so there is no catalog-driven MLX model to list under
-  `tingly-infer-mlx`. Needs MLX entries (an `mlx-community` repo, pinned
-  revision, files) and a runtime/engine field in the catalog.
+- **G7 MLX catalog**: closed by tingly-infer #184, released in `v0.2.0`:
+  `hardware: mlx` entries, `infer.BackendMLX`, setup for MLX (§0.7).
 
 - **G1 explicit load/warm**: `Manager` loads on first request or `Preload`;
   there is no `Load(id)` for a "Load now" button or the Test panel's cold-start
