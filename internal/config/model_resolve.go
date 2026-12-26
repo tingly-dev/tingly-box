@@ -14,6 +14,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/catalog"
 	"github.com/tingly-dev/tingly-box/internal/client"
 	"github.com/tingly-dev/tingly-box/internal/db"
+	"github.com/tingly-dev/tingly-box/internal/infer"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/ops"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -27,6 +28,7 @@ const (
 	ModelListSourceCache    ModelListSource = "db"       // served from the DB cache
 	ModelListSourceAPI      ModelListSource = "api"      // freshly fetched from upstream
 	ModelListSourceVModel   ModelListSource = "vmodel"   // virtual provider's static list
+	ModelListSourceInfer    ModelListSource = "infer"    // builtin Infer provider: its engine's catalog models
 	ModelListSourceTemplate ModelListSource = "template" // compile-time embedded fallback
 )
 
@@ -86,6 +88,16 @@ func (c *Config) ResolveProviderModels(forceRefresh, forceUpstream bool, uid str
 			lastUpdatedAt, _ = c.modelManager.GetLastUpdatedAt(uid)
 		}
 		return ResolvedModels{Models: models, Source: src, LastUpdated: lastUpdated, LastUpdatedAt: lastUpdatedAt}
+	}
+
+	// Step 0: a builtin Infer provider lists its engine's catalog models; the
+	// list ships with the binary, so it is never cached or fetched.
+	if provErr == nil && provider.IsInfer() {
+		models, err := infer.EngineModels(provider.InferEngine())
+		if err != nil {
+			return ResolvedModels{}, fmt.Errorf("infer catalog: %w", err)
+		}
+		return finalize(models, ModelListSourceInfer), nil
 	}
 
 	// A forced upstream fetch re-queries the real upstream by definition, so it
@@ -286,6 +298,11 @@ func (c *Config) FetchAndSaveProviderModels(uid string) error {
 	provider, err := c.GetProviderByUUID(uid)
 	if err != nil {
 		return fmt.Errorf("provider with UUID %s not found: %w", uid, err)
+	}
+
+	// Infer providers list their catalog models; nothing to fetch or save.
+	if provider.IsInfer() {
+		return nil
 	}
 
 	// Vmodel providers store their model list on the provider record itself.

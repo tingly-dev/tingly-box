@@ -159,6 +159,39 @@ export default {
     "recent": "Design",
     "unavailable": "当前服务不支持此操作。"
   },
+  "infer": {
+    "custom": {
+      "notFound": "未找到",
+      "help": "本机已有的模型：.gguf 的绝对路径、Infer 模型目录下的名称，或 Hugging Face 缓存里的 org/repo[:文件名或量化]。不会下载。",
+      "helpMLX": "本机已有的 MLX 模型文件夹：文件夹的绝对路径、Infer 模型目录下的文件夹，或 Hugging Face 缓存里的 MLX org/repo。不会下载。"
+    },
+    "card": {
+      "notInstalled": "未安装",
+      "installing": "安装中 {{pct}}%",
+      "paused": "已暂停",
+      "failed": "安装失败",
+      "install": "安装",
+      "pause": "暂停",
+      "resume": "继续",
+      "retry": "重试"
+    },
+    "dialog": {
+      "title": "安装 {{model}}？",
+      "installingTitle": "正在安装 {{model}}",
+      "notInstalled": "{{model}} 还不在这台电脑上。安装会下载一次 {{size}}，之后在本机运行，并在这里选中它。",
+      "paused": "已暂停，{{done}} / {{total}}。继续会接着下载。",
+      "tooLarge": "这台电脑的内存少于此模型所需，可能无法加载。",
+      "tight": "可以运行，但可能与其他应用互相拖慢。",
+      "hide": "隐藏"
+    },
+    "panel": {
+      "title_one": "正在安装 {{count}} 个本机模型",
+      "title_other": "正在安装 {{count}} 个本机模型",
+      "finished": "本机模型安装",
+      "paused": "已暂停",
+      "done": "{{name}} 已安装，可以选择了。"
+    }
+  },
   "layout": {
     "workspace": "项目",
     "workspaceRail": "项目",
@@ -411,6 +444,7 @@ export default {
       "enableRemoteHosts": "通过 SSH 浏览另一台机器上 tingly-box 的项目与线程。只读；回复与审批在那台机器上进行。",
       "teamRemoteHosts": "远程主机 · 团队",
       "enableTeamRemoteHosts": "通过 SSH 管理另一台机器上 tingly-box 的团队：在本机的 Team 中管理其规则与 Team 密钥。那台机器的提供商保持只读。",
+      "enableInfer": "在本机运行开源模型：打开后模型选择里会出现 tingly-infer-llama，安装模型后像其他模型一样选用。",
       "title": "实验性功能",
       "description": "这些实验性功能适用于所有场景。各个场景可以覆盖这些设置。",
       "gearNote": "与左下角齿轮菜单（偏好设置 → 扩展）里的开关相同，在任一处切换，两处同步。",

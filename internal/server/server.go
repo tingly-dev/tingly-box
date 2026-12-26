@@ -28,6 +28,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/db"
 	"github.com/tingly-dev/tingly-box/internal/guardrails"
 	guardrailsutils "github.com/tingly-dev/tingly-box/internal/guardrails/utils"
+	infersvc "github.com/tingly-dev/tingly-box/internal/infer"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
 	mcpruntime "github.com/tingly-dev/tingly-box/internal/mcp/runtime"
 	"github.com/tingly-dev/tingly-box/internal/middleware"
@@ -77,6 +78,10 @@ type Server struct {
 
 	// client pool for caching
 	clientPool *client.ClientPool
+
+	// infer is the in-process tingly-infer service behind the Infer provider
+	// (.design/infer-extension.md, server_infer.go). Nil unless configured.
+	infer *infersvc.Service
 
 	// OAuth manager
 	oauthManager *oauth.Manager
@@ -316,6 +321,7 @@ func NewServer(cfg *config.Config, opts ...ServerOption) *Server {
 	server.jwtManager = jwtManager
 	server.engine = gin.New()
 	server.clientPool = client.NewClientPool()
+	server.startInfer(cfg)
 	server.scenarioRecordSinks = make(map[typ.RuleScenario]*obs.Sink)
 	historyStore := guardrailsutils.NewStore(200, config.HistoryPath(cfg.ConfigDir))
 	grRuntime := server.guardrailsState.Current()

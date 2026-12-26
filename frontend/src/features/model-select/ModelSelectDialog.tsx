@@ -139,6 +139,14 @@ function ModelSelectTabInner({
         ?? (lastProvider || undefined);
     const requestedExists = flattenedProviders.some(p => p.uuid === requestedTab);
     const currentTab = requestedExists ? requestedTab : flattenedProviders[0]?.uuid;
+    // With nothing selected or used before, the dialog opens on the first
+    // provider (the Infer group when it is on); fetch its models too, or the
+    // panel waits for a click that never comes.
+    useEffect(() => {
+        if (currentTab && !providerModels[currentTab] && !fetchedProviders.has(currentTab)) {
+            void fetchModels(currentTab);
+        }
+    }, [currentTab, providerModels, fetchedProviders, fetchModels]);
 
     const handleTabChange = useCallback(async (providerUuid: string) => {
         setPhoneStep('models');

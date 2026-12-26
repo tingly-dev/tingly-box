@@ -349,6 +349,7 @@ type AuthBootFlags struct {
 	Design          bool `json:"design"`
 	RemoteHosts     bool `json:"remote_hosts"`
 	TeamRemoteHosts bool `json:"team_remote_hosts"`
+	Infer           bool `json:"infer"`
 }
 
 func bootFlags(cfg *config.Config) *AuthBootFlags {
@@ -359,6 +360,7 @@ func bootFlags(cfg *config.Config) *AuthBootFlags {
 		Design:          cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionDesign),
 		RemoteHosts:     cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionRemoteHosts),
 		TeamRemoteHosts: cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionTeamRemoteHosts),
+		Infer:           cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionInfer),
 	}
 }
 

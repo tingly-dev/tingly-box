@@ -19,6 +19,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/catalog"
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/db"
+	"github.com/tingly-dev/tingly-box/internal/infer"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
 	"github.com/tingly-dev/tingly-box/internal/remotehost"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -74,6 +75,14 @@ type Config struct {
 	// token, key passphrase, password and trusted host-key fingerprint are in
 	// remote_hosts.secrets.json (0600).
 	RemoteHosts []remotehost.HostConfig `json:"remote_hosts,omitempty" yaml:"remote_hosts,omitempty"`
+
+	// Infer configures local models served in-process by tingly-infer
+	// (.design/infer-extension.md §4.4). Paths and runtime options are
+	// operator-owned.
+	Infer infer.Config `json:"infer,omitempty" yaml:"infer,omitempty"`
+	// LegacyLocalInference is the pre-rename `local_inference` section; load
+	// moves it into Infer and the next save drops it.
+	LegacyLocalInference *infer.Config `json:"local_inference,omitempty" yaml:"-"`
 
 	// Server settings
 	DefaultMaxTokens int  `json:"default_max_tokens"` // Default max_tokens for anthropic API requests
@@ -160,6 +169,7 @@ type Config struct {
 	// Provider lifecycle hooks
 	providerUpdateHooks []ProviderUpdateHook
 	providerDeleteHooks []ProviderDeleteHook
+	scenarioFlagHooks   []ScenarioFlagHook
 	hookMu              sync.RWMutex
 
 	// rulesHydrated flips once hydrateRulesFromStore has run; after that,
@@ -464,6 +474,16 @@ func (c *Config) load() error {
 	// Restore the config file path after unmarshaling
 	c.ConfigFile = configFile
 
+	// The P1 branch wrote local models under "local_inference"; its entries
+	// are Manual (path) models in the v2 `infer` section.
+	if c.LegacyLocalInference != nil {
+		if !c.Infer.Enabled() {
+			c.Infer = *c.LegacyLocalInference
+			logrus.Info("Moved config.json local_inference into infer")
+		}
+		c.LegacyLocalInference = nil
+	}
+
 	// Report malformed custom composer commands once, at load; the accessor
 	// returns only the valid ones.
 	if _, problems := ValidateCustomCommands(c.CustomCommands); len(problems) > 0 {
@@ -557,7 +577,8 @@ func (c *Config) saveLocked() error {
 
 // retiredConfigKeys are config.json keys no code reads or writes anymore;
 // Save() removes them instead of carrying them forward with other unknown keys.
-var retiredConfigKeys = []string{"default_request_id"}
+// local_inference is moved into infer by load before any save.
+var retiredConfigKeys = []string{"default_request_id", "local_inference"}
 
 // rulesFileBackupSuffix names the one-time safety copy of config.json taken
 // right before Save() replaces a non-empty "rules" array with null.

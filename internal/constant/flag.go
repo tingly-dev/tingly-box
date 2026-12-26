@@ -48,6 +48,9 @@ const (
 	// which is the Projects side.
 	ExtensionTeamRemoteHosts = "team_remote_hosts"
 	ExtensionDesign          = "design"
+	// ExtensionInfer switches the Infer extension on: local models served
+	// in-process by tingly-infer (.design/infer-extension.md).
+	ExtensionInfer = "infer"
 )
 
 // KnownExtensionBoolFlags is the single source of truth for which
@@ -83,6 +86,7 @@ var KnownExtensionBoolFlags = map[string]bool{
 	ExtensionRemoteHosts:     true,
 	ExtensionTeamRemoteHosts: true,
 	ExtensionDesign:          true,
+	ExtensionInfer:           true,
 }
 
 // IsScenarioBoolFlag reports whether the scenario flag API accepts name.

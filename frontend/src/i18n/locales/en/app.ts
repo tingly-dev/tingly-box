@@ -163,6 +163,39 @@ export default {
     "recent": "Design",
     "unavailable": "This action is not available on this server."
   },
+  "infer": {
+    "custom": {
+      "notFound": "Not found",
+      "help": "A model already on this computer: an absolute .gguf path, a name in the Infer models folder, or org/repo[:file or quant] from the Hugging Face cache. Nothing is downloaded.",
+      "helpMLX": "An MLX model folder already on this computer: an absolute folder path, a folder in the Infer models folder, or an MLX org/repo from the Hugging Face cache. Nothing is downloaded."
+    },
+    "card": {
+      "notInstalled": "Not installed",
+      "installing": "Installing {{pct}}%",
+      "paused": "Paused",
+      "failed": "Install failed",
+      "install": "Install",
+      "pause": "Pause",
+      "resume": "Resume",
+      "retry": "Retry"
+    },
+    "dialog": {
+      "title": "Install {{model}}?",
+      "installingTitle": "Installing {{model}}",
+      "notInstalled": "{{model}} is not on this computer yet. Installing downloads {{size}} once; then it runs locally and is selected here.",
+      "paused": "Paused at {{done}} of {{total}}. Resume continues the download.",
+      "tooLarge": "This computer has less memory than this model needs; it may fail to load.",
+      "tight": "It fits, but other apps may slow it down.",
+      "hide": "Hide"
+    },
+    "panel": {
+      "title_one": "Installing {{count}} local model",
+      "title_other": "Installing {{count}} local models",
+      "finished": "Local model installs",
+      "paused": "paused",
+      "done": "{{name}} is installed and can be selected."
+    }
+  },
   "layout": {
     "workspace": "Projects",
     "workspaceRail": "Projects",
@@ -415,6 +448,7 @@ export default {
       "enableRemoteHosts": "Browse projects and threads on another machine whose tingly-box you reach over SSH. Read-only; replies and approvals happen on that machine.",
       "teamRemoteHosts": "Remote · Team",
       "enableTeamRemoteHosts": "Manage the Teams of another machine's tingly-box, reached over SSH: their rules and Team Keys, from this box's Team section. That machine's providers stay read-only.",
+      "enableInfer": "Run open models on this computer: turning it on adds tingly-infer-llama to Model Select, where you install a model and pick it like any other.",
       "title": "Experimental Features",
       "description": "These experimental features apply globally to all scenarios. Individual scenarios can override these settings.",
       "gearNote": "The same switches as the gear menu at the bottom left (Preferences → Power-ups). A switch in either place changes both.",
