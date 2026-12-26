@@ -23,6 +23,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	guardrailsruntime "github.com/tingly-dev/tingly-box/internal/guardrails"
+	"github.com/tingly-dev/tingly-box/internal/guardrails/configsource"
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
 	guardrailsevaluate "github.com/tingly-dev/tingly-box/internal/guardrails/evaluate"
 	guardrailsutils "github.com/tingly-dev/tingly-box/internal/guardrails/utils"
@@ -224,84 +225,13 @@ type guardrailsSuccessResponse struct {
 // coupling guardrails downloads to the main code repository.
 const GuardrailsRegistryGitHubURL = "https://raw.githubusercontent.com/tingly-dev/tingly-guardrails-registry/main/index.yaml"
 
-// Shared validation helpers used by the policy/group editor endpoints.
-func filterSupportedGuardrailsScenarios(values []string, supportedScenarios []string) []string {
-	if len(values) == 0 {
-		return values
-	}
-	supported := make(map[string]struct{}, len(supportedScenarios))
-	for _, scenario := range supportedScenarios {
-		supported[scenario] = struct{}{}
-	}
-	filtered := make([]string, 0, len(values))
-	for _, value := range values {
-		if _, ok := supported[value]; ok {
-			filtered = append(filtered, value)
-		}
-	}
-	return filtered
-}
-
-func normalizeGuardrailsPolicyScope(scope guardrailscore.Scope, supportedScenarios []string) guardrailscore.Scope {
-	scope.Scenarios = filterSupportedGuardrailsScenarios(scope.Scenarios, supportedScenarios)
-	return scope
-}
-
-func guardrailsGroupExists(groups []guardrailscore.PolicyGroup, id string) bool {
-	if strings.TrimSpace(id) == "" {
-		return true
-	}
-	for _, group := range groups {
-		if group.ID == id {
-			return true
-		}
-	}
-	return false
-}
-
-func normalizeGuardrailsPolicyGroups(values []string) []string {
-	seen := make(map[string]struct{}, len(values))
-	out := make([]string, 0, len(values))
-	for _, value := range values {
-		value = strings.TrimSpace(value)
-		if value == "" {
-			continue
-		}
-		if _, ok := seen[value]; ok {
-			continue
-		}
-		seen[value] = struct{}{}
-		out = append(out, value)
-	}
-	return out
-}
-
-func guardrailsGroupsExist(groups []guardrailscore.PolicyGroup, ids []string) bool {
-	for _, id := range normalizeGuardrailsPolicyGroups(ids) {
-		if !guardrailsGroupExists(groups, id) {
-			return false
-		}
-	}
-	return true
-}
-
-func marshalGuardrailsPolicyFragment(cfg guardrailscore.Config) ([]byte, error) {
-	return yaml.Marshal(guardrailscore.Config{
-		Policies: cfg.Policies,
-	})
-}
-
-func countGuardrailsPolicies(cfg guardrailscore.Config) int {
-	return len(cfg.Policies)
-}
-
 func guardrailsImportRefs(rootPath string, rootCfg guardrailscore.Config, imported map[string]guardrailscore.Config) []guardrailsImportRef {
 	refs := make([]guardrailsImportRef, 0, len(rootCfg.Imports))
 	for _, importPath := range rootCfg.Imports {
 		if strings.TrimSpace(importPath) == "" {
 			continue
 		}
-		resolved := resolveGuardrailsImportPath(rootPath, importPath)
+		resolved := configsource.ResolveImportPath(rootPath, importPath)
 		childCfg, ok := imported[resolved]
 		if !ok {
 			continue
@@ -321,38 +251,6 @@ func guardrailsImportRefs(rootPath string, rootCfg guardrailscore.Config, import
 		})
 	}
 	return refs
-}
-
-func guardrailsFragmentPolicyIDs(cfg guardrailscore.Config) []string {
-	ids := make([]string, 0, len(cfg.Policies))
-	for _, policy := range cfg.Policies {
-		if strings.TrimSpace(policy.ID) == "" {
-			continue
-		}
-		ids = append(ids, policy.ID)
-	}
-	return ids
-}
-
-func validateGuardrailsFragmentPolicyIDs(fragmentCfg guardrailscore.Config, existing guardrailscore.Config) error {
-	seen := make(map[string]struct{}, len(existing.Policies))
-	for _, policy := range existing.Policies {
-		if strings.TrimSpace(policy.ID) == "" {
-			continue
-		}
-		seen[policy.ID] = struct{}{}
-	}
-	for _, policy := range fragmentCfg.Policies {
-		policyID := strings.TrimSpace(policy.ID)
-		if policyID == "" {
-			return fmt.Errorf("imported policy id is required")
-		}
-		if _, ok := seen[policyID]; ok {
-			return fmt.Errorf("policy %q already exists", policyID)
-		}
-		seen[policyID] = struct{}{}
-	}
-	return nil
 }
 
 // Guardrails config/storage path helpers (guardrailspath.Dir,
@@ -428,7 +326,7 @@ func (h *Handler) GetGuardrailsConfig(c *gin.Context) {
 		return
 	}
 
-	rootCfg, importedCfgs, fullCfg, err := loadGuardrailsConfigSources(path)
+	rootCfg, importedCfgs, fullCfg, err := configsource.Load(path)
 	if err != nil {
 		apierr.Failure(c, 500, err.Error())
 		return
@@ -460,7 +358,7 @@ func (h *Handler) UpdateGuardrailsConfig(c *gin.Context) {
 		return
 	}
 
-	cfg, err := decodeGuardrailsConfig([]byte(req.Content))
+	cfg, err := configsource.Decode([]byte(req.Content))
 	if err != nil {
 		apierr.Failure(c, 400, err.Error())
 		return
@@ -484,7 +382,7 @@ func (h *Handler) UpdateGuardrailsConfig(c *gin.Context) {
 	c.JSON(200, guardrailsConfigUpdateResponse{
 		Success:   true,
 		Path:      path,
-		RuleCount: countGuardrailsPolicies(cfg),
+		RuleCount: configsource.CountPolicies(cfg),
 	})
 }
 
@@ -505,7 +403,7 @@ func (h *Handler) ImportGuardrailsFragment(c *gin.Context) {
 		return
 	}
 
-	fragmentCfg, err := decodeGuardrailsConfigFile([]byte(req.Content))
+	fragmentCfg, err := configsource.DecodeFile([]byte(req.Content))
 	if err != nil {
 		apierr.Failure(c, 400, err.Error())
 		return
@@ -532,7 +430,7 @@ func (h *Handler) ImportGuardrailsFragment(c *gin.Context) {
 	importedCfgs := map[string]guardrailscore.Config{}
 	fullCfg := guardrailscore.Config{}
 	if _, err := os.Stat(path); err == nil {
-		rootCfg, importedCfgs, fullCfg, err = loadGuardrailsConfigSources(path)
+		rootCfg, importedCfgs, fullCfg, err = configsource.Load(path)
 		if err != nil {
 			apierr.Failure(c, 400, err.Error())
 			return
@@ -542,28 +440,28 @@ func (h *Handler) ImportGuardrailsFragment(c *gin.Context) {
 		return
 	}
 
-	if err := validateGuardrailsFragmentPolicyIDs(fragmentCfg, fullCfg); err != nil {
+	if err := configsource.ValidateNewPolicyIDs(fragmentCfg, fullCfg); err != nil {
 		apierr.Failure(c, 409, err.Error())
 		return
 	}
 
 	rootGroupUpdated := false
-	if usesGroupID(fragmentCfg.Policies, defaultGuardrailsGroup.ID) {
-		rootGroupUpdated = ensureGuardrailsDefaultGroup(&rootCfg)
+	if configsource.UsesGroup(fragmentCfg.Policies, configsource.DefaultGroup.ID) {
+		rootGroupUpdated = configsource.EnsureDefaultGroup(&rootCfg)
 	}
-	if !guardrailsGroupsExist(rootCfg.Groups, collectGuardrailsPolicyGroups(fragmentCfg.Policies)) {
+	if !configsource.GroupsExist(rootCfg.Groups, configsource.CollectGroups(fragmentCfg.Policies)) {
 		apierr.Failure(c, 400, "imported fragment references unknown policy groups")
 		return
 	}
 
 	targetPath := filepath.Join(config.CustomDir(h.deps.Config.ConfigDir), "import.yaml")
-	rootUpdated := ensureGuardrailsImport(&rootCfg, path, targetPath)
+	rootUpdated := configsource.EnsureImport(&rootCfg, path, targetPath)
 	targetCfg := importedCfgs[targetPath]
 	targetCfg.Policies = append(targetCfg.Policies, fragmentCfg.Policies...)
 	importedCfgs[targetPath] = targetCfg
-	mergedCfg := mergeGuardrailsImportedConfigs(rootCfg, importedCfgs, path)
+	mergedCfg := configsource.MergeImports(rootCfg, importedCfgs, path)
 
-	targetData, err := marshalGuardrailsPolicyFragment(targetCfg)
+	targetData, err := configsource.MarshalFragment(targetCfg)
 	if err != nil {
 		apierr.Failure(c, 500, err.Error())
 		return
@@ -585,7 +483,7 @@ func (h *Handler) ImportGuardrailsFragment(c *gin.Context) {
 	c.JSON(200, guardrailsFragmentImportResponse{
 		Success:   true,
 		Path:      targetPath,
-		PolicyIDs: guardrailsFragmentPolicyIDs(fragmentCfg),
+		PolicyIDs: configsource.PolicyIDs(fragmentCfg),
 	})
 }
 
@@ -615,7 +513,7 @@ func (h *Handler) ExportGuardrailsFragments(c *gin.Context) {
 		return
 	}
 
-	rootCfg, importedCfgs, _, err := loadGuardrailsConfigSources(path)
+	rootCfg, importedCfgs, _, err := configsource.Load(path)
 	if err != nil {
 		apierr.Failure(c, 500, err.Error())
 		return
@@ -626,7 +524,7 @@ func (h *Handler) ExportGuardrailsFragments(c *gin.Context) {
 		if strings.TrimSpace(importPath) == "" {
 			continue
 		}
-		allowed[importPath] = resolveGuardrailsImportPath(path, importPath)
+		allowed[importPath] = configsource.ResolveImportPath(path, importPath)
 	}
 
 	files := make([]guardrailsFragmentExportFile, 0, len(req.Paths))
@@ -656,7 +554,7 @@ func (h *Handler) ExportGuardrailsFragments(c *gin.Context) {
 			Path:      importPath,
 			Name:      filepath.Base(resolved),
 			Content:   string(data),
-			PolicyIDs: guardrailsFragmentPolicyIDs(childCfg),
+			PolicyIDs: configsource.PolicyIDs(childCfg),
 		})
 	}
 	if len(files) == 0 {
@@ -698,7 +596,7 @@ func (h *Handler) ReloadGuardrailsConfig(c *gin.Context) {
 	c.JSON(200, guardrailsReloadResponse{
 		Success:   true,
 		Path:      path,
-		RuleCount: countGuardrailsPolicies(cfg),
+		RuleCount: configsource.CountPolicies(cfg),
 	})
 }
 
@@ -765,7 +663,7 @@ func (h *Handler) InstallGuardrailsRegistryPolicy(c *gin.Context) {
 		apierr.Failure(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	fragmentData, err = marshalGuardrailsPolicyFragment(fragmentCfg)
+	fragmentData, err = configsource.MarshalFragment(fragmentCfg)
 	if err != nil {
 		apierr.Failure(c, http.StatusInternalServerError, err.Error())
 		return
@@ -784,7 +682,7 @@ func (h *Handler) InstallGuardrailsRegistryPolicy(c *gin.Context) {
 	importedCfgs := map[string]guardrailscore.Config{}
 	fullCfg := guardrailscore.Config{}
 	if _, err := os.Stat(path); err == nil {
-		rootCfg, importedCfgs, fullCfg, err = loadGuardrailsConfigSources(path)
+		rootCfg, importedCfgs, fullCfg, err = configsource.Load(path)
 		if err != nil {
 			apierr.Failure(c, http.StatusBadRequest, err.Error())
 			return
@@ -802,19 +700,19 @@ func (h *Handler) InstallGuardrailsRegistryPolicy(c *gin.Context) {
 	}
 
 	rootGroupUpdated := false
-	if usesGroupID(fragmentCfg.Policies, defaultGuardrailsGroup.ID) {
-		rootGroupUpdated = ensureGuardrailsDefaultGroup(&rootCfg)
+	if configsource.UsesGroup(fragmentCfg.Policies, configsource.DefaultGroup.ID) {
+		rootGroupUpdated = configsource.EnsureDefaultGroup(&rootCfg)
 	}
-	if !guardrailsGroupsExist(rootCfg.Groups, collectGuardrailsPolicyGroups(fragmentCfg.Policies)) {
+	if !configsource.GroupsExist(rootCfg.Groups, configsource.CollectGroups(fragmentCfg.Policies)) {
 		apierr.Failure(c, http.StatusBadRequest, "registry policy references unknown policy groups")
 		return
 	}
 
 	targetPath := filepath.Join(config.RemoteDir(h.deps.Config.ConfigDir), policyID+".yaml")
 	installLog.WithField("target_path", targetPath).Info("Guardrails registry writing installed policy")
-	rootUpdated := ensureGuardrailsImport(&rootCfg, path, targetPath)
+	rootUpdated := configsource.EnsureImport(&rootCfg, path, targetPath)
 	importedCfgs[targetPath] = fragmentCfg
-	mergedCfg := mergeGuardrailsImportedConfigs(rootCfg, importedCfgs, path)
+	mergedCfg := configsource.MergeImports(rootCfg, importedCfgs, path)
 
 	writes := []guardrailsFileWrite{{Path: targetPath, Data: fragmentData}}
 	if rootUpdated || rootGroupUpdated {
@@ -885,7 +783,7 @@ func (h *Handler) UpdateGuardrailsPolicy(c *gin.Context) {
 		return
 	}
 
-	rootCfg, importedCfgs, fullCfg, err := loadGuardrailsConfigSources(path)
+	rootCfg, importedCfgs, fullCfg, err := configsource.Load(path)
 	if err != nil {
 		apierr.Failure(c, 500, err.Error())
 		return
@@ -895,7 +793,7 @@ func (h *Handler) UpdateGuardrailsPolicy(c *gin.Context) {
 		return
 	}
 
-	sourcePath, err := findGuardrailsPolicySourcePath(path, rootCfg, importedCfgs, policyID)
+	sourcePath, err := configsource.FindPolicySource(path, rootCfg, importedCfgs, policyID)
 	if err != nil {
 		apierr.Failure(c, 404, "policy not found")
 		return
@@ -925,8 +823,8 @@ func (h *Handler) UpdateGuardrailsPolicy(c *gin.Context) {
 			sourceCfg.Policies[i].Name = *req.Name
 		}
 		if req.Groups != nil {
-			nextGroups := normalizeGuardrailsPolicyGroups(*req.Groups)
-			if !guardrailsGroupsExist(fullCfg.Groups, nextGroups) {
+			nextGroups := configsource.NormalizeGroups(*req.Groups)
+			if !configsource.GroupsExist(fullCfg.Groups, nextGroups) {
 				apierr.Failure(c, 400, "one or more policy groups do not exist")
 				return
 			}
@@ -939,7 +837,7 @@ func (h *Handler) UpdateGuardrailsPolicy(c *gin.Context) {
 			sourceCfg.Policies[i].Enabled = *req.Enabled
 		}
 		if req.Scope != nil {
-			sourceCfg.Policies[i].Scope = normalizeGuardrailsPolicyScope(*req.Scope, supportedScenarios)
+			sourceCfg.Policies[i].Scope = configsource.NormalizeScope(*req.Scope, supportedScenarios)
 		}
 		if req.Match != nil {
 			sourceCfg.Policies[i].Match = *req.Match
@@ -964,9 +862,9 @@ func (h *Handler) UpdateGuardrailsPolicy(c *gin.Context) {
 	} else {
 		importedCfgs[sourcePath] = sourceCfg
 	}
-	mergedCfg := mergeGuardrailsImportedConfigs(rootCfg, importedCfgs, path)
+	mergedCfg := configsource.MergeImports(rootCfg, importedCfgs, path)
 
-	updated, err := marshalGuardrailsPolicyFragment(sourceCfg)
+	updated, err := configsource.MarshalFragment(sourceCfg)
 	if err != nil {
 		apierr.Failure(c, 500, err.Error())
 		return
@@ -1020,7 +918,7 @@ func (h *Handler) CreateGuardrailsPolicy(c *gin.Context) {
 	importedCfgs := map[string]guardrailscore.Config{}
 	fullCfg := guardrailscore.Config{}
 	if _, err := os.Stat(path); err == nil {
-		rootCfg, importedCfgs, fullCfg, err = loadGuardrailsConfigSources(path)
+		rootCfg, importedCfgs, fullCfg, err = configsource.Load(path)
 		if err != nil {
 			apierr.Failure(c, 400, err.Error())
 			return
@@ -1040,8 +938,8 @@ func (h *Handler) CreateGuardrailsPolicy(c *gin.Context) {
 			return
 		}
 	}
-	policyGroups := normalizeGuardrailsPolicyGroups(req.Groups)
-	if !guardrailsGroupsExist(fullCfg.Groups, policyGroups) {
+	policyGroups := configsource.NormalizeGroups(req.Groups)
+	if !configsource.GroupsExist(fullCfg.Groups, policyGroups) {
 		apierr.Failure(c, 400, "one or more policy groups do not exist")
 		return
 	}
@@ -1052,13 +950,13 @@ func (h *Handler) CreateGuardrailsPolicy(c *gin.Context) {
 		Groups:  policyGroups,
 		Kind:    guardrailscore.PolicyKind(req.Kind),
 		Enabled: req.Enabled != nil && *req.Enabled,
-		Scope:   normalizeGuardrailsPolicyScope(req.Scope, h.deps.Runtime.GetGuardrailsSupportedScenarios()),
+		Scope:   configsource.NormalizeScope(req.Scope, h.deps.Runtime.GetGuardrailsSupportedScenarios()),
 		Match:   req.Match,
 		Verdict: guardrailscore.Verdict(req.Verdict),
 		Reason:  req.Reason,
 	}
 
-	builtinIDs, err := builtinGuardrailsPolicyIDSet()
+	builtinIDs, err := configsource.BuiltinPolicyIDs()
 	if err != nil {
 		apierr.Failure(c, 500, err.Error())
 		return
@@ -1068,14 +966,14 @@ func (h *Handler) CreateGuardrailsPolicy(c *gin.Context) {
 	if _, isBuiltin := builtinIDs[newPolicy.ID]; isBuiltin {
 		targetPath = filepath.Join(config.BuiltinDir(h.deps.Config.ConfigDir), newPolicy.ID+".yaml")
 	}
-	rootUpdated := ensureGuardrailsImport(&rootCfg, path, targetPath)
+	rootUpdated := configsource.EnsureImport(&rootCfg, path, targetPath)
 	targetCfg := importedCfgs[targetPath]
 	targetCfg.Policies = append(targetCfg.Policies, newPolicy)
 
 	importedCfgs[targetPath] = targetCfg
-	mergedCfg := mergeGuardrailsImportedConfigs(rootCfg, importedCfgs, path)
+	mergedCfg := configsource.MergeImports(rootCfg, importedCfgs, path)
 
-	targetData, err := marshalGuardrailsPolicyFragment(targetCfg)
+	targetData, err := configsource.MarshalFragment(targetCfg)
 	if err != nil {
 		apierr.Failure(c, 500, err.Error())
 		return
@@ -1124,7 +1022,7 @@ func (h *Handler) DeleteGuardrailsPolicy(c *gin.Context) {
 		return
 	}
 
-	rootCfg, importedCfgs, fullCfg, err := loadGuardrailsConfigSources(path)
+	rootCfg, importedCfgs, fullCfg, err := configsource.Load(path)
 	if err != nil {
 		apierr.Failure(c, 500, err.Error())
 		return
@@ -1134,7 +1032,7 @@ func (h *Handler) DeleteGuardrailsPolicy(c *gin.Context) {
 		return
 	}
 
-	sourcePath, err := findGuardrailsPolicySourcePath(path, rootCfg, importedCfgs, policyID)
+	sourcePath, err := configsource.FindPolicySource(path, rootCfg, importedCfgs, policyID)
 	if err != nil {
 		apierr.Failure(c, 404, "policy not found")
 		return
@@ -1165,9 +1063,9 @@ func (h *Handler) DeleteGuardrailsPolicy(c *gin.Context) {
 	} else {
 		importedCfgs[sourcePath] = sourceCfg
 	}
-	mergedCfg := mergeGuardrailsImportedConfigs(rootCfg, importedCfgs, path)
+	mergedCfg := configsource.MergeImports(rootCfg, importedCfgs, path)
 
-	updated, err := marshalGuardrailsPolicyFragment(sourceCfg)
+	updated, err := configsource.MarshalFragment(sourceCfg)
 	if err != nil {
 		apierr.Failure(c, 500, err.Error())
 		return
@@ -1221,7 +1119,7 @@ func (h *Handler) UpdateGuardrailsGroup(c *gin.Context) {
 		return
 	}
 
-	rootCfg, importedCfgs, fullCfg, err := loadGuardrailsConfigSources(path)
+	rootCfg, importedCfgs, fullCfg, err := configsource.Load(path)
 	if err != nil {
 		apierr.Failure(c, 500, err.Error())
 		return
@@ -1268,18 +1166,18 @@ func (h *Handler) UpdateGuardrailsGroup(c *gin.Context) {
 
 	writes := make([]guardrailsFileWrite, 0, len(importedCfgs)+1)
 	if renamed {
-		renameGuardrailsPolicyGroupRefs(rootCfg.Policies, originalGroupID, groupID)
+		configsource.RenameGroupRefs(rootCfg.Policies, originalGroupID, groupID)
 		for _, importPath := range rootCfg.Imports {
-			resolved := resolveGuardrailsImportPath(path, importPath)
+			resolved := configsource.ResolveImportPath(path, importPath)
 			childCfg, ok := importedCfgs[resolved]
 			if !ok {
 				continue
 			}
-			if !renameGuardrailsPolicyGroupRefs(childCfg.Policies, originalGroupID, groupID) {
+			if !configsource.RenameGroupRefs(childCfg.Policies, originalGroupID, groupID) {
 				continue
 			}
 			importedCfgs[resolved] = childCfg
-			childData, err := marshalGuardrailsPolicyFragment(childCfg)
+			childData, err := configsource.MarshalFragment(childCfg)
 			if err != nil {
 				apierr.Failure(c, 500, err.Error())
 				return
@@ -1288,7 +1186,7 @@ func (h *Handler) UpdateGuardrailsGroup(c *gin.Context) {
 		}
 	}
 
-	mergedCfg := mergeGuardrailsImportedConfigs(rootCfg, importedCfgs, path)
+	mergedCfg := configsource.MergeImports(rootCfg, importedCfgs, path)
 	updated, err := config.MarshalConfig(rootCfg)
 	if err != nil {
 		apierr.Failure(c, 500, err.Error())
@@ -1337,7 +1235,7 @@ func (h *Handler) CreateGuardrailsGroup(c *gin.Context) {
 	importedCfgs := map[string]guardrailscore.Config{}
 	fullCfg := guardrailscore.Config{}
 	if _, err := os.Stat(path); err == nil {
-		rootCfg, importedCfgs, fullCfg, err = loadGuardrailsConfigSources(path)
+		rootCfg, importedCfgs, fullCfg, err = configsource.Load(path)
 		if err != nil {
 			apierr.Failure(c, 400, err.Error())
 			return
@@ -1365,7 +1263,7 @@ func (h *Handler) CreateGuardrailsGroup(c *gin.Context) {
 		Severity: req.Severity,
 	})
 
-	mergedCfg := mergeGuardrailsImportedConfigs(rootCfg, importedCfgs, path)
+	mergedCfg := configsource.MergeImports(rootCfg, importedCfgs, path)
 	updated, err := config.MarshalConfig(rootCfg)
 	if err != nil {
 		apierr.Failure(c, 500, err.Error())
@@ -1410,7 +1308,7 @@ func (h *Handler) DeleteGuardrailsGroup(c *gin.Context) {
 		return
 	}
 
-	rootCfg, importedCfgs, fullCfg, err := loadGuardrailsConfigSources(path)
+	rootCfg, importedCfgs, fullCfg, err := configsource.Load(path)
 	if err != nil {
 		apierr.Failure(c, 500, err.Error())
 		return
@@ -1421,7 +1319,7 @@ func (h *Handler) DeleteGuardrailsGroup(c *gin.Context) {
 	}
 
 	for _, policy := range fullCfg.Policies {
-		for _, policyGroupID := range normalizeGuardrailsPolicyGroups(policy.Groups) {
+		for _, policyGroupID := range configsource.NormalizeGroups(policy.Groups) {
 			if policyGroupID == groupID {
 				apierr.Failure(c, 400, "group is still referenced by one or more policies")
 				return
@@ -1444,7 +1342,7 @@ func (h *Handler) DeleteGuardrailsGroup(c *gin.Context) {
 	}
 	rootCfg.Groups = nextGroups
 
-	mergedCfg := mergeGuardrailsImportedConfigs(rootCfg, importedCfgs, path)
+	mergedCfg := configsource.MergeImports(rootCfg, importedCfgs, path)
 	updated, err := config.MarshalConfig(rootCfg)
 	if err != nil {
 		apierr.Failure(c, 500, err.Error())
@@ -1494,198 +1392,6 @@ func (h *Handler) ClearGuardrailsHistory(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 	})
-}
-
-// Config file helpers used by the editor-style handlers below.
-func decodeGuardrailsConfig(data []byte) (guardrailscore.Config, error) {
-	var cfg guardrailscore.Config
-	if err := yaml.Unmarshal(data, &cfg); err == nil {
-		return guardrailsevaluate.ResolveConfig(cfg)
-	}
-	if err := json.Unmarshal(data, &cfg); err == nil {
-		return guardrailsevaluate.ResolveConfig(cfg)
-	}
-	return cfg, fmt.Errorf("invalid guardrails config: failed to decode yaml or json")
-}
-
-func validateInlineGuardrailsEditing(cfg guardrailscore.Config, resource string) error {
-	if len(cfg.Imports) > 0 {
-		return fmt.Errorf("%s editor APIs do not support guardrails configs with imports; edit guardrails.yaml directly", resource)
-	}
-	return nil
-}
-
-func decodeGuardrailsConfigFile(data []byte) (guardrailscore.Config, error) {
-	var cfg guardrailscore.Config
-	if err := yaml.Unmarshal(data, &cfg); err == nil {
-		return cfg, nil
-	}
-	if err := json.Unmarshal(data, &cfg); err == nil {
-		return cfg, nil
-	}
-	return cfg, fmt.Errorf("invalid guardrails config: failed to decode yaml or json")
-}
-
-func loadGuardrailsConfigFile(path string) (guardrailscore.Config, error) {
-	var cfg guardrailscore.Config
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return cfg, err
-	}
-	return decodeGuardrailsConfigFile(data)
-}
-
-func resolveGuardrailsImportPath(rootPath, importPath string) string {
-	if filepath.IsAbs(importPath) {
-		return importPath
-	}
-	return filepath.Join(filepath.Dir(rootPath), importPath)
-}
-
-func mergeGuardrailsImportedConfigs(rootCfg guardrailscore.Config, imported map[string]guardrailscore.Config, rootPath string) guardrailscore.Config {
-	merged := rootCfg
-	merged.Policies = append([]guardrailscore.Policy(nil), rootCfg.Policies...)
-	for _, importPath := range rootCfg.Imports {
-		resolved := resolveGuardrailsImportPath(rootPath, importPath)
-		child, ok := imported[resolved]
-		if !ok {
-			continue
-		}
-		merged.Policies = append(merged.Policies, child.Policies...)
-	}
-	return merged
-}
-
-func loadGuardrailsConfigSources(rootPath string) (guardrailscore.Config, map[string]guardrailscore.Config, guardrailscore.Config, error) {
-	var zero guardrailscore.Config
-
-	rootCfg, err := loadGuardrailsConfigFile(rootPath)
-	if err != nil {
-		return zero, nil, zero, err
-	}
-
-	imported := make(map[string]guardrailscore.Config, len(rootCfg.Imports))
-	for _, importPath := range rootCfg.Imports {
-		if strings.TrimSpace(importPath) == "" {
-			continue
-		}
-		resolved := resolveGuardrailsImportPath(rootPath, importPath)
-		childCfg, err := loadGuardrailsConfigFile(resolved)
-		if err != nil {
-			return zero, nil, zero, err
-		}
-		imported[resolved] = childCfg
-	}
-
-	merged, err := guardrailsruntime.LoadConfig(rootPath)
-	if err != nil {
-		return zero, nil, zero, err
-	}
-	return rootCfg, imported, merged, nil
-}
-
-func findGuardrailsPolicySourcePath(rootPath string, rootCfg guardrailscore.Config, imported map[string]guardrailscore.Config, policyID string) (string, error) {
-	for _, policy := range rootCfg.Policies {
-		if policy.ID == policyID {
-			return rootPath, nil
-		}
-	}
-	for _, importPath := range rootCfg.Imports {
-		resolved := resolveGuardrailsImportPath(rootPath, importPath)
-		childCfg, ok := imported[resolved]
-		if !ok {
-			continue
-		}
-		for _, policy := range childCfg.Policies {
-			if policy.ID == policyID {
-				return resolved, nil
-			}
-		}
-	}
-	return "", fmt.Errorf("policy not found")
-}
-
-func builtinGuardrailsPolicyIDSet() (map[string]struct{}, error) {
-	policies, err := guardrailsruntime.LoadBuiltinPolicies()
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]struct{}, len(policies))
-	for _, policy := range policies {
-		out[policy.ID] = struct{}{}
-	}
-	return out, nil
-}
-
-func ensureGuardrailsImport(rootCfg *guardrailscore.Config, rootPath, targetPath string) bool {
-	relPath, err := filepath.Rel(filepath.Dir(rootPath), targetPath)
-	if err != nil {
-		relPath = targetPath
-	}
-	relPath = filepath.ToSlash(relPath)
-	for _, importPath := range rootCfg.Imports {
-		if resolveGuardrailsImportPath(rootPath, importPath) == targetPath {
-			return false
-		}
-	}
-	rootCfg.Imports = append(rootCfg.Imports, relPath)
-	return true
-}
-
-func renameGuardrailsPolicyGroupRefs(policies []guardrailscore.Policy, fromID, toID string) bool {
-	changed := false
-	for i := range policies {
-		for j, groupID := range policies[i].Groups {
-			if groupID == fromID {
-				policies[i].Groups[j] = toID
-				changed = true
-			}
-		}
-	}
-	return changed
-}
-
-func collectGuardrailsPolicyGroups(policies []guardrailscore.Policy) []string {
-	seen := make(map[string]struct{})
-	out := make([]string, 0)
-	for _, policy := range policies {
-		for _, groupID := range normalizeGuardrailsPolicyGroups(policy.Groups) {
-			if _, ok := seen[groupID]; ok {
-				continue
-			}
-			seen[groupID] = struct{}{}
-			out = append(out, groupID)
-		}
-	}
-	return out
-}
-
-var defaultGuardrailsGroup = guardrailscore.PolicyGroup{
-	ID:       guardrailscore.DefaultPolicyGroupID,
-	Name:     "Default",
-	Enabled:  true,
-	Severity: "high",
-}
-
-func ensureGuardrailsDefaultGroup(rootCfg *guardrailscore.Config) bool {
-	for _, group := range rootCfg.Groups {
-		if group.ID == defaultGuardrailsGroup.ID {
-			return false
-		}
-	}
-	rootCfg.Groups = append(rootCfg.Groups, defaultGuardrailsGroup)
-	return true
-}
-
-func usesGroupID(policies []guardrailscore.Policy, groupID string) bool {
-	for _, policy := range policies {
-		for _, candidate := range policy.Groups {
-			if candidate == groupID {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func fetchGuardrailsRegistry(ctx context.Context, registryURL string) (guardrailsRegistryIndex, error) {
@@ -1765,7 +1471,7 @@ func downloadGuardrailsRegistryFragment(ctx context.Context, registryURL string,
 	if err != nil {
 		return nil, cfg, err
 	}
-	cfg, err = decodeGuardrailsConfigFile(data)
+	cfg, err = configsource.DecodeFile(data)
 	if err != nil {
 		return nil, cfg, err
 	}
