@@ -1,0 +1,20 @@
+{
+  "responses": {
+    "message": {
+      "content": "Random assistant message."
+    },
+    "tool_call": {
+      "tool": {"name": "ls", "arguments": {"command": "ls"}}
+    },
+    "thinking_tool_call": {
+      "thinking": "I should list the current directory first.",
+      "tool": {"name": "ls", "arguments": {"command": "ls"}}
+    }
+  },
+  "models": {
+    "test-message": ["message"],
+    "test-tool": ["tool_call"],
+    "test-thinking": ["thinking_tool_call"],
+    "test-cycle": ["message", "tool_call", "thinking_tool_call"]
+  }
+}
