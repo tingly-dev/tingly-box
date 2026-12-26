@@ -78,6 +78,15 @@ func hideKeyStrings(body []byte) []byte {
 	return out
 }
 
+// teamObjectRoutes answer Team objects, whose own `id` is a Team id.
+var teamObjectRoutes = map[string]bool{
+	"/api/v2/teams":                    true,
+	"/api/v2/teams/:team_id":           true,
+	"/api/v2/teams/:team_id/enable":    true,
+	"/api/v2/teams/:team_id/disable":   true,
+	"/api/v2/teams/:team_id/duplicate": true,
+}
+
 // teamsAPI is the Team policy.
 func (h *Handler) teamsAPI(group *swagger.RouteGroup) *gatewayAPI {
 	return &gatewayAPI{

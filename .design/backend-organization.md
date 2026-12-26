@@ -45,7 +45,7 @@ Audit date: 2026-10-01. LOC are non-test Go lines unless noted. Items marked
 
 ### 1.4 Module boundaries (go.work)
 
-Keep: `ai`, `imbot`, `agentboot`, `gui/wails3`. Weak: `swagger` (sole consumer `internal/server`), `afk` (sole consumer `remote/control`). Root `go.mod` carries redundant `replace`s; `ai`/`imbot` declare go 1.25.6 vs 1.26. `pkg/{daemon,envsubst,fs,network}` are tiny with no external consumers; `pkg/auth` is JWT/API-token signing, not OAuth.
+Keep: `ai`, `imbot`, `agentboot`, `gui/wails3`. Weak: `swagger` (consumers `internal/server` and `projects`), `afk` (sole consumer `remote/control`). Root `go.mod` carries redundant `replace`s; `ai`/`imbot` declare go 1.25.6 vs 1.26. `pkg/{daemon,envsubst,fs,network}` are tiny with no external consumers; `pkg/auth` is JWT/API-token signing, not OAuth.
 
 ### 1.5 Stale docs / leftovers
 
@@ -101,6 +101,13 @@ Everything in the table is merged. The backlog is §5.
 - **Error shapes are wire contract.** Three shapes exist (`{"error":{message,type}}`, `{"error":"…"}`, `{"success":false,"error":"…"}`) and the web UI consumes each, so `apierr` has one named writer per shape (`Send`, `Message`, `Failure`) instead of unifying them. `bind.JSON` takes the writer so each endpoint keeps its shape. Unifying shapes is a separate change that needs the frontend.
 - **Scope of the helper migration.** ~460 single-key error responses and 25 `ShouldBindJSON` sites that answered with the bare binder error moved to the helpers. 33 bind sites with bespoke messages and 11 multi-key error bodies were left alone on purpose. `paginate` replaced four hand-rolled "default 100, clamp N" parsers; `desk`'s limit keeps its own semantics (0 = service default, unclamped). `sharing`'s private `sendError` was a copy of `apierr.Send` and is gone.
 - **One module list.** The server and OpenAPI generation each used to carry a ~100-line copy of the wiring, and they had already drifted (sharing/team, `imbot` error handling, desk). Handler-owned extras that used to be parameters moved onto the handler (`desk.Handler.WithGate`, `mcp` reads its own sub-handlers, `oauth` registers its callback routes, `notify.BotAPIHandler` is its own `Module`).
+- **Route metadata is declared at registration** (2026-12). The remote-hosts
+  gateway's route classes were hand tables in `remotehosts`, kept in step by
+  tests; each route now declares `swagger.WithRemoteClass(...)` (emitted as
+  `x-remote`), groups that need it require it at codegen, and the gateway
+  reads the registered routes (`remote-hosts.md` D16). The generic hook is
+  `swagger.WithExtension` / `GroupRequireExtension` / `RouteGroup.RouteExtensions`,
+  for the next piece of per-route metadata.
 - **Dependency edge removed.** `tokenrefresh` depended on the OAuth HTTP module for one 3-line `oauth.Option`; `WithKimiDeviceID` moved to `ai/oauth/options.go`.
 
 ### Intentional behaviour changes
@@ -134,5 +141,7 @@ Not started, roughly in order of payoff and risk. Numbers are from `main` after 
 Open questions:
 
 1. `pkg/notify`: the webhook/discord/email/slack providers and `examples` (~1.3k LOC) have no production importer — reserved feature or delete?
-2. Fold `swagger` and `afk` into the root module? Each has a single consumer.
+2. Fold `afk` into the root module? It has a single consumer. (`swagger`
+   stays its own module: Projects, a separate module that never imports the
+   root, declares its routes' metadata through it.)
 3. Long-term direction of `stage` vs `stream`.

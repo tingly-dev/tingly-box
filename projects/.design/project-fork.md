@@ -83,6 +83,6 @@ The in-memory status is lost on restart (the marker is not): after a restart
 a finished copy reads as an empty state, which the dialog treats as done.
 
 On a remote host the gateway forwards the preview, the fork and the copy
-status (`remotehosts/routes_table.go`); ids are prefixed recursively, so the
+status (each declared `swagger.WithRemoteClass(swagger.RemoteRewrite)`); ids are prefixed recursively, so the
 nested `project.id` and `library_copy.source_project_id` name the host's
 projects.

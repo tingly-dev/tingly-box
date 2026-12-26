@@ -48,9 +48,10 @@ Team page provides the Team's, every other page keeps the scenario routes.
 mock server and fails on any `/api` request outside `/api/v2/teams` (bundled
 provider-catalog data aside), so a borrowed route cannot slip back in.
 
-Why: the gateway works by route group and route table (D14). One prefix means
-one group to mount it on and one table that names every forwardable route, the
-way `/api/v1/projects` does for Projects.
+Why: the gateway works by route group and the class each of its routes
+declares (D14, remote-hosts.md D16). One prefix means one group to mount it on,
+whose routes name every forwardable route, the way `/api/v1/projects` does for
+Projects.
 
 ### T2 — Team-rooted addressing: the Team id is in the path of every Team-scoped route (decided)
 
@@ -190,22 +191,21 @@ list above is that middleware's table, and its test walks it.
 
 ## 3. Decisions: the Team gateway
 
-### G1 — One gateway engine, two route tables (decided)
+### G1 — One gateway engine, two route groups (decided)
 
 The gateway's dispatch and forwarding (`remotehosts/engine.go`) take a
-`gatewayAPI`: a route table plus how ids travel (prefix the answer, strip or
+`gatewayAPI`: the route group's declared classes plus how ids travel (prefix the answer, strip or
 keep the body, refuse a body, passive reads, the path an older host serves,
 what to do after a create). Projects is one such policy, with its table and
-behaviour unchanged (its table is `projectsRoutes` together with
-`hostProjectsRoutes`, the routes Tingly Box adds to Projects' group); Team is
-the other, with `teamRoutes`. Team's routes sit
+behaviour unchanged; Team is the other. Each route declares its class where
+it is registered (`swagger.WithRemoteClass`, `x-remote`; remote-hosts.md
+D16). Team's routes sit
 on their own `/api/v2` group (as Projects' do), so the Team gateway runs only
 on them, after user auth. With the `remote_hosts` flag off it does nothing.
 
-Route classes as in D14: `routeRewrite`, `routePlain`, `routeLocal`
-(this box's only; `403` for a remote id). `TestRouteTableMatchesTeams`
-reads the root `openapi.json`, takes every `/api/v2/teams…` route and fails
-on a route missing from the table or listed but gone.
+Route classes as in D14: `rewrite`, `plain`, `local`
+(this box's only; `403` for a remote id). The Team group requires one on
+every route, so codegen fails on a Team route without it.
 
 ### G2 — Only Team ids carry the host prefix (decided)
 
@@ -336,7 +336,7 @@ Reuses existing pieces; no new components.
 
 - **R1 — Trust boundary grows.** Today the gateway reaches only a host's
   Projects. With Team it also edits that host's routing and creates Sharing
-  Keys whose plaintext crosses this box once. The route table and G2 keep it
+  Keys whose plaintext crosses this box once. The declared route classes and G2 keep it
   to Team routes; provider writes stay out (T4). Still, a compromised local
   box can now hand out model access on every chosen host. The user accepted
   this for Team rules and keys (status above); remote-hosts.md §10 names it as

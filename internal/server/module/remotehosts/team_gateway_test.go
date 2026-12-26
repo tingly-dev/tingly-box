@@ -254,40 +254,6 @@ func TestTeamGatewayChoosesATeamItCreates(t *testing.T) {
 	}
 }
 
-// TestRouteTableMatchesTeams: the Team gateway's table is exactly the Team
-// API in the root openapi.json, so a new Team route is refused for remote
-// hosts until it is classified here, and a removed one does not linger.
-func TestRouteTableMatchesTeams(t *testing.T) {
-	raw, err := os.ReadFile("../../../../openapi.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var spec struct {
-		Paths map[string]map[string]json.RawMessage `json:"paths"`
-	}
-	if err := json.Unmarshal(raw, &spec); err != nil {
-		t.Fatal(err)
-	}
-	seen := map[string]bool{}
-	for path, ops := range spec.Paths {
-		if path != teamsPrefix && !strings.HasPrefix(path, teamsPrefix+"/") {
-			continue
-		}
-		for method := range ops {
-			key := strings.ToUpper(method) + " " + path
-			seen[key] = true
-			if teamRoutes[key] == 0 {
-				t.Errorf("%s is not classified in teamRoutes", key)
-			}
-		}
-	}
-	for key := range teamRoutes {
-		if !seen[key] {
-			t.Errorf("%s is in teamRoutes but not in the Team API", key)
-		}
-	}
-}
-
 // TestTeamIDFieldsAreClassified: of the Team API's answers, only Team ids
 // carry the host (G2). A response field named team_id anywhere, or a Team
 // object's id, is prefixed; this checks that every rewritten route's answer
@@ -301,8 +267,8 @@ func TestTeamIDFieldsAreClassified(t *testing.T) {
 	if err := json.Unmarshal(raw, &spec); err != nil {
 		t.Fatal(err)
 	}
-	for key, class := range teamRoutes {
-		if class != routeRewrite {
+	for key, class := range specClasses(t, "openapi.json") {
+		if class != routeRewrite || !strings.Contains(key, " "+teamsPrefix) {
 			continue
 		}
 		method, path, _ := strings.Cut(key, " ")
