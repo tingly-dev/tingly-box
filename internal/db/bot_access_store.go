@@ -147,19 +147,23 @@ func (s *BotAccessStore) SetTransportFactsSource(source access.TransportFactsSou
 	s.transport = source
 }
 
-func migrateBotAccessTables(db *gorm.DB) error {
-	statements := []string{
-		`CREATE TABLE IF NOT EXISTS bot_capabilities (bot_uuid TEXT NOT NULL, capability TEXT NOT NULL, enabled BOOL NOT NULL, config JSON NOT NULL DEFAULT '{}', created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, PRIMARY KEY(bot_uuid, capability), FOREIGN KEY(bot_uuid) REFERENCES imbot_settings(bot_uuid) ON DELETE CASCADE)`,
-		`CREATE TABLE IF NOT EXISTS remote_actors (id TEXT PRIMARY KEY, bot_uuid TEXT NOT NULL, platform TEXT NOT NULL, external_actor_id TEXT NOT NULL, display_name TEXT, last_seen_at DATETIME, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, UNIQUE(bot_uuid, platform, external_actor_id), FOREIGN KEY(bot_uuid) REFERENCES imbot_settings(bot_uuid) ON DELETE CASCADE)`,
-		`CREATE TABLE IF NOT EXISTS remote_direct_chats (id TEXT PRIMARY KEY, bot_uuid TEXT NOT NULL, platform TEXT NOT NULL, external_chat_id TEXT NOT NULL, peer_actor_id TEXT, blocked BOOL NOT NULL DEFAULT FALSE, paired_at DATETIME, project_path TEXT, bash_cwd TEXT, current_agent TEXT, verbose BOOL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, UNIQUE(bot_uuid, platform, external_chat_id), FOREIGN KEY(bot_uuid) REFERENCES imbot_settings(bot_uuid) ON DELETE CASCADE, FOREIGN KEY(peer_actor_id) REFERENCES remote_actors(id))`,
-		`CREATE TABLE IF NOT EXISTS direct_chat_permissions (direct_chat_id TEXT NOT NULL, capability TEXT NOT NULL, action TEXT NOT NULL, effect TEXT NOT NULL CHECK(effect IN ('allow','deny')), updated_at DATETIME NOT NULL, PRIMARY KEY(direct_chat_id, capability, action), FOREIGN KEY(direct_chat_id) REFERENCES remote_direct_chats(id) ON DELETE CASCADE)`,
-		`CREATE TABLE IF NOT EXISTS remote_groups (id TEXT PRIMARY KEY, bot_uuid TEXT NOT NULL, platform TEXT NOT NULL, external_group_id TEXT NOT NULL, name TEXT, blocked BOOL NOT NULL DEFAULT FALSE, project_path TEXT, bash_cwd TEXT, current_agent TEXT, verbose BOOL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, UNIQUE(bot_uuid, platform, external_group_id), FOREIGN KEY(bot_uuid) REFERENCES imbot_settings(bot_uuid) ON DELETE CASCADE)`,
-		`CREATE TABLE IF NOT EXISTS group_capability_access (group_id TEXT NOT NULL, capability TEXT NOT NULL, effect TEXT NOT NULL CHECK(effect IN ('allow','deny')), updated_at DATETIME NOT NULL, PRIMARY KEY(group_id, capability), FOREIGN KEY(group_id) REFERENCES remote_groups(id) ON DELETE CASCADE)`,
-		`CREATE TABLE IF NOT EXISTS remote_group_actors (group_id TEXT NOT NULL, actor_id TEXT NOT NULL, label TEXT, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, PRIMARY KEY(group_id, actor_id), FOREIGN KEY(group_id) REFERENCES remote_groups(id) ON DELETE CASCADE, FOREIGN KEY(actor_id) REFERENCES remote_actors(id) ON DELETE CASCADE)`,
-		`CREATE TABLE IF NOT EXISTS group_actor_permissions (group_id TEXT NOT NULL, actor_id TEXT NOT NULL, capability TEXT NOT NULL, action TEXT NOT NULL, effect TEXT NOT NULL CHECK(effect IN ('allow','deny')), updated_at DATETIME NOT NULL, PRIMARY KEY(group_id, actor_id, capability, action), FOREIGN KEY(group_id, actor_id) REFERENCES remote_group_actors(group_id, actor_id) ON DELETE CASCADE)`,
-		`CREATE TABLE IF NOT EXISTS remote_routes (id TEXT PRIMARY KEY, bot_uuid TEXT NOT NULL, name TEXT NOT NULL, source TEXT NOT NULL, event_filter JSON NOT NULL, direct_chat_id TEXT, group_id TEXT, enabled BOOL NOT NULL, options JSON NOT NULL DEFAULT '{}', created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, UNIQUE(bot_uuid, name), CHECK((direct_chat_id IS NOT NULL) != (group_id IS NOT NULL)), FOREIGN KEY(bot_uuid) REFERENCES imbot_settings(bot_uuid) ON DELETE CASCADE, FOREIGN KEY(direct_chat_id) REFERENCES remote_direct_chats(id), FOREIGN KEY(group_id) REFERENCES remote_groups(id))`,
-	}
-	for _, statement := range statements {
+// botAccessDDL is part of the startup schema fingerprint (schema_gate.go).
+var botAccessDDL = []string{
+	`CREATE TABLE IF NOT EXISTS bot_capabilities (bot_uuid TEXT NOT NULL, capability TEXT NOT NULL, enabled BOOL NOT NULL, config JSON NOT NULL DEFAULT '{}', created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, PRIMARY KEY(bot_uuid, capability), FOREIGN KEY(bot_uuid) REFERENCES imbot_settings(bot_uuid) ON DELETE CASCADE)`,
+	`CREATE TABLE IF NOT EXISTS remote_actors (id TEXT PRIMARY KEY, bot_uuid TEXT NOT NULL, platform TEXT NOT NULL, external_actor_id TEXT NOT NULL, display_name TEXT, last_seen_at DATETIME, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, UNIQUE(bot_uuid, platform, external_actor_id), FOREIGN KEY(bot_uuid) REFERENCES imbot_settings(bot_uuid) ON DELETE CASCADE)`,
+	`CREATE TABLE IF NOT EXISTS remote_direct_chats (id TEXT PRIMARY KEY, bot_uuid TEXT NOT NULL, platform TEXT NOT NULL, external_chat_id TEXT NOT NULL, peer_actor_id TEXT, blocked BOOL NOT NULL DEFAULT FALSE, paired_at DATETIME, project_path TEXT, bash_cwd TEXT, current_agent TEXT, verbose BOOL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, UNIQUE(bot_uuid, platform, external_chat_id), FOREIGN KEY(bot_uuid) REFERENCES imbot_settings(bot_uuid) ON DELETE CASCADE, FOREIGN KEY(peer_actor_id) REFERENCES remote_actors(id))`,
+	`CREATE TABLE IF NOT EXISTS direct_chat_permissions (direct_chat_id TEXT NOT NULL, capability TEXT NOT NULL, action TEXT NOT NULL, effect TEXT NOT NULL CHECK(effect IN ('allow','deny')), updated_at DATETIME NOT NULL, PRIMARY KEY(direct_chat_id, capability, action), FOREIGN KEY(direct_chat_id) REFERENCES remote_direct_chats(id) ON DELETE CASCADE)`,
+	`CREATE TABLE IF NOT EXISTS remote_groups (id TEXT PRIMARY KEY, bot_uuid TEXT NOT NULL, platform TEXT NOT NULL, external_group_id TEXT NOT NULL, name TEXT, blocked BOOL NOT NULL DEFAULT FALSE, project_path TEXT, bash_cwd TEXT, current_agent TEXT, verbose BOOL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, UNIQUE(bot_uuid, platform, external_group_id), FOREIGN KEY(bot_uuid) REFERENCES imbot_settings(bot_uuid) ON DELETE CASCADE)`,
+	`CREATE TABLE IF NOT EXISTS group_capability_access (group_id TEXT NOT NULL, capability TEXT NOT NULL, effect TEXT NOT NULL CHECK(effect IN ('allow','deny')), updated_at DATETIME NOT NULL, PRIMARY KEY(group_id, capability), FOREIGN KEY(group_id) REFERENCES remote_groups(id) ON DELETE CASCADE)`,
+	`CREATE TABLE IF NOT EXISTS remote_group_actors (group_id TEXT NOT NULL, actor_id TEXT NOT NULL, label TEXT, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, PRIMARY KEY(group_id, actor_id), FOREIGN KEY(group_id) REFERENCES remote_groups(id) ON DELETE CASCADE, FOREIGN KEY(actor_id) REFERENCES remote_actors(id) ON DELETE CASCADE)`,
+	`CREATE TABLE IF NOT EXISTS group_actor_permissions (group_id TEXT NOT NULL, actor_id TEXT NOT NULL, capability TEXT NOT NULL, action TEXT NOT NULL, effect TEXT NOT NULL CHECK(effect IN ('allow','deny')), updated_at DATETIME NOT NULL, PRIMARY KEY(group_id, actor_id, capability, action), FOREIGN KEY(group_id, actor_id) REFERENCES remote_group_actors(group_id, actor_id) ON DELETE CASCADE)`,
+	`CREATE TABLE IF NOT EXISTS remote_routes (id TEXT PRIMARY KEY, bot_uuid TEXT NOT NULL, name TEXT NOT NULL, source TEXT NOT NULL, event_filter JSON NOT NULL, direct_chat_id TEXT, group_id TEXT, enabled BOOL NOT NULL, options JSON NOT NULL DEFAULT '{}', created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, UNIQUE(bot_uuid, name), CHECK((direct_chat_id IS NOT NULL) != (group_id IS NOT NULL)), FOREIGN KEY(bot_uuid) REFERENCES imbot_settings(bot_uuid) ON DELETE CASCADE, FOREIGN KEY(direct_chat_id) REFERENCES remote_direct_chats(id), FOREIGN KEY(group_id) REFERENCES remote_groups(id))`,
+}
+
+// migrateBotAccessSchema creates the bot access tables and columns. StoreManager
+// skips it when the schema is current; backfillBotAccess always runs.
+func migrateBotAccessSchema(db *gorm.DB) error {
+	for _, statement := range botAccessDDL {
 		if err := db.Exec(statement).Error; err != nil {
 			return err
 		}
@@ -173,7 +177,12 @@ func migrateBotAccessTables(db *gorm.DB) error {
 			}
 		}
 	}
+	return nil
+}
 
+// backfillBotAccess brings rows written by older versions up to date. It is
+// data, not schema, so it runs on every start.
+func backfillBotAccess(db *gorm.DB) error {
 	// Upgrade legacy Bots to the same explicit defaults used by Bot creation.
 	// INSERT OR IGNORE is important here: a user-authored disabled row is a
 	// decision, not a missing default, and must survive every restart.

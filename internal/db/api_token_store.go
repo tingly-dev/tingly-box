@@ -110,13 +110,18 @@ func NewAPITokenStore(baseDir string) (*APITokenStore, error) {
 // newAPITokenStore finishes setting up an APITokenStore (migrate + cache
 // load) over an already-open connection -- see newProviderStore.
 func newAPITokenStore(conn storeConn, teamStore *TeamStore) (*APITokenStore, error) {
-	if err := conn.db.AutoMigrate(&APITokenRecord{}); err != nil {
+	if err := conn.autoMigrate(&APITokenRecord{}); err != nil {
 		return nil, fmt.Errorf("failed to migrate API token database: %w", err)
 	}
 
 	// Rename user_uuid column to user_id for consistency
-	if err := ensureAPITokenSchema(conn.db); err != nil {
-		return nil, fmt.Errorf("failed to align API token schema: %w", err)
+	if !conn.schemaCurrent {
+		if err := ensureAPITokenSchema(conn.db); err != nil {
+			return nil, fmt.Errorf("failed to align API token schema: %w", err)
+		}
+	}
+	if err := backfillAPITokenTeams(conn.db); err != nil {
+		return nil, err
 	}
 
 	store := &APITokenStore{
@@ -174,6 +179,12 @@ func ensureAPITokenSchema(db *gorm.DB) error {
 			db.Exec(`DROP INDEX IF EXISTS idx_api_token_user_uuid`)
 		}
 	}
+	return nil
+}
+
+// backfillAPITokenTeams binds sharing keys without a team to the default team.
+// It is data, not schema, so it runs on every start.
+func backfillAPITokenTeams(db *gorm.DB) error {
 	// Existing sharing keys predate teams. They all represented the one legacy
 	// team, so bind empty rows to the stable default team without rotating keys.
 	if err := db.Model(&APITokenRecord{}).

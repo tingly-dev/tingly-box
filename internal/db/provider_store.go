@@ -324,7 +324,7 @@ func NewProviderStore(baseDir string) (*ProviderStore, error) {
 // over an already-open connection, shared by NewProviderStore and
 // StoreManager so the cache-init wiring can't drift between them.
 func newProviderStore(conn storeConn) (*ProviderStore, error) {
-	if err := conn.db.AutoMigrate(&ProviderRecord{}); err != nil {
+	if err := conn.autoMigrate(&ProviderRecord{}); err != nil {
 		return nil, fmt.Errorf("failed to migrate provider database: %w", err)
 	}
 

@@ -18,6 +18,10 @@ type StoreManager struct {
 	baseDir string
 	db      *gorm.DB // Shared DB instance for all stores
 
+	// schemaWasCurrent records whether the last initStores skipped the
+	// schema steps (schema_gate.go); tests read it.
+	schemaWasCurrent bool
+
 	storeSet
 }
 
@@ -134,12 +138,21 @@ func NewStoreManagerWithConfig(config StoreManagerConfig) (*StoreManager, error)
 }
 
 // initStores initializes all individual stores over the shared connection.
-// Each newXStore runs that store's schema migration; errors are collected so
-// one failing store doesn't hide the rest.
+// Each newXStore runs that store's schema migration, unless schema_meta shows
+// the schema is already current (schema_gate.go), and its data backfills;
+// errors are collected so one failing store doesn't hide the rest.
 func (sm *StoreManager) initStores() error {
 	conn := borrowedConn(sm.db)
 	var errs []error
 	var err error
+
+	// Without a fingerprint, migrate as before and record nothing.
+	fingerprint, fpErr := schemaFingerprint(sm.db, schemaModels)
+	if fpErr != nil {
+		logrus.WithError(fpErr).Warn("StoreManager: schema fingerprint failed; running all migrations")
+	}
+	conn.schemaCurrent = fpErr == nil && schemaIsCurrent(sm.db, fingerprint)
+	sm.schemaWasCurrent = conn.schemaCurrent
 
 	if sm.statsStore, err = newStatsStore(conn); err != nil {
 		errs = append(errs, fmt.Errorf("stats store: %w", err))
@@ -156,8 +169,10 @@ func (sm *StoreManager) initStores() error {
 	if sm.imbotSettingsStore, err = newImBotSettingsStore(conn); err != nil {
 		errs = append(errs, fmt.Errorf("imbot settings store: %w", err))
 	}
-	if err = sm.dropDeprecatedModelCapabilities(); err != nil {
-		errs = append(errs, fmt.Errorf("drop deprecated model_capabilities: %w", err))
+	if !conn.schemaCurrent {
+		if err = sm.dropDeprecatedModelCapabilities(); err != nil {
+			errs = append(errs, fmt.Errorf("drop deprecated model_capabilities: %w", err))
+		}
 	}
 	if sm.modelStore, err = newModelStore(conn); err != nil {
 		errs = append(errs, fmt.Errorf("model store: %w", err))
@@ -174,7 +189,7 @@ func (sm *StoreManager) initStores() error {
 	if sm.quotaStore, err = newQuotaStore(conn); err != nil {
 		errs = append(errs, fmt.Errorf("quota store: %w", err))
 	}
-	if err = sm.initRemoteStores(); err != nil {
+	if err = sm.initRemoteStores(conn); err != nil {
 		errs = append(errs, fmt.Errorf("remote stores: %w", err))
 	}
 
@@ -182,6 +197,14 @@ func (sm *StoreManager) initStores() error {
 		return fmt.Errorf("failed to initialize stores: %v", errs)
 	}
 
+	if !conn.schemaCurrent && fpErr == nil {
+		// Only after every step succeeded; a failed or partial migration
+		// leaves the old row, so the next start migrates again. Failing to
+		// record only costs that, so it doesn't fail the start.
+		if err := recordSchema(sm.db, fingerprint); err != nil {
+			logrus.WithError(err).Warn("StoreManager: could not record schema fingerprint; next start migrates again")
+		}
+	}
 	return nil
 }
 
@@ -195,8 +218,8 @@ func (sm *StoreManager) dropDeprecatedModelCapabilities() error {
 // initRemoteStores initializes the remote-control chat store.
 // These replace the JSON files the remote subsystem used to keep beside the
 // database; see .design/remote-storage.md.
-func (sm *StoreManager) initRemoteStores() error {
-	if err := sm.db.AutoMigrate(
+func (sm *StoreManager) initRemoteStores(conn storeConn) error {
+	if err := conn.autoMigrate(
 		&RemoteChatRecord{},
 	); err != nil {
 		return err

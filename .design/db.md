@@ -498,8 +498,8 @@ be invalidated across migrations. Not worth it.
 
 ### No: replacing `bot_access_store`'s hand-written DDL with AutoMigrate
 
-The nine `CREATE TABLE` statements in `migrateBotAccessTables`
-(`bot_access_store.go:153`) carry things AutoMigrate cannot produce on
+The nine `CREATE TABLE` statements in `botAccessDDL`
+(`bot_access_store.go`) carry things AutoMigrate cannot produce on
 SQLite:
 
 - `CHECK(effect IN ('allow','deny'))` on five tables

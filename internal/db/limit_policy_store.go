@@ -53,7 +53,7 @@ func policyCacheKey(kind ai.LimitPolicyKind, ref string) string {
 }
 
 func newLimitPolicyStore(conn storeConn) (*LimitPolicyStore, error) {
-	if err := conn.db.AutoMigrate(&LimitPolicyRecord{}); err != nil {
+	if err := conn.autoMigrate(&LimitPolicyRecord{}); err != nil {
 		return nil, fmt.Errorf("failed to migrate limit policies: %w", err)
 	}
 	s := &LimitPolicyStore{storeConn: conn, cache: map[string]ai.LimitPolicy{}}
