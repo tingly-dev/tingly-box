@@ -54,7 +54,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "local"
       },
       "post": {
         "tags": [
@@ -85,7 +86,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "local"
       }
     },
     "/api/v1/conversations/{id}": {
@@ -118,7 +120,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "local"
       },
       "delete": {
         "tags": [
@@ -149,7 +152,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "local"
       },
       "patch": {
         "tags": [
@@ -191,7 +195,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "local"
       }
     },
     "/api/v1/conversations/{id}/messages": {
@@ -235,7 +240,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "local"
       }
     },
     "/api/v1/conversations/{id}/regenerate": {
@@ -279,7 +285,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "local"
       }
     },
     "/api/v1/health": {
@@ -301,7 +308,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "local"
       }
     },
     "/api/v1/models": {
@@ -323,7 +331,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "local"
       }
     },
     "/api/v1/projects": {
@@ -365,7 +374,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       },
       "post": {
         "tags": [
@@ -396,7 +406,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/bookmarks": {
@@ -438,7 +449,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/channel-bindings": {
@@ -480,7 +492,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "local"
       },
       "put": {
         "tags": [
@@ -511,7 +524,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "local"
       }
     },
     "/api/v1/projects/channel-bindings/{id}": {
@@ -544,7 +558,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "local"
       }
     },
     "/api/v1/projects/defaults": {
@@ -566,7 +581,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "plain"
       },
       "delete": {
         "tags": [
@@ -586,7 +602,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "plain"
       },
       "patch": {
         "tags": [
@@ -617,7 +634,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "plain"
       }
     },
     "/api/v1/projects/defaults/coordinator-prompt": {
@@ -639,7 +657,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "plain"
       },
       "put": {
         "tags": [
@@ -670,7 +689,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "plain"
       }
     },
     "/api/v1/projects/defaults/output-style": {
@@ -692,7 +712,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "plain"
       },
       "put": {
         "tags": [
@@ -723,7 +744,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "plain"
       }
     },
     "/api/v1/projects/deleted": {
@@ -745,7 +767,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/directories": {
@@ -778,7 +801,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "plain"
       }
     },
     "/api/v1/projects/directories/create": {
@@ -821,7 +845,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "plain"
       }
     },
     "/api/v1/projects/directories/inspect": {
@@ -854,7 +879,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "plain"
       }
     },
     "/api/v1/projects/events": {
@@ -876,7 +902,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "local"
       }
     },
     "/api/v1/projects/models": {
@@ -898,7 +925,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "plain"
       }
     },
     "/api/v1/projects/profiles": {
@@ -920,7 +948,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "plain"
       }
     },
     "/api/v1/projects/profiles/models": {
@@ -963,7 +992,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "plain"
       }
     },
     "/api/v1/projects/profiles/route": {
@@ -1024,7 +1054,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "plain"
       }
     },
     "/api/v1/projects/repos/inspect": {
@@ -1057,7 +1088,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "plain"
       }
     },
     "/api/v1/projects/runtime": {
@@ -1079,7 +1111,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "plain"
       }
     },
     "/api/v1/projects/threads": {
@@ -1121,7 +1154,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/permission-modes": {
@@ -1143,7 +1177,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "plain"
       }
     },
     "/api/v1/projects/threads/{id}": {
@@ -1176,7 +1211,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       },
       "delete": {
         "tags": [
@@ -1218,7 +1254,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/archive": {
@@ -1251,7 +1288,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/attachments": {
@@ -1284,7 +1322,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/attachments/file": {
@@ -1326,7 +1365,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/auto-answer": {
@@ -1370,7 +1410,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/bookmarks/{target}": {
@@ -1421,7 +1462,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       },
       "delete": {
         "tags": [
@@ -1470,7 +1512,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/btw": {
@@ -1514,7 +1557,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/cleanup": {
@@ -1547,7 +1591,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/commands": {
@@ -1580,7 +1625,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       },
       "put": {
         "tags": [
@@ -1622,7 +1668,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/decisions": {
@@ -1664,7 +1711,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/decisions/dismiss": {
@@ -1708,7 +1756,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/effort": {
@@ -1752,7 +1801,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/events": {
@@ -1857,7 +1907,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/events/{eid}/action": {
@@ -1910,7 +1961,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/events/{eid}/choose": {
@@ -1963,7 +2015,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/events/{eid}/start": {
@@ -2016,7 +2069,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/files": {
@@ -2049,7 +2103,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/fork": {
@@ -2082,7 +2137,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/handoff": {
@@ -2115,7 +2171,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/links/refresh": {
@@ -2159,7 +2216,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/merge": {
@@ -2203,7 +2261,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/merge/draft": {
@@ -2236,7 +2295,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/messages": {
@@ -2280,7 +2340,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/model": {
@@ -2324,7 +2385,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/permission-mode": {
@@ -2368,7 +2430,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/pin": {
@@ -2401,7 +2464,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/profile": {
@@ -2445,7 +2509,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/prs/{number}/diff": {
@@ -2488,7 +2553,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/prs/{number}/diff/file": {
@@ -2549,7 +2615,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/prs/{number}/resolve-conflicts": {
@@ -2613,7 +2680,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/queue": {
@@ -2646,7 +2714,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/queue/{qid}": {
@@ -2688,7 +2757,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/queue/{qid}/insert": {
@@ -2740,7 +2810,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/queue/{qid}/interrupt": {
@@ -2792,7 +2863,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/reopen": {
@@ -2825,7 +2897,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/requests": {
@@ -2858,7 +2931,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/resolve": {
@@ -2891,7 +2965,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/respond": {
@@ -2935,7 +3010,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/restart": {
@@ -2968,7 +3044,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/restore": {
@@ -3001,7 +3078,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/retry": {
@@ -3044,7 +3122,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/stop": {
@@ -3077,7 +3156,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/subagents": {
@@ -3110,7 +3190,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/tasks/{task_id}/output": {
@@ -3161,7 +3242,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/tasks/{task_id}/stop": {
@@ -3203,7 +3285,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/title": {
@@ -3247,7 +3330,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/threads/{id}/unpin": {
@@ -3280,7 +3364,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}": {
@@ -3313,7 +3398,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       },
       "delete": {
         "tags": [
@@ -3355,7 +3441,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       },
       "patch": {
         "tags": [
@@ -3397,7 +3484,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/attachments": {
@@ -3430,7 +3518,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/coordinator-prompt": {
@@ -3463,7 +3552,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       },
       "put": {
         "tags": [
@@ -3505,7 +3595,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/coordinator/queue/{eid}/insert": {
@@ -3557,7 +3648,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/coordinator/queue/{eid}/interrupt": {
@@ -3609,7 +3701,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/coordinator/recover": {
@@ -3653,7 +3746,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/coordinator/restart": {
@@ -3696,7 +3790,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/coordinator/stop": {
@@ -3729,7 +3824,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/directories/remotes": {
@@ -3762,7 +3858,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/dirs/file": {
@@ -3804,7 +3901,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/dirs/tree": {
@@ -3846,7 +3944,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/files": {
@@ -3879,7 +3978,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/fork": {
@@ -3912,7 +4012,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       },
       "post": {
         "tags": [
@@ -3954,7 +4055,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/leftovers": {
@@ -3987,7 +4089,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/library": {
@@ -4020,7 +4123,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       },
       "post": {
         "tags": [
@@ -4051,7 +4155,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/library/archive": {
@@ -4093,7 +4198,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/library/copy": {
@@ -4126,7 +4232,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/library/file": {
@@ -4168,7 +4275,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       },
       "delete": {
         "tags": [
@@ -4208,7 +4316,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/library/folder": {
@@ -4250,7 +4359,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       },
       "delete": {
         "tags": [
@@ -4301,7 +4411,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/library/search": {
@@ -4370,7 +4481,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/library/tree": {
@@ -4412,7 +4524,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/links/refresh": {
@@ -4445,7 +4558,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/local-sessions": {
@@ -4487,7 +4601,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       },
       "post": {
         "tags": [
@@ -4529,7 +4644,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/memory": {
@@ -4562,7 +4678,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/memory/{name}": {
@@ -4604,7 +4721,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       },
       "put": {
         "tags": [
@@ -4655,7 +4773,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       },
       "delete": {
         "tags": [
@@ -4695,7 +4814,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/output-style": {
@@ -4728,7 +4848,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "plain"
       },
       "put": {
         "tags": [
@@ -4770,7 +4891,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "plain"
       }
     },
     "/api/v1/projects/{id}/requests": {
@@ -4803,7 +4925,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/restore": {
@@ -4836,7 +4959,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/schedules": {
@@ -4869,7 +4993,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       },
       "post": {
         "tags": [
@@ -4911,7 +5036,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/schedules/preview": {
@@ -4955,7 +5081,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/schedules/{scheduleId}": {
@@ -4997,7 +5124,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       },
       "patch": {
         "tags": [
@@ -5048,7 +5176,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/schedules/{scheduleId}/run": {
@@ -5090,7 +5219,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/skill-sources": {
@@ -5123,7 +5253,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/thread-model-reset": {
@@ -5156,7 +5287,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "plain"
       },
       "post": {
         "tags": [
@@ -5198,7 +5330,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "plain"
       }
     },
     "/api/v1/projects/{id}/threads": {
@@ -5231,7 +5364,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       },
       "post": {
         "tags": [
@@ -5273,7 +5407,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/projects/{id}/usage": {
@@ -5306,7 +5441,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "rewrite"
       }
     },
     "/api/v1/settings": {
@@ -5328,7 +5464,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "local"
       },
       "put": {
         "tags": [
@@ -5359,7 +5496,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "local"
       }
     },
     "/api/v1/settings/models": {
@@ -5392,7 +5530,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "local"
       }
     },
     "/api/v1/settings/test": {
@@ -5425,7 +5564,8 @@
               }
             }
           }
-        }
+        },
+        "x-remote": "local"
       }
     }
   },

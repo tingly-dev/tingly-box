@@ -33,7 +33,7 @@ func start(ctx context.Context, d Deps) (*gin.Engine, *project.Service) {
 	engine.Use(gin.Recovery())
 	manager := newManager(engine)
 	mods, svc := build(d)
-	module.Mount(&module.Routes{API: manager.NewGroup("api", "v1", ""), Engine: engine}, mods...)
+	module.Mount(&module.Routes{API: apiGroup(manager), Engine: engine}, mods...)
 	manager.RegisterOpenAPIEndpoint("/api/openapi.json", swagger.VersionV3)
 	serveUI(engine)
 	svc.Start(ctx)
@@ -46,7 +46,7 @@ func OpenAPI(d Deps) (string, error) {
 	engine := gin.New()
 	manager := newManager(engine)
 	mods, _ := build(d)
-	module.Mount(&module.Routes{API: manager.NewGroup("api", "v1", ""), Engine: engine}, mods...)
+	module.Mount(&module.Routes{API: apiGroup(manager), Engine: engine}, mods...)
 	return manager.GenerateOpenAPI(swagger.VersionV3)
 }
 
@@ -75,7 +75,8 @@ func (healthModule) RegisterRoutes(rt *module.Routes) {
 	},
 		swagger.WithTags("system"),
 		swagger.WithDescription("Health check"),
-		swagger.WithResponseModel(HealthResponse{}))
+		swagger.WithResponseModel(HealthResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteLocal))
 }
 
 // serveUI serves the embedded single-page app, falling back to index.html
@@ -114,4 +115,11 @@ func serveUI(engine *gin.Engine) {
 		c.Header("Cache-Control", "no-cache")
 		c.Data(http.StatusOK, "text/html; charset=utf-8", index)
 	})
+}
+
+// apiGroup is the /api/v1 group every Projects route is on. Each route
+// declares how a host's remote-hosts gateway treats it (swagger.WithRemoteClass,
+// the spec's x-remote); codegen fails on a route that does not.
+func apiGroup(m *swagger.RouteManager) *swagger.RouteGroup {
+	return m.NewGroup("api", "v1", "", swagger.GroupRequireExtension(swagger.RemoteExtension))
 }

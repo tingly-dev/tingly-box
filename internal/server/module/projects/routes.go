@@ -46,7 +46,9 @@ func NewHandler(app *projectsapp.App, enabled func() bool, start func()) *Handle
 // RegisterRoutes gives Projects a /api/v1 group of its own, so the gate
 // applies to its routes and nothing else.
 func (h *Handler) RegisterRoutes(rt *module.Routes) {
-	group := rt.Manager.NewGroup("api", "v1", "")
+	// Every route of the group declares how the remote-hosts gateway treats it
+	// (x-remote, .design/remote-hosts.md D16); codegen fails on one that does not.
+	group := rt.Manager.NewGroup("api", "v1", "", swagger.GroupRequireExtension(swagger.RemoteExtension))
 	if rt.UserAuth != nil {
 		group.Router.Use(eventAuthorization, h.links.auth(rt.UserAuth))
 		group.Router.Use(func(c *gin.Context) {
@@ -64,6 +66,8 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 		swagger.WithRequestModel(DownloadLinkRequest{}),
 		swagger.WithResponseModel(DownloadLinkResponse{}),
 		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: 400, Message: "Not a Projects download"}),
+		// A signed link is good on the box that signed it only.
+		swagger.WithRemoteClass(swagger.RemoteLocal),
 	)
 	h.app.Register(group)
 }

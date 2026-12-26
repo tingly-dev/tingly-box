@@ -11,6 +11,9 @@ import (
 
 // GenerateOpenAPI generates OpenAPI specification (v2 or v3)
 func (rm *RouteManager) GenerateOpenAPI(version Version) (string, error) {
+	if err := rm.checkRequiredExtensions(); err != nil {
+		return "", err
+	}
 	switch version {
 	case VersionV3:
 		return rm.buildV3Spec()
@@ -146,6 +149,7 @@ func (rm *RouteManager) buildV3Operation(group *RouteGroup, route RouteConfig, f
 		Responses:   make(map[string]ResponseV3),
 		Tags:        route.Tags,
 		Parameters:  []ParameterV3{},
+		Extensions:  route.Extensions,
 	}
 
 	// Fallback to group name when the route has no tags

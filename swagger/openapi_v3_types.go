@@ -81,6 +81,8 @@ type OperationV3 struct {
 	Deprecated   bool                  `json:"deprecated,omitempty"`
 	Security     []map[string][]string `json:"security,omitempty"`
 	Servers      []Server              `json:"servers,omitempty"`
+	// Extensions are written after the fields as `x-` keys (MarshalJSON).
+	Extensions map[string]any `json:"-"`
 }
 
 // ParameterV3 represents a parameter in OpenAPI 3.0

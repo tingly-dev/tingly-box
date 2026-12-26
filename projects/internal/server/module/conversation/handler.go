@@ -69,35 +69,42 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 		swagger.WithQuery("q", "string", "Search titles and message text"),
 		swagger.WithQuery("starred", "boolean", "Only starred conversations"),
 		swagger.WithQuery("limit", "integer", "Maximum number of conversations"),
-		swagger.WithResponseModel(ConversationListResponse{}))
+		swagger.WithResponseModel(ConversationListResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteLocal))
 	api.POST("/conversations", h.create,
 		swagger.WithTags("conversations"),
 		swagger.WithDescription("Start a standalone chat"),
 		swagger.WithRequestModel(CreateConversationRequest{}),
-		swagger.WithResponseModel(db.Conversation{}))
+		swagger.WithResponseModel(db.Conversation{}),
+		swagger.WithRemoteClass(swagger.RemoteLocal))
 	api.GET("/conversations/:id", h.get,
 		swagger.WithTags("conversations"),
 		swagger.WithDescription("Get a conversation with its messages"),
-		swagger.WithResponseModel(ConversationDetailResponse{}))
+		swagger.WithResponseModel(ConversationDetailResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteLocal))
 	api.PATCH("/conversations/:id", h.update,
 		swagger.WithTags("conversations"),
 		swagger.WithDescription("Rename, star or change the model of a chat"),
 		swagger.WithRequestModel(UpdateConversationRequest{}),
-		swagger.WithResponseModel(db.Conversation{}))
+		swagger.WithResponseModel(db.Conversation{}),
+		swagger.WithRemoteClass(swagger.RemoteLocal))
 	api.DELETE("/conversations/:id", h.delete,
 		swagger.WithTags("conversations"),
 		swagger.WithDescription("Delete a conversation"),
-		swagger.WithResponseModel(OKResponse{}))
+		swagger.WithResponseModel(OKResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteLocal))
 	api.POST("/conversations/:id/messages", h.send,
 		swagger.WithTags("conversations"),
 		swagger.WithDescription("Send a user message and stream the reply as text/event-stream; each data line is a StreamEvent"),
 		swagger.WithRequestModel(SendMessageRequest{}),
-		swagger.WithResponseModel(StreamEvent{}))
+		swagger.WithResponseModel(StreamEvent{}),
+		swagger.WithRemoteClass(swagger.RemoteLocal))
 	api.POST("/conversations/:id/regenerate", h.regenerate,
 		swagger.WithTags("conversations"),
 		swagger.WithDescription("Replace the last reply and stream a new one as text/event-stream"),
 		swagger.WithRequestModel(RegenerateRequest{}),
-		swagger.WithResponseModel(StreamEvent{}))
+		swagger.WithResponseModel(StreamEvent{}),
+		swagger.WithRemoteClass(swagger.RemoteLocal))
 }
 
 func (h *Handler) list(c *gin.Context) {
