@@ -11,6 +11,7 @@ import (
 	tinfer "github.com/tingly-dev/tingly-infer"
 
 	"github.com/tingly-dev/tingly-box/ai"
+	infersvc "github.com/tingly-dev/tingly-box/internal/infer"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -20,6 +21,8 @@ type fakeInferEngine struct {
 	gotModel string
 	gotMsgs  []tinfer.Message
 	gotOpt   tinfer.ChatOptions
+	// gotEngine is the provider engine the request carried (infersvc.WithEngine).
+	gotEngine string
 
 	result tinfer.Result
 	err    error
@@ -27,6 +30,7 @@ type fakeInferEngine struct {
 
 func (f *fakeInferEngine) Chat(ctx context.Context, model string, msgs []tinfer.Message, opt tinfer.ChatOptions, emit func(string) error) (tinfer.Result, error) {
 	f.gotModel, f.gotMsgs, f.gotOpt = model, msgs, opt
+	f.gotEngine = infersvc.EngineFrom(ctx)
 	if f.err != nil {
 		return tinfer.Result{}, f.err
 	}
@@ -263,4 +267,20 @@ func TestInferAnthropicServesV1Wire(t *testing.T) {
 	require.NoError(t, stream.Err())
 	require.Equal(t, "one", text)
 	require.True(t, sawStop)
+}
+
+// The provider's engine travels with the request, so a custom model name on
+// tingly-infer-mlx is looked up as an MLX folder.
+func TestInferAnthropicPassesTheProviderEngine(t *testing.T) {
+	for _, tc := range []struct{ base, want string }{
+		{ai.InferLlamaBase, ai.InferEngineLlama},
+		{ai.InferMLXBase, ai.InferEngineMLX},
+		{"infer://local", ai.InferEngineLlama},
+	} {
+		engine := &fakeInferEngine{result: tinfer.Result{Text: "ok", Blocks: []tinfer.Block{{Type: tinfer.BlockText, Text: "ok"}}, StopReason: tinfer.StopEndTurn}}
+		c := newInferAnthropicClient(&typ.Provider{Name: "Infer", APIBase: tc.base}, "m", engine, nil).(*inferAnthropicClient)
+		_, err := c.BetaMessagesNew(context.Background(), decodeBetaParams(t, `{"model":"m","max_tokens":8,"messages":[{"role":"user","content":"hi"}]}`))
+		require.NoError(t, err)
+		require.Equal(t, tc.want, engine.gotEngine, tc.base)
+	}
 }

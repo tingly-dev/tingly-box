@@ -39,10 +39,18 @@ type fakeInstaller struct {
 	removed  []string
 	// runtimes records each Runtime call's Offline flag.
 	runtimes   []bool
+	kinds      []setup.Runtime
 	runtimeErr error
+	// cat replaces testCatalog when set.
+	cat *catalog.Catalog
 }
 
-func (f *fakeInstaller) Catalog() (*catalog.Catalog, error) { return testCatalog(), nil }
+func (f *fakeInstaller) Catalog() (*catalog.Catalog, error) {
+	if f.cat != nil {
+		return f.cat, nil
+	}
+	return testCatalog(), nil
+}
 func (f *fakeInstaller) Plan(ctx context.Context, cat *catalog.Catalog, name string, host setup.Host) (*setup.ModelPlan, error) {
 	return setup.PlanFromCatalog(ctx, cat, name, host)
 }
@@ -69,14 +77,15 @@ func (f *fakeInstaller) Remove(_ context.Context, plan *setup.ModelPlan, _ setup
 	return []string{"models/" + plan.Model.Name + "/model.gguf"}, nil
 }
 func (f *fakeInstaller) Host() setup.Host { return f.host }
-func (f *fakeInstaller) Runtime(_ context.Context, _ setup.Runtime, _ setup.Host, opts setup.Options) (string, error) {
+func (f *fakeInstaller) Runtime(_ context.Context, kind setup.Runtime, _ setup.Host, opts setup.Options) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.runtimeErr != nil {
 		return "", f.runtimeErr
 	}
 	f.runtimes = append(f.runtimes, opts.Offline)
-	return "/fake/lib/llama", nil
+	f.kinds = append(f.kinds, kind)
+	return "/fake/lib/" + string(kind), nil
 }
 
 type memStore struct {

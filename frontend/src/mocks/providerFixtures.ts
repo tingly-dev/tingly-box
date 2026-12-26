@@ -371,13 +371,28 @@ const mockProviderLimits: Record<string, object> = {
 }
 // The builtin Infer provider the Infer switch adds (.design/infer-extension.md
 // §0): its models are the catalog's chat models (inferHandlers.ts has their
-// install state). tingly-infer-mlx only exists on macOS arm64 with MLX models.
+// install state). tingly-infer-mlx only exists on macOS arm64; the mock
+// computer is one, so both show.
+export const mockInferMLXModels = ['mlx-qwen2.5-0.5b', 'mlx-qwen3-0.6b', 'mlx-smollm2-135m']
 export const mockInferLlamaModels = ['qwen2.5-0.5b', 'smollm2-135m', 'qwen3-0.6b', 'qwen3-4b', 'qwen3-8b', 'gemma-3-4b', 'llama-3.2-3b', 'phi-4-mini', 'qwen2.5-vl-3b']
 export const mockInferProviders = [
     {
         uuid: 'infer-llama',
         name: 'tingly-infer-llama',
         api_base: 'infer://llama',
+        api_style: 'anthropic',
+        auth_type: 'infer',
+        token: '',
+        enabled: true,
+        proxy_url: '',
+        api_base_openai: null,
+        api_base_anthropic: null,
+        source: 'builtin',
+    },
+    {
+        uuid: 'infer-mlx',
+        name: 'tingly-infer-mlx',
+        api_base: 'infer://mlx',
         api_style: 'anthropic',
         auth_type: 'infer',
         token: '',

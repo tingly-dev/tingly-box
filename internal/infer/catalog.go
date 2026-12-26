@@ -56,25 +56,39 @@ func (SetupInstaller) Runtime(ctx context.Context, kind setup.Runtime, host setu
 
 // EngineModels lists the catalog models a builtin Infer provider offers
 // (.design/infer-extension.md §0.2): the chat models (cpu, gpu and vision
-// hardware) for llama. MLX has no catalog entries yet (§11 G7), so mlx lists
-// nothing.
+// hardware) for llama, the MLX safetensors directories for mlx.
 func EngineModels(engine string) ([]string, error) {
-	if engine != ai.InferEngineLlama {
-		return nil, nil
-	}
 	cat, err := catalog.Load()
 	if err != nil {
 		return nil, err
 	}
+	return engineModels(cat, engine), nil
+}
+
+func engineModels(cat *catalog.Catalog, engine string) []string {
 	out := []string{}
 	for _, m := range cat.Models {
-		switch m.Hardware {
-		case catalog.HardwareCPU, catalog.HardwareGPU, catalog.HardwareVision:
+		if hardwareEngine(m.Hardware) == engine {
 			out = append(out, m.Name)
 		}
 	}
-	return out, nil
+	return out
 }
+
+// hardwareEngine is the builtin provider engine that serves a catalog
+// hardware class; empty for classes no chat provider lists (speech, image).
+func hardwareEngine(h catalog.Hardware) string {
+	switch h {
+	case catalog.HardwareCPU, catalog.HardwareGPU, catalog.HardwareVision:
+		return ai.InferEngineLlama
+	case catalog.HardwareMLX:
+		return ai.InferEngineMLX
+	}
+	return ""
+}
+
+// mlxHost reports whether h can run the MLX backend (macOS on Apple silicon).
+func mlxHost(h setup.Host) bool { return h.GOOS == "darwin" && h.GOARCH == "arm64" }
 
 // EngineAvailable reports whether this host gets a builtin provider for the
 // engine: llama always; mlx only on macOS arm64 and only once the catalog has
@@ -84,7 +98,7 @@ func EngineAvailable(engine string, h setup.Host) bool {
 	case ai.InferEngineLlama:
 		return true
 	case ai.InferEngineMLX:
-		if h.GOOS != "darwin" || h.GOARCH != "arm64" {
+		if !mlxHost(h) {
 			return false
 		}
 		models, err := EngineModels(engine)

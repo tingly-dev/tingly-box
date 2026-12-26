@@ -166,7 +166,8 @@ export default {
   "infer": {
     "custom": {
       "notFound": "Not found",
-      "help": "A model already on this computer: an absolute .gguf path, a name in the Infer models folder, or org/repo[:file or quant] from the Hugging Face cache. Nothing is downloaded."
+      "help": "A model already on this computer: an absolute .gguf path, a name in the Infer models folder, or org/repo[:file or quant] from the Hugging Face cache. Nothing is downloaded.",
+      "helpMLX": "An MLX model folder already on this computer: an absolute folder path, a folder in the Infer models folder, or an MLX org/repo from the Hugging Face cache. Nothing is downloaded."
     },
     "card": {
       "notInstalled": "Not installed",

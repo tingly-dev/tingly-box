@@ -11,9 +11,11 @@ package infer
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	tinfer "github.com/tingly-dev/tingly-infer"
+	"github.com/tingly-dev/tingly-infer/setup"
 )
 
 // Config is the `infer` section of config.json (v2).
@@ -176,4 +178,41 @@ func setInt(dst *int, v int) {
 	if v != 0 {
 		*dst = v
 	}
+}
+
+// checkMLX refuses, per model, what the MLX backend does not run
+// (.design/infer-extension.md §0.7): any host but macOS on Apple silicon, and
+// the llama.cpp-only options (one sequence per instance; no sessions, prefix
+// slots, batching, projector or isolated worker).
+func checkMLX(mc tinfer.ModelConfig, h setup.Host) error {
+	o := mc.Options
+	if o.Backend != tinfer.BackendMLX {
+		return nil
+	}
+	if !mlxHost(h) {
+		return errors.New("MLX models run on macOS with Apple silicon only")
+	}
+	var bad []string
+	if o.Parallel > 1 {
+		bad = append(bad, "parallel (use 1)")
+	}
+	if o.Sessions != 0 {
+		bad = append(bad, "sessions")
+	}
+	if o.PrefixSlots != 0 {
+		bad = append(bad, "prefix_slots")
+	}
+	if o.Batch {
+		bad = append(bad, "batching")
+	}
+	if o.MMProj != "" {
+		bad = append(bad, "mmproj")
+	}
+	if o.Isolation != nil {
+		bad = append(bad, "isolation")
+	}
+	if len(bad) > 0 {
+		return fmt.Errorf("the MLX backend does not support %s", strings.Join(bad, ", "))
+	}
+	return nil
 }

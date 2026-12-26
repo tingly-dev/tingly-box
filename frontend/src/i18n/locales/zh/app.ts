@@ -162,7 +162,8 @@ export default {
   "infer": {
     "custom": {
       "notFound": "未找到",
-      "help": "本机已有的模型：.gguf 的绝对路径、Infer 模型目录下的名称，或 Hugging Face 缓存里的 org/repo[:文件名或量化]。不会下载。"
+      "help": "本机已有的模型：.gguf 的绝对路径、Infer 模型目录下的名称，或 Hugging Face 缓存里的 org/repo[:文件名或量化]。不会下载。",
+      "helpMLX": "本机已有的 MLX 模型文件夹：文件夹的绝对路径、Infer 模型目录下的文件夹，或 Hugging Face 缓存里的 MLX org/repo。不会下载。"
     },
     "card": {
       "notInstalled": "未安装",

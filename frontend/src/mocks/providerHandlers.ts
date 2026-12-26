@@ -1,6 +1,6 @@
 // Providers, the provider catalog and provider models (/api/v2).
 import { HttpResponse, type RequestHandler, http } from 'msw'
-import { getMockProviders, mockInferLlamaModels, mockOAuthProviderCatalog, mockStandardProviderCatalog, mockVirtualProviders } from './providerFixtures'
+import { getMockProviders, mockInferLlamaModels, mockInferMLXModels, mockOAuthProviderCatalog, mockStandardProviderCatalog, mockVirtualProviders } from './providerFixtures'
 import { mockQuotas } from './quotaFixtures'
 import providerCatalog from '@catalog/providers.json'
 
@@ -12,6 +12,7 @@ const getMockProviderModels = (uuid: string): string[] => {
     if (oauthProvider) return oauthProvider.models
 
     if (uuid === 'infer-llama') return mockInferLlamaModels
+    if (uuid === 'infer-mlx') return mockInferMLXModels
 
     return mockVirtualProviders.find((provider) => provider.uuid === uuid)?.vmodel_detail.models ?? []
 }
