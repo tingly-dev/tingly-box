@@ -57,12 +57,13 @@ type Deps struct {
 // Handler is the aggregate handler for the guardrails admin surface
 // (config editor, policy/group CRUD, registry install, history).
 type Handler struct {
-	deps Deps
+	deps    Deps
+	applier *configsource.Applier
 }
 
 // NewHandler constructs the guardrails admin handler.
 func NewHandler(deps Deps) *Handler {
-	return &Handler{deps: deps}
+	return &Handler{deps: deps, applier: configsource.NewApplier(deps.Runtime)}
 }
 
 // Config/builtin handler payloads.
@@ -371,7 +372,7 @@ func (h *Handler) UpdateGuardrailsConfig(c *gin.Context) {
 		return
 	}
 
-	if err := h.persistGuardrailsConfigAndReload(path, cfg, []byte(req.Content), "guardrails config update"); err != nil {
+	if err := h.applier.WriteConfig(path, cfg, []byte(req.Content), "guardrails config update"); err != nil {
 		apierr.Failure(c, 500, err.Error())
 		return
 	}
@@ -464,16 +465,16 @@ func (h *Handler) ImportGuardrailsFragment(c *gin.Context) {
 		apierr.Failure(c, 500, err.Error())
 		return
 	}
-	writes := []guardrailsFileWrite{{Path: targetPath, Data: targetData}}
+	writes := []configsource.FileWrite{{Path: targetPath, Data: targetData}}
 	if rootUpdated || rootGroupUpdated {
 		rootData, err := config.MarshalConfig(rootCfg)
 		if err != nil {
 			apierr.Failure(c, 500, err.Error())
 			return
 		}
-		writes = append(writes, guardrailsFileWrite{Path: path, Data: rootData})
+		writes = append(writes, configsource.FileWrite{Path: path, Data: rootData})
 	}
-	if err := h.persistGuardrailsFilesAndReload(mergedCfg, writes, "guardrails fragment import"); err != nil {
+	if err := h.applier.WriteFiles(mergedCfg, writes, "guardrails fragment import"); err != nil {
 		apierr.Failure(c, 500, err.Error())
 		return
 	}
@@ -585,7 +586,7 @@ func (h *Handler) ReloadGuardrailsConfig(c *gin.Context) {
 		return
 	}
 
-	if err := h.rebuildGuardrailsRuntime(cfg, "guardrails config reload"); err != nil {
+	if err := h.applier.Rebuild(cfg, "guardrails config reload"); err != nil {
 		apierr.Failure(c, 400, err.Error())
 		return
 	}
@@ -712,16 +713,16 @@ func (h *Handler) InstallGuardrailsRegistryPolicy(c *gin.Context) {
 	importedCfgs[targetPath] = fragmentCfg
 	mergedCfg := configsource.MergeImports(rootCfg, importedCfgs, path)
 
-	writes := []guardrailsFileWrite{{Path: targetPath, Data: fragmentData}}
+	writes := []configsource.FileWrite{{Path: targetPath, Data: fragmentData}}
 	if rootUpdated || rootGroupUpdated {
 		rootData, err := config.MarshalConfig(rootCfg)
 		if err != nil {
 			apierr.Failure(c, http.StatusInternalServerError, err.Error())
 			return
 		}
-		writes = append(writes, guardrailsFileWrite{Path: path, Data: rootData})
+		writes = append(writes, configsource.FileWrite{Path: path, Data: rootData})
 	}
-	if err := h.persistGuardrailsFilesAndReload(mergedCfg, writes, "guardrails registry install"); err != nil {
+	if err := h.applier.WriteFiles(mergedCfg, writes, "guardrails registry install"); err != nil {
 		installLog.WithError(err).Warn("Guardrails registry install failed persisting files")
 		apierr.Failure(c, http.StatusInternalServerError, err.Error())
 		return
@@ -858,7 +859,7 @@ func (h *Handler) UpdateGuardrailsPolicy(c *gin.Context) {
 			return
 		}
 	}
-	if err := h.persistGuardrailsFilesAndReload(mergedCfg, []guardrailsFileWrite{{Path: sourcePath, Data: updated}}, "guardrails policy update"); err != nil {
+	if err := h.applier.WriteFiles(mergedCfg, []configsource.FileWrite{{Path: sourcePath, Data: updated}}, "guardrails policy update"); err != nil {
 		apierr.Failure(c, 500, err.Error())
 		return
 	}
@@ -960,16 +961,16 @@ func (h *Handler) CreateGuardrailsPolicy(c *gin.Context) {
 		apierr.Failure(c, 500, err.Error())
 		return
 	}
-	writes := []guardrailsFileWrite{{Path: targetPath, Data: targetData}}
+	writes := []configsource.FileWrite{{Path: targetPath, Data: targetData}}
 	if rootUpdated {
 		rootData, err := config.MarshalConfig(rootCfg)
 		if err != nil {
 			apierr.Failure(c, 500, err.Error())
 			return
 		}
-		writes = append(writes, guardrailsFileWrite{Path: path, Data: rootData})
+		writes = append(writes, configsource.FileWrite{Path: path, Data: rootData})
 	}
-	if err := h.persistGuardrailsFilesAndReload(mergedCfg, writes, "guardrails policy create"); err != nil {
+	if err := h.applier.WriteFiles(mergedCfg, writes, "guardrails policy create"); err != nil {
 		apierr.Failure(c, 500, err.Error())
 		return
 	}
@@ -1059,7 +1060,7 @@ func (h *Handler) DeleteGuardrailsPolicy(c *gin.Context) {
 			return
 		}
 	}
-	if err := h.persistGuardrailsFilesAndReload(mergedCfg, []guardrailsFileWrite{{Path: sourcePath, Data: updated}}, "guardrails policy delete"); err != nil {
+	if err := h.applier.WriteFiles(mergedCfg, []configsource.FileWrite{{Path: sourcePath, Data: updated}}, "guardrails policy delete"); err != nil {
 		apierr.Failure(c, 500, err.Error())
 		return
 	}
@@ -1146,7 +1147,7 @@ func (h *Handler) UpdateGuardrailsGroup(c *gin.Context) {
 		return
 	}
 
-	writes := make([]guardrailsFileWrite, 0, len(importedCfgs)+1)
+	writes := make([]configsource.FileWrite, 0, len(importedCfgs)+1)
 	if renamed {
 		configsource.RenameGroupRefs(rootCfg.Policies, originalGroupID, groupID)
 		for _, importPath := range rootCfg.Imports {
@@ -1164,7 +1165,7 @@ func (h *Handler) UpdateGuardrailsGroup(c *gin.Context) {
 				apierr.Failure(c, 500, err.Error())
 				return
 			}
-			writes = append(writes, guardrailsFileWrite{Path: resolved, Data: childData})
+			writes = append(writes, configsource.FileWrite{Path: resolved, Data: childData})
 		}
 	}
 
@@ -1174,8 +1175,8 @@ func (h *Handler) UpdateGuardrailsGroup(c *gin.Context) {
 		apierr.Failure(c, 500, err.Error())
 		return
 	}
-	writes = append(writes, guardrailsFileWrite{Path: path, Data: updated})
-	if err := h.persistGuardrailsFilesAndReload(mergedCfg, writes, "guardrails group update"); err != nil {
+	writes = append(writes, configsource.FileWrite{Path: path, Data: updated})
+	if err := h.applier.WriteFiles(mergedCfg, writes, "guardrails group update"); err != nil {
 		apierr.Failure(c, 500, err.Error())
 		return
 	}
@@ -1251,7 +1252,7 @@ func (h *Handler) CreateGuardrailsGroup(c *gin.Context) {
 		apierr.Failure(c, 500, err.Error())
 		return
 	}
-	if err := h.persistGuardrailsFilesAndReload(mergedCfg, []guardrailsFileWrite{{Path: path, Data: updated}}, "guardrails group create"); err != nil {
+	if err := h.applier.WriteFiles(mergedCfg, []configsource.FileWrite{{Path: path, Data: updated}}, "guardrails group create"); err != nil {
 		apierr.Failure(c, 500, err.Error())
 		return
 	}
@@ -1330,7 +1331,7 @@ func (h *Handler) DeleteGuardrailsGroup(c *gin.Context) {
 		apierr.Failure(c, 500, err.Error())
 		return
 	}
-	if err := h.persistGuardrailsFilesAndReload(mergedCfg, []guardrailsFileWrite{{Path: path, Data: updated}}, "guardrails group delete"); err != nil {
+	if err := h.applier.WriteFiles(mergedCfg, []configsource.FileWrite{{Path: path, Data: updated}}, "guardrails group delete"); err != nil {
 		apierr.Failure(c, 500, err.Error())
 		return
 	}
@@ -1374,74 +1375,4 @@ func (h *Handler) ClearGuardrailsHistory(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 	})
-}
-
-type guardrailsFileWrite struct {
-	Path string
-	Data []byte
-}
-
-// Build a replacement runtime before writing updated config so invalid changes
-// never leave disk and memory out of sync.
-func (h *Handler) rebuildGuardrailsRuntime(cfg guardrailscore.Config, context string) error {
-	policy, err := guardrailsevaluate.BuildPolicyEngine(cfg, guardrailsevaluate.Dependencies{})
-	if err != nil {
-		return err
-	}
-	h.deps.Runtime.SetGuardrailsRuntime(&guardrailsruntime.Guardrails{Policy: policy}, context)
-	return nil
-}
-
-func (h *Handler) persistGuardrailsConfigAndReload(path string, cfg guardrailscore.Config, data []byte, context string) error {
-	policy, err := buildGuardrailsPolicyEngineForConfigData(path, cfg, data)
-	if err != nil {
-		return err
-	}
-	if err := config.WriteFileAtomic(path, data); err != nil {
-		return err
-	}
-	h.deps.Runtime.SetGuardrailsRuntime(&guardrailsruntime.Guardrails{Policy: policy}, context)
-	return nil
-}
-
-func buildGuardrailsPolicyEngineForConfigData(path string, cfg guardrailscore.Config, data []byte) (*guardrailsevaluate.PolicyEngine, error) {
-	if len(cfg.Imports) == 0 {
-		return guardrailsevaluate.BuildPolicyEngine(cfg, guardrailsevaluate.Dependencies{})
-	}
-
-	dir := filepath.Dir(path)
-	pattern := "guardrails-config-*" + filepath.Ext(path)
-	tmp, err := os.CreateTemp(dir, pattern)
-	if err != nil {
-		return nil, err
-	}
-	tmpPath := tmp.Name()
-	defer os.Remove(tmpPath)
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return nil, err
-	}
-	if err := tmp.Close(); err != nil {
-		return nil, err
-	}
-
-	resolvedCfg, err := guardrailsruntime.LoadConfig(tmpPath)
-	if err != nil {
-		return nil, err
-	}
-	return guardrailsevaluate.BuildPolicyEngine(resolvedCfg, guardrailsevaluate.Dependencies{})
-}
-
-func (h *Handler) persistGuardrailsFilesAndReload(mergedCfg guardrailscore.Config, writes []guardrailsFileWrite, context string) error {
-	policy, err := guardrailsevaluate.BuildPolicyEngine(mergedCfg, guardrailsevaluate.Dependencies{})
-	if err != nil {
-		return err
-	}
-	for _, write := range writes {
-		if err := config.WriteFileAtomic(write.Path, write.Data); err != nil {
-			return err
-		}
-	}
-	h.deps.Runtime.SetGuardrailsRuntime(&guardrailsruntime.Guardrails{Policy: policy}, context)
-	return nil
 }
