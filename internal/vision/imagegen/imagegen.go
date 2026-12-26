@@ -5,30 +5,10 @@
 // package hides that fragmentation behind a single Client interface.
 //
 // It is an implementation detail of client.OpenAIClient: that client's
-// ImagesGenerate dispatches DashScope / MiniMax providers here and serves
-// every OpenAI-compatible provider through its own native path. The package
-// is intentionally a leaf (it does not import internal/client) so the client
-// layer can depend on it without an import cycle.
-//
-// Vendor landscape (derived from internal/catalog/providers.json):
-//
-//	OpenAI-compatible (POST {base}/images/generations, OpenAI request/response):
-//	  openai-com, x-ai, volces-com, z-ai/bigmodel-cn, siliconflow, stepfun,
-//	  together-xyz, modelscope-cn, googleapis-com (Gemini compat), baidubce-com,
-//	  deepinfra-com, novita-ai, fireworks-ai, openrouter-ai, ...
-//	  -> NOT handled here; client.OpenAIClient serves these natively.
-//
-//	OpenAI Responses API (image_generation tool) or native JSON Images for GIF:
-//	  codex (ChatGPT OAuth).
-//	  -> NOT handled here; client.CodexClient.ImagesGenerate serves these.
-//
-//	Native async task API (submit -> poll task_id):
-//	  dashscope-cn, dashscope-intl (Alibaba Wan / Tongyi Wanxiang, qwen-image).
-//	  -> handled by dashscopeClient.
-//
-//	Native sync custom schema:
-//	  minimaxi-com, minimax-io (MiniMax image-01, POST /v1/image_generation).
-//	  -> handled by minimaxClient.
+// ImagesGenerate dispatches custom protocols here and serves compatible
+// providers through the SDK. Google and OpenRouter use multimodal APIs,
+// SiliconFlow and Together use custom Images schemas, and ModelScope polls
+// asynchronous tasks. DashScope and MiniMax also have native endpoints.
 //
 //	Image editing with a bespoke surface (edit.go, NewEditor):
 //	  x-ai (JSON /images/edits, no mask), baidubce-com (Qianfan JSON
@@ -47,10 +27,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
-// ErrUnsupported is returned by New when a provider has no native image
-// generation adapter in this package. The caller (client.OpenAIClient) only
-// dispatches DashScope / MiniMax providers here, so in practice this signals a
-// detection/routing bug rather than an expected condition.
+// ErrUnsupported indicates that the caller should use its SDK route.
 var ErrUnsupported = errors.New("imagegen: provider does not support image generation")
 
 // Client is the vendor-neutral image generation contract. Every vendor adapter

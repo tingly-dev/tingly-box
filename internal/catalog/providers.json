@@ -17,7 +17,7 @@
     "model_meta_fields": "可选字段：sources（string[]，支撑该条 model 具体数据/状态——context、max_output、note、deprecated、openai_endpoints——的参考链接）。用法与 provider_meta_fields 的 sources 相同，只是作用域缩小到单个 model：优先选官方文档/changelog/开源仓库 issue，其次官方博客；不确定来源、或多个 model 共享同一条 provider 级 sources 时就不必重复写。同样只在确实核实过这条 model 时添加，不必为未改动的 model 补齐历史。不进入 Go 的 ModelInfo 结构体，encoding/json 会静默丢弃——和 note/created/deprecated 一样，是给读源码的人看的引用轨迹，运行时/前端都看不到。首个试点：codex 模板（见 2026-09-18 的模型刷新）。",
     "token_limit_units": "context / max_output 一律写十进制整数：K=1000、M=1000000（1M=1000000、256K=256000、128K=128000、64K=64000），不写 2 的幂（1048576/262144/131072/65536）。官方给出的精确非整数值（如 gpt-3.5-turbo 的 16385）保持原样。"
   },
-  "version": "2.11.0",
+  "version": "2.12.0",
   "last_updated": "2026-12-25T00:00:00Z",
   "providers": {
     "aws-bedrock": {
@@ -358,6 +358,14 @@
       "pricing_doc": "https://platform.openai.com/docs/pricing",
       "base_url_openai": "https://api.openai.com/v1",
       "base_url_anthropic": null,
+      "image_models": [
+        "gpt-image-2.6-flare",
+        "gpt-image-2.6-sunburst",
+        "gpt-image-2"
+      ],
+      "image_model_sources": [
+        "https://developers.openai.com/api/docs/guides/image-generation"
+      ],
       "models": [
         {
           "id": "gpt-6.3-astra",
@@ -1237,6 +1245,17 @@
       "pricing_doc": "https://ai.google.dev/gemini-api/docs/pricing",
       "base_url_openai": "https://generativelanguage.googleapis.com/v1beta/openai",
       "base_url_anthropic": null,
+      "image_models": [
+        "gemini-nano-banana-3",
+        "gemini-nano-banana-2.1",
+        "gemini-3.1-flash-image",
+        "gemini-3.1-flash-lite-image",
+        "gemini-3-pro-image",
+        "gemini-2.5-flash-image"
+      ],
+      "image_model_sources": [
+        "https://ai.google.dev/gemini-api/docs/image-generation"
+      ],
       "models": [
         {
           "id": "gemini-4-neon",
@@ -1601,6 +1620,13 @@
       "model_doc": "https://docs.x.ai/docs/models",
       "pricing_doc": "https://docs.x.ai/docs/models?cluster=us-east-1#models-and-pricing",
       "base_url_openai": "https://api.x.ai/v1/",
+      "image_models": [
+        "grok-imagine-image-2.0",
+        "grok-imagine-image"
+      ],
+      "image_model_sources": [
+        "https://docs.x.ai/developers/model-capabilities/images/generation"
+      ],
       "models": [
         {
           "id": "grok-3",
@@ -1926,6 +1952,23 @@
       "pricing_doc": "https://bailian.console.aliyun.com/console?tab=doc#/doc/?type=model&url=2987148",
       "base_url_openai": "https://dashscope.aliyuncs.com/compatible-mode/v1",
       "base_url_anthropic": "https://dashscope.aliyuncs.com/apps/anthropic",
+      "image_models": [
+        "qwen-image-3.0-pro",
+        "qwen-image-3.0",
+        "qwen-image-2.1-pro",
+        "qwen-image-2.1-turbo",
+        "qwen-image-2.0-pro",
+        "qwen-image-2.0",
+        "wan2.7-image-pro",
+        "wan2.7-image",
+        "wan2.6-t2i",
+        "z-image-turbo",
+        "wanx2.1-t2i-turbo"
+      ],
+      "image_model_sources": [
+        "https://docs.qwencloud.com/models/model-list-image-generation",
+        "https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference"
+      ],
       "models": [
         {"id": "deepseek-v4.1-flash-1214", "context": 1000000, "sources": ["https://help.aliyun.com/zh/model-studio/text-generation-model"]},
         {"id": "qwen4-max", "context": 1000000, "sources": ["https://help.aliyun.com/zh/model-studio/text-generation-model"]},
@@ -2048,6 +2091,23 @@
       "pricing_doc": "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
       "base_url_openai": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
       "base_url_anthropic": "https://dashscope-intl.aliyuncs.com/apps/anthropic",
+      "image_models": [
+        "qwen-image-3.0-pro",
+        "qwen-image-3.0",
+        "qwen-image-2.1-pro",
+        "qwen-image-2.1-turbo",
+        "qwen-image-2.0-pro",
+        "qwen-image-2.0",
+        "wan2.7-image-pro",
+        "wan2.7-image",
+        "wan2.6-t2i",
+        "z-image-turbo",
+        "wanx2.1-t2i-turbo"
+      ],
+      "image_model_sources": [
+        "https://docs.qwencloud.com/models/model-list-image-generation",
+        "https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference"
+      ],
       "models": [
         {"id": "deepseek-v4.1-flash-1214", "context": 1000000, "sources": ["https://www.alibabacloud.com/help/en/model-studio/text-generation-model"]},
         {"id": "qwen4-max", "context": 1000000, "sources": ["https://www.alibabacloud.com/help/en/model-studio/text-generation-model"]},
@@ -2348,6 +2408,17 @@
       "pricing_doc": "https://www.aliyun.com/benefit/scene/tokenplan",
       "base_url_openai": "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
       "base_url_anthropic": "https://token-plan.cn-beijing.maas.aliyuncs.com/apps/anthropic",
+      "image_models": [
+        "qwen-image-3.0-pro",
+        "wan2.7-image",
+        "wan2.7-image-pro",
+        "qwen-image-2.0-pro",
+        "qwen-image-2.0"
+      ],
+      "image_model_sources": [
+        "https://help.aliyun.com/zh/model-studio/token-plan-image-generation",
+        "https://docs.qwencloud.com/token-plan/best-practices/image-generation"
+      ],
       "models": [
         {"id": "qwen4-35b-a3b", "sources": ["https://help.aliyun.com/zh/model-studio/token-plan-personal-overview"]},
         {"id": "deepseek-v4.1-flash-1214", "sources": ["https://help.aliyun.com/zh/model-studio/token-plan-personal-overview"]},
@@ -2454,6 +2525,17 @@
       "pricing_doc": "https://www.alibabacloud.com/help/en/model-studio/token-plan-personal-overview",
       "base_url_openai": "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
       "base_url_anthropic": "https://token-plan.ap-southeast-1.maas.aliyuncs.com/apps/anthropic",
+      "image_models": [
+        "qwen-image-3.0-pro",
+        "wan2.7-image",
+        "wan2.7-image-pro",
+        "qwen-image-2.0-pro",
+        "qwen-image-2.0"
+      ],
+      "image_model_sources": [
+        "https://help.aliyun.com/zh/model-studio/token-plan-image-generation",
+        "https://docs.qwencloud.com/token-plan/best-practices/image-generation"
+      ],
       "models": [
         {"id": "qwen4-35b-a3b", "sources": ["https://www.alibabacloud.com/help/en/model-studio/token-plan-personal-overview"]},
         {"id": "deepseek-v4.1-flash-1214", "sources": ["https://www.alibabacloud.com/help/en/model-studio/token-plan-personal-overview"]},
@@ -2556,6 +2638,23 @@
       "base_url_openai": "https://maas.qianwenaiapi.com/compatible-mode/v1",
       "base_url_anthropic": "https://maas.qianwenaiapi.com/apps/anthropic",
       "openai_endpoint_mode": "both",
+      "image_models": [
+        "qwen-image-3.0-pro",
+        "qwen-image-3.0",
+        "qwen-image-2.1-pro",
+        "qwen-image-2.1-turbo",
+        "qwen-image-2.0-pro",
+        "qwen-image-2.0",
+        "wan2.7-image-pro",
+        "wan2.7-image",
+        "wan2.6-t2i",
+        "z-image-turbo",
+        "wanx2.1-t2i-turbo"
+      ],
+      "image_model_sources": [
+        "https://docs.qwencloud.com/models/model-list-image-generation",
+        "https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference"
+      ],
       "models": [
         {
           "id": "qwen3.8-max",
@@ -2825,6 +2924,23 @@
       "base_url_openai": "https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1",
       "base_url_anthropic": "https://ap-southeast-1.maas.qwencloudapi.com/apps/anthropic",
       "openai_endpoint_mode": "both",
+      "image_models": [
+        "qwen-image-3.0-pro",
+        "qwen-image-3.0",
+        "qwen-image-2.1-pro",
+        "qwen-image-2.1-turbo",
+        "qwen-image-2.0-pro",
+        "qwen-image-2.0",
+        "wan2.7-image-pro",
+        "wan2.7-image",
+        "wan2.6-t2i",
+        "z-image-turbo",
+        "wanx2.1-t2i-turbo"
+      ],
+      "image_model_sources": [
+        "https://docs.qwencloud.com/models/model-list-image-generation",
+        "https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference"
+      ],
       "models": [
         {
           "id": "qwen3.8-max",
@@ -3180,6 +3296,14 @@
       "pricing_doc": "https://www.modelscope.cn/docs/model-service/API-Inference/pricing",
       "base_url_openai": "https://api-inference.modelscope.cn/v1",
       "base_url_anthropic": "https://api-inference.modelscope.cn",
+      "image_models": [
+        "Qwen/Qwen-Image",
+        "Tongyi-MAI/Z-Image-Turbo"
+      ],
+      "image_model_sources": [
+        "https://www.modelscope.cn/models/Qwen/Qwen-Image",
+        "https://www.modelscope.cn/models/Tongyi-MAI/Z-Image-Turbo"
+      ],
       "models": [],
       "supports_models_endpoint": true,
       "icon": "modelscope"
@@ -3202,6 +3326,12 @@
       "pricing_doc": "https://platform.minimaxi.com/docs/pricing/overview",
       "base_url_openai": "https://api.minimaxi.com/v1",
       "base_url_anthropic": "https://api.minimaxi.com/anthropic",
+      "image_models": [
+        "image-01"
+      ],
+      "image_model_sources": [
+        "https://platform.minimax.io/docs/api-reference/image-generation-t2i"
+      ],
       "models": [
         {"id": "MiniMax-M4-Highspeed", "context": 1000000, "sources": ["https://platform.minimax.cn/docs/api-reference/text-anthropic-api"]},
         {"id": "DeepSeek-Flash", "context": 1000000, "sources": ["https://platform.minimax.cn/docs/api-reference/text-anthropic-api"]},
@@ -3322,6 +3452,12 @@
       "pricing_doc": "https://platform.minimax.io/docs/pricing/overview",
       "base_url_openai": "https://api.minimax.io/v1",
       "base_url_anthropic": "https://api.minimax.io/anthropic",
+      "image_models": [
+        "image-01"
+      ],
+      "image_model_sources": [
+        "https://platform.minimax.io/docs/api-reference/image-generation-t2i"
+      ],
       "models": [
         {"id": "MiniMax-M4-Highspeed", "context": 1000000, "sources": ["https://platform.minimax.io/docs/api-reference/text-anthropic-api"]},
         {"id": "DeepSeek-Flash", "context": 1000000, "sources": ["https://platform.minimax.io/docs/api-reference/text-anthropic-api"]},
@@ -5456,6 +5592,12 @@
       "pricing_doc": "https://siliconflow.cn/pricing",
       "base_url_openai": "https://api.siliconflow.cn/v1",
       "base_url_anthropic": "https://api.siliconflow.cn",
+      "image_models": [
+        "Kwai-Kolors/Kolors"
+      ],
+      "image_model_sources": [
+        "https://api-docs.siliconflow.cn/docs/api/images-generations-post"
+      ],
       "models": [],
       "supports_models_endpoint": true,
       "icon": "siliconflow"
@@ -5477,6 +5619,15 @@
       "pricing_doc": "https://siliconflow.com/pricing",
       "base_url_openai": "https://api.siliconflow.com/v1",
       "base_url_anthropic": "https://api.siliconflow.com",
+      "image_models": [
+        "Qwen/Qwen-Image",
+        "Tongyi-MAI/Z-Image-Turbo",
+        "black-forest-labs/FLUX.2-pro",
+        "black-forest-labs/FLUX.1-schnell"
+      ],
+      "image_model_sources": [
+        "https://docs.siliconflow.com/en/api-reference/images/images-generations"
+      ],
       "models": [],
       "supports_models_endpoint": true,
       "icon": "siliconflow"
@@ -5888,6 +6039,14 @@
       "pricing_doc": "https://www.together.ai/pricing",
       "base_url_openai": "https://api.together.xyz/v1",
       "base_url_anthropic": "https://api.together.xyz/",
+      "image_models": [
+        "black-forest-labs/FLUX.1-dev",
+        "black-forest-labs/FLUX.1-schnell-Free"
+      ],
+      "image_model_sources": [
+        "https://www.together.ai/models/flux-1-dev",
+        "https://www.together.ai/models/flux-1-schnell"
+      ],
       "models": [
         {"id": "stepfun-ai/Step-5", "context": 1000000, "sources": ["https://docs.together.ai/docs/serverless/models"]},
         {"id": "deepseek-ai/DeepSeek-V4.1-Flash-1017", "context": 1000000, "sources": ["https://docs.together.ai/docs/serverless/models"]},
@@ -6517,6 +6676,25 @@
       "pricing_doc": "",
       "base_url_openai": "https://openrouter.ai/api/v1",
       "base_url_anthropic": "https://openrouter.ai/api",
+      "image_models": [
+        "google/gemini-nano-banana-3",
+        "google/gemini-nano-banana-2.1",
+        "google/gemini-3.1-flash-image",
+        "google/gemini-3-pro-image",
+        "google/gemini-2.5-flash-image",
+        "openai/gpt-image-2",
+        "openai/gpt-image-2.6-flare",
+        "openai/gpt-image-2.6-sunburst",
+        "qwen/qwen-image-3-pro",
+        "qwen/qwen-image-3",
+        "qwen/qwen-image-2.1-turbo",
+        "black-forest-labs/flux.2-pro",
+        "black-forest-labs/flux.2-flex",
+        "bytedance-seed/seedream-5-5"
+      ],
+      "image_model_sources": [
+        "https://openrouter.ai/api/v1/models?output_modalities=image"
+      ],
       "models": [],
       "supports_models_endpoint": true,
       "icon": "openrouter"

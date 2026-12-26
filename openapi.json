@@ -27918,6 +27918,13 @@
             "type": "string",
             "description": "Field id"
           },
+          "image_models": {
+            "type": "array",
+            "description": "Field image_models",
+            "items": {
+              "type": "string"
+            }
+          },
           "model_capacities": {
             "type": "object",
             "description": "Field model_capacities",

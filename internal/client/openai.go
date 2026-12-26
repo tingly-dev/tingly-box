@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -207,23 +208,21 @@ func (c *OpenAIClient) ImagesGenerate(ctx context.Context, req openai.ImageGener
 	if err := output.ValidateRoute(vendor, string(req.Model)); err != nil {
 		return nil, err
 	}
-	switch vendor {
-	case imagegen.VendorDashScope, imagegen.VendorMinimax:
-		adapter, err := imagegen.New(c.provider, string(req.Model))
-		if err != nil {
-			return nil, err
-		}
-		defer adapter.Close()
-		resp, err := adapter.Generate(ctx, imagegen.RequestFromOpenAI(&req))
-		if err != nil {
-			return nil, err
-		}
-		return resp.ToOpenAI(), nil
-	default:
+	adapter, err := imagegen.NewWithHTTPClient(c.provider, string(req.Model), c.HttpClient)
+	if errors.Is(err, imagegen.ErrUnsupported) {
 		imagegen.OmitReasoningEffort(&req)
 		resp, err := c.client.Images.Generate(ctx, req)
 		return imagegen.CheckedOutput(output.Format, resp, err)
 	}
+	if err != nil {
+		return nil, err
+	}
+	defer adapter.Close()
+	resp, err := adapter.Generate(ctx, imagegen.RequestFromOpenAI(&req))
+	if err != nil {
+		return nil, err
+	}
+	return resp.ToOpenAI(), nil
 }
 
 // ImagesEdit forwards an OpenAI /images/edits request. OpenAI-compatible
@@ -242,12 +241,12 @@ func (c *OpenAIClient) ImagesEdit(ctx context.Context, req openai.ImageEditParam
 	switch vendor {
 	case imagegen.VendorMinimax:
 		return nil, fmt.Errorf("provider %s does not support image editing (/images/edits)", c.provider.Name)
-	case imagegen.VendorXAI, imagegen.VendorQianfan, imagegen.VendorDashScope:
+	case imagegen.VendorXAI, imagegen.VendorQianfan, imagegen.VendorDashScope, imagegen.VendorGoogle, imagegen.VendorOpenRouter:
 		editReq, err := imagegen.EditRequestFromOpenAI(&req)
 		if err != nil {
 			return nil, err
 		}
-		editor, err := imagegen.NewEditor(c.provider)
+		editor, err := imagegen.NewEditorWithHTTPClient(c.provider, c.HttpClient)
 		if err != nil {
 			return nil, err
 		}

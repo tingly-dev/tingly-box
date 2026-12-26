@@ -73,3 +73,20 @@ describe('ModelSelectDialog in the phone shell', () => {
         expect(screen.queryByRole('button', { name: 'mobile.modelPicker.backToProviders' })).not.toBeInTheDocument();
     });
 });
+
+it('lets an image rule select a preferred model missing from the provider response', async () => {
+    const onSelected = vi.fn();
+    render(<ModelSelectDialog
+        providers={providers}
+        selectedProvider="p-openai"
+        preferredModels={() => ['gpt-image-2', 'gpt-5.6-sol']}
+        onSelected={onSelected}
+    />);
+    await screen.findByText('gpt-5.6-luna');
+    expect(screen.getAllByText('gpt-5.6-sol')).toHaveLength(1);
+    fireEvent.click(screen.getByText('gpt-image-2'));
+    expect(onSelected).toHaveBeenCalledWith(expect.objectContaining({
+        provider: expect.objectContaining({ uuid: 'p-openai' }),
+        model: 'gpt-image-2',
+    }));
+});
