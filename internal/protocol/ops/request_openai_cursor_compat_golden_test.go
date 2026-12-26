@@ -49,7 +49,7 @@ var cursorCompatGoldenCases = []struct {
 		{"role":"user","content":[{"type":"input_text","text":"it"},{"type":"mystery","content":"mc"},{"type":"text","text":"t"},"bare"]}]}`},
 	{"tool_parts_with_image", `{"model":"m","messages":[
 		{"role":"tool","tool_call_id":"c1","content":[{"type":"text","text":"r"},{"type":"image_url","image_url":{"url":"https://x/y.png"}}]}]}`},
-	{"user_empty_array",`{"model":"m","messages":[{"role":"user","content":[]}]}`},
+	{"user_empty_array", `{"model":"m","messages":[{"role":"user","content":[]}]}`},
 	{"user_text_part_extra_field", `{"model":"m","messages":[
 		{"role":"user","content":[{"type":"text","text":"cached","cache_control":{"type":"ephemeral"}}]}]}`},
 	{"message_extra_field_with_array", `{"model":"m","messages":[
@@ -151,14 +151,40 @@ func BenchmarkApplyCursorCompatContentNormalization(b *testing.B) {
 	} {
 		b.Run(size.name, func(b *testing.B) {
 			body := cursorCompatBenchBody(size.turns, size.textSz)
+			orig := decodeChatRequest(b, body)
 			b.ReportAllocs()
 			b.SetBytes(int64(len(body)))
+			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				b.StopTimer()
-				req := decodeChatRequest(b, body)
-				b.StartTimer()
+				// The transform mutates the request, so each iteration gets a
+				// copy. The copy is shallow per message (O(messages), no
+				// content bytes) and is part of the timed loop for both the
+				// old and new implementation.
+				req := cloneMessagesForBench(orig)
 				ApplyCursorCompatContentNormalization(req)
 			}
 		})
 	}
+}
+
+// cloneMessagesForBench copies the message slice and each message's variant
+// struct, so writes to a message's content fields or slot do not reach orig.
+func cloneMessagesForBench(orig *openai.ChatCompletionNewParams) *openai.ChatCompletionNewParams {
+	req := *orig
+	req.Messages = make([]openai.ChatCompletionMessageParamUnion, len(orig.Messages))
+	for i, m := range orig.Messages {
+		switch {
+		case m.OfSystem != nil:
+			v := *m.OfSystem
+			m.OfSystem = &v
+		case m.OfUser != nil:
+			v := *m.OfUser
+			m.OfUser = &v
+		case m.OfAssistant != nil:
+			v := *m.OfAssistant
+			m.OfAssistant = &v
+		}
+		req.Messages[i] = m
+	}
+	return &req
 }
