@@ -24,14 +24,7 @@ export interface CopyIconButtonProps {
     onCopied?: () => void;
 }
 
-/**
- * The Tooltip + IconButton + ContentCopy⇄Check swap chrome that showed up
- * around `useCopyFeedback` in a dozen places — byte-identical in three of
- * them. Owns its own copy state, so it's for a standalone copy button only:
- * when the "copied" flag must be shared with a sibling element elsewhere on
- * the page (e.g. AccessControl's token row + its own reset-success banner),
- * wire `useCopyFeedback` directly instead.
- */
+/** Standalone copy button. Use useCopyFeedback when siblings share the feedback state. */
 export const CopyIconButton = ({
     value,
     label = 'Copy',

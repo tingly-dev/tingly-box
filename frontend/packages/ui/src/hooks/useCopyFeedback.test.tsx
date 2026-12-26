@@ -61,4 +61,27 @@ describe('useCopyFeedback', () => {
         act(() => { vi.advanceTimersByTime(1000); });
         expect(result.current.failed).toBe(false);
     });
+
+    it('keeps feedback cleared when a pending write finishes after reset', async () => {
+        const { result } = renderHook(() => useCopyFeedback());
+        await act(async () => {
+            const pending = result.current.copy('old');
+            result.current.reset();
+            await pending;
+        });
+        expect(result.current.copied).toBe(false);
+    });
+
+    it('keeps the latest result when writes finish out of order', async () => {
+        const first = Promise.withResolvers<void>();
+        writeText.mockReturnValueOnce(first.promise).mockRejectedValueOnce(new Error('denied'));
+        const { result } = renderHook(() => useCopyFeedback());
+        await act(async () => {
+            const pending = result.current.copy('first');
+            await result.current.copy('second');
+            first.resolve();
+            await pending;
+        });
+        expect(result.current.failed).toBe(true);
+    });
 });

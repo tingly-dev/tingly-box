@@ -226,7 +226,7 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario, active
     const [expandedId, setExpandedId] = useState<string | null>(null);
     const [detailState, setDetailState] = useState<RequestDetailState>();
     const [detailVersion, setDetailVersion] = useState(0);
-    const [error, setError] = useState<string | null>(null);
+    const [error, setError] = useState<Error | null>(null);
     const tableContainerRef = useRef<HTMLDivElement>(null);
     const listSequence = useRef(0);
     // What the reader sees vs what the server last sent: while they are reading
@@ -238,17 +238,18 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario, active
     // Sorting is client-side only — never triggers a refetch.
     const { sortField, sortOrder, handleSort } = useTableSort<SortField>('time', ['time']);
 
-    const isReading = () => expandedIdRef.current != null || (tableContainerRef.current?.scrollTop ?? 0) > HOLD_SCROLL_PX;
+    const isReading = useCallback(() => expandedIdRef.current != null ||
+        (tableContainerRef.current?.scrollTop ?? 0) > HOLD_SCROLL_PX, []);
 
-    const showList = (list: ModelRequestSummary[], held: number) => {
+    const showList = useCallback((list: ModelRequestSummary[], held: number) => {
         shownRef.current = list;
         setRequests(list);
         setPending(held);
-    };
+    }, []);
 
     // `silent` is the background poll: no "Refreshing…" flash. `flush` (filter
     // changes) replaces the list outright instead of holding new rows back.
-    const loadRequests = async ({ silent = false, flush = false } = {}) => {
+    const loadRequests = useCallback(async ({ silent = false, flush = false } = {}) => {
         const sequence = ++listSequence.current;
         if (!silent) setLoading(true);
         setError(null);
@@ -276,32 +277,25 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario, active
             } else if (!silent) {
                 setDetailVersion(version => version + 1);
             }
-        } catch (e: any) {
-            if (sequence === listSequence.current) setError(e instanceof Error ? e.message : t('logViewer.loadFailed', { defaultValue: 'Failed to load requests' }));
+        } catch (e: unknown) {
+            if (sequence === listSequence.current) setError(e instanceof Error ? e : new Error());
         } finally {
             if (sequence === listSequence.current && !silent) setLoading(false);
         }
-    };
+    }, [getRequests, limit, scenario, isReading, showList]);
 
-    // Reload whenever the filters change (and on mount).
     useEffect(() => {
-        if (active !== false) loadRequests({ flush: true });
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [scenario, limit, active]);
+        if (active !== false) void loadRequests({ flush: true });
+    }, [active, loadRequests]);
 
-    useAutoRefresh(autoRefresh && active !== false, () => loadRequests({ silent: true }), [scenario, limit]);
+    useAutoRefresh(autoRefresh && !loading && active !== false,
+        () => loadRequests({ silent: true }), { restartKey: loadRequests });
 
     const showHeld = useCallback((scrollToTop: boolean) => {
         showList(reconcile(shownRef.current, latestRef.current), 0);
         if (scrollToTop && tableContainerRef.current) tableContainerRef.current.scrollTop = 0;
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [showList]);
 
-    // Closing the open request, or scrolling back to the top, ends the hold.
-    useEffect(() => {
-        if (pending > 0 && !isReading()) showHeld(false);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [expandedId]);
     const handleScroll = () => {
         if (pending > 0 && !isReading()) showHeld(false);
     };
@@ -310,7 +304,9 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario, active
         const next = expandedIdRef.current === id ? null : id;
         expandedIdRef.current = next;
         setExpandedId(next);
-    }, []);
+        // Closing the detail releases held rows only when the reader is at the top.
+        if (next === null && pending > 0 && !isReading()) showHeld(false);
+    }, [pending, isReading, showHeld]);
 
     // Client-side sort — re-sorts the already-fetched rows instead of
     // refetching from the network on every sort change.
@@ -343,6 +339,8 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario, active
         });
     }, [requests, sortField, sortOrder, search, errorsOnly]);
 
+    const detailGone = t('logViewer.detailGone', { defaultValue: 'Request details are no longer available in retained history.' });
+    const detailFailed = t('logViewer.detailFailed', { defaultValue: 'Failed to load request detail' });
     // Only the open request owns detail state. Cleanup rejects stale responses.
     useEffect(() => {
         if (!expandedId) return;
@@ -351,12 +349,12 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario, active
             // An unchanged journey keeps its object, so it is not re-rendered or re-fetched for traces.
             if (!cancelled) setDetailState(prev => prev?.id === expandedId && detail && prev.detail && JSON.stringify(prev.detail) === JSON.stringify(detail) ? prev
                 : { id: expandedId, detail: detail ?? undefined,
-                    error: detail ? undefined : t('logViewer.detailGone', { defaultValue: 'Request details are no longer available in retained history.' }) });
+                    error: detail ? undefined : detailGone });
         }).catch((error: unknown) => {
-            if (!cancelled) setDetailState({ id: expandedId, error: error instanceof Error ? error.message : t('logViewer.detailFailed', { defaultValue: 'Failed to load request detail' }) });
+            if (!cancelled) setDetailState({ id: expandedId, error: error instanceof Error ? error.message : detailFailed });
         });
         return () => { cancelled = true; };
-    }, [expandedId, detailVersion, getRequestDetail, t]);
+    }, [expandedId, detailVersion, getRequestDetail, detailGone, detailFailed]);
 
     const selected = sortedRequests.find(req => req.request_id === expandedId);
     const current = detailState?.id === expandedId ? detailState : undefined;
@@ -420,7 +418,7 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario, active
             </Stack>
             {error && (
                 <Alert severity="error" onClose={() => setError(null)}>
-                    {error}
+                    {error.message || t('logViewer.loadFailed', { defaultValue: 'Failed to load requests' })}
                 </Alert>
             )}
             <LogSplitView

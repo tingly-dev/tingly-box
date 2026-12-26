@@ -1,3 +1,4 @@
+import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getTotalTokens } from './chartStyles';
@@ -75,6 +76,15 @@ export interface ProviderOptionGroup {
 
 const MAIN_ACCOUNT_USER_ID = 'admin';
 
+function modelsByUsage(rows: AggregatedStat[]) {
+    const usage = new Map<string, number>();
+    for (const row of rows) {
+        const name = row.model || row.key || 'Unknown';
+        usage.set(name, Math.max(usage.get(name) ?? 0, getTotalTokens(row)));
+    }
+    return Array.from(usage).sort((a, b) => b[1] - a[1]).map(([name]) => name);
+}
+
 /**
  * Data layer of the usage dashboard: seq-guarded stat/time-series loads,
  * one-shot filter-option metadata (providers + sharing keys), auto-refresh, and the filter-option
@@ -101,15 +111,23 @@ export function useDashboardData({
     const [stats, setStats] = useState<AggregatedStat[]>([]);
     const [timeSeries, setTimeSeries] = useState<TimeSeriesData[]>([]);
     const [providers, setProviders] = useState<Provider[]>([]);
-    const [usageIdentities, setUsageIdentities] = useState<UsageIdentity[]>([
-        { userId: MAIN_ACCOUNT_USER_ID, label: t('dashboard.overview.mainAccount', { defaultValue: 'Main account' }), type: 'owner', enabled: true },
-    ]);
+    const [tokens, setTokens] = useState<APIToken[]>([]);
+    const [providerUuidsInData, setProviderUuidsInData] = useState<Set<string>>(() => new Set());
+    const [modelOptions, setModelOptions] = useState<string[]>([]);
     const [selectedProvider, setSelectedProvider] = useState<string>('all');
     const [selectedModel, setSelectedModel] = useState<string>('all');
     const [selectedUser, setSelectedUser] = useState<string>(initialUser);
     const [selectedScenario, setSelectedScenario] = useState<string>(initialScenario);
     const [scenarioOptions, setScenarioOptions] = useState<ScenarioOption[]>([]);
-    // Bumped on manual refresh so the fixed-window activity heatmap refetches too.
+    // Reset range-specific filters before issuing a query. User and agent scopes persist.
+    const [filterRange, setFilterRange] = useState(timeRange);
+    if (filterRange !== timeRange) {
+        setFilterRange(timeRange);
+        setSelectedProvider('all');
+        setSelectedModel('all');
+    }
+
+    // Manual and timed refreshes also update the fixed-window activity heatmap.
     const [heatmapRefresh, setHeatmapRefresh] = useState(0);
     // Full parameter set for the records query (time window + filters),
     // written by loadData after each load. The requests view and the
@@ -171,38 +189,45 @@ export function useDashboardData({
             ]);
 
             if (providersResult?.success && providersResult?.data) {
-                setProviders(providersResult.data);
+                const list: Provider[] = providersResult.data;
+                setProviders(list);
+                if (list.length) {
+                    setSelectedProvider(id => id === 'all' || list.some(p => p.uuid === id) ? id : 'all');
+                }
             }
-            if (tokensResult) {
-                const tokens: APIToken[] = tokensResult;
-                const sharingKeysByUserId = new Map<string, UsageIdentity>();
-                tokens.forEach((token) => {
-                    if (!token.user_id) return;
-                    sharingKeysByUserId.set(token.user_id, {
-                        userId: token.user_id,
-                        label: token.display_name?.trim() || t('dashboard.overview.unnamedSharingKey', { defaultValue: 'Unnamed Team Key' }),
-                        type: 'sharing_key',
-                        enabled: token.enabled !== false,
-                        teamId: token.team_id,
-                    });
-                });
-                const sharingKeys = Array.from(sharingKeysByUserId.values())
-                    .sort((a, b) => a.label.localeCompare(b.label));
-                setUsageIdentities([
-                    { userId: MAIN_ACCOUNT_USER_ID, label: t('dashboard.overview.mainAccount', { defaultValue: 'Main account' }), type: 'owner', enabled: true },
-                    ...sharingKeys,
-                ]);
-            }
+            if (tokensResult) setTokens(tokensResult);
         } catch (error) {
             console.error('Failed to load dashboard filter options:', error);
         }
     }, []);
 
-    const loadData = useCallback(async (provider: string, model: string, user: string, scenario: string, range: TimeRange) => {
+    const usageIdentities = useMemo<UsageIdentity[]>(() => {
+        const keys = new Map<string, UsageIdentity>();
+        for (const token of tokens) {
+            if (!token.user_id) continue;
+            keys.set(token.user_id, {
+                userId: token.user_id,
+                label: token.display_name?.trim() || t('dashboard.overview.unnamedSharingKey', { defaultValue: 'Unnamed Team Key' }),
+                type: 'sharing_key',
+                enabled: token.enabled !== false,
+                teamId: token.team_id,
+            });
+        }
+        return [
+            { userId: MAIN_ACCOUNT_USER_ID, label: t('dashboard.overview.mainAccount', { defaultValue: 'Main account' }), type: 'owner', enabled: true },
+            ...Array.from(keys.values()).sort((a, b) => a.label.localeCompare(b.label)),
+        ];
+    }, [tokens, t]);
+
+    const loadData = useCallback(async () => {
+        const provider = selectedProvider;
+        const model = selectedModel;
+        const user = selectedUser;
+        const scenario = selectedScenario;
         const seq = ++requestSeq.current;
         try {
-            const config = TIME_RANGE_CONFIG[range];
-            const params = buildTimeParams(provider, model, user, scenario, range);
+            const config = TIME_RANGE_CONFIG[timeRange];
+            const params = buildTimeParams(provider, model, user, scenario, timeRange);
 
             const [statsResult, timeSeriesResult] = await Promise.all([
                 // limit is the server-side max (1000): the stat-card totals are
@@ -218,7 +243,13 @@ export function useDashboardData({
             }
 
             if (statsResult?.data) {
-                setStats(statsResult.data);
+                const rows: AggregatedStat[] = statsResult.data;
+                setStats(rows);
+                // Keep sibling options available while a provider or model is selected.
+                if (provider === 'all') {
+                    setProviderUuidsInData(new Set(rows.flatMap(row => row.provider_uuid ? [row.provider_uuid] : [])));
+                }
+                if (model === 'all') setModelOptions(modelsByUsage(rows));
             }
             if (timeSeriesResult?.data) {
                 setTimeSeries(timeSeriesResult.data);
@@ -234,26 +265,28 @@ export function useDashboardData({
                 setRefreshing(false);
             }
         }
-    }, [buildTimeParams]);
+    }, [buildTimeParams, selectedProvider, selectedModel, selectedUser, selectedScenario, timeRange]);
 
     useEffect(() => {
         loadFilterOptions();
     }, [loadFilterOptions]);
 
     useEffect(() => {
-        loadData(selectedProvider, selectedModel, selectedUser, selectedScenario, timeRange);
-    }, [loadData, selectedProvider, selectedModel, selectedUser, selectedScenario, timeRange]);
+        void loadData();
+    }, [loadData]);
 
     // Agents with usage in this range. Asked for on its own, over the time
     // range only: deriving it from the filtered stats would shrink the list
     // to the selected agent (same trap as the provider options above). An
     // agent picked from a link stays in the list even if it has no usage in
     // this range, so the select never shows a value it doesn't offer.
+    const scenarioSeq = useRef(0);
     const loadScenarioOptions = useCallback(async () => {
+        const seq = ++scenarioSeq.current;
         const { start_time, end_time } = buildTimeParams('all', 'all', 'all', 'all', timeRange);
         try {
             const result: any = await api.getUsageStats({ start_time, end_time, group_by: 'scenario', limit: 1000 });
-            if (!Array.isArray(result?.data)) return;
+            if (seq !== scenarioSeq.current || !Array.isArray(result?.data)) return;
             setScenarioOptions(
                 result.data
                     .map((row: any) => ({ scenario: row.scenario || row.key || '', requests: row.request_count || 0 }))
@@ -266,78 +299,33 @@ export function useDashboardData({
     }, [buildTimeParams, timeRange]);
     useEffect(() => { void loadScenarioOptions(); }, [loadScenarioOptions]);
 
-    // Provider/model options are snapshotted from the current range's stats, so a
-    // selection from one range can be stale (or simply absent) in another. Clear
-    // them when the user switches time range. The user filter is kept — it names
-    // whose usage you're looking at, which stays meaningful across ranges.
-    const prevTimeRangeRef = useRef(timeRange);
-    useEffect(() => {
-        if (prevTimeRangeRef.current !== timeRange) {
-            setSelectedProvider('all');
-            setSelectedModel('all');
-            prevTimeRangeRef.current = timeRange;
-        }
-    }, [timeRange]);
-
-    // Keep historical team/key IDs even after deletion. Resetting the
-    // account here would silently widen a scoped link to every account.
-    useEffect(() => {
-        if (selectedProvider !== 'all' && providers.length > 0 && !providers.some((p) => p.uuid === selectedProvider)) {
-            setSelectedProvider('all');
-        }
-    }, [providers, selectedProvider]);
-
-    useEffect(() => {
-        if (autoRefresh) {
-            const interval = setInterval(() => {
-                // loadData refreshes charts and, via the fresh recordsParams
-                // object it publishes, the requests view. Bump the heatmap key
-                // too — the Activity view used to go stale under auto-refresh.
-                loadData(selectedProvider, selectedModel, selectedUser, selectedScenario, timeRange);
-                setHeatmapRefresh((n) => n + 1);
-            }, 60000);
-            return () => clearInterval(interval);
-        }
-    }, [autoRefresh, loadData, selectedProvider, selectedModel, selectedUser, selectedScenario, timeRange]);
+    const refreshUsage = () => {
+        setHeatmapRefresh(n => n + 1);
+        return loadData();
+    };
+    useAutoRefresh(autoRefresh && !loading && !refreshing, refreshUsage, { intervalMs: 60_000, restartKey: loadData });
 
     const handleRefresh = () => {
         setRefreshing(true);
         loadFilterOptions(true);
         void loadScenarioOptions();
-        loadData(selectedProvider, selectedModel, selectedUser, selectedScenario, timeRange);
-        setHeatmapRefresh((n) => n + 1);
+        void refreshUsage();
     };
-
-    // Group providers by auth_type for the dropdown
-    const authTypeLabel = (authType: string): string => {
-        switch (authType) {
-            case 'oauth': return 'OAuth';
-            case 'api_key': return t('dashboard.overview.authType.apiKey', { defaultValue: 'API Key' });
-            case 'bearer_token': return t('dashboard.overview.authType.bearerToken', { defaultValue: 'Bearer Token' });
-            case 'basic_auth': return t('dashboard.overview.authType.basicAuth', { defaultValue: 'Basic Auth' });
-            case 'vmodel': return t('dashboard.overview.authType.vmodel', { defaultValue: 'Virtual Model' });
-            default: return authType || t('dashboard.overview.authType.other', { defaultValue: 'Other' });
-        }
-    };
-
-    const AUTH_TYPE_ORDER = ['oauth', 'api_key', 'bearer_token', 'basic_auth', 'vmodel'];
-
-    // Providers that appear in the data — snapshotted only while no provider
-    // is selected. Deriving this from the live (already filtered) stats
-    // collapsed the dropdown to just the selected provider, forcing a
-    // clear-filters round-trip to switch to a different one.
-    const [providerUuidsInData, setProviderUuidsInData] = useState<Set<string>>(() => new Set());
-    useEffect(() => {
-        if (selectedProvider === 'all') {
-            setProviderUuidsInData(new Set(
-                stats
-                    .map(s => s.provider_uuid)
-                    .filter((uuid): uuid is string => uuid != null && uuid !== '')
-            ));
-        }
-    }, [stats, selectedProvider]);
 
     const groupedProviderOptions = useMemo<ProviderOptionGroup[]>(() => {
+        const authTypeLabel = (authType: string): string => {
+            switch (authType) {
+                case 'oauth': return 'OAuth';
+                case 'api_key': return t('dashboard.overview.authType.apiKey', { defaultValue: 'API Key' });
+                case 'bearer_token': return t('dashboard.overview.authType.bearerToken', { defaultValue: 'Bearer Token' });
+                case 'basic_auth': return t('dashboard.overview.authType.basicAuth', { defaultValue: 'Basic Auth' });
+                case 'vmodel': return t('dashboard.overview.authType.vmodel', { defaultValue: 'Virtual Model' });
+                default: return authType || t('dashboard.overview.authType.other', { defaultValue: 'Other' });
+            }
+        };
+
+        const AUTH_TYPE_ORDER = ['oauth', 'api_key', 'bearer_token', 'basic_auth', 'vmodel'];
+
         const groups: Record<string, Provider[]> = {};
         providers
             .filter(p => providerUuidsInData.has(p.uuid))  // Only include providers in current data
@@ -357,27 +345,7 @@ export function useDashboardData({
                 label: authTypeLabel(authType),
                 providers: groups[authType],
             }));
-    }, [providers, providerUuidsInData]);
-
-    // Unique models from stats, sorted by usage — same snapshot pattern as the
-    // provider options: only recompute while no model is selected, so sibling
-    // models stay selectable after picking one.
-    const [modelOptions, setModelOptions] = useState<string[]>([]);
-    useEffect(() => {
-        if (selectedModel !== 'all') return;
-        const modelMap = new Map<string, { model: string; totalTokens: number }>();
-        stats.forEach((stat) => {
-            const model = stat.model || stat.key || 'Unknown';
-            const totalTokens = getTotalTokens(stat);
-            const existing = modelMap.get(model);
-            if (!existing || totalTokens > existing.totalTokens) {
-                modelMap.set(model, { model, totalTokens });
-            }
-        });
-        setModelOptions(Array.from(modelMap.values())
-            .sort((a, b) => b.totalTokens - a.totalTokens)
-            .map((m) => m.model));
-    }, [stats, selectedModel]);
+    }, [providers, providerUuidsInData, t]);
 
     const hasActiveFilters = selectedProvider !== 'all' || selectedModel !== 'all' || selectedUser !== 'all' || selectedScenario !== 'all';
 

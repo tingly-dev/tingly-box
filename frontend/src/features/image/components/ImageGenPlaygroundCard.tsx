@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Alert,
     Box,
@@ -34,7 +34,6 @@ import { api } from '@/services/api';
 import { downloadImage, slugify } from '@/utils/download';
 import { isPromptFile, partitionDroppedFiles, readPromptFile } from '../utils/promptFile';
 import { ImageStart } from './ImageStart';
-import ImageSliceDialog from './ImageSliceDialog';
 import ImageGenGalleryDialog from './ImageGenGalleryDialog';
 import ImageGenLightbox from './ImageGenLightbox';
 import ImageGenResultsPanel from './ImageGenResultsPanel';
@@ -47,8 +46,6 @@ import ImageModelPicker from './ImageModelPicker';
 import { outputError } from './outputSettings';
 import { ImageOutputControls } from './ImageOutputControls';
 import { imageModelOptions } from './imageModelRules';
-import MaskEditorDialog from './MaskEditorDialog';
-import SketchCanvasDialog from './SketchCanvasDialog';
 import { createImageProfile, removeImageProfile, updateImageProfile } from '../imageProfileStore';
 import { DEFAULT_DRAWING_ID, type ImageProfile, type ProfilePrompt } from '../imageProfileTypes';
 import { PromptEditorCopyButton, PromptEditorField, PromptPanelField } from './PromptFields';
@@ -67,9 +64,6 @@ import { PromptAssistant } from '../prompt/PromptAssistant';
 import BatchDialog from './BatchDialog';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-
-const TextPlus = tablerMui(IconTextPlus);
-const Writing = tablerMui(IconWriting);
 import type {
     GenerationRun,
     ImageReasoningEffort,
@@ -81,13 +75,15 @@ import type {
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { IMAGE_PROFILE_INTRO_SEEN_KEY } from '@/utils/onboardingFlags';
 
-// The results strip is "what's happening right now", not a scrollback buffer —
-// dragging through dozens of past generations to find one belongs in the
-// overview (searchable, grid, newest first), not here. Capping the strip to
-// its most recent items and handing off anything older to a single "open the
-// overview" tile keeps the strip a status readout instead of a second archive.
-// The prompt field fills whatever height its column has left (see the comment
-// at its use).
+import { DeferredEditor } from './DeferredEditor';
+
+const TextPlus = tablerMui(IconTextPlus);
+const Writing = tablerMui(IconWriting);
+const ImageSliceDialog = lazy(() => import('./ImageSliceDialog'));
+const MaskEditorDialog = lazy(() => import('./MaskEditorDialog'));
+const SketchCanvasDialog = lazy(() => import('./SketchCanvasDialog'));
+
+// Let the prompt field fill the remaining column height on wide screens.
 const PROMPT_FIELD_SX = {
     flex: { lg: 1 },
     minHeight: 158,
@@ -1166,13 +1162,15 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                     }}
                 />
             )}
-            <ImageSliceDialog
-                open={sliceTarget !== null}
-                src={sliceTarget?.src ?? null}
-                prompt={sliceTarget?.prompt || sliceTarget?.label || ''}
-                onClose={() => setSliceTarget(null)}
-                showNotification={showNotification}
-            />
+            <DeferredEditor>
+                <ImageSliceDialog
+                    open={sliceTarget !== null}
+                    src={sliceTarget?.src ?? null}
+                    prompt={sliceTarget?.prompt || sliceTarget?.label || ''}
+                    onClose={() => setSliceTarget(null)}
+                    showNotification={showNotification}
+                />
+            </DeferredEditor>
             <Dialog
                 open={promptEditorOpen}
                 onClose={() => setPromptEditorOpen(false)}
@@ -1215,40 +1213,44 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                     </Button>
                 </DialogActions>
             </Dialog>
-            <MaskEditorDialog
-                open={maskTarget !== null || previewMask !== null}
-                imageUrl={previewMask?.src ?? maskedReference?.previewUrl ?? null}
-                imageName={previewMask?.label ?? maskedReference?.file.name}
-                initial={maskInitial}
-                onClose={() => { setMaskTarget(null); setPreviewMask(null); }}
-                onSubmit={async mask => {
-                    if (previewMask) {
-                        const target = previewMask;
-                        setPreviewMask(null);
-                        if (!await handleUseAsReference(target.src, mask)) return;
-                    } else {
-                        handleMaskSubmit(mask);
-                    }
-                    setSelectedImage(null);
-                    setGalleryOpen(false);
-                    requestAnimationFrame(() => {
-                        promptInputRef.current?.focus();
-                        promptInputRef.current?.select();
-                    });
-                }}
-                onRemove={maskedReference?.mask
-                    ? () => { if (maskTarget !== null) handleRemoveMask(maskTarget); setMaskTarget(null); }
-                    : undefined}
-                showNotification={showNotification}
-            />
-            <SketchCanvasDialog
-                open={sketchTarget !== null}
-                size={size}
-                initial={sketchInitial}
-                onClose={() => setSketchTarget(null)}
-                onSubmit={handleSketchSubmit}
-                showNotification={showNotification}
-            />
+            <DeferredEditor>
+                <MaskEditorDialog
+                    open={maskTarget !== null || previewMask !== null}
+                    imageUrl={previewMask?.src ?? maskedReference?.previewUrl ?? null}
+                    imageName={previewMask?.label ?? maskedReference?.file.name}
+                    initial={maskInitial}
+                    onClose={() => { setMaskTarget(null); setPreviewMask(null); }}
+                    onSubmit={async mask => {
+                        if (previewMask) {
+                            const target = previewMask;
+                            setPreviewMask(null);
+                            if (!await handleUseAsReference(target.src, mask)) return;
+                        } else {
+                            handleMaskSubmit(mask);
+                        }
+                        setSelectedImage(null);
+                        setGalleryOpen(false);
+                        requestAnimationFrame(() => {
+                            promptInputRef.current?.focus();
+                            promptInputRef.current?.select();
+                        });
+                    }}
+                    onRemove={maskedReference?.mask
+                        ? () => { if (maskTarget !== null) handleRemoveMask(maskTarget); setMaskTarget(null); }
+                        : undefined}
+                    showNotification={showNotification}
+                />
+            </DeferredEditor>
+            <DeferredEditor>
+                <SketchCanvasDialog
+                    open={sketchTarget !== null}
+                    size={size}
+                    initial={sketchInitial}
+                    onClose={() => setSketchTarget(null)}
+                    onSubmit={handleSketchSubmit}
+                    showNotification={showNotification}
+                />
+            </DeferredEditor>
         </>
     );
 };

@@ -1,3 +1,4 @@
+import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import CardGrid from '@tingly/ui/components/CardGrid';
 import { displayVersion } from '@/utils/version';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
@@ -196,19 +197,11 @@ const System = () => {
             }
         };
 
-        const loadAllData = async () => {
-            setLoading(true);
-            try {
-                await Promise.all([loadServerStatus(), loadProxyConfig()]);
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        void loadAllData();
-        const statusInterval = setInterval(() => { void loadServerStatus(); }, 30000);
-        return () => clearInterval(statusInterval);
+        void Promise.allSettled([loadServerStatus(), loadProxyConfig()])
+            .then(() => setLoading(false));
     }, [loadServerStatus]);
+
+    useAutoRefresh(!loading, loadServerStatus, { intervalMs: 30_000 });
 
     const toggleProxy = () => {
         const newValue = !respectEnvProxy;

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
+import { startAutoRefresh } from '@/hooks/useAutoRefresh';
 import { useFeatureFlags } from '@/contexts/FeatureFlagsContext';
 import { remoteHostsApi } from './api';
 import type { RemoteHostStatus } from './types';
@@ -23,30 +24,50 @@ export function remoteHostName(id: string): string | undefined {
     return names.get(id);
 }
 
-/** The host list, refreshed while the tab is visible. */
-export function useRemoteHosts(enabled: boolean) {
-    const [hosts, setHosts] = useState<RemoteHostStatus[] | null>(null);
-    const [error, setError] = useState('');
+// The sidebar and host page share one list and one polling schedule.
+const empty = { hosts: null as RemoteHostStatus[] | null, error: '' };
+let snapshot = empty;
+const listeners = new Set<() => void>();
+let stop: (() => void) | undefined;
+let sequence = 0;
 
-    const reload = useCallback(async () => {
-        try {
-            const res = await remoteHostsApi.list();
-            for (const h of res.hosts ?? []) names.set(h.id, h.name);
-            setHosts(res.hosts ?? []);
-            setError('');
-        } catch (e) {
-            setError((e as Error).message);
+async function reload() {
+    const request = ++sequence;
+    try {
+        const hosts = (await remoteHostsApi.list()).hosts ?? [];
+        if (request !== sequence) return;
+        // Avoid rerendering the navigation tree on unchanged polls.
+        if (!snapshot.error && JSON.stringify(snapshot.hosts) === JSON.stringify(hosts)) return;
+        for (const host of hosts) names.set(host.id, host.name);
+        snapshot = { hosts, error: '' };
+    } catch (error) {
+        if (request !== sequence) return;
+        const message = error instanceof Error ? error.message : String(error);
+        if (snapshot.error === message) return;
+        snapshot = { ...snapshot, error: message };
+    }
+    listeners.forEach(notify => notify());
+}
+
+function subscribe(notify: () => void) {
+    listeners.add(notify);
+    if (listeners.size === 1) stop = startAutoRefresh(reload, { immediate: true });
+    return () => {
+        listeners.delete(notify);
+        if (!listeners.size) {
+            stop?.();
+            stop = undefined;
+            sequence++;
+            snapshot = empty;
         }
-    }, []);
+    };
+}
 
-    useEffect(() => {
-        if (!enabled) return;
-        void reload();
-        const timer = window.setInterval(() => {
-            if (document.visibilityState === 'visible') void reload();
-        }, 5000);
-        return () => window.clearInterval(timer);
-    }, [enabled, reload]);
+const inactive = () => () => {};
+const getSnapshot = () => snapshot;
+const getEmpty = () => empty;
 
-    return { hosts, error, reload };
+export function useRemoteHosts(enabled: boolean) {
+    const state = useSyncExternalStore(enabled ? subscribe : inactive, enabled ? getSnapshot : getEmpty);
+    return { ...state, reload };
 }

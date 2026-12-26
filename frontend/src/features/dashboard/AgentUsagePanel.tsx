@@ -1,5 +1,6 @@
+import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { Box, Button, Grid, Stack, Typography } from '@mui/material';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink } from 'react-router-dom';
 import { getLocalMidnight, toLocalISOString } from '@/utils/datetime';
@@ -21,10 +22,8 @@ export default function AgentUsagePanel({ scenario }: { scenario: string }) {
     const scope = useScopeApi();
     const { t } = useTranslation();
     const [stats, setStats] = useState<AggregatedStat[] | null>(null);
-    const seq = useRef(0);
 
-    const load = useCallback(async () => {
-        const mine = ++seq.current;
+    const load = useCallback(async (signal: AbortSignal) => {
         const now = new Date();
         try {
             const result = await scope.getUsageStats({
@@ -34,19 +33,13 @@ export default function AgentUsagePanel({ scenario }: { scenario: string }) {
                 end_time: toLocalISOString(now),
                 limit: 1000,
             });
-            if (mine === seq.current) setStats(Array.isArray(result?.data) ? result.data : []);
+            if (!signal.aborted) setStats(Array.isArray(result?.data) ? result.data : []);
         } catch {
-            if (mine === seq.current) setStats((prev) => prev ?? []);
+            if (!signal.aborted) setStats((prev) => prev ?? []);
         }
     }, [scenario, scope]);
 
-    useEffect(() => {
-        void load();
-        const timer = window.setInterval(() => {
-            if (document.visibilityState === 'visible') void load();
-        }, REFRESH_MS);
-        return () => window.clearInterval(timer);
-    }, [load]);
+    useAutoRefresh(true, load, { intervalMs: REFRESH_MS, immediate: true, restartKey: load });
 
     // Nothing until the first answer, so the cards don't flash zeros.
     if (stats === null) {
