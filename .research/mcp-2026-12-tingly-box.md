@@ -218,7 +218,7 @@ Checked against origin/main `4e157bac3`. Main pins go-sdk **v1.9.1** and mcp-go 
 
 - Server: `skills.Add(server, []*skills.Skill, opts)` for a static catalog, or `skills.AddHandlers(server, &skills.Handlers{List, Get, ReadDirectory}, opts)` for a per-request one. The caller declares the capability (`caps.AddExtension(skills.ExtensionID, nil)`) and registers file content with `Server.AddResource` / `AddResourceTemplate`.
 - Client: `skills.AddMethods(client)` before connecting, then `ListPage`, `List`, `Get`, `ReadDirectory`, and `VerifySkillMD` / `VerifyResource` for digests.
-- Open bug: [#1617](https://github.com/modelcontextprotocol/go-sdk/issues/1617), `VerifySkillMD` drops the final newline of a YAML block scalar.
+- Bug [#1617](https://github.com/modelcontextprotocol/go-sdk/issues/1617) (`VerifySkillMD` dropped the final newline of a YAML block scalar) was fixed on `main` in #1620 (2026-12-22), still unreleased.
 
 **mcp-go v1.10.0** ([PR #1434](https://github.com/mark3labs/mcp-go/pull/1434) says "client support only; server-side skill hosting is not included").
 
@@ -266,3 +266,24 @@ The one case that would work once a server serves skills: a user who connects an
 2. **Threads:** keep using local skill loading (step 3 of section 4).
 3. **Gateway skills:** wait for a tagged go-sdk release that contains `extensions/skills`, and do it only if serving external hosts is wanted. I have no release date; section 3's Jan–Feb 2027 estimate is a guess from past cadence.
 4. **Re-check** when go-sdk v1.10 ships, or when Claude Code's support list drops `-p` and custom base URLs.
+
+### Re-check (2026-12-26)
+
+Nothing material changed since 2026-12-22. go-sdk latest is still v1.9.1 (skills only on `main`; one more fix, #1620), mcp-go still v1.10.0 (client only), main still pins go-sdk v1.9.1 / mcp-go v1.9.0. Claude Code is at 2.1.358 and the "Where MCP skills are supported" section is unchanged: `-p`, the Agent SDK and a custom `ANTHROPIC_BASE_URL` / `ANTHROPIC_AUTH_TOKEN` are still unsupported. The extension is still Beta, "destination not yet stated".
+
+### How to ship guidance without Skills over MCP
+
+Before the extension, and still today for any host that does not load MCP skills, a server gives the model guidance through these. Claude Code facts are from [its MCP docs](https://code.claude.com/docs/en/mcp), fetched 2026-12-22.
+
+| Mechanism | Who triggers it | Fit |
+|---|---|---|
+| Server `instructions` (returned at connect) | Automatic, in context from the start | Short overview: when to use the server, call order. Claude Code cuts it at 4,096 characters by default |
+| Tool `description` | Model, when it sees the tool | Per-tool usage; same 4,096 limit for tools that load upfront |
+| MCP prompts (`prompts/list`, `prompts/get`) | The user: `/server:prompt` or `/mcp__server__prompt` | A set of ready-made, parameterised guide prompts |
+| MCP resources | The user, or the model through `ReadMcpResourceTool` | Long reference text |
+| `list_guides` / `read_guide` tools | The model, on demand | Model-discovered guidance with no skills support (what FastMCP's Skill Drop does as a fallback). No digests or approval |
+| Client-side files (`CLAUDE.md`, local skills, plugins) | Host | Not delivered over MCP |
+
+**Probe (2026-12-22, Claude Code 2.1.337, `-p`, custom base URL, go-sdk `main` server, request captured by a stub endpoint).** The server's `instructions` text appeared in the request to the model. The server's prompt was listed as `/mcp__probe__review`, and running it put its text into the request. So in our launch mode prompts and instructions work and skills do not.
+
+**Ours today.** Thread guidance is injected with `--append-system-prompt` (`projects/internal/project/threads.go:1229`). I found no MCP `instructions` or prompts set on our servers in `projects/internal/project` or `internal/mcp`, so an external client connected to the gateway gets none. A small, independent option: set `instructions` on the gateway and Projects servers, and serve a few guide prompts. It works in every mode, including ours.
