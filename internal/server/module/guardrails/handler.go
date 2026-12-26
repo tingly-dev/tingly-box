@@ -157,7 +157,33 @@ type guardrailsFragmentExportResponse struct {
 }
 
 type guardrailsRegistryIndex struct {
-	Policies []guardrailsRegistryEntry `json:"policies" yaml:"policies"`
+	Policies []guardrailsRegistryPolicy `json:"policies" yaml:"policies"`
+}
+
+// guardrailsRegistryPolicy is one entry of the registry index.
+// guardrailsRegistryEntry is its API form, with the same fields and tags.
+type guardrailsRegistryPolicy struct {
+	ID     string `json:"id" yaml:"id"`
+	Name   string `json:"name,omitempty" yaml:"name,omitempty"`
+	Reason string `json:"reason,omitempty" yaml:"reason,omitempty"`
+	Path   string `json:"path" yaml:"path"`
+}
+
+// guardrailsRegistryCache is the on-disk cache of the registry index.
+type guardrailsRegistryCache struct {
+	URL      string                     `json:"url"`
+	Policies []guardrailsRegistryPolicy `json:"policies"`
+}
+
+func guardrailsRegistryEntries(policies []guardrailsRegistryPolicy) []guardrailsRegistryEntry {
+	if policies == nil {
+		return nil
+	}
+	out := make([]guardrailsRegistryEntry, len(policies))
+	for i, p := range policies {
+		out[i] = guardrailsRegistryEntry(p)
+	}
+	return out
 }
 
 // Policy/group editor payloads.
@@ -283,7 +309,7 @@ func (h *Handler) GetGuardrailsRegistry(c *gin.Context) {
 	}
 
 	forceRefresh := c.Query("refresh") == "1" || strings.EqualFold(c.Query("refresh"), "true")
-	index, err := h.loadGuardrailsRegistryIndex(c.Request.Context(), forceRefresh)
+	index, err := loadGuardrailsRegistryIndex(c.Request.Context(), config.RegistryCachePath(h.deps.Config.ConfigDir), GuardrailsRegistryGitHubURL, forceRefresh)
 	if err != nil {
 		apierr.Failure(c, http.StatusBadGateway, err.Error())
 		return
@@ -291,7 +317,7 @@ func (h *Handler) GetGuardrailsRegistry(c *gin.Context) {
 
 	c.JSON(http.StatusOK, guardrailsRegistryResponse{
 		URL:      GuardrailsRegistryGitHubURL,
-		Policies: index.Policies,
+		Policies: guardrailsRegistryEntries(index.Policies),
 	})
 }
 
@@ -628,14 +654,14 @@ func (h *Handler) InstallGuardrailsRegistryPolicy(c *gin.Context) {
 	installCtx, cancel := context.WithTimeout(c.Request.Context(), 75*time.Second)
 	defer cancel()
 
-	index, err := h.loadGuardrailsRegistryIndex(installCtx, false)
+	index, err := loadGuardrailsRegistryIndex(installCtx, config.RegistryCachePath(h.deps.Config.ConfigDir), GuardrailsRegistryGitHubURL, false)
 	if err != nil {
 		installLog.WithError(err).Warn("Guardrails registry install failed loading registry index")
 		apierr.Failure(c, guardrailsFetchStatus(err), err.Error())
 		return
 	}
 
-	var entry *guardrailsRegistryEntry
+	var entry *guardrailsRegistryPolicy
 	for i := range index.Policies {
 		if index.Policies[i].ID == policyID {
 			entry = &index.Policies[i]
@@ -1408,8 +1434,8 @@ func fetchGuardrailsRegistry(ctx context.Context, registryURL string) (guardrail
 	return index, nil
 }
 
-func readGuardrailsRegistryCache(path string) (guardrailsRegistryResponse, error) {
-	var cached guardrailsRegistryResponse
+func readGuardrailsRegistryCache(path string) (guardrailsRegistryCache, error) {
+	var cached guardrailsRegistryCache
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return cached, err
@@ -1420,7 +1446,7 @@ func readGuardrailsRegistryCache(path string) (guardrailsRegistryResponse, error
 	return cached, nil
 }
 
-func writeGuardrailsRegistryCache(path string, resp guardrailsRegistryResponse) error {
+func writeGuardrailsRegistryCache(path string, resp guardrailsRegistryCache) error {
 	data, err := json.Marshal(resp)
 	if err != nil {
 		return err
@@ -1428,13 +1454,10 @@ func writeGuardrailsRegistryCache(path string, resp guardrailsRegistryResponse) 
 	return config.WriteFileAtomic(path, data)
 }
 
-func (h *Handler) loadGuardrailsRegistryIndex(ctx context.Context, forceRefresh bool) (guardrailsRegistryIndex, error) {
+// loadGuardrailsRegistryIndex returns the cached registry index, fetching and
+// caching it when there is no cache or forceRefresh is set.
+func loadGuardrailsRegistryIndex(ctx context.Context, cachePath, registryURL string, forceRefresh bool) (guardrailsRegistryIndex, error) {
 	var index guardrailsRegistryIndex
-	if h.deps.Config == nil || h.deps.Config.ConfigDir == "" {
-		return index, fmt.Errorf("config directory not set")
-	}
-
-	cachePath := config.RegistryCachePath(h.deps.Config.ConfigDir)
 	if !forceRefresh {
 		cached, err := readGuardrailsRegistryCache(cachePath)
 		if err == nil {
@@ -1445,13 +1468,13 @@ func (h *Handler) loadGuardrailsRegistryIndex(ctx context.Context, forceRefresh 
 		}
 	}
 
-	fetched, err := fetchGuardrailsRegistry(ctx, GuardrailsRegistryGitHubURL)
+	fetched, err := fetchGuardrailsRegistry(ctx, registryURL)
 	if err != nil {
 		return index, err
 	}
 
-	cache := guardrailsRegistryResponse{
-		URL:      GuardrailsRegistryGitHubURL,
+	cache := guardrailsRegistryCache{
+		URL:      registryURL,
 		Policies: fetched.Policies,
 	}
 	if err := writeGuardrailsRegistryCache(cachePath, cache); err != nil {
@@ -1460,7 +1483,7 @@ func (h *Handler) loadGuardrailsRegistryIndex(ctx context.Context, forceRefresh 
 	return fetched, nil
 }
 
-func downloadGuardrailsRegistryFragment(ctx context.Context, registryURL string, entry guardrailsRegistryEntry) ([]byte, guardrailscore.Config, error) {
+func downloadGuardrailsRegistryFragment(ctx context.Context, registryURL string, entry guardrailsRegistryPolicy) ([]byte, guardrailscore.Config, error) {
 	var cfg guardrailscore.Config
 
 	targetURL, err := resolveGuardrailsRegistryURL(registryURL, entry.Path)
