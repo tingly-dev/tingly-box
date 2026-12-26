@@ -107,6 +107,29 @@ func schemaFingerprint(db *gorm.DB, models []any) (string, error) {
 				put("on", name, o.Expression, o.Sort, o.Collate, strconv.Itoa(o.Length))
 			}
 		}
+		// AutoMigrate also creates foreign-key constraints and many2many join
+		// tables from relationships, which have no column of their own above.
+		relNames := make([]string, 0, len(s.Relationships.Relations))
+		for name := range s.Relationships.Relations {
+			relNames = append(relNames, name)
+		}
+		sort.Strings(relNames)
+		for _, name := range relNames {
+			rel := s.Relationships.Relations[name]
+			put("rel", name, string(rel.Type))
+			if c := rel.ParseConstraint(); c != nil {
+				put("fk", c.Name, c.OnDelete, c.OnUpdate, c.Schema.Table, c.ReferenceSchema.Table)
+				for i, f := range c.ForeignKeys {
+					put("fkcol", f.DBName, c.References[i].DBName)
+				}
+			}
+			if rel.JoinTable != nil {
+				put("join", rel.JoinTable.Table)
+				for _, f := range rel.JoinTable.Fields {
+					put("joincol", f.DBName, m.FullDataTypeOf(f).SQL)
+				}
+			}
+		}
 	}
 	for _, group := range [][]string{botAccessDDL, quotaIndexDDL, droppedUsageIndexes, {usageTimeSQL, usageTimeVersion, schemaMetaDDL}} {
 		for _, ddl := range group {

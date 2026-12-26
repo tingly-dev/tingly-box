@@ -33,7 +33,8 @@ An isolated `tingly-box provider list` took ~85 ms end to end.
    of each model in `schemaModels` as GORM parses it: table, every column's
    `FullDataTypeOf` (the same type, NOT NULL, DEFAULT and UNIQUE SQL
    AutoMigrate uses), primary key and auto-increment, sorted tag settings,
-   and every index. It also covers the hand-written DDL strings
+   every index, and each relationship's foreign-key constraint (columns,
+   OnDelete/OnUpdate) and many2many join table. It also covers the hand-written DDL strings
    (`botAccessDDL`, `quotaIndexDDL`, `droppedUsageIndexes`, the usage time
    expression and version), the dialect name, and `schemaMigrationVersion`.
    Changing a model or a DDL string changes the hash with no extra step.
@@ -63,7 +64,8 @@ An isolated `tingly-box provider list` took ~85 ms end to end.
 - fresh → migrates and records; reopen → skips; the stores still work
 - a changed model set reruns, even with the cookie forced to match (proves the
   fingerprint is what decides), and records the new hash
-- the fingerprint changes with column size, index and new column, and is
+- the fingerprint changes with column size, index, new column and a
+  relationship's constraint, and is
   deterministic
 - DDL from an "older binary" (an old index, `model_capabilities`) reruns
 - an old database (half-renamed api_tokens, pre-v2 usage_daily, old usage

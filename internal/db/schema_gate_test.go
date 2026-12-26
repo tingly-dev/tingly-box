@@ -129,7 +129,33 @@ func TestSchemaFingerprint_SensitiveToModelShape(t *testing.T) {
 	for name, m := range map[string]any{"size": &v2size{}, "index": &v3index{}, "column": &v4col{}} {
 		require.NotEqual(t, base, fp(m), name)
 	}
+
+	// A foreign-key constraint has no column of its own, so it must still
+	// reach the hash through the relationship.
+	plain := fp(&fkParent{})
+	require.NotEqual(t, plain, fp(&fkParentCascade{}), "constraint OnDelete")
 }
+
+type fkChild struct {
+	ID       uint `gorm:"primaryKey"`
+	ParentID uint
+}
+
+func (fkChild) TableName() string { return "fk_children" }
+
+type fkParent struct {
+	ID   uint      `gorm:"primaryKey"`
+	Kids []fkChild `gorm:"foreignKey:ParentID"`
+}
+
+func (fkParent) TableName() string { return "fk_parents" }
+
+type fkParentCascade struct {
+	ID   uint      `gorm:"primaryKey"`
+	Kids []fkChild `gorm:"foreignKey:ParentID;constraint:OnDelete:CASCADE"`
+}
+
+func (fkParentCascade) TableName() string { return "fk_parents" }
 
 // TestSchemaGate_OlderBinaryDDLReruns: an older binary that recreates an
 // index this version drops runs DDL, which bumps the schema cookie.
