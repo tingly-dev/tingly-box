@@ -7,7 +7,8 @@ go_workspace
 deps="$(xin ai go list -deps -test -f '{{with .Module}}{{.Path}}{{end}}' ./...)"
 bad="$(grep '^github.com/tingly-dev/tingly-box' <<<"$deps" | grep -vx 'github.com/tingly-dev/tingly-box/ai' | sort -u || true)"
 [ -z "$bad" ] || die "ai imports $(paste -sd, - <<<"$bad"); it is a leaf library"
-# ai/agent is public and promises a standard-library-only dependency set.
-pkgs="$(xin ai go list -deps -test -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./agent/...)"
-bad="$(grep -v '^github.com/tingly-dev/tingly-box/ai/agent\([ _.]\|$\)' <<<"$pkgs" | sort -u || true)"
+# ai/agent is public and promises its importers a standard-library-only
+# dependency set; its own tests may use anything.
+pkgs="$(xin ai go list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./agent/...)"
+bad="$(grep -v '^github.com/tingly-dev/tingly-box/ai/agent\(/.*\)\?$' <<<"$pkgs" | sort -u || true)"
 [ -z "$bad" ] || die "ai/agent imports non-standard packages: $(paste -sd, - <<<"$bad"); it must stay standard-library-only"
