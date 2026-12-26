@@ -19,6 +19,21 @@ type Listener = () => void;
 const RECONNECT_MS = 1000;
 const MAX_FAILURES = 5;
 
+/** Resolves once the tab is visible (at once when it already is) or the signal aborts. */
+export function whenVisible(signal: AbortSignal): Promise<void> {
+    if (typeof document === 'undefined' || !document.hidden || signal.aborted) return Promise.resolve();
+    return new Promise((resolve) => {
+        const done = () => {
+            if (document.hidden && !signal.aborted) return;
+            document.removeEventListener('visibilitychange', done);
+            signal.removeEventListener('abort', done);
+            resolve();
+        };
+        document.addEventListener('visibilitychange', done);
+        signal.addEventListener('abort', done);
+    });
+}
+
 export const isActive = (state?: string): boolean => state === 'queued' || state === 'running';
 
 export class JobStore {
@@ -144,6 +159,9 @@ export class JobStore {
                     }
                 }
                 await new Promise((r) => setTimeout(r, RECONNECT_MS));
+                // Like the app's other periodic reads, do not retry from a
+                // hidden tab; pick the stream up again when it is shown.
+                await whenVisible(ctrl.signal);
             }
         } finally {
             this.streams.delete(id);
