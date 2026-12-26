@@ -82,26 +82,31 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 	api.GET("/settings", h.get,
 		swagger.WithTags("settings"),
 		swagger.WithDescription("Get the model connection settings"),
-		swagger.WithResponseModel(SettingsResponse{}))
+		swagger.WithResponseModel(SettingsResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteLocal))
 	api.PUT("/settings", h.put,
 		swagger.WithTags("settings"),
 		swagger.WithDescription("Save the model connection settings"),
 		swagger.WithRequestModel(ConnectionDraft{}),
-		swagger.WithResponseModel(SettingsResponse{}))
+		swagger.WithResponseModel(SettingsResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteLocal))
 	api.POST("/settings/test", h.test,
 		swagger.WithTags("settings"),
 		swagger.WithDescription("Send a real chat request through a draft connection"),
 		swagger.WithRequestModel(TestRequest{}),
-		swagger.WithResponseModel(TestResponse{}))
+		swagger.WithResponseModel(TestResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteLocal))
 	api.POST("/settings/models", h.draftModels,
 		swagger.WithTags("settings"),
 		swagger.WithDescription("List models offered by a draft connection"),
 		swagger.WithRequestModel(ConnectionDraft{}),
-		swagger.WithResponseModel(ModelsResponse{}))
+		swagger.WithResponseModel(ModelsResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteLocal))
 	api.GET("/models", h.models,
 		swagger.WithTags("settings"),
 		swagger.WithDescription("List models offered by the saved connection"),
-		swagger.WithResponseModel(ModelsResponse{}))
+		swagger.WithResponseModel(ModelsResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteLocal))
 }
 
 func toResponse(conn Connection) SettingsResponse {

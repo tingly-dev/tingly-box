@@ -292,210 +292,267 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("List projects and folders (each has a type) with thread counts per Overview group"),
 		swagger.WithQuery("q", "string", "Search name, goal and folder path"),
 		swagger.WithQuery("archived", "boolean", "List archived projects"),
-		swagger.WithResponseModel(ProjectListResponse{}))
+		swagger.WithResponseModel(ProjectListResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.POST("/projects", h.create, tag,
 		swagger.WithDescription("Create a project, or open a folder (type folder with its path; the folder's existing group is returned when there is one, unless new_group asks for another)"),
 		swagger.WithRequestModel(CreateProjectRequest{}),
-		swagger.WithResponseModel(db.Project{}))
+		swagger.WithResponseModel(db.Project{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.GET("/projects/models", h.models, tag,
 		swagger.WithDescription("Models the coordinator and threads can use"),
-		swagger.WithResponseModel(ProjectModelsResponse{}))
+		swagger.WithResponseModel(ProjectModelsResponse{}),
+		swagger.WithRemoteClass(swagger.RemotePlain))
 	h.registerProfileRoutes(api, tag)
 	api.GET("/projects/runtime", h.runtime, tag,
 		swagger.WithDescription("What threads run on: the Claude Code CLI and the gateway it is pointed at"),
-		swagger.WithResponseModel(ProjectRuntimeResponse{}))
+		swagger.WithResponseModel(ProjectRuntimeResponse{}),
+		swagger.WithRemoteClass(swagger.RemotePlain))
 	api.GET("/projects/defaults", h.getDefaults, tag,
 		swagger.WithDescription("The settings new projects start from: the user's project defaults over the built-in values, and the built-in values"),
-		swagger.WithResponseModel(ProjectDefaultsResponse{}))
+		swagger.WithResponseModel(ProjectDefaultsResponse{}),
+		swagger.WithRemoteClass(swagger.RemotePlain))
 	api.PATCH("/projects/defaults", h.updateDefaults, tag,
 		swagger.WithDescription("Change the project defaults: the settings part of a project's PATCH, checked the same way. Fields that belong to one project (name, goal, instructions, directories, star, pause, archive) are a 400. Existing projects do not change."),
 		swagger.WithRequestModel(rt.UpdateProjectRequest{}),
-		swagger.WithResponseModel(ProjectDefaultsResponse{}))
+		swagger.WithResponseModel(ProjectDefaultsResponse{}),
+		swagger.WithRemoteClass(swagger.RemotePlain))
 	api.DELETE("/projects/defaults", h.resetDefaults, tag,
 		swagger.WithDescription("Forget the project defaults: new projects start from the built-in values again"),
-		swagger.WithResponseModel(ProjectDefaultsResponse{}))
+		swagger.WithResponseModel(ProjectDefaultsResponse{}),
+		swagger.WithRemoteClass(swagger.RemotePlain))
 	api.POST("/projects/directories", h.browseDirectories, tag,
 		swagger.WithDescription("Browse directories under the server user home or a directory the app already works in; hidden folders only when asked. The answer names the allowed root the directory was found under."),
 		swagger.WithRequestModel(BrowseDirectoriesRequest{}),
-		swagger.WithResponseModel(BrowseDirectoriesResponse{}))
+		swagger.WithResponseModel(BrowseDirectoriesResponse{}),
+		swagger.WithRemoteClass(swagger.RemotePlain))
 	api.POST("/projects/directories/create", h.createDirectory, tag,
 		swagger.WithDescription("Create one folder inside a directory the browser may list (same allowed roots); 409 when the name is taken"),
 		swagger.WithRequestModel(CreateDirectoryRequest{}),
 		swagger.WithResponseModel(CreateDirectoryResponse{}),
-		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "a folder with that name already exists"}))
+		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "a folder with that name already exists"}),
+		swagger.WithRemoteClass(swagger.RemotePlain))
 	api.POST("/projects/directories/inspect", h.inspectDirectory, tag,
 		swagger.WithDescription("Inspect a local directory or Git repository"),
 		swagger.WithRequestModel(InspectRepoRequest{}),
-		swagger.WithResponseModel(InspectDirectoryResponse{}))
+		swagger.WithResponseModel(InspectDirectoryResponse{}),
+		swagger.WithRemoteClass(swagger.RemotePlain))
 	api.POST("/projects/repos/inspect", h.inspectRepo, tag,
 		swagger.WithDescription("Check a local repository path and return its root and current branch"),
 		swagger.WithRequestModel(InspectRepoRequest{}),
-		swagger.WithResponseModel(InspectRepoResponse{}))
+		swagger.WithResponseModel(InspectRepoResponse{}),
+		swagger.WithRemoteClass(swagger.RemotePlain))
 	api.GET("/projects/:id", h.get, tag,
 		swagger.WithDescription("Get a project with its threads"),
-		swagger.WithResponseModel(ProjectDetailResponse{}))
+		swagger.WithResponseModel(ProjectDetailResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.POST("/projects/:id/directories/remotes", h.readRemotes, tag,
 		swagger.WithDescription("Read the remote web page of the project's Git directories again (adding a directory records it once; this catches up a changed remote). A directory that is not there keeps its page; the answer is the project."),
-		swagger.WithResponseModel(db.Project{}))
+		swagger.WithResponseModel(db.Project{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.POST("/projects/:id/links/refresh", h.refreshLinks, tag,
 		swagger.WithDescription("Read the project's open issues and PRs from GitHub again now: the least recently read first, at most 20 per call. An item read under 30 seconds ago answers recent without asking GitHub, and so does every item when the project was refreshed this way under a minute ago; while GitHub's request budget is nearly used up the answer is limited. The readings arrive on the threads' events; the answer only says what happened to each item."),
-		swagger.WithResponseModel(links.RefreshLinksResponse{}))
+		swagger.WithResponseModel(links.RefreshLinksResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.POST("/projects/:id/coordinator/recover", h.recoverCoordinator, tag,
 		swagger.WithDescription("Resolve an interrupted coordinator input; retry may repeat side effects"),
 		swagger.WithRequestModel(RecoverCoordinatorRequest{}),
-		swagger.WithResponseModel(ProjectDetailResponse{}))
+		swagger.WithResponseModel(ProjectDetailResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.POST("/projects/:id/coordinator/stop", h.stopCoordinator, tag,
 		swagger.WithDescription("Interrupt the running coordinator turn the way the user's stop button means it: the message and the reply produced so far stay, nothing needs recovery"),
-		swagger.WithResponseModel(ProjectDetailResponse{}))
+		swagger.WithResponseModel(ProjectDetailResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.POST("/projects/:id/coordinator/restart", h.restartCoordinator, tag,
 		swagger.WithDescription("Restart the coordinator process: stop a running turn the way the stop button does, close the Claude process and release its session; the conversation and session are kept and the next message resumes in a fresh process. An interrupted input stays for the user to retry or skip."),
 		swagger.WithResponseModel(ProjectDetailResponse{}),
-		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "a restart is already in progress"}))
+		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "a restart is already in progress"}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.POST("/projects/:id/coordinator/queue/:eid/insert", h.insertCoordinatorQueued, tag,
 		swagger.WithDescription("Force a queued coordinator message into the running turn now: the model reads it at its next step, without stopping the turn, and it no longer starts a turn of its own. 409 when nothing is running that can take it, or the message was already sent."),
 		swagger.WithResponseModel(ProjectDetailResponse{}),
-		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "the message is no longer waiting, or the running turn cannot take it now"}))
+		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "the message is no longer waiting, or the running turn cannot take it now"}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.POST("/projects/:id/coordinator/queue/:eid/interrupt", h.interruptCoordinatorQueued, tag,
 		swagger.WithDescription("Stop the running coordinator turn and answer a queued message in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting."),
 		swagger.WithResponseModel(ProjectDetailResponse{}),
-		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "the message is no longer waiting"}))
+		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "the message is no longer waiting"}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.GET("/projects/:id/thread-model-reset", h.threadModelReset, tag,
-		swagger.WithDescription("Preview resetting worker profiles and models to follow this project."), swagger.WithResponseModel(db.ThreadModelReset{}))
+		swagger.WithDescription("Preview resetting worker profiles and models to follow this project."), swagger.WithResponseModel(db.ThreadModelReset{}),
+		swagger.WithRemoteClass(swagger.RemotePlain))
 	api.POST("/projects/:id/thread-model-reset", h.threadModelReset, tag,
-		swagger.WithDescription("Confirm the preview and reset this project's workers without interrupting turns."), swagger.WithRequestModel(db.ThreadModelReset{}), swagger.WithResponseModel(db.ThreadModelReset{}))
+		swagger.WithDescription("Confirm the preview and reset this project's workers without interrupting turns."), swagger.WithRequestModel(db.ThreadModelReset{}), swagger.WithResponseModel(db.ThreadModelReset{}),
+		swagger.WithRemoteClass(swagger.RemotePlain))
 	api.PATCH("/projects/:id", h.update, tag,
 		swagger.WithDescription("Update project settings; pause, resume, archive, unarchive, star. A folder has no repos or thread model: setting either on a folder is a 400."),
 		swagger.WithRequestModel(rt.UpdateProjectRequest{}),
-		swagger.WithResponseModel(db.Project{}))
+		swagger.WithResponseModel(db.Project{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.DELETE("/projects/:id", h.delete, tag,
 		swagger.WithDescription("Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched: GET /projects/{id}/leftovers lists what is left there. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true."),
 		swagger.WithRequestModel(DeleteProjectRequest{}),
-		swagger.WithResponseModel(OKResponse{}))
+		swagger.WithResponseModel(OKResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.GET("/projects/deleted", h.listDeleted, tag,
 		swagger.WithDescription("List deleted projects, most recently deleted first"),
-		swagger.WithResponseModel(DeletedProjectListResponse{}))
+		swagger.WithResponseModel(DeletedProjectListResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.POST("/projects/:id/restore", h.restore, tag,
 		swagger.WithDescription("Restore a deleted project. It comes back archived: nothing restarts until it is unarchived. What was removed from disk meanwhile stays removed."),
-		swagger.WithResponseModel(db.Project{}))
+		swagger.WithResponseModel(db.Project{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.GET("/projects/:id/leftovers", h.leftovers, tag,
 		swagger.WithDescription("What a project (deleted or not) still has on disk: its own directory, its threads' worktrees and their local branches, with sizes and whether a worktree has uncommitted changes or a branch unpushed commits. Read only: Projects removes none of it; the user does, by hand, if they want."),
-		swagger.WithResponseModel(rt.ProjectLeftovers{}))
+		swagger.WithResponseModel(rt.ProjectLeftovers{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.GET("/projects/:id/fork", h.forkPreview, tag,
 		swagger.WithDescription("What forking the project could copy: the library's files and size, the memory files and the schedules"),
-		swagger.WithResponseModel(rt.ForkPreview{}))
+		swagger.WithResponseModel(rt.ForkPreview{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.POST("/projects/:id/fork", h.fork, tag,
 		swagger.WithDescription("Fork a project into a new one. Its settings and composer skills are always copied, its grants (GitHub approvals, auto-start) and IM chats never; the library, memory and schedules as the request says. Its conversation, threads and usage are not (the fork starts like a new project). The library is copied in the background: follow it at GET /projects/{id}/library/copy. A folder cannot be forked"),
 		swagger.WithRequestModel(ForkProjectRequest{}),
-		swagger.WithResponseModel(ForkProjectResponse{}))
+		swagger.WithResponseModel(ForkProjectResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.GET("/projects/:id/library/copy", h.libraryCopy, tag,
 		swagger.WithDescription("How far a fork's library copy is; an empty state when no copy runs or ran since the server started"),
-		swagger.WithResponseModel(rt.LibraryCopyStatus{}))
+		swagger.WithResponseModel(rt.LibraryCopyStatus{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 
 	api.GET("/projects/events", h.events, tag,
-		swagger.WithDescription("WebSocket for workspace and project events. Send {project, watch} to subscribe or unsubscribe. An empty project selects workspace notifications."))
+		swagger.WithDescription("WebSocket for workspace and project events. Send {project, watch} to subscribe or unsubscribe. An empty project selects workspace notifications."),
+		swagger.WithRemoteClass(swagger.RemoteLocal))
 
 	api.GET("/projects/:id/skill-sources", h.skillSources, tag,
 		swagger.WithDescription("The places the composer reads skills from for this project (its own folders, its repository, the user's home), whether each is on and how many skills it holds"),
-		swagger.WithResponseModel(SkillSourcesResponse{}))
+		swagger.WithResponseModel(SkillSourcesResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 
 	api.GET("/projects/:id/memory", h.listMemory, tag,
 		swagger.WithDescription("List memory files"),
-		swagger.WithResponseModel(MemoryResponse{}))
+		swagger.WithResponseModel(MemoryResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.GET("/projects/:id/memory/:name", h.readMemory, tag,
 		swagger.WithDescription("Read a memory file"),
-		swagger.WithResponseModel(MemoryFileResponse{}))
+		swagger.WithResponseModel(MemoryFileResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.PUT("/projects/:id/memory/:name", h.writeMemory, tag,
 		swagger.WithDescription("Write a memory file"),
 		swagger.WithRequestModel(WriteMemoryRequest{}),
-		swagger.WithResponseModel(MemoryFileResponse{}))
+		swagger.WithResponseModel(MemoryFileResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.DELETE("/projects/:id/memory/:name", h.deleteMemory, tag,
 		swagger.WithDescription("Delete a memory file"),
-		swagger.WithResponseModel(OKResponse{}))
+		swagger.WithResponseModel(OKResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 
 	api.GET("/projects/:id/library", h.listLibrary, tag,
 		swagger.WithDescription("List library files (uploads, thread outputs, and the threads' scratch under .tmp/)"),
-		swagger.WithResponseModel(LibraryResponse{}))
+		swagger.WithResponseModel(LibraryResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.GET("/projects/:id/library/tree", h.libraryTree, tag,
 		swagger.WithDescription("List one directory level of the library (folders first, then files by name); expand a folder by asking for its path. The threads' scratch (.tmp/) is listed too"),
 		swagger.WithQuery("path", "string", "Library-relative directory; empty is the library root"),
-		swagger.WithResponseModel(LibraryTreeResponse{}))
+		swagger.WithResponseModel(LibraryTreeResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.GET("/projects/:id/library/search", h.searchLibrary, tag,
 		swagger.WithDescription("Search file and folder names across the whole library tree (or below path). Names match as a case-insensitive substring (CJK as typed); results are exact-name first, then prefix, then substring, each by path. A depth/entry cap and a timeout bound the walk; truncated says the list may be incomplete. An empty q finds nothing."),
 		swagger.WithQuery("q", "string", "Name substring to look for; empty finds nothing"),
 		swagger.WithQuery("path", "string", "Library-relative folder to search below; empty is the whole library"),
 		swagger.WithQuery("limit", "integer", "Hits per page (default 200, max 500)"),
 		swagger.WithQuery("cursor", "string", "Opaque cursor from a previous page's next_cursor"),
-		swagger.WithResponseModel(LibrarySearchResponse{}))
+		swagger.WithResponseModel(LibrarySearchResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.GET("/projects/:id/library/archive", h.archiveLibrary, tag,
 		swagger.WithDescription("Download a library folder as a zip (at most 200 files and 40 MB uncompressed; over that is 413 with the reason). Hidden entries — the scratch subtree excepted — and symlinks are left out."),
-		swagger.WithQuery("path", "string", "Library-relative folder; empty is the library root"))
+		swagger.WithQuery("path", "string", "Library-relative folder; empty is the library root"),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.POST("/projects/:id/library", h.uploadLibrary, tag,
 		swagger.WithDescription("Upload files (multipart field \"files\") to the library"),
 		swagger.WithMiddleware(module.UploadRequest(maxUpload)),
-		swagger.WithResponseModel(LibraryResponse{}))
+		swagger.WithResponseModel(LibraryResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.POST("/projects/:id/attachments", h.uploadAttachments, tag,
 		swagger.WithDescription("Upload files for a message (multipart field \"files\"); they are kept in the library under uploads/"),
 		swagger.WithMiddleware(module.UploadRequest(maxUpload)),
-		swagger.WithResponseModel(rt.AttachmentsResponse{}))
+		swagger.WithResponseModel(rt.AttachmentsResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.GET("/projects/:id/library/file", h.downloadLibrary, tag,
 		swagger.WithDescription("Download a library file"),
-		swagger.WithQuery("path", "string", "Library-relative path"))
+		swagger.WithQuery("path", "string", "Library-relative path"),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.DELETE("/projects/:id/library/file", h.deleteLibrary, tag,
 		swagger.WithDescription("Delete a library file"),
 		swagger.WithQuery("path", "string", "Library-relative path"),
-		swagger.WithResponseModel(OKResponse{}))
+		swagger.WithResponseModel(OKResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 
 	api.GET("/projects/:id/library/folder", h.libraryFolder, tag,
 		swagger.WithDescription("Count what a library folder holds — files (symlinks and special files included, never followed), folders and the regular files' total size — so a delete can say what it removes. Same checks as DELETE: the library root and the scratch root (.tmp) are 400, as is any path through a symlink; truncated says the count stopped early and is a lower bound"),
 		swagger.WithQuery("path", "string", "Library-relative folder"),
-		swagger.WithResponseModel(rt.LibraryFolderSummary{}))
+		swagger.WithResponseModel(rt.LibraryFolderSummary{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.DELETE("/projects/:id/library/folder", h.deleteLibraryFolder, tag,
 		swagger.WithDescription("Delete a library folder and everything in it; it cannot be undone. confirm_name must be the folder's own name (its last path segment). The path is resolved inside the project's library: \"..\", a path through a symlink, the library root and the scratch root (.tmp) are 400; a missing folder (deleted by another request, say) is 404. Symlinks inside are removed themselves, never followed"),
 		swagger.WithQuery("path", "string", "Library-relative folder"),
 		swagger.WithRequestModel(DeleteLibraryFolderRequest{}),
-		swagger.WithResponseModel(OKResponse{}))
+		swagger.WithResponseModel(OKResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 
 	api.GET("/projects/:id/dirs/tree", h.dirsTree, tag,
 		swagger.WithDescription("List one level of the directories the project covers (a folder's path, a project's repositories and directories). An empty path lists those directories (path \"<index>\", dir their absolute path); \"<index>/<relative path>\" lists a folder inside one. Symlinks are listed, never followed; nothing outside the directories is reachable. Tingly Box's data folders and names that usually hold secrets (.env, keys, .git, …) are listed with blocked set and are not opened (403). The whole route is 403 while the project's config.project_files is off (the default)"),
 		swagger.WithQuery("path", "string", "\"<index>/<relative path>\"; empty lists the covered directories"),
-		swagger.WithResponseModel(LibraryTreeResponse{}))
+		swagger.WithResponseModel(LibraryTreeResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.GET("/projects/:id/dirs/file", h.downloadDir, tag,
 		swagger.WithDescription("Download a file from the directories the project covers, as an attachment (nosniff). A blocked file is 403, and so is every file while config.project_files is off (the default)"),
-		swagger.WithQuery("path", "string", "\"<index>/<relative path>\" from /projects/{id}/dirs/tree"))
+		swagger.WithQuery("path", "string", "\"<index>/<relative path>\" from /projects/{id}/dirs/tree"),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.GET("/projects/:id/files", h.listFiles, tag,
 		swagger.WithDescription("The files every thread of the project sent with send_file, the coordinator's included, newest first (at most 1000), each named by its thread; missing marks one no longer in the library. Download one through its thread's attachments/file"),
-		swagger.WithResponseModel(rt.PublishedFilesResponse{}))
+		swagger.WithResponseModel(rt.PublishedFilesResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.GET("/projects/defaults/coordinator-prompt", h.defaultCoordinatorPrompt, tag,
 		swagger.WithDescription("The coordinator system prompt new projects start with (the built-in one until the defaults set their own), and the built-in one"),
-		swagger.WithResponseModel(CoordinatorPromptResponse{}))
+		swagger.WithResponseModel(CoordinatorPromptResponse{}),
+		swagger.WithRemoteClass(swagger.RemotePlain))
 	api.PUT("/projects/defaults/coordinator-prompt", h.setDefaultCoordinatorPrompt, tag,
 		swagger.WithDescription("Set the coordinator system prompt new projects start with; empty, or the built-in text, follows the built-in one. Existing projects do not change"),
 		swagger.WithRequestModel(CoordinatorPromptRequest{}),
-		swagger.WithResponseModel(CoordinatorPromptResponse{}))
+		swagger.WithResponseModel(CoordinatorPromptResponse{}),
+		swagger.WithRemoteClass(swagger.RemotePlain))
 	api.GET("/projects/:id/coordinator-prompt", h.coordinatorPrompt, tag,
 		swagger.WithDescription("The system prompt the project's coordinator runs with, and the built-in one"),
-		swagger.WithResponseModel(CoordinatorPromptResponse{}))
+		swagger.WithResponseModel(CoordinatorPromptResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.PUT("/projects/:id/coordinator-prompt", h.setCoordinatorPrompt, tag,
 		swagger.WithDescription("Set the coordinator's system prompt from its next turn; empty, or the built-in text, follows the built-in one"),
 		swagger.WithRequestModel(CoordinatorPromptRequest{}),
-		swagger.WithResponseModel(CoordinatorPromptResponse{}))
+		swagger.WithResponseModel(CoordinatorPromptResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	api.GET("/projects/defaults/output-style", h.defaultOutputStyle, tag,
 		swagger.WithDescription("The output style new projects start with, and the presets' texts"),
-		swagger.WithResponseModel(OutputStyleResponse{}))
+		swagger.WithResponseModel(OutputStyleResponse{}),
+		swagger.WithRemoteClass(swagger.RemotePlain))
 	api.PUT("/projects/defaults/output-style", h.setDefaultOutputStyle, tag,
 		swagger.WithDescription("Set the output style new projects start with. Existing projects do not change"),
 		swagger.WithRequestModel(OutputStyleRequest{}),
-		swagger.WithResponseModel(OutputStyleResponse{}))
+		swagger.WithResponseModel(OutputStyleResponse{}),
+		swagger.WithRemoteClass(swagger.RemotePlain))
 	api.GET("/projects/:id/output-style", h.outputStyle, tag,
 		swagger.WithDescription("How the project's agents write their messages: off, a preset or custom, and the presets' texts"),
-		swagger.WithResponseModel(OutputStyleResponse{}))
+		swagger.WithResponseModel(OutputStyleResponse{}),
+		swagger.WithRemoteClass(swagger.RemotePlain))
 	api.PUT("/projects/:id/output-style", h.setOutputStyle, tag,
 		swagger.WithDescription("Set the output style from the agents' next turn; an empty style turns it off"),
 		swagger.WithRequestModel(OutputStyleRequest{}),
-		swagger.WithResponseModel(OutputStyleResponse{}))
+		swagger.WithResponseModel(OutputStyleResponse{}),
+		swagger.WithRemoteClass(swagger.RemotePlain))
 	api.GET("/projects/:id/usage", h.usage, tag,
 		swagger.WithDescription("Token use by model and by thread"),
-		swagger.WithResponseModel(UsageResponse{}))
+		swagger.WithResponseModel(UsageResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteRewrite))
 	h.registerScheduleRoutes(api, tag)
 }
 

@@ -11,17 +11,63 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/tingly-dev/tingly-box/internal/remotehost"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
+	"github.com/tingly-dev/tingly-box/swagger"
 )
+
+// routeClass is what the gateway does with a route for a remote host. Each
+// route declares it where it is registered (swagger.WithRemoteClass, the
+// spec's x-remote; .design/remote-hosts.md D16).
+type routeClass int
+
+const (
+	// routeRewrite: forwarded, ids stripped on the way and prefixed on the answer.
+	routeRewrite routeClass = iota + 1
+	// routePlain: forwarded; the answer carries no entity ids and passes as is.
+	routePlain
+	// routeLocal: this box's only (IM bindings, Chats, settings); never forwarded.
+	routeLocal
+)
+
+// classOf reads an x-remote value.
+func classOf(v any) (routeClass, bool) {
+	switch v {
+	case string(swagger.RemoteRewrite):
+		return routeRewrite, true
+	case string(swagger.RemotePlain):
+		return routePlain, true
+	case string(swagger.RemoteLocal):
+		return routeLocal, true
+	}
+	return 0, false
+}
+
+// routeClasses reads the class every route of the group declares, keyed
+// "METHOD /gin/full/:path" as a request matches it. A route without one (or
+// with a value this build does not know) is absent, so it stays on this box.
+func routeClasses(g *swagger.RouteGroup) map[string]routeClass {
+	out := map[string]routeClass{}
+	for key, v := range g.RouteExtensions(swagger.RemoteExtension) {
+		if c, ok := classOf(v); ok {
+			out[key] = c
+		}
+	}
+	return out
+}
 
 // gatewayAPI is one API the gateway fronts.
 type gatewayAPI struct {
-	// routes classifies every route of the API ("METHOD /path/{param}").
-	routes map[string]routeClass
+	// group is the route group the gateway sits on; its routes' declared
+	// classes are read once, on the first request, when every route of the
+	// group has been registered (the middleware is installed before them).
+	group   *swagger.RouteGroup
+	once    sync.Once
+	classes map[string]routeClass
 	// prefix puts the host on the entity ids of a JSON answer.
 	prefix func(c *gin.Context, host string, body []byte) []byte
 	// keepBody: the route's JSON body is literal text, never stripped.
@@ -52,7 +98,7 @@ func (h *Handler) dispatch(c *gin.Context, api *gatewayAPI) bool {
 	}
 	// Only the API's own routes reach here (the gateway sits on their
 	// group); each must be classified, and only forwardable ones go out.
-	class := api.routes[c.Request.Method+" "+routePattern(c.FullPath())]
+	class := api.class(c.Request.Method + " " + c.FullPath())
 	if class != routeRewrite && class != routePlain {
 		apierr.Message(c, http.StatusForbidden, "this route is not open to remote hosts")
 		c.Abort()
@@ -73,12 +119,23 @@ func (h *Handler) dispatch(c *gin.Context, api *gatewayAPI) bool {
 	return true
 }
 
+// class is the declared class of a route ("METHOD /gin/full/:path"); 0 when
+// it declares none.
+func (api *gatewayAPI) class(route string) routeClass {
+	api.once.Do(func() {
+		if api.group != nil {
+			api.classes = routeClasses(api.group)
+		}
+	})
+	return api.classes[route]
+}
+
 // projectsAPI is the Projects policy: every `id` / `*_id` field is an entity
 // (remotehost.PrefixIDs), threads of older hosts live at the old paths, and
 // the event streams and sidebar reads are passive.
-func (h *Handler) projectsAPI() *gatewayAPI {
+func (h *Handler) projectsAPI(group *swagger.RouteGroup) *gatewayAPI {
 	return &gatewayAPI{
-		routes: projectsGroupRoutes(),
+		group:  group,
 		prefix: func(_ *gin.Context, host string, body []byte) []byte { return remotehost.PrefixIDs(host, body) },
 		// Side questions are literal strings, not entity IDs.
 		keepBody: func(fullPath string) bool { return strings.HasSuffix(fullPath, "/btw") },

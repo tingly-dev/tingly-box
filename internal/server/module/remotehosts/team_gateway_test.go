@@ -17,6 +17,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/tingly-dev/tingly-box/internal/remotehost"
+	"github.com/tingly-dev/tingly-box/swagger"
 )
 
 // fakeTeamRemote stands in for a remote tingly-box's Team API.
@@ -115,19 +116,20 @@ func teamGatewayEnv(t *testing.T) (*httptest.Server, *fakeTeamRemote, *remotehos
 	h := NewHandler(nil, mgr, func() bool { return false })
 	h.SetTeamsEnabled(func() bool { return true })
 	r := gin.New()
-	g := r.Group("/api/v2", h.TeamGateway)
+	g := swagger.NewRouteManager(r).NewGroup("api", "v2", "")
+	g.Router.Use(h.TeamGateway(g))
 	g.GET("/teams", func(c *gin.Context) {
 		c.JSON(200, gin.H{"teams": []gin.H{{"id": "L", "slug": "default", "is_default": true}}})
-	})
-	g.POST("/teams", func(c *gin.Context) { c.JSON(201, gin.H{"local": true}) })
-	g.PUT("/teams/:team_id", func(c *gin.Context) { c.JSON(200, gin.H{"local": c.Param("team_id")}) })
+	}, swagger.WithRemoteClass(swagger.RemoteRewrite))
+	g.POST("/teams", func(c *gin.Context) { c.JSON(201, gin.H{"local": true}) }, swagger.WithRemoteClass(swagger.RemoteRewrite))
+	g.PUT("/teams/:team_id", func(c *gin.Context) { c.JSON(200, gin.H{"local": c.Param("team_id")}) }, swagger.WithRemoteClass(swagger.RemoteRewrite))
 	g.GET("/teams/keys", func(c *gin.Context) {
 		c.JSON(200, gin.H{"tokens": []gin.H{{"token_id": "lk", "team_id": "L"}}, "total": 1})
-	})
-	g.GET("/teams/:team_id/rules", func(c *gin.Context) { c.JSON(200, gin.H{"local": c.Param("team_id")}) })
-	g.POST("/teams/:team_id/keys", func(c *gin.Context) { c.JSON(201, gin.H{"local": true}) })
-	g.PUT("/teams/:team_id/keys/:key_id/move", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) })
-	g.GET("/teams/catalog/providers", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) })
+	}, swagger.WithRemoteClass(swagger.RemoteRewrite))
+	g.GET("/teams/:team_id/rules", func(c *gin.Context) { c.JSON(200, gin.H{"local": c.Param("team_id")}) }, swagger.WithRemoteClass(swagger.RemotePlain))
+	g.POST("/teams/:team_id/keys", func(c *gin.Context) { c.JSON(201, gin.H{"local": true}) }, swagger.WithRemoteClass(swagger.RemoteRewrite))
+	g.PUT("/teams/:team_id/keys/:key_id/move", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) }, swagger.WithRemoteClass(swagger.RemoteRewrite))
+	g.GET("/teams/catalog/providers", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) }, swagger.WithRemoteClass(swagger.RemotePlain))
 	local := httptest.NewServer(r)
 	t.Cleanup(local.Close)
 	return local, fake, mgr
@@ -252,40 +254,6 @@ func TestTeamGatewayChoosesATeamItCreates(t *testing.T) {
 	}
 }
 
-// TestRouteTableMatchesTeams: the Team gateway's table is exactly the Team
-// API in the root openapi.json, so a new Team route is refused for remote
-// hosts until it is classified here, and a removed one does not linger.
-func TestRouteTableMatchesTeams(t *testing.T) {
-	raw, err := os.ReadFile("../../../../openapi.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var spec struct {
-		Paths map[string]map[string]json.RawMessage `json:"paths"`
-	}
-	if err := json.Unmarshal(raw, &spec); err != nil {
-		t.Fatal(err)
-	}
-	seen := map[string]bool{}
-	for path, ops := range spec.Paths {
-		if path != teamsPrefix && !strings.HasPrefix(path, teamsPrefix+"/") {
-			continue
-		}
-		for method := range ops {
-			key := strings.ToUpper(method) + " " + path
-			seen[key] = true
-			if teamRoutes[key] == 0 {
-				t.Errorf("%s is not classified in teamRoutes", key)
-			}
-		}
-	}
-	for key := range teamRoutes {
-		if !seen[key] {
-			t.Errorf("%s is in teamRoutes but not in the Team API", key)
-		}
-	}
-}
-
 // TestTeamIDFieldsAreClassified: of the Team API's answers, only Team ids
 // carry the host (G2). A response field named team_id anywhere, or a Team
 // object's id, is prefixed; this checks that every rewritten route's answer
@@ -299,8 +267,8 @@ func TestTeamIDFieldsAreClassified(t *testing.T) {
 	if err := json.Unmarshal(raw, &spec); err != nil {
 		t.Fatal(err)
 	}
-	for key, class := range teamRoutes {
-		if class != routeRewrite {
+	for key, class := range specClasses(t, "openapi.json") {
+		if class != routeRewrite || !strings.Contains(key, " "+teamsPrefix) {
 			continue
 		}
 		method, path, _ := strings.Cut(key, " ")
@@ -358,7 +326,9 @@ func TestTeamGatewayFollowsItsOwnSwitch(t *testing.T) {
 		t.Fatal("switches")
 	}
 	r := gin.New()
-	r.Group("/api/v2", h.TeamGateway).GET("/teams/:team_id/rules", func(c *gin.Context) { c.JSON(200, gin.H{"local": c.Param("team_id")}) })
+	tg := swagger.NewRouteManager(r).NewGroup("api", "v2", "")
+	tg.Router.Use(h.TeamGateway(tg))
+	tg.GET("/teams/:team_id/rules", func(c *gin.Context) { c.JSON(200, gin.H{"local": c.Param("team_id")}) }, swagger.WithRemoteClass(swagger.RemotePlain))
 	srv := httptest.NewServer(r)
 	defer srv.Close()
 	before := fake.last()

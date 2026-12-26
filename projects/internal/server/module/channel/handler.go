@@ -56,14 +56,17 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("List IM chats bound to threads, projects, or folders"),
 		swagger.WithQuery("project_id", "string", "Only chats bound to this project or folder"),
 		swagger.WithQuery("thread_id", "string", "Only chats bound to this thread"),
-		swagger.WithResponseModel(BindingsResponse{}))
+		swagger.WithResponseModel(BindingsResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteLocal))
 	api.PUT("/projects/channel-bindings", h.bind, tag,
 		swagger.WithDescription("Bind an IM chat to a thread, project's main thread, or folder for a new session; binding again moves it"),
 		swagger.WithRequestModel(BindChannelRequest{}),
-		swagger.WithResponseModel(db.ChannelBinding{}))
+		swagger.WithResponseModel(db.ChannelBinding{}),
+		swagger.WithRemoteClass(swagger.RemoteLocal))
 	api.DELETE("/projects/channel-bindings/:id", h.unbind, tag,
 		swagger.WithDescription("Unbind an IM chat"),
-		swagger.WithResponseModel(OKResponse{}))
+		swagger.WithResponseModel(OKResponse{}),
+		swagger.WithRemoteClass(swagger.RemoteLocal))
 }
 
 func (h *Handler) list(c *gin.Context) {

@@ -27,15 +27,16 @@ type Handler struct {
 	// gateway, when set, runs before Projects' own handlers: Remote's, which
 	// sends a request naming a remote host's id to that host
 	// (.design/remote-hosts.md D14).
-	gateway gin.HandlerFunc
+	gateway func(*swagger.RouteGroup) gin.HandlerFunc
 	// links signs the download links that let a plain <a href> fetch a file
 	// (download_link.go).
 	links *downloadSigner
 }
 
 // SetGateway puts a handler in front of Projects' routes (Remote's gateway).
-// Call it before the routes are registered.
-func (h *Handler) SetGateway(g gin.HandlerFunc) { h.gateway = g }
+// It is built for the group the routes go on, which it reads each route's
+// declared remote class from. Call it before the routes are registered.
+func (h *Handler) SetGateway(g func(*swagger.RouteGroup) gin.HandlerFunc) { h.gateway = g }
 
 var _ module.Module = (*Handler)(nil)
 
@@ -46,7 +47,9 @@ func NewHandler(app *projectsapp.App, enabled func() bool, start func()) *Handle
 // RegisterRoutes gives Projects a /api/v1 group of its own, so the gate
 // applies to its routes and nothing else.
 func (h *Handler) RegisterRoutes(rt *module.Routes) {
-	group := rt.Manager.NewGroup("api", "v1", "")
+	// Every route of the group declares how the remote-hosts gateway treats it
+	// (x-remote, .design/remote-hosts.md D16); codegen fails on one that does not.
+	group := rt.Manager.NewGroup("api", "v1", "", swagger.GroupRequireExtension(swagger.RemoteExtension))
 	if rt.UserAuth != nil {
 		group.Router.Use(eventAuthorization, h.links.auth(rt.UserAuth))
 		group.Router.Use(func(c *gin.Context) {
@@ -56,7 +59,7 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 	}
 	group.Router.Use(h.gate)
 	if h.gateway != nil {
-		group.Router.Use(h.gateway)
+		group.Router.Use(h.gateway(group))
 	}
 	group.POST("/projects/download-links", h.createDownloadLink,
 		swagger.WithTags("projects"),
@@ -64,6 +67,8 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 		swagger.WithRequestModel(DownloadLinkRequest{}),
 		swagger.WithResponseModel(DownloadLinkResponse{}),
 		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: 400, Message: "Not a Projects download"}),
+		// A signed link is good on the box that signed it only.
+		swagger.WithRemoteClass(swagger.RemoteLocal),
 	)
 	h.app.Register(group)
 }

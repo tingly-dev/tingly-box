@@ -17,6 +17,7 @@ import (
 	"github.com/coder/websocket/wsjson"
 	"github.com/gin-gonic/gin"
 	"github.com/tingly-dev/tingly-box/projects"
+	"github.com/tingly-dev/tingly-box/swagger"
 
 	"github.com/tingly-dev/tingly-box/internal/remotehost"
 )
@@ -145,19 +146,22 @@ func gatewayEnv(t *testing.T) (*httptest.Server, *fakeRemote, *remotehost.Manage
 
 	h := NewHandler(nil, mgr, func() bool { return true })
 	r := gin.New()
-	g := r.Group("/api/v1", h.Gateway)
-	g.POST("/projects", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) })
-	g.GET("/projects", func(c *gin.Context) { c.JSON(200, gin.H{"projects": []gin.H{{"id": "L1"}}}) })
-	g.GET("/projects/threads", func(c *gin.Context) { c.JSON(200, gin.H{"threads": []gin.H{{"id": "LT", "project_id": "L1"}}}) })
-	g.GET("/projects/bookmarks", func(c *gin.Context) { c.JSON(200, gin.H{"bookmarks": []gin.H{{"id": "a"}}}) })
-	g.PUT("/projects/threads/:id/bookmarks/:target", func(c *gin.Context) { c.Status(200) })
-	g.GET("/projects/:id", func(c *gin.Context) { c.JSON(200, gin.H{"local": c.Param("id")}) })
-	g.GET("/projects/models", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) })
-	g.GET("/projects/profiles", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) })
-	g.GET("/projects/profiles/models", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) })
-	g.GET("/projects/channel-bindings", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) })
-	g.GET("/projects/threads/:id/events", func(c *gin.Context) { c.JSON(200, gin.H{"local": c.Param("id")}) })
-	g.POST("/projects/threads/:id/messages", func(c *gin.Context) { c.JSON(200, gin.H{"local": c.Param("id")}) })
+	g := swagger.NewRouteManager(r).NewGroup("api", "v1", "")
+	g.Router.Use(h.Gateway(g))
+	g.POST("/projects", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) }, swagger.WithRemoteClass(swagger.RemoteRewrite))
+	g.GET("/projects", func(c *gin.Context) { c.JSON(200, gin.H{"projects": []gin.H{{"id": "L1"}}}) }, swagger.WithRemoteClass(swagger.RemoteRewrite))
+	g.GET("/projects/threads", func(c *gin.Context) { c.JSON(200, gin.H{"threads": []gin.H{{"id": "LT", "project_id": "L1"}}}) }, swagger.WithRemoteClass(swagger.RemoteRewrite))
+	g.GET("/projects/bookmarks", func(c *gin.Context) { c.JSON(200, gin.H{"bookmarks": []gin.H{{"id": "a"}}}) }, swagger.WithRemoteClass(swagger.RemoteRewrite))
+	g.PUT("/projects/threads/:id/bookmarks/:target", func(c *gin.Context) { c.Status(200) }, swagger.WithRemoteClass(swagger.RemoteRewrite))
+	g.GET("/projects/:id", func(c *gin.Context) { c.JSON(200, gin.H{"local": c.Param("id")}) }, swagger.WithRemoteClass(swagger.RemoteRewrite))
+	g.GET("/projects/models", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) }, swagger.WithRemoteClass(swagger.RemotePlain))
+	g.GET("/projects/profiles", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) }, swagger.WithRemoteClass(swagger.RemotePlain))
+	g.GET("/projects/profiles/models", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) }, swagger.WithRemoteClass(swagger.RemotePlain))
+	g.GET("/projects/channel-bindings", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) }, swagger.WithRemoteClass(swagger.RemoteLocal))
+	g.GET("/projects/threads/:id/events", func(c *gin.Context) { c.JSON(200, gin.H{"local": c.Param("id")}) }, swagger.WithRemoteClass(swagger.RemoteRewrite))
+	g.POST("/projects/threads/:id/messages", func(c *gin.Context) { c.JSON(200, gin.H{"local": c.Param("id")}) }, swagger.WithRemoteClass(swagger.RemoteRewrite))
+	// A route that declares no class stays on this box.
+	g.GET("/projects/undeclared", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) })
 	local := httptest.NewServer(r)
 	t.Cleanup(local.Close)
 	return local, fake, mgr
@@ -272,6 +276,7 @@ func TestGatewayRefuses(t *testing.T) {
 		"/api/v1/projects/off~q1":                         http.StatusServiceUnavailable, // not connected
 		"/api/v1/projects/threads/dev~t1/events?host=off": http.StatusBadRequest,         // two machines
 		"/api/v1/projects/channel-bindings?host=dev":      http.StatusForbidden,          // this box's IM only
+		"/api/v1/projects/undeclared?host=dev":            http.StatusForbidden,          // no class declared
 		"/api/v1/projects/models?host=a/b":                http.StatusBadRequest,
 	} {
 		if code, body := getJSON(t, local.URL+path); code != want {

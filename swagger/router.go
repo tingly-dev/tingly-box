@@ -31,6 +31,8 @@ type RouteConfig struct {
 	QueryModel        interface{}        // Query model for swagger documentation
 	QueryModelName    string             // Optional explicit name for anonymous query struct
 	PathParams        []PathParamConfig  // Path parameters (overrides auto-detected)
+	// Extensions are OpenAPI `x-` fields of the operation (WithExtension).
+	Extensions map[string]any
 }
 
 // ErrorResponseConfig defines error response configuration for swagger
@@ -69,6 +71,8 @@ type RouteGroup struct {
 	Router     *gin.RouterGroup
 	routes     []RouteConfig
 	middleware []gin.HandlerFunc
+	// requiredExtensions every route must declare (GroupRequireExtension).
+	requiredExtensions []string
 }
 
 // RouteGroupOption is a function that configures a RouteGroup
