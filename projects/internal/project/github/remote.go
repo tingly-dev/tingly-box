@@ -12,9 +12,11 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // A thread's repository on GitHub is known two ways, kept apart (see
@@ -227,43 +229,131 @@ var carriedConfig = []string{"http.proxy", "http.sslCAInfo", "http.sslCAPath"}
 // system config off: what a push needs is passed in the environment. The
 // scratch repository is removed afterwards; git's output comes back scrubbed.
 func (g Remote) Run(ctx context.Context, dir string, timeout time.Duration, args ...string) (string, error) {
+	var out string
+	err := g.Scratch(ctx, dir, timeout, false, func(git ScratchGit) error {
+		var err error
+		out, err = git(args...)
+		return err
+	})
+	return out, err
+}
+
+// ErrGitTimeout is a scratch session that ran out of its time and was stopped.
+var ErrGitTimeout = errors.New("git did not finish in time")
+
+// repoLocks hold one lock per repository, keyed by its common git directory:
+// every worktree of a checkout shares its objects, its shallow file and its
+// refs/remotes/origin/*, which an in-place session writes.
+var (
+	repoLocksMu sync.Mutex
+	repoLocks   = map[string]chan struct{}{}
+)
+
+// LockRepo holds common's lock, waiting as long as ctx lets it.
+func LockRepo(ctx context.Context, common string) (unlock func(), err error) {
+	repoLocksMu.Lock()
+	sem := repoLocks[common]
+	if sem == nil {
+		sem = make(chan struct{}, 1)
+		repoLocks[common] = sem
+	}
+	repoLocksMu.Unlock()
+	select {
+	case sem <- struct{}{}:
+		return func() { <-sem }, nil
+	case <-ctx.Done():
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, fmt.Errorf("another fetch of this repository was still running when this call's time ran out: %w", ctx.Err())
+		}
+		return nil, ctx.Err()
+	}
+}
+
+// ScratchGit runs one git command in a scratch session (see Scratch).
+type ScratchGit func(args ...string) (string, error)
+
+// Scratch makes a scratch bare repository for dir's checkout and hands fn a
+// git that runs in it, then removes it. With inPlace the scratch repository's
+// object directory is the checkout's own (GIT_OBJECT_DIRECTORY), so what a
+// fetch brings stays in the checkout; automatic gc and maintenance are off
+// then, since they would see none of the checkout's refs and prune its
+// objects. Otherwise it only borrows them (alternates), as a push needs.
+// An in-place session holds its repository's lock (LockRepo) first; timeout
+// starts once it has it, and running out of it is ErrGitTimeout.
+func (g Remote) Scratch(ctx context.Context, dir string, timeout time.Duration, inPlace bool, fn func(ScratchGit) error) (err error) {
 	common, err := gitcli.Run(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
-		return "", err
+		return err
 	}
+	if inPlace {
+		unlock, err := LockRepo(ctx, common)
+		if err != nil {
+			return err
+		}
+		defer unlock()
+	}
+	objects := filepath.Join(common, "objects")
 	carried := carriedSettings(ctx)
 	scratch, err := os.MkdirTemp("", "tingly-git-*")
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer os.RemoveAll(scratch)
+	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	defer func() {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) && parent.Err() == nil {
+			err = fmt.Errorf("%w: %s", ErrGitTimeout, timeout)
+		}
+	}()
 	env := g.env(carried)
+	pre := []string{}
+	if inPlace {
+		env = append(env, "GIT_OBJECT_DIRECTORY="+objects)
+		pre = []string{"-c", "gc.auto=0", "-c", "maintenance.auto=false", "-c", "fetch.writeCommitGraph=false"}
+	}
 	runIn := func(args ...string) (string, error) {
 		cmd := exec.CommandContext(ctx, "git", args...)
 		cmd.Dir, cmd.Env = scratch, env
+		// A killed git leaves its helper (git-remote-https) holding the
+		// output pipe until the server hangs up: stop waiting on it soon
+		// after the timeout, or the call hangs with it.
+		cmd.WaitDelay = 2 * time.Second
 		var out bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &out, &out
 		err := cmd.Run()
 		return g.scrub(strings.TrimSpace(out.String())), err
 	}
 	if out, err := runIn("init", "--quiet", "--bare", "--template=", scratch); err != nil {
-		return out, fmt.Errorf("a scratch repository for git could not be made: %s", out)
+		return fmt.Errorf("a scratch repository for git could not be made: %s", out)
 	}
-	if err := os.MkdirAll(filepath.Join(scratch, "objects", "info"), 0o755); err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(filepath.Join(scratch, "objects", "info", "alternates"), []byte(filepath.Join(common, "objects")+"\n"), 0o644); err != nil {
-		return "", err
-	}
-	// A shallow clone's boundary goes with its objects.
-	if b, err := os.ReadFile(filepath.Join(common, "shallow")); err == nil {
-		if err := os.WriteFile(filepath.Join(scratch, "shallow"), b, 0o644); err != nil {
-			return "", err
+	if !inPlace {
+		if err := os.MkdirAll(filepath.Join(scratch, "objects", "info"), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(scratch, "objects", "info", "alternates"), []byte(objects+"\n"), 0o644); err != nil {
+			return err
 		}
 	}
-	return runIn(append([]string{"--git-dir=" + scratch}, args...)...)
+	// A shallow clone's boundary goes with its objects, and comes back when a
+	// fetch into the checkout's objects moved it.
+	shallow, _ := os.ReadFile(filepath.Join(common, "shallow"))
+	if shallow != nil {
+		if err := os.WriteFile(filepath.Join(scratch, "shallow"), shallow, 0o644); err != nil {
+			return err
+		}
+	}
+	err = fn(func(args ...string) (string, error) {
+		return runIn(append(append([]string{"--git-dir=" + scratch}, pre...), args...)...)
+	})
+	if inPlace && shallow != nil {
+		if b, rerr := os.ReadFile(filepath.Join(scratch, "shallow")); rerr == nil {
+			// Swapped in whole: git in the checkout may be reading it.
+			_ = utils.WriteFileIfChanged(filepath.Join(common, "shallow"), b, 0o644)
+		}
+	}
+	return err
 }
 
 // carriedSettings reads carriedConfig for github.com from the user's global
