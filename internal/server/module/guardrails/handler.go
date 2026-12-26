@@ -2,13 +2,9 @@ package guardrails
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,12 +16,12 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 	"github.com/tingly-dev/tingly-box/internal/server/module/bind"
-	"gopkg.in/yaml.v3"
 
 	guardrailsruntime "github.com/tingly-dev/tingly-box/internal/guardrails"
 	"github.com/tingly-dev/tingly-box/internal/guardrails/configsource"
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
 	guardrailsevaluate "github.com/tingly-dev/tingly-box/internal/guardrails/evaluate"
+	"github.com/tingly-dev/tingly-box/internal/guardrails/registry"
 	guardrailsutils "github.com/tingly-dev/tingly-box/internal/guardrails/utils"
 )
 
@@ -156,26 +152,7 @@ type guardrailsFragmentExportResponse struct {
 	Files   []guardrailsFragmentExportFile `json:"files"`
 }
 
-type guardrailsRegistryIndex struct {
-	Policies []guardrailsRegistryPolicy `json:"policies" yaml:"policies"`
-}
-
-// guardrailsRegistryPolicy is one entry of the registry index.
-// guardrailsRegistryEntry is its API form, with the same fields and tags.
-type guardrailsRegistryPolicy struct {
-	ID     string `json:"id" yaml:"id"`
-	Name   string `json:"name,omitempty" yaml:"name,omitempty"`
-	Reason string `json:"reason,omitempty" yaml:"reason,omitempty"`
-	Path   string `json:"path" yaml:"path"`
-}
-
-// guardrailsRegistryCache is the on-disk cache of the registry index.
-type guardrailsRegistryCache struct {
-	URL      string                     `json:"url"`
-	Policies []guardrailsRegistryPolicy `json:"policies"`
-}
-
-func guardrailsRegistryEntries(policies []guardrailsRegistryPolicy) []guardrailsRegistryEntry {
+func guardrailsRegistryEntries(policies []registry.Entry) []guardrailsRegistryEntry {
 	if policies == nil {
 		return nil
 	}
@@ -246,11 +223,6 @@ type guardrailsSuccessResponse struct {
 	Success bool `json:"success"`
 }
 
-// Leave the remote registry unset until the dedicated policy repository is
-// ready. The API will surface this as an unavailable registry instead of
-// coupling guardrails downloads to the main code repository.
-const GuardrailsRegistryGitHubURL = "https://raw.githubusercontent.com/tingly-dev/tingly-guardrails-registry/main/index.yaml"
-
 func guardrailsImportRefs(rootPath string, rootCfg guardrailscore.Config, imported map[string]guardrailscore.Config) []guardrailsImportRef {
 	refs := make([]guardrailsImportRef, 0, len(rootCfg.Imports))
 	for _, importPath := range rootCfg.Imports {
@@ -298,7 +270,7 @@ func (h *Handler) GetGuardrailsBuiltins(c *gin.Context) {
 
 // GetGuardrailsRegistry lists downloadable policies from a remote registry.
 func (h *Handler) GetGuardrailsRegistry(c *gin.Context) {
-	if strings.TrimSpace(GuardrailsRegistryGitHubURL) == "" {
+	if strings.TrimSpace(registry.IndexURL) == "" {
 		apierr.Failure(c, http.StatusServiceUnavailable, "guardrails registry source is not configured")
 		return
 	}
@@ -309,14 +281,14 @@ func (h *Handler) GetGuardrailsRegistry(c *gin.Context) {
 	}
 
 	forceRefresh := c.Query("refresh") == "1" || strings.EqualFold(c.Query("refresh"), "true")
-	index, err := loadGuardrailsRegistryIndex(c.Request.Context(), config.RegistryCachePath(h.deps.Config.ConfigDir), GuardrailsRegistryGitHubURL, forceRefresh)
+	index, err := registry.LoadIndex(c.Request.Context(), config.RegistryCachePath(h.deps.Config.ConfigDir), registry.IndexURL, forceRefresh)
 	if err != nil {
 		apierr.Failure(c, http.StatusBadGateway, err.Error())
 		return
 	}
 
 	c.JSON(http.StatusOK, guardrailsRegistryResponse{
-		URL:      GuardrailsRegistryGitHubURL,
+		URL:      registry.IndexURL,
 		Policies: guardrailsRegistryEntries(index.Policies),
 	})
 }
@@ -633,7 +605,7 @@ func (h *Handler) InstallGuardrailsRegistryPolicy(c *gin.Context) {
 		apierr.Failure(c, http.StatusInternalServerError, "config directory not set")
 		return
 	}
-	if strings.TrimSpace(GuardrailsRegistryGitHubURL) == "" {
+	if strings.TrimSpace(registry.IndexURL) == "" {
 		apierr.Failure(c, http.StatusServiceUnavailable, "guardrails registry source is not configured")
 		return
 	}
@@ -654,14 +626,14 @@ func (h *Handler) InstallGuardrailsRegistryPolicy(c *gin.Context) {
 	installCtx, cancel := context.WithTimeout(c.Request.Context(), 75*time.Second)
 	defer cancel()
 
-	index, err := loadGuardrailsRegistryIndex(installCtx, config.RegistryCachePath(h.deps.Config.ConfigDir), GuardrailsRegistryGitHubURL, false)
+	index, err := registry.LoadIndex(installCtx, config.RegistryCachePath(h.deps.Config.ConfigDir), registry.IndexURL, false)
 	if err != nil {
 		installLog.WithError(err).Warn("Guardrails registry install failed loading registry index")
-		apierr.Failure(c, guardrailsFetchStatus(err), err.Error())
+		apierr.Failure(c, registry.FetchStatus(err), err.Error())
 		return
 	}
 
-	var entry *guardrailsRegistryPolicy
+	var entry *registry.Entry
 	for i := range index.Policies {
 		if index.Policies[i].ID == policyID {
 			entry = &index.Policies[i]
@@ -678,13 +650,13 @@ func (h *Handler) InstallGuardrailsRegistryPolicy(c *gin.Context) {
 	}
 	installLog.WithField("entry_path", entry.Path).Info("Guardrails registry downloading policy fragment")
 
-	fragmentData, fragmentCfg, err := downloadGuardrailsRegistryFragment(installCtx, GuardrailsRegistryGitHubURL, *entry)
+	fragmentData, fragmentCfg, err := registry.DownloadFragment(installCtx, registry.IndexURL, *entry)
 	if err != nil {
 		installLog.WithError(err).Warn("Guardrails registry install failed downloading fragment")
-		apierr.Failure(c, guardrailsFetchStatus(err), err.Error())
+		apierr.Failure(c, registry.FetchStatus(err), err.Error())
 		return
 	}
-	fragmentCfg, err = selectGuardrailsRegistryPolicyFragment(fragmentCfg, policyID)
+	fragmentCfg, err = registry.SelectPolicy(fragmentCfg, policyID)
 	if err != nil {
 		apierr.Failure(c, http.StatusBadRequest, err.Error())
 		return
@@ -758,26 +730,10 @@ func (h *Handler) InstallGuardrailsRegistryPolicy(c *gin.Context) {
 
 	c.JSON(http.StatusOK, guardrailsRegistryInstallResponse{
 		Success:     true,
-		RegistryURL: GuardrailsRegistryGitHubURL,
+		RegistryURL: registry.IndexURL,
 		Path:        targetPath,
 		PolicyID:    policyID,
 	})
-}
-
-func selectGuardrailsRegistryPolicyFragment(cfg guardrailscore.Config, policyID string) (guardrailscore.Config, error) {
-	filtered := guardrailscore.Config{}
-	for _, policy := range cfg.Policies {
-		if policy.ID == policyID {
-			filtered.Policies = append(filtered.Policies, policy)
-		}
-	}
-	if len(filtered.Policies) == 0 {
-		return guardrailscore.Config{}, fmt.Errorf("registry fragment does not contain policy %q", policyID)
-	}
-	if len(filtered.Policies) > 1 {
-		return guardrailscore.Config{}, fmt.Errorf("registry fragment contains duplicate policy id %q", policyID)
-	}
-	return filtered, nil
 }
 
 // Guardrails Policy Handlers
@@ -1418,281 +1374,6 @@ func (h *Handler) ClearGuardrailsHistory(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 	})
-}
-
-func fetchGuardrailsRegistry(ctx context.Context, registryURL string) (guardrailsRegistryIndex, error) {
-	var index guardrailsRegistryIndex
-	data, err := fetchGuardrailsURL(ctx, registryURL)
-	if err != nil {
-		return index, err
-	}
-	if err := yaml.Unmarshal(data, &index); err != nil {
-		if err := json.Unmarshal(data, &index); err != nil {
-			return index, fmt.Errorf("decode registry: %w", err)
-		}
-	}
-	return index, nil
-}
-
-func readGuardrailsRegistryCache(path string) (guardrailsRegistryCache, error) {
-	var cached guardrailsRegistryCache
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return cached, err
-	}
-	if err := json.Unmarshal(data, &cached); err != nil {
-		return cached, err
-	}
-	return cached, nil
-}
-
-func writeGuardrailsRegistryCache(path string, resp guardrailsRegistryCache) error {
-	data, err := json.Marshal(resp)
-	if err != nil {
-		return err
-	}
-	return config.WriteFileAtomic(path, data)
-}
-
-// loadGuardrailsRegistryIndex returns the cached registry index, fetching and
-// caching it when there is no cache or forceRefresh is set.
-func loadGuardrailsRegistryIndex(ctx context.Context, cachePath, registryURL string, forceRefresh bool) (guardrailsRegistryIndex, error) {
-	var index guardrailsRegistryIndex
-	if !forceRefresh {
-		cached, err := readGuardrailsRegistryCache(cachePath)
-		if err == nil {
-			return guardrailsRegistryIndex{Policies: cached.Policies}, nil
-		}
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			logrus.WithError(err).Warn("guardrails registry: failed to read cache")
-		}
-	}
-
-	fetched, err := fetchGuardrailsRegistry(ctx, registryURL)
-	if err != nil {
-		return index, err
-	}
-
-	cache := guardrailsRegistryCache{
-		URL:      registryURL,
-		Policies: fetched.Policies,
-	}
-	if err := writeGuardrailsRegistryCache(cachePath, cache); err != nil {
-		logrus.WithError(err).Warn("guardrails registry: failed to write cache")
-	}
-	return fetched, nil
-}
-
-func downloadGuardrailsRegistryFragment(ctx context.Context, registryURL string, entry guardrailsRegistryPolicy) ([]byte, guardrailscore.Config, error) {
-	var cfg guardrailscore.Config
-
-	targetURL, err := resolveGuardrailsRegistryURL(registryURL, entry.Path)
-	if err != nil {
-		return nil, cfg, err
-	}
-	data, err := fetchGuardrailsURL(ctx, targetURL)
-	if err != nil {
-		return nil, cfg, err
-	}
-	cfg, err = configsource.DecodeFile(data)
-	if err != nil {
-		return nil, cfg, err
-	}
-	if err := guardrailsruntime.ValidateImportedFragment(cfg); err != nil {
-		return nil, cfg, err
-	}
-	return data, cfg, nil
-}
-
-func resolveGuardrailsRegistryURL(registryURL, pathValue string) (string, error) {
-	baseURL, err := url.Parse(strings.TrimSpace(registryURL))
-	if err != nil {
-		return "", fmt.Errorf("parse registry url: %w", err)
-	}
-	refURL, err := url.Parse(strings.TrimSpace(pathValue))
-	if err != nil {
-		return "", fmt.Errorf("parse registry path: %w", err)
-	}
-	return baseURL.ResolveReference(refURL).String(), nil
-}
-
-func fetchGuardrailsURL(ctx context.Context, rawURL string) ([]byte, error) {
-	candidates := guardrailsURLCandidates(rawURL)
-	var lastErr error
-	for i, candidate := range candidates {
-		attempts, baseTimeout, timeoutStep := guardrailsFetchPlan(i, len(candidates))
-		data, err := fetchGuardrailsURLWithRetries(ctx, candidate, attempts, baseTimeout, timeoutStep)
-		if err == nil {
-			if i > 0 {
-				logrus.WithFields(logrus.Fields{
-					"source_url": rawURL,
-					"used_url":   candidate,
-				}).Info("guardrails download succeeded via fallback source")
-			}
-			return data, nil
-		}
-		lastErr = err
-		if i < len(candidates)-1 {
-			logrus.WithError(err).WithFields(logrus.Fields{
-				"failed_url":   candidate,
-				"fallback_url": candidates[i+1],
-				"attempts":     attempts,
-				"base_timeout": baseTimeout.String(),
-			}).Warn("guardrails download failed, trying fallback source")
-		}
-	}
-	if lastErr != nil {
-		return nil, lastErr
-	}
-	return nil, fmt.Errorf("fetch %s: unknown error", rawURL)
-}
-
-func guardrailsFetchPlan(candidateIndex, candidateCount int) (attempts int, baseTimeout, timeoutStep time.Duration) {
-	// When a fallback source is available, fail fast on the primary source so
-	// we do not consume the whole request budget before trying the mirror.
-	if candidateCount > 1 && candidateIndex == 0 {
-		return 1, 12 * time.Second, 0
-	}
-	// Fallback sources still get retries, but keep total budget bounded.
-	return 2, 20 * time.Second, 15 * time.Second
-}
-
-func fetchGuardrailsURLWithRetries(ctx context.Context, rawURL string, maxAttempts int, baseTimeout, timeoutStep time.Duration) ([]byte, error) {
-	if maxAttempts <= 0 {
-		maxAttempts = 1
-	}
-
-	var lastErr error
-	for attempt := 0; attempt < maxAttempts; attempt++ {
-		if attempt > 0 {
-			backoff := time.Duration(attempt) * 750 * time.Millisecond
-			select {
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			case <-time.After(backoff):
-			}
-		}
-
-		timeout := baseTimeout + (time.Duration(attempt) * timeoutStep)
-		attemptCtx, cancel := context.WithTimeout(ctx, timeout)
-
-		req, err := http.NewRequestWithContext(attemptCtx, http.MethodGet, rawURL, nil)
-		if err != nil {
-			cancel()
-			return nil, fmt.Errorf("create request: %w", err)
-		}
-
-		client := &http.Client{Timeout: timeout}
-		resp, err := client.Do(req)
-		if err != nil {
-			cancel()
-			lastErr = fmt.Errorf("fetch %s: %w", rawURL, err)
-			if !shouldRetryGuardrailsFetch(err, 0) || attempt == maxAttempts-1 {
-				return nil, lastErr
-			}
-			continue
-		}
-
-		if resp.StatusCode != http.StatusOK {
-			body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-			resp.Body.Close()
-			cancel()
-			lastErr = fmt.Errorf("fetch %s: status %d: %s", rawURL, resp.StatusCode, strings.TrimSpace(string(body)))
-			if !shouldRetryGuardrailsFetch(nil, resp.StatusCode) || attempt == maxAttempts-1 {
-				return nil, lastErr
-			}
-			continue
-		}
-
-		data, err := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		cancel()
-		if err != nil {
-			lastErr = fmt.Errorf("read %s: %w", rawURL, err)
-			if !shouldRetryGuardrailsFetch(err, 0) || attempt == maxAttempts-1 {
-				return nil, lastErr
-			}
-			continue
-		}
-
-		return data, nil
-	}
-
-	return nil, lastErr
-}
-
-func guardrailsURLCandidates(rawURL string) []string {
-	candidates := []string{rawURL}
-	if fallback := guardrailsRawGitHubFallback(rawURL); fallback != "" && fallback != rawURL {
-		candidates = append(candidates, fallback)
-	}
-	return candidates
-}
-
-func guardrailsRawGitHubFallback(rawURL string) string {
-	parsed, err := url.Parse(strings.TrimSpace(rawURL))
-	if err != nil {
-		return ""
-	}
-	if parsed.Scheme != "https" || parsed.Host != "raw.githubusercontent.com" {
-		return ""
-	}
-	parts := strings.Split(strings.TrimPrefix(parsed.Path, "/"), "/")
-	if len(parts) < 4 {
-		return ""
-	}
-	owner := parts[0]
-	repo := parts[1]
-	branch := parts[2]
-	filePath := strings.Join(parts[3:], "/")
-	if owner == "" || repo == "" || branch == "" || filePath == "" {
-		return ""
-	}
-	return fmt.Sprintf("https://cdn.jsdelivr.net/gh/%s/%s@%s/%s", owner, repo, branch, filePath)
-}
-
-func guardrailsFetchStatus(err error) int {
-	if err == nil {
-		return http.StatusBadGateway
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return http.StatusGatewayTimeout
-	}
-	return http.StatusBadGateway
-}
-
-func shouldRetryGuardrailsFetch(err error, statusCode int) bool {
-	if statusCode != 0 {
-		return statusCode == http.StatusRequestTimeout ||
-			statusCode == http.StatusTooManyRequests ||
-			statusCode == http.StatusBadGateway ||
-			statusCode == http.StatusServiceUnavailable ||
-			statusCode == http.StatusGatewayTimeout
-	}
-
-	if err == nil {
-		return false
-	}
-	if errors.Is(err, context.Canceled) {
-		return false
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return true
-	}
-
-	var netErr net.Error
-	if errors.As(err, &netErr) {
-		if netErr.Timeout() || netErr.Temporary() {
-			return true
-		}
-	}
-
-	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "tls handshake timeout") ||
-		strings.Contains(msg, "timeout") ||
-		strings.Contains(msg, "temporary") ||
-		strings.Contains(msg, "connection reset by peer") ||
-		strings.Contains(msg, "unexpected eof")
 }
 
 type guardrailsFileWrite struct {
