@@ -47,6 +47,16 @@ var cursorCompatGoldenCases = []struct {
 		{"role":"user","content":[{"type":"file","file":{"file_id":"f1"}},{"type":"input_audio","input_audio":{"data":"AAAA","format":"wav"}},{"type":"text","text":"t"}]}]}`},
 	{"user_unknown_part_types", `{"model":"m","messages":[
 		{"role":"user","content":[{"type":"input_text","text":"it"},{"type":"mystery","content":"mc"},{"type":"text","text":"t"},"bare"]}]}`},
+	// Parts the SDK has no variant for but keeps as raw JSON (unlike a bare
+	// string part, which makes it drop the whole array, as above).
+	{"user_unregistered_text_parts", `{"model":"m","messages":[
+		{"role":"user","content":[{"type":"input_text","text":"it"},{"type":"mystery","content":"mc"},{"type":"text","text":"t"},{"type":"other","x":1}]}]}`},
+	{"system_developer_unregistered_parts", `{"model":"m","messages":[
+		{"role":"system","content":[{"type":"input_text","text":"s1"},{"type":"text","text":"s2"}]},
+		{"role":"developer","content":[{"type":"mystery","content":"d1"}]}]}`},
+	{"assistant_tool_unregistered_parts", `{"model":"m","messages":[
+		{"role":"assistant","content":[{"type":"output_text","text":"a1"},{"type":"refusal","refusal":"no"}]},
+		{"role":"tool","tool_call_id":"c1","content":[{"type":"input_text","text":"r1"},{"type":"image_url","image_url":{"url":"https://x/y.png"}}]}]}`},
 	{"tool_parts_with_image", `{"model":"m","messages":[
 		{"role":"tool","tool_call_id":"c1","content":[{"type":"text","text":"r"},{"type":"image_url","image_url":{"url":"https://x/y.png"}}]}]}`},
 	{"user_empty_array", `{"model":"m","messages":[{"role":"user","content":[]}]}`},

@@ -1,10 +1,12 @@
 package ops
 
 import (
+	"encoding/json"
 	"strings"
 
 	"github.com/openai/openai-go/v4"
 	"github.com/openai/openai-go/v4/packages/param"
+	"github.com/tidwall/gjson"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 )
 
@@ -242,17 +244,40 @@ func textPartText(part openai.ChatCompletionContentPartTextParam) (string, bool)
 }
 
 func unionPartText(part openai.ChatCompletionContentPartUnionParam) (string, bool) {
-	if part.OfText == nil {
+	switch {
+	case part.OfText != nil:
+		return part.OfText.Text, true
+	case part.OfImageURL != nil, part.OfInputAudio != nil, part.OfFile != nil:
 		return "", false
 	}
-	return part.OfText.Text, true
+	return unregisteredPartText(part)
 }
 
 func assistantPartText(part openai.ChatCompletionAssistantMessageParamContentArrayOfContentPartUnion) (string, bool) {
-	if part.OfText == nil {
+	switch {
+	case part.OfText != nil:
+		return part.OfText.Text, true
+	case part.OfRefusal != nil:
 		return "", false // a refusal part has no string form
 	}
-	return part.OfText.Text, true
+	return unregisteredPartText(part)
+}
+
+// unregisteredPartText reads a part whose type the SDK has no variant for,
+// such as {"type":"input_text"}. The SDK keeps such a part as its raw JSON;
+// its "text" (or else "content") string is the part's text, as in the
+// map-based flattening this replaced. Only these rare parts are marshaled.
+func unregisteredPartText(part any) (string, bool) {
+	raw, err := json.Marshal(part)
+	if err != nil {
+		return "", false
+	}
+	for _, key := range [...]string{"text", "content"} {
+		if v := gjson.GetBytes(raw, key); v.Type == gjson.String {
+			return v.Str, true
+		}
+	}
+	return "", false
 }
 
 // ApplyCursorCompatContentNormalization flattens rich content in messages for
@@ -261,7 +286,8 @@ func assistantPartText(part openai.ChatCompletionAssistantMessageParamContentArr
 // It works on the typed content unions: string content is left alone, and an
 // array of parts becomes one string of its non-blank text parts joined by
 // "\n", with a "[non-text content omitted]" marker when any part is not text
-// (an image, file, audio, refusal). Golden tests in
+// (an image, file, audio, refusal). A part of a type the SDK does not know
+// counts as text when it has a "text" or "content" string. Golden tests in
 // request_openai_cursor_compat_golden_test.go pin the wire output.
 func ApplyCursorCompatContentNormalization(req *openai.ChatCompletionNewParams) {
 	for i := range req.Messages {
