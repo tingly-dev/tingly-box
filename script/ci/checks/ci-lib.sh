@@ -21,8 +21,8 @@ eq "budget: 4 cores idle → floor 2" 2 "$(worker_budget 4 0.1 1)"
 eq "budget: share 0 counts as 1" 8 "$(worker_budget 80 0 0)"
 
 eq "workers: CI_WORKERS wins" "--maxWorkers=3" "$(CI_WORKERS=3 workers_flag --maxWorkers)"
-eq "workers: nothing in CI" "" "$(CI=true workers_flag --maxWorkers)"
-got="$(CI_NOTE_FILE=/dev/null CI_WORKER_SHARE=1 workers_flag --maxWorkers 2>/dev/null)"
+eq "workers: nothing in CI" "" "$(CI=true CI_WORKERS='' workers_flag --maxWorkers)"
+got="$(CI='' CI_WORKERS='' CI_NOTE_FILE=/dev/null CI_WORKER_SHARE=1 workers_flag --maxWorkers 2>/dev/null)"
 [[ $got =~ ^--maxWorkers=[2-8]$ ]] && got=in-range
 eq "workers: local default within 2..8" in-range "$got"
 

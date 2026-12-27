@@ -16,7 +16,7 @@
 | PR | 每次 push（只在改到前端时） | 前端 build / lint / `@tingly/projects` 检查 | `verify-frontend.yml` |
 | PR | 改到 `go.mod` / `go.sum` / `go.work(.sum)` / notices / 许可证脚本时 | Go 依赖许可证门禁（另加 CI 自身的 lint） | `verify-ci.yml` |
 | PR | 每次 push（不限路径，秒级） | 只差大小写的路径冲突（`case-collisions`） | `verify-repo.yml` |
-| 每日 | 03:23（UTC+8），`main` 与上次绿色 run 同一提交则跳过；可手动触发 | cli / gui 编译、根模块 / projects / remote / sandbox 测试（sandbox 装上 bubblewrap 跑一致性测试；microVM 的一致性测试 runner 上没有 KVM 环境，跳过，本地跑）、IM 集成测试、catalog check、完整 harness | `daily.yml` |
+| 每日 | 03:23（UTC+8），`main` 与上次绿色 run 同一提交则跳过；可手动触发 | cli / gui 编译、根模块 / projects / remote / sandbox / ai / afk / agentboot / imbot / swagger 测试与边界检查、所有 Go 模块的 tidy（sandbox 装上 bubblewrap 跑一致性测试；microVM 的一致性测试 runner 上没有 KVM 环境，跳过，本地跑）、IM 集成测试、catalog check、完整 harness | `daily.yml` |
 | 发版 | tag `v*` 或手动 | 前端构建 → 完整 harness（门禁）→ CLI 与 GUI 全平台构建（macOS 在配了 `APPLE_*` secrets 时 Developer ID 签名并公证，否则 ad-hoc，见 `macos-signing.md`）、发布、发布后校验 | `release.yml` → `release-cli.yml` / `release-gui.yml` / `verify-release-*.yml` |
 | 手动 | `workflow_dispatch` | npm 发布、npm 发布演练、源码镜像、harness 子集 | `npm.yml`、`harness-npm.yml`、`docker-source.yml` |
 
@@ -146,8 +146,10 @@ script/ci/run frontend-lint go-projects --dry-run
 | —（CI 里没有，需要 `claude` CLI） | 真实档 Projects 旅程（真实服务器 + 真实 `claude` + vmodel 脚本）全部跑一遍，加按区域覆盖表 | `harness-projects-live`（没有 `claude` 时 skip） | 仅本地；改了 live harness / vmodel/script 或 Claude Code 升级时跑 | CI 装 `claude` 后可进每日 |
 | `daily` test-root | 根模块（Tingly Box 本体，不含 gui/wails3）的 vet、`test -race` | `go-root` | 现在 | — |
 | `daily` test-agentskills | vet、`test -race` | `go-agentskills` | 现在 | — |
-| `daily` test-ai / test-afk | vet、`test -race`（`ai/`、`afk/` 是独立模块，根模块的 `./...` 不进去；2026-12-17 之前没有任何地方测它们） | `go-ai`、`go-afk` | 现在 | — |
-| `daily` test-agentboot | vet、`test -race`（Projects 之下的 Claude Code 运行时：engine、claude 适配、进程池、进程） | `go-agentboot` | 现在 | — |
+| `daily` test-ai / test-afk | vet、`test -race`（`ai/`、`afk/` 是独立模块，根模块的 `./...` 不进去；2026-12-17 之前没有任何地方测它们）；ai 还有边界检查：不 import 仓库内其他模块，公开的 `ai/agent` 只依赖标准库 | `boundary-ai`、`go-ai`、`go-afk` | 现在 | — |
+| `daily` test-agentboot | 边界检查（仓库内只依赖 sandbox）、vet、`test -race`（Projects 之下的 Claude Code 运行时：engine、claude 适配、进程池、进程） | `boundary-agentboot`、`go-agentboot` | 现在 | — |
+| `daily` test-imbot-module / test-swagger | `imbot/`、`swagger/` 的 vet、`test -race`（独立模块，根模块的 `./...` 不进去，`imbot-harness` 只跑 `TestTingly`；2026-12-26 之前没有任何地方测它们）；imbot 还有边界检查：不 import 仓库内其他模块 | `boundary-imbot`、`go-imbot`、`go-swagger` | 现在 | — |
+| `daily` go-deps | 每个 Go 模块 `GOWORK=off go mod tidy -diff` 与 go.work 覆盖。`verify-ci` 只在 go.mod/go.sum 变动时跑它，而只删 import 的代码改动也会让模块不 tidy（#3395 删 tbclient 后根模块残留 `stretchr/objx`），所以每日再兜一次；本地 `run changed` 改到 `*.go` 也会选它（`libs/*` 为空时 skip） | `go-deps` | 现在 | — |
 | `daily` test-imbot | `TestTingly` 集成测试 | `imbot-harness` | 现在 | — |
 | `daily` catalog-check | `harness catalog check` | `catalog-check` | 现在 | — |
 | `homepage` build | `pnpm install` + build | `homepage-build` | 现在 | Pages 上传与部署 |

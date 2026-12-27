@@ -134,7 +134,6 @@ NOTICE.
 | github.com/spf13/cobra | v1.10.2 | Apache-2.0 | [LICENSE.txt](https://github.com/spf13/cobra/blob/v1.10.2/LICENSE.txt) | - |
 | github.com/spf13/pflag | v1.0.10 | BSD-3-Clause | [LICENSE](https://github.com/spf13/pflag/blob/v1.0.10/LICENSE) | - |
 | github.com/standard-webhooks/standard-webhooks/libraries/go | v0.0.1 | MIT | [LICENSE](https://github.com/standard-webhooks/standard-webhooks/blob/libraries/v0.0.1/libraries/LICENSE) | - |
-| github.com/stretchr/objx | v0.5.3 | MIT | [LICENSE](https://github.com/stretchr/objx/blob/v0.5.3/LICENSE) | - |
 | github.com/stretchr/testify | v1.12.1 | MIT | [LICENSE](https://github.com/stretchr/testify/blob/v1.12.1/LICENSE) | - |
 | github.com/stretchr/testify/internal/difflib | v1.12.1 | BSD-3-Clause | [LICENSE](https://github.com/stretchr/testify/blob/v1.12.1/internal/difflib/LICENSE) | - |
 | github.com/stretchr/testify/internal/spew | v1.12.1 | ISC | [LICENSE](https://github.com/stretchr/testify/blob/v1.12.1/internal/spew/LICENSE) | - |

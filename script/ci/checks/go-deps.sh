@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Check every internal Go module's tidy state and go.work coverage; --fix updates them after dependency changes.
-# CI: verify-ci.yml (go-license); read-only by default.
-# paths: *go.mod *go.sum go.work go.work.sum .gitmodules libs/*
+# CI: verify-ci.yml (go-license) on dependency changes, daily.yml (go-deps) for
+# drift from code-only changes (removing an import can leave a module untidy
+# without touching its go.mod); read-only by default.
+# paths: *go.mod *go.sum *.go go.work go.work.sum .gitmodules libs/*
 # Usage: script/ci/checks/go-deps.sh [--fix] [--dry-run]
 # --fix: tidy each module with GOWORK=off, sync the repository workspace, then
 # tidy again to complete standalone checksums. Does not select newer releases.
@@ -19,6 +21,11 @@ done
 command -v go >/dev/null || die "go is not on PATH"
 command -v python3 >/dev/null || die "python3 is not on PATH"
 [ -f "$ROOT/go.work" ] || die "repository go.work is missing"
+# GOWORK=off tidy reads each module's ./libs replaces, so the pinned copies the
+# other Go checks use cannot stand in for empty submodules here.
+for dir in "$ROOT"/libs/*/; do
+  [ -n "$DRY_RUN" ] || [ -f "$dir/go.mod" ] || skip "${dir#"$ROOT"/} is empty: git submodule update --init --recursive"
+done
 
 # Discover first-party modules, including newly added, untracked modules.
 # Git does not descend into SDK submodules or ignored caches/vendor trees.
