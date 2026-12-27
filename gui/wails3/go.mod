@@ -184,7 +184,7 @@ require (
 	github.com/tingly-dev/tingly-box/sandbox v0.0.0-00010101000000-000000000000 // indirect
 	github.com/tingly-dev/tingly-box/swagger v0.0.0-20260706041525-46cbb39cc7ff // indirect
 	github.com/tingly-dev/tingly-design/go v0.6.0 // indirect
-	github.com/tingly-dev/tingly-infer v0.1.0 // indirect
+	github.com/tingly-dev/tingly-infer v0.2.0 // indirect
 	github.com/tingly-dev/tingly-ssh v0.1.1-0.20261216061619-02e9b5a593ab // indirect
 	github.com/tingly-dev/weixin/v2 v2.4.14 // indirect
 	github.com/townsendmerino/aikit/v2 v2.2.1 // indirect
@@ -211,6 +211,7 @@ require (
 	go.opentelemetry.io/otel/sdk/metric v1.44.0 // indirect
 	go.opentelemetry.io/otel/trace v1.44.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.10.0 // indirect
+	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	go.yaml.in/yaml/v4 v4.0.0-rc.2 // indirect
 	golang.org/x/arch v0.25.0 // indirect
 	golang.org/x/crypto v0.61.0 // indirect

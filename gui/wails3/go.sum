@@ -348,8 +348,8 @@ github.com/tingly-dev/spii v0.0.0-20261217074100-553e2e395fa6 h1:RugK/dWmZEaJmkC
 github.com/tingly-dev/spii v0.0.0-20261217074100-553e2e395fa6/go.mod h1:xXV3m6a0gTEUvogoCunwmGtY1Qmra93zuOchipIikBI=
 github.com/tingly-dev/tingly-design/go v0.6.0 h1:ODv2wlSZ8P0p7FUr1JS55T7f5e5VruQ+1br4kKt91Jo=
 github.com/tingly-dev/tingly-design/go v0.6.0/go.mod h1:HFvNZPVjSEjv2a83y3u8DVwKN7uzw+wUk4u3U9tm3/k=
-github.com/tingly-dev/tingly-infer v0.1.0 h1:rAfNiEc2SVAxnRwCOVBHACYwfcg3oSESOSXjVqQA4CI=
-github.com/tingly-dev/tingly-infer v0.1.0/go.mod h1:bcnFr/r7X6l5GJyR2gkm++CI3DJyOPvAu/FKLjegtO8=
+github.com/tingly-dev/tingly-infer v0.2.0 h1:072zr7q2flXnx0npoH52ZuGlVgtF3BLx3+THBI4KJR8=
+github.com/tingly-dev/tingly-infer v0.2.0/go.mod h1:bcnFr/r7X6l5GJyR2gkm++CI3DJyOPvAu/FKLjegtO8=
 github.com/tingly-dev/tingly-ssh v0.1.1-0.20261216061619-02e9b5a593ab h1:n/bGlcQL67uUh9sYZqslfVzNctEJWm74zzwvybkSGdc=
 github.com/tingly-dev/tingly-ssh v0.1.1-0.20261216061619-02e9b5a593ab/go.mod h1:64Gb8xhs3YaA4w8IuMzNbL18GvmfGzdYLF50M/6gUhc=
 github.com/tingly-dev/weixin/v2 v2.4.14 h1:rV3ZvzA0Mi5I0OLryDozWHMV175imvSL5mpauOVxYsg=
