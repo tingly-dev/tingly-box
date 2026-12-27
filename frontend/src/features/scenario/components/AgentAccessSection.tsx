@@ -3,7 +3,7 @@ import { ExpandMore as ExpandMoreIcon } from '@/components/icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fontMono } from '@tingly/ui/theme/fonts';
-import ConfigRow from '@/components/ConfigRow';
+import ConfigRow from '@tingly/ui/components/ConfigRow';
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH } from './ScenarioCardHeader';
 import { radius } from '@tingly/ui/theme/radius';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';

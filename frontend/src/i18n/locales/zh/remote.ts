@@ -245,8 +245,6 @@ export default {
       "dialogTitle": "Claude Code 配置方案",
       "dialogSubtitle": "这个 bot 的聊天新开的会话会用这个配置方案：包括它的规则、模型映射与设置覆盖。",
       "empty": "还没有 Claude Code 配置方案。请先在 Claude Code 场景页创建一个。",
-      "separate": "分离",
-      "unified": "统一",
       "chip": "方案",
       "defaultTooltip": "使用主 claude_code 场景。点击可改用某个 Claude Code 配置方案。",
       "missingTooltip": "方案「{{id}}」已不存在，新会话会用默认 claude_code 场景。点击可另选一个。",

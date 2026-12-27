@@ -56,8 +56,6 @@ function useLaunchProfiles(host: string | undefined) {
     return knownProfiles.get(key) ?? [];
 }
 
-const visibleTiers = (data?: ModelChoice) => data?.unified ? data.tiers.slice(0, 1) : data?.tiers ?? [];
-
 // Only a leaf commits; the trigger and checks always reflect saved props.
 const ModelProfileSelect = ({profile, model, disabled, outlined, onProfileChange, onModelChange}: Props) => {
     const {t} = useTranslation();
@@ -70,7 +68,7 @@ const ModelProfileSelect = ({profile, model, disabled, outlined, onProfileChange
     const current = useTiers(profile, host);
     const other = useTiers(anchor && preview !== profile ? preview : undefined, host);
     const data = current?.data;
-    const tiers = visibleTiers(data);
+    const tiers = data?.tiers ?? [];
     const defaultLabel = t('claudeSession.profileDefault', {defaultValue: 'Default configuration profile'});
     const defaultDisplay = t('claudeSession.profileDefaultShort', {defaultValue: 'Default profile'});
     const label = (id: string) => profiles.find((p) => p.id === id)?.name ?? id;
@@ -84,7 +82,7 @@ const ModelProfileSelect = ({profile, model, disabled, outlined, onProfileChange
         ? (model || t('claudeSession.model', {defaultValue: 'Model'}))
         : !tiers.some((tier) => tier.alias === model)
             ? model
-            : data.unified ? concrete(selected) : `${tierLabel(selected.alias)} · ${concrete(selected)}`;
+            : tiers.length === 1 ? concrete(selected) : `${tierLabel(selected.alias)} · ${concrete(selected)}`;
     const showProfileLevelEntry = profiles.length > 0 || !!profile;
     const profileTitle = t('claudeSession.profile', {defaultValue: 'Configuration profile'});
     const title = (id: string) => id ? label(id) : defaultLabel;
@@ -124,7 +122,7 @@ const ModelProfileSelect = ({profile, model, disabled, outlined, onProfileChange
         },
     });
     const modelRows = (result: ReturnType<typeof useTiers>, id?: string) => {
-        const options = visibleTiers(result?.data);
+        const options = result?.data?.tiers ?? [];
         const checked = id === undefined || id === profile ? model : undefined;
         const pick = (alias: string) => {
             close();
@@ -138,7 +136,7 @@ const ModelProfileSelect = ({profile, model, disabled, outlined, onProfileChange
             )}
             {options.map(tier => (
                 <MenuChoiceItem key={tier.alias} selected={tier.alias === checked} onClick={() => pick(tier.alias)}
-                    label={result?.data?.unified ? concrete(tier) : tierLabel(tier.alias)}
+                    label={options.length === 1 ? concrete(tier) : tierLabel(tier.alias)}
                     description={tier.provider_name ? `${concrete(tier)} @ ${tier.provider_name}` : tier.model}
                     labelSx={{fontSize: fontSizes.base}}
                     descriptionSx={{fontFamily: fontMono, fontSize: fontSizes.sm}} />
@@ -146,11 +144,11 @@ const ModelProfileSelect = ({profile, model, disabled, outlined, onProfileChange
             {!options.length && result && id !== undefined && (
                 <MenuChoiceItem selected={checked === ''} onClick={() => pick('')} label={tierLabel('')} />
             )}
-            {(!options.length || result?.data?.unified) && (
+            {options.length <= 1 && (
                 <Typography component="li" sx={{px: 2, py: 1, fontSize: fontSizes.sm, color: 'text.secondary'}}>
                     {!result ? t('common.loading') : !options.length
                         ? t('claudeSession.modelUnavailable', {defaultValue: 'Models unavailable'})
-                        : t('claudeSession.modelUnifiedHint', {defaultValue: "This profile uses one model for every tier. Change it in the profile's rules."})}
+                        : t('claudeSession.singleModelHint', {defaultValue: "This profile uses one model for every tier. Change it in the profile's rules."})}
                 </Typography>
             )}
         </>;

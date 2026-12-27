@@ -65,6 +65,11 @@ const LogExplorer = ({ scenario }: LogExplorerProps) => {
 
     const getSystemLogs = useCallback(
         async (params?: { limit?: number; level?: string; since?: string }) => {
+            if (scope.getTeamHTTPLogs) {
+                const data = await scope.getTeamHTTPLogs(params?.limit);
+                if (!Array.isArray(data?.logs)) throw new Error(data?.error || 'Unable to load team HTTP logs');
+                return { total: data.total, logs: data.logs };
+            }
             const [client, headers] = await Promise.all([getControlApiClient(), getControlApiHeaders()]);
             const result = await client.GET('/api/v1/system/logs', {
                 headers,
@@ -74,7 +79,7 @@ const LogExplorer = ({ scenario }: LogExplorerProps) => {
             const data = result.data!;
             return { total: data.total || 0, logs: data.logs || [] };
         },
-        [],
+        [scope],
     );
 
     return (
@@ -99,7 +104,7 @@ const LogExplorer = ({ scenario }: LogExplorerProps) => {
             >
                 <Tab value="requests" label={t('logViewer.tabs.requests', { defaultValue: 'Model requests' })} />
                 {scenario && <Tab value="usage" label={t('logViewer.tabs.usage', { defaultValue: 'Usage' })} />}
-                {scope.instanceWide && <Tab value="system" label={t('logViewer.tabs.system', { defaultValue: 'HTTP requests' })} />}
+                {(scope.instanceWide || scope.getTeamHTTPLogs) && <Tab value="system" label={t('logViewer.tabs.system', { defaultValue: 'HTTP requests' })} />}
             </Tabs>
 
             {/* Panes stay mounted (filters and expanded rows survive a tab switch). */}
@@ -117,7 +122,7 @@ const LogExplorer = ({ scenario }: LogExplorerProps) => {
                     <AgentUsagePanel scenario={scenario} />
                 </Box>
             )}
-            {scope.instanceWide && (
+            {(scope.instanceWide || scope.getTeamHTTPLogs) && (
                 <Box sx={{ flex: 1, minHeight: 0, pt: 1.5, display: tab === 'system' ? 'flex' : 'none', flexDirection: 'column' }}>
                     <SystemLogViewer active={tab === 'system'} getLogs={getSystemLogs} />
                 </Box>

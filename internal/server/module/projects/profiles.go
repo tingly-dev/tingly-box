@@ -49,7 +49,7 @@ func (h *Host) ProfileModels(ctx context.Context, profile string) (projectsapp.L
 	if err != nil {
 		return projectsapp.LaunchModels{}, profileErr(err)
 	}
-	out := projectsapp.LaunchModels{Unified: data.Unified, Tiers: make([]projectsapp.LaunchModelTier, 0, len(data.Tiers))}
+	out := projectsapp.LaunchModels{Tiers: make([]projectsapp.LaunchModelTier, 0, len(data.Tiers))}
 	for _, t := range data.Tiers {
 		out.Tiers = append(out.Tiers, projectsapp.LaunchModelTier{Alias: t.Alias, Model: t.Model, ProviderName: t.ProviderName, ProviderModel: t.ProviderModel})
 	}

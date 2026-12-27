@@ -129,7 +129,11 @@ export function useUserUsageData(range: TimeRange, teamId?: string) {
         const byTeam = new Map<string, AggregatedStat[]>(orderTeams(teams).map(team => [team.id, []]));
         for (const stat of userStats) {
             const user = stat.user_id;
-            if (!user || !registered.has(user) || (teamId && stat.key !== teamId)) continue;
+            if (!user || (teamId && stat.key !== teamId)) continue;
+            // Deleting a key must not remove its usage from historical totals.
+            if (!registered.has(user)) {
+                registered.set(user, {key_id: '', user_id: user, display_name: user, enabled: false, team_id: teamId});
+            }
             const accounts = byUser.get(user) ?? [];
             accounts.push(stat);
             byUser.set(user, accounts);

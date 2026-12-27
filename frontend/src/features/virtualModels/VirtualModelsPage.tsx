@@ -1,5 +1,5 @@
 import { PageLayout } from '@tingly/ui/components/PageLayout';
-import UnifiedCard from '@/components/UnifiedCard';
+import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import VirtualModelsTable from './VirtualModelsTable';
 import EmptyState from '@tingly/ui/components/EmptyState';
 import { Typography } from '@mui/material';

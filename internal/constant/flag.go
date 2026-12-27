@@ -4,8 +4,6 @@ package constant
 // when reading or writing typed ScenarioFlags fields through the
 // GetScenarioFlag / SetScenarioFlag string-keyed API (e.g. the HTTP endpoint).
 const (
-	FlagUnified   = "unified"
-	FlagSeparate  = "separate"
 	FlagSmart     = "smart"
 	FlagSkipUsage = "skip_usage"
 )
@@ -85,4 +83,9 @@ var KnownExtensionBoolFlags = map[string]bool{
 	ExtensionRemoteHosts:     true,
 	ExtensionTeamRemoteHosts: true,
 	ExtensionDesign:          true,
+}
+
+// IsScenarioBoolFlag reports whether the scenario flag API accepts name.
+func IsScenarioBoolFlag(name string) bool {
+	return name == FlagSkipUsage || KnownExtensionBoolFlags[name]
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/openai/openai-go/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -180,4 +181,17 @@ func TestStreamState_ReasoningTokensField(t *testing.T) {
 	assert.Equal(t, int64(0), state.reasoningTokens)
 	state.reasoningTokens = 99
 	assert.Equal(t, int64(99), state.reasoningTokens)
+}
+
+func TestSendAnthropicPolicyRefusal(t *testing.T) {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest("POST", "/v1/messages", nil)
+	require.False(t, SendAnthropicPolicyRefusal(c, errors.New("cyber_policy")))
+	require.False(t, c.Writer.Written())
+	err := &openai.Error{StatusCode: 400, Code: "cyber_policy", Message: "blocked", Param: "private"}
+	require.True(t, SendAnthropicPolicyRefusal(c, err))
+	require.Equal(t, 403, w.Code)
+	require.Equal(t, "false", w.Header().Get("x-should-retry"))
+	require.JSONEq(t, `{"type":"error","error":{"type":"permission_error","message":"blocked","code":"cyber_policy"}}`, w.Body.String())
 }

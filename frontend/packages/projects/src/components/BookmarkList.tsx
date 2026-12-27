@@ -4,7 +4,7 @@ import { EmptyState } from '@tingly/ui';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { BookmarkButton } from './MessageBookmarks';
-import { FileThumb } from './project/PublishedFiles';
+import { FileThumb } from './project/library/PublishedFiles';
 import { Bookmark } from './icons';
 import { useBookmarks, type SavedMessage } from '../hooks/useBookmarks';
 import { useProjectsHost, type ProjectsHost } from '../host/ProjectsHost';

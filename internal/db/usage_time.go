@@ -29,7 +29,7 @@ const usageTimeVersion = "utc-rollups-v1"
 func migrateUsageTime(db *gorm.DB) error {
 	// Normal startup should not contend with usage writes for a writer lock.
 	m := db.Migrator()
-	if m.HasIndex(&UsageRecord{}, "idx_timestamp_utc") && m.HasTable("usage_migrations") {
+	if m.HasIndex(&UsageRecord{}, "idx_timestamp_utc") && m.HasIndex(&UsageRecord{}, "idx_team_timestamp_utc") && m.HasTable("usage_migrations") {
 		var done bool
 		if err := db.Raw("SELECT EXISTS (SELECT 1 FROM usage_migrations WHERE version = ?)", usageTimeVersion).Scan(&done).Error; err != nil {
 			return err
@@ -40,6 +40,14 @@ func migrateUsageTime(db *gorm.DB) error {
 	}
 	return db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Exec("CREATE INDEX IF NOT EXISTS idx_timestamp_utc ON usage_records(" + usageTimeSQL + ")").Error; err != nil {
+			return err
+		}
+		// One team range index replaces the old team-only index. Use the
+		// same expression for legacy timestamps with non-UTC offsets.
+		if err := tx.Exec("CREATE INDEX IF NOT EXISTS idx_team_timestamp_utc ON usage_records(team_id, " + usageTimeSQL + ")").Error; err != nil {
+			return err
+		}
+		if err := tx.Exec("DROP INDEX IF EXISTS idx_team").Error; err != nil {
 			return err
 		}
 		if err := tx.Exec("DROP INDEX IF EXISTS idx_timestamp").Error; err != nil {

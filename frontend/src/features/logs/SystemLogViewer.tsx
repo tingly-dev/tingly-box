@@ -19,13 +19,13 @@ import {
     Tooltip,
     TextField,
 } from '@mui/material';
-import { useMemo, useState, useEffect, useRef } from 'react';
+import { useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { KeyboardArrowDown as KeyboardArrowDownIcon } from '@/components/icons';
 import { KeyboardArrowUp as KeyboardArrowUpIcon } from '@/components/icons';
 import { Refresh as RefreshIcon } from '@/components/icons';
 import { useAutoRefresh } from '@/hooks/useAutoRefresh';
-import { useTableSort } from '@/hooks/useTableSort';
+import { useTableSort } from '@tingly/ui/hooks/useTableSort';
 import { formatLogTime } from '@/utils/datetime';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { alpha, useTheme } from '@mui/material/styles';
@@ -99,9 +99,9 @@ const SystemLogViewer = ({ getLogs, active }: SystemLogViewerProps) => {
     const tableContainerRef = useRef<HTMLDivElement>(null);
     const listSequence = useRef(0);
     // Sorting is client-side only — never triggers a refetch.
-    const { sortField, sortOrder, handleSort } = useTableSort<SortField>('time');
+    const { sortField, sortOrder, handleSort } = useTableSort<SortField>('time', ['time']);
 
-    const loadLogs = async () => {
+    const loadLogs = useCallback(async () => {
         const sequence = ++listSequence.current;
         setLoading(true);
         setError(null);
@@ -116,7 +116,7 @@ const SystemLogViewer = ({ getLogs, active }: SystemLogViewerProps) => {
         } finally {
             if (sequence === listSequence.current) setLoading(false);
         }
-    };
+    }, [getLogs, limit]);
 
     const toggleLevel = (level: string) => {
         const next = new Set(selectedLevels);
@@ -141,13 +141,12 @@ const SystemLogViewer = ({ getLogs, active }: SystemLogViewerProps) => {
         });
     }, [allLogs, selectedLevels, search]);
 
-    // Fetch only on mount / refresh — sorting is derived client-side below.
+    // Fetch on activation and limit changes. Sorting and filtering use the loaded rows.
     useEffect(() => {
-        loadLogs();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [limit]);
+        if (active !== false) void loadLogs();
+    }, [loadLogs, active]);
 
-    useAutoRefresh(autoRefresh, loadLogs, [limit]);
+    useAutoRefresh(autoRefresh && !loading && active !== false, loadLogs, { restartKey: loadLogs });
 
     // Client-side sort — re-sorts the already-fetched rows instead of
     // refetching from the network on every sort change.

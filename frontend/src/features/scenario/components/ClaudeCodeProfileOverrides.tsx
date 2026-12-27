@@ -25,7 +25,7 @@ import {
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { resolveLanguage } from '@/i18n';
-import UnifiedCard from '@/components/UnifiedCard';
+import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import { Add, ArrowForward, Close, RestartAlt, Search } from '@/components/icons';
 import { api } from '@/services/api';
 import {

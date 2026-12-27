@@ -113,13 +113,13 @@ export const useImageGenRefs = ({ showNotification, size, initialReferences }: U
     // It joins the references rather than replacing them: the row holds up
     // to five, and "use this one too" is the common case. At the cap the
     // oldest makes room.
-    const handleUseAsReference = useCallback(async (src: string) => {
+    const handleUseAsReference = useCallback(async (src: string, mask?: ReferenceMask) => {
         try {
             const blob = await fetchBlob(src);
             const file = new File([blob], `reference-${Date.now()}.${extensionForMime(blob.type)}`, { type: blob.type || 'image/png' });
             const previewUrl = URL.createObjectURL(file);
             const next: ReferenceImage = {
-                file,
+                file, mask,
                 previewUrl,
                 source: 'upload',
                 ...(await readImageSize(previewUrl) ?? {}),
@@ -137,7 +137,12 @@ export const useImageGenRefs = ({ showNotification, size, initialReferences }: U
                     'info',
                 );
             }
-            setReferenceImages((current) => addReferences(current, [next], MAX_EDIT_REFERENCE_IMAGES, 'evict').next);
+            // Only the first reference sends a mask. Applying a region from the
+            // viewer promotes that image without replacing any existing ones.
+            setReferenceImages(current => mask
+                ? [next, ...current].slice(0, MAX_EDIT_REFERENCE_IMAGES)
+                : addReferences(current, [next], MAX_EDIT_REFERENCE_IMAGES, 'evict').next);
+            return true;
         } catch {
             showNotification(
                 t('playground.referenceLoadFailed', { defaultValue: 'Could not use this image as a reference' }),

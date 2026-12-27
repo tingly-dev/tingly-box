@@ -155,6 +155,7 @@ export default {
       "chooseFirst": "Выберите модель, чтобы начать",
       "chooseAnother": "Выбрать другую модель…",
       "chooserTitle": "Выберите модель изображений",
+      "catalog": "Модели генерации изображений",
       "yourRules": "Ваши правила",
       "addFailed": "Не удалось использовать {{model}}: {{error}}"
     },

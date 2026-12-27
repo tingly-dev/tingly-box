@@ -12,14 +12,14 @@ export const ROUTING_GUIDE_SEEN_KEY = 'tb.routingGuideAutoShown';
 // One-time callouts (useOneTimeTip). ActivityBar: Workspace, and Power-ups
 // (they moved off the /agent page into the user menu's submenu). Layout: the
 // eye in the Agent sidebar header.
-export const WORKSPACE_TIP_KEY = 'layout.workspaceTip.dismissed';
+export const PROJECTS_TIP_KEY = 'layout.workspaceTip.dismissed';
 export const POWER_UPS_TIP_KEY = 'layout.powerUpsTip.dismissed';
 export const AGENT_VISIBILITY_TIP_KEY = 'layout.agentVisibilityTip.dismissed';
 
 // ImageGenPlaygroundCard.tsx: the profile intro above the playground.
 export const IMAGE_PROFILE_INTRO_SEEN_KEY = 'tingly.imageProfile.introSeen';
 
-// @tingly/projects (utils/imHint.ts): the Workspace home's IM hint, once done.
+// @tingly/projects (utils/imHint.ts): the Projects home's IM hint, once done.
 // Owned by that package; named here only so mock mode can seed it.
 const WORKSPACE_IM_HINT_DONE_KEY = 'tingly-project.workspace.imHintDone';
 
@@ -27,7 +27,7 @@ const WORKSPACE_IM_HINT_DONE_KEY = 'tingly-project.workspace.imHintDone';
 // for a general user and clears them for a new one (mocks/mockConfig.ts).
 export const FIRST_RUN_SEEN_KEYS = [
     ROUTING_GUIDE_SEEN_KEY,
-    WORKSPACE_TIP_KEY,
+    PROJECTS_TIP_KEY,
     POWER_UPS_TIP_KEY,
     AGENT_VISIBILITY_TIP_KEY,
     IMAGE_PROFILE_INTRO_SEEN_KEY,

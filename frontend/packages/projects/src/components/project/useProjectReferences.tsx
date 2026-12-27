@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next';
 import type { Thread, ThreadLink } from '../../client';
 import { buildIndex } from '../../transcript/references';
 import type { ReferenceHost } from '../../transcript/ReferenceLink';
-import { LinkIcon, linkParts } from './linkView';
-import { ThreadStateMark } from './threadStatus';
+import { LinkIcon, linkParts } from './links/linkView';
+import { ThreadStateMark } from './threads/threadStatus';
 
 function ThreadCard({ thread }: { thread: Thread }) {
     const { t } = useTranslation('projects');

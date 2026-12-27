@@ -1,6 +1,6 @@
 import {Stack, Typography} from '@mui/material';
 import {useTranslation} from 'react-i18next';
-import {AdvancedSection} from '@/components/AdvancedSection';
+import {AdvancedSection} from '@tingly/ui/components/AdvancedSection';
 import {ProviderFormSection} from '@/features/provider/provider-form-dialog/ProviderFormLayout';
 import LimitsEditor, {type Limits} from './LimitsEditor';
 import LimitsLiveStatus from './LimitsLiveStatus';
@@ -21,8 +21,14 @@ interface AccountLimitsSectionProps {
  * polls while it is open.
  */
 export default function AccountLimitsSection({providerUuid, value, onChange}: AccountLimitsSectionProps) {
+    const {t} = useTranslation();
+    const customizedCount = countLimits(value);
     return (
-        <AdvancedSection customizedCount={countLimits(value)} unmountWhenClosed>
+        <AdvancedSection
+            label={t('common.advanced')}
+            badge={customizedCount > 0 ? t('common.advancedCustomized', { count: customizedCount }) : undefined}
+            unmountWhenClosed
+        >
             <Body providerUuid={providerUuid} value={value} onChange={onChange}/>
         </AdvancedSection>
     );

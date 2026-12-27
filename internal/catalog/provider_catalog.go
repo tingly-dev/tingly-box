@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -128,6 +129,10 @@ type ProviderCatalog struct {
 
 	// CHANGED: Models now include context/max_output directly (Schema V2)
 	Models []ModelInfo `json:"models"`
+
+	// ImageModels supplies ImageGen picker suggestions independently of the
+	// chat model cache. Many image endpoints are absent from /models.
+	ImageModels []string `json:"image_models,omitempty"`
 
 	SupportsModelsEndpoint bool `json:"supports_models_endpoint"`
 
@@ -559,7 +564,17 @@ func (tm *ProviderCatalogManager) mergeEmbeddedOnly(external map[string]*Provide
 	for id, tmpl := range tm.embedded {
 		merged[id] = deepCopyTemplate(tmpl)
 	}
-	maps.Copy(merged, external)
+	for id, remote := range external {
+		// Older remote catalogs omit the image list. Respect an explicit []
+		// and never write the embedded fallback into the remote cache.
+		if embedded := merged[id]; embedded != nil && remote != nil && remote.ImageModels == nil && len(embedded.ImageModels) > 0 {
+			withImages := *remote
+			withImages.ImageModels = embedded.ImageModels
+			merged[id] = &withImages
+		} else {
+			merged[id] = remote
+		}
+	}
 	return merged
 }
 
@@ -751,6 +766,7 @@ func (tm *ProviderCatalogManager) searchEmbedded(matcher func(*ProviderCatalog) 
 // deepCopyTemplate creates a deep copy of a ProviderCatalog
 func deepCopyTemplate(tmpl *ProviderCatalog) *ProviderCatalog {
 	result := *tmpl
+	result.ImageModels = slices.Clone(tmpl.ImageModels)
 
 	// Copy models slice (NEW: ModelInfo array)
 	if tmpl.Models != nil {

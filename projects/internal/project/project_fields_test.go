@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 // TestEveryProjectFieldIsClassified fails when db.Project gains a field that
@@ -30,12 +31,12 @@ func TestEveryProjectFieldIsClassified(t *testing.T) {
 // TestCopyFieldsDoesNotShareSlices: a list copied onto another project is its
 // own, so editing one project's list never edits the other's.
 func TestCopyFieldsDoesNotShareSlices(t *testing.T) {
-	src := &db.Project{GitHubAuto: []string{GitHubPublish}, Repos: []db.Repo{{Path: "/a"}}}
+	src := &db.Project{GitHubAuto: []string{links.GitHubPublish}, Repos: []db.Repo{{Path: "/a"}}}
 	dst := &db.Project{}
 	copyFields(dst, src, FieldGrant, FieldContent)
-	dst.GitHubAuto[0] = GitHubMerge
+	dst.GitHubAuto[0] = links.GitHubMerge
 	dst.Repos[0].Path = "/b"
-	require.Equal(t, GitHubPublish, src.GitHubAuto[0])
+	require.Equal(t, links.GitHubPublish, src.GitHubAuto[0])
 	require.Equal(t, "/a", src.Repos[0].Path)
 }
 

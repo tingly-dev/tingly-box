@@ -29,6 +29,7 @@ import {
     Divider,
     Stack,
     IconButton,
+    Link,
     Menu,
     Typography,
     ToggleButton,
@@ -180,7 +181,13 @@ const CredentialPage = () => {
                     title={t('layout.credentialsAiKeys')}
                     subtitle={credentialCounts.total === 0
                         ? t('credentialPage.empty')
-                        : t('credentialPage.managing', { count: credentialCounts.total })}
+                        : view === 'table' && credentialCounts.oauth > 0 && credentialCounts.apiKeys > 0 ? (
+                            <>
+                                <Link href="#oauth-credentials" underline="hover">{t('credentialPage.sectionOAuth')} ({credentialCounts.oauth})</Link>
+                                {' · '}
+                                <Link href="#api-key-credentials" underline="hover">{t('credentialPage.sectionApiKeys')} ({credentialCounts.apiKeys})</Link>
+                            </>
+                        ) : t('credentialPage.managing', { count: credentialCounts.total })}
                     // Empty: the landing below carries Connect AI — one CTA, not two.
                     // The provider catalog is reached from inside Connect AI.
                     actions={credentialCounts.total === 0 ? undefined : (
@@ -224,13 +231,13 @@ const CredentialPage = () => {
                     ) : (
                         <Stack spacing={3} divider={<Divider />}>
                             {credentialCounts.oauth > 0 && (
-                                <Box>
+                                <Box id="oauth-credentials" tabIndex={-1} sx={{scrollMarginTop: {xs: 72, md: 16}}}>
                                     <SectionTitle label={t('credentialPage.sectionOAuth')} count={credentialCounts.oauth}/>
                                     <OAuthTable view={view} providers={oauthProviders} onEdit={handleEditProvider} onToggle={handleToggleProvider} proxy={proxyControl} onDelete={handleDeleteProvider} onRefreshToken={handleRefreshToken} onReauthorize={handleReauthorize} onNotification={showNotification} providerQuotas={quotaData} refreshingQuotas={refreshing} onQuotaRefresh={refreshQuota} onQuotaRedeem={redeemReward}/>
                                 </Box>
                             )}
                             {credentialCounts.apiKeys > 0 && (
-                                <Box>
+                                <Box id="api-key-credentials" tabIndex={-1} sx={{scrollMarginTop: {xs: 72, md: 16}}}>
                                     <SectionTitle label={t('credentialPage.sectionApiKeys')} count={credentialCounts.apiKeys}/>
                                     <ApiKeyTable view={view} providers={apiKeyProviders} onEdit={handleEditProvider} onToggle={handleToggleProvider} proxy={proxyControl} onDelete={handleDeleteProvider} onNotification={showNotification} providerQuotas={quotaData} refreshingQuotas={refreshing} onQuotaRefresh={refreshQuota} onQuotaRedeem={redeemReward}/>
                                 </Box>

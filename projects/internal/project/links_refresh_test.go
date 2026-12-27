@@ -15,13 +15,15 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 // openedPR gives the worker an open PR of its own, read just now.
 func (f *linksFixture) openedPR(t *testing.T) *db.ThreadLink {
 	t.Helper()
-	it := f.gh.add(db.LinkPR, "Add a", func(it *GitHubItem) { it.CI, it.MergeState = "pending", "unknown" })
-	l, err := f.links.record(f.thread(t), GitHubRepo{Owner: "acme", Name: "widgets"}, db.LinkPR, db.LinkOpened, it)
+	it := f.gh.add(db.LinkPR, "Add a", func(it *github.Item) { it.CI, it.MergeState = "pending", "unknown" })
+	l, err := f.links.Record(f.thread(t), github.Repo{Owner: "acme", Name: "widgets"}, db.LinkPR, db.LinkOpened, it)
 	require.NoError(t, err)
 	f.events = nil
 	return l
@@ -52,13 +54,13 @@ func TestSweepReadsOpenItemsOnSchedule(t *testing.T) {
 	f.links.Sweep(ctx)
 	assert.Equal(t, 0, f.reads(), "just read: not due")
 
-	f.advance(linkInterval - linkSweepEvery/4 - time.Second)
+	f.advance(links.LinkInterval - links.LinkSweepEvery/4 - time.Second)
 	f.links.Sweep(ctx)
 	assert.Equal(t, 0, f.reads(), "not yet due")
 
 	// A tick that lands a few seconds before the exact interval still counts.
 	f.advance(2 * time.Second)
-	f.gh.set(l.Number, func(it *GitHubItem) { it.CI, it.MergeState = "passing", "ready" })
+	f.gh.set(l.Number, func(it *github.Item) { it.CI, it.MergeState = "passing", "ready" })
 	f.links.Sweep(ctx)
 	assert.Equal(t, 1, f.reads())
 	got := f.link(t, l.Number)
@@ -68,7 +70,7 @@ func TestSweepReadsOpenItemsOnSchedule(t *testing.T) {
 
 	// An unchanged reading moves the clock and publishes nothing.
 	f.events = nil
-	f.advance(linkInterval)
+	f.advance(links.LinkInterval)
 	f.links.Sweep(ctx)
 	assert.Equal(t, 2, f.reads())
 	assert.Empty(t, f.events)
@@ -78,8 +80,8 @@ func TestSweepReadsOpenItemsOnSchedule(t *testing.T) {
 func TestSweepNeverReadsAFinishedItemAgain(t *testing.T) {
 	f := newLinksFixture(t)
 	l := f.openedPR(t)
-	f.gh.set(l.Number, func(it *GitHubItem) { it.State = "merged" })
-	f.advance(linkInterval)
+	f.gh.set(l.Number, func(it *github.Item) { it.State = "merged" })
+	f.advance(links.LinkInterval)
 	f.links.Sweep(context.Background())
 	require.Equal(t, 1, f.reads())
 	assert.Equal(t, db.LinkStateMerged, f.link(t, l.Number).State)
@@ -93,13 +95,13 @@ func TestSweepBacksOffAfterFailuresAndKeepsTheLastReading(t *testing.T) {
 	f := newLinksFixture(t)
 	l := f.openedPR(t)
 	ctx := context.Background()
-	f.gh.set(l.Number, func(it *GitHubItem) { it.CI = "failing" })
+	f.gh.set(l.Number, func(it *github.Item) { it.CI = "failing" })
 	f.gh.fail = errors.New("HTTP 502 bad gateway")
 
 	// The waits double: 5, 10, 20, 40, 60 (the cap), 60 minutes.
 	for i, want := range []time.Duration{5, 10, 20, 40, 60, 60} {
 		wait := want * time.Minute
-		f.advance(wait - linkSweepEvery/4 - 2*time.Second)
+		f.advance(wait - links.LinkSweepEvery/4 - 2*time.Second)
 		before := f.reads()
 		f.links.Sweep(ctx)
 		require.Equal(t, before, f.reads(), "step %d: not read before %s", i, wait)
@@ -118,14 +120,14 @@ func TestOneSuccessClearsTheBackoff(t *testing.T) {
 	l := f.openedPR(t)
 	ctx := context.Background()
 	f.gh.fail = errors.New("boom")
-	f.advance(linkInterval)
+	f.advance(links.LinkInterval)
 	f.links.Sweep(ctx)
 	require.Equal(t, 1, f.link(t, l.Number).Failures)
 	assert.Equal(t, []string{f.worker.ID}, f.events, "the first failure is shown")
 
 	f.gh.fail = nil
-	f.gh.set(l.Number, func(it *GitHubItem) { it.CI = "passing" })
-	f.advance(2 * linkInterval)
+	f.gh.set(l.Number, func(it *github.Item) { it.CI = "passing" })
+	f.advance(2 * links.LinkInterval)
 	f.links.Sweep(ctx)
 	got := f.link(t, l.Number)
 	assert.Equal(t, 0, got.Failures)
@@ -135,14 +137,14 @@ func TestOneSuccessClearsTheBackoff(t *testing.T) {
 
 func TestSweepIsBoundedAndSkipsArchivedProjects(t *testing.T) {
 	f := newLinksFixture(t)
-	for i := 0; i < linkSweepMax+5; i++ {
+	for i := 0; i < links.LinkSweepMax+5; i++ {
 		f.openedPR(t)
 	}
-	f.advance(linkInterval)
+	f.advance(links.LinkInterval)
 	f.links.Sweep(context.Background())
-	assert.Equal(t, linkSweepMax, f.reads(), "one sweep reads at most the cap")
+	assert.Equal(t, links.LinkSweepMax, f.reads(), "one sweep reads at most the cap")
 	f.links.Sweep(context.Background())
-	assert.Equal(t, linkSweepMax+5, f.reads(), "the rest follow on the next sweep, the ones just read are not due")
+	assert.Equal(t, links.LinkSweepMax+5, f.reads(), "the rest follow on the next sweep, the ones just read are not due")
 
 	p, err := f.store.GetProject(f.p.ID)
 	require.NoError(t, err)
@@ -151,7 +153,7 @@ func TestSweepIsBoundedAndSkipsArchivedProjects(t *testing.T) {
 	require.NoError(t, f.store.SaveProject(p))
 	f.advance(24 * time.Hour)
 	f.links.Sweep(context.Background())
-	assert.Equal(t, linkSweepMax+5, f.reads(), "an archived project is left alone")
+	assert.Equal(t, links.LinkSweepMax+5, f.reads(), "an archived project is left alone")
 }
 
 func TestThreadsCarryTheirLinks(t *testing.T) {
@@ -175,8 +177,8 @@ func TestThreadsCarryTheirLinks(t *testing.T) {
 func TestGetThreadShowsLinksToTheCoordinator(t *testing.T) {
 	f := newLinksFixture(t)
 	l := f.openedPR(t)
-	f.gh.set(l.Number, func(it *GitHubItem) { it.CI, it.MergeState = "failing", "conflicts" })
-	f.advance(linkInterval)
+	f.gh.set(l.Number, func(it *github.Item) { it.CI, it.MergeState = "failing", "conflicts" })
+	f.advance(links.LinkInterval)
 	f.links.Sweep(context.Background())
 
 	f.svc.Coordinator.threads = &Threads{store: f.store, backgroundList: func(string) []engine.TaskBrief { return nil }}
@@ -192,11 +194,11 @@ func TestGetThreadShowsLinksToTheCoordinator(t *testing.T) {
 }
 
 // No Projects tool asks through a permission rule: the GitHub tools ask on
-// their own card from the project's settings (Links.gate). Only the native
+// their own card from the project's settings (links.Service.gate). Only the native
 // SendMessage asks, which the approval prompt answers (native_channel.go).
 func TestBuiltinToolPermissionRules(t *testing.T) {
 	m := &Threads{layout: Layout{Root: t.TempDir()}, engine: renderEngine()}
-	for _, auto := range [][]string{nil, {}, GitHubGroups} {
+	for _, auto := range [][]string{nil, {}, links.GitHubGroups} {
 		c := m.threadConfig(&db.Project{ID: "p", GitHubAuto: auto}, &db.Thread{ID: "t", ProjectID: "p"}, "")
 		perms := renderedPerms(t, agentboot.SessionConfig{Isolated: c.Isolated, HostTools: c.HostTools})
 		assert.Equal(t, []any{"mcp__tingly-projects"}, perms["allow"], "the whole server, tools added later included: %v", auto)
@@ -204,7 +206,7 @@ func TestBuiltinToolPermissionRules(t *testing.T) {
 	}
 
 	// The Bash commands keep asking whatever the project says.
-	_, ask := autoGitRules(&db.Project{GitHubAuto: GitHubGroups, ThreadPermissionMode: "auto"}, &db.Thread{Branch: "tp/x", BaseBranch: "main"})
+	_, ask := autoGitRules(&db.Project{GitHubAuto: links.GitHubGroups, ThreadPermissionMode: "auto"}, &db.Thread{Branch: "tp/x", BaseBranch: "main"})
 	assert.Contains(t, ask, "Bash(gh pr create *)")
 	assert.Contains(t, ask, "Bash(gh pr merge *)")
 }
@@ -244,12 +246,12 @@ func TestRedact(t *testing.T) {
 		"https://x-access-token:ghs_abc@github.com/a/b":      "https://github.com/a/b",
 		"nothing secret here":                                "nothing secret here",
 	} {
-		assert.Equal(t, want, redact(in), in)
+		assert.Equal(t, want, github.Redact(in), in)
 	}
 }
 
 // fakeGH writes a gh executable that records its arguments and body and
-// answers from a canned file, so ghCLI is exercised with no network.
+// answers from a canned file, so github.CLI is exercised with no network.
 func fakeGH(t *testing.T, answer string, exit int) (bin, logFile string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -266,8 +268,8 @@ func fakeGH(t *testing.T, answer string, exit int) (bin, logFile string) {
 
 func TestGhCLIUsesRESTWithAJSONBody(t *testing.T) {
 	bin, logFile := fakeGH(t, `{"number":7,"html_url":"https://github.com/acme/widgets/pull/7","title":"T","state":"open","head":{"ref":"tp/x","sha":"abc"},"base":{"ref":"main"},"mergeable_state":"dirty"}`, 0)
-	g := ghCLI{bin: bin}
-	repo := GitHubRepo{Owner: "acme", Name: "widgets"}
+	g := github.CLI{Bin: bin}
+	repo := github.Repo{Owner: "acme", Name: "widgets"}
 
 	title, body := "New \"title\"", "line 1\nline 2 $(rm -rf /) `x`"
 	it, err := g.UpdatePR(context.Background(), repo, 7, &title, &body, nil)
@@ -297,13 +299,13 @@ func TestGhCLIUsesRESTWithAJSONBody(t *testing.T) {
 
 func TestGhCLIErrorsAreRedactedAndGhMissingIsSaid(t *testing.T) {
 	bin, _ := fakeGH(t, "", 1)
-	_, err := ghCLI{bin: bin}.CreateIssue(context.Background(), GitHubRepo{Owner: "a", Name: "b"}, "t", "b")
+	_, err := github.CLI{Bin: bin}.CreateIssue(context.Background(), github.Repo{Owner: "a", Name: "b"}, "t", "b")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "HTTP 422")
 	assert.NotContains(t, err.Error(), "ghp_abcdef")
 
-	_, err = ghCLI{bin: filepath.Join(t.TempDir(), "no-gh")}.DefaultBranch(context.Background(), GitHubRepo{Owner: "a", Name: "b"})
-	assert.ErrorIs(t, err, ErrGitHubUnavailable)
+	_, err = github.CLI{Bin: filepath.Join(t.TempDir(), "no-gh")}.DefaultBranch(context.Background(), github.Repo{Owner: "a", Name: "b"})
+	assert.ErrorIs(t, err, github.ErrUnavailable)
 }
 
 // A folder session is offered the Projects tools like a project thread, and its

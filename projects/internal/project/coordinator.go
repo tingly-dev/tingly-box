@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"strconv"
 	"strings"
 	"sync"
@@ -13,7 +12,9 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/agentboot"
+	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 const (
@@ -385,7 +386,7 @@ func (c *Coordinator) queueReport(r Report) *db.ThreadEvent {
 	if len(r.Files) > 0 {
 		payload["files"] = r.Files
 	}
-	ev := &db.ThreadEvent{Kind: db.EvThreadUpdate, Content: r.Text, Payload: jsonString(payload)}
+	ev := &db.ThreadEvent{Kind: db.EvThreadUpdate, Content: r.Text, Payload: utils.JSONString(payload)}
 	if err == nil && !p.Paused && p.ArchivedAt == nil {
 		ev.ThreadID = p.MainThreadID
 		if err := c.store.AddWorkerInput(ev); err != nil {
@@ -475,7 +476,7 @@ func renderHistory(history []db.ThreadEvent, libraryDir string) []historyMessage
 				// harness spoke: system, never the principal's words.
 				trust, source = trustSystem, "system"
 			}
-			attrs := append([]string{"source", source, "msg", short(m.ID), "at", stamp(m.CreatedAt)}, answer.attrs()...)
+			attrs := append([]string{"source", source, "msg", utils.Short(m.ID), "at", stamp(m.CreatedAt)}, answer.attrs()...)
 			body := withAttachments(m.Content, libraryDir, ParseAttachments(m.Payload))
 			if lead := answer.lead(); lead != "" {
 				body = lead + "\n" + body
@@ -488,7 +489,7 @@ func renderHistory(history []db.ThreadEvent, libraryDir string) []historyMessage
 				ThreadIDs []string `json:"thread_ids"`
 			}
 			_ = json.Unmarshal([]byte(m.Payload), &pl)
-			add("assistant", fmt.Sprintf("(I started %d thread(s): %s)", len(pl.ThreadIDs), shortIDs(pl.ThreadIDs)))
+			add("assistant", fmt.Sprintf("(I started %d thread(s): %s)", len(pl.ThreadIDs), utils.ShortIDs(pl.ThreadIDs)))
 		case db.EvSuggestions:
 			var pl suggestionsPayload
 			_ = json.Unmarshal([]byte(m.Payload), &pl)
@@ -496,7 +497,7 @@ func renderHistory(history []db.ThreadEvent, libraryDir string) []historyMessage
 			for i, s := range pl.Suggestions {
 				state := "not started"
 				if s.ThreadID != "" {
-					state = "started as " + short(s.ThreadID)
+					state = "started as " + utils.Short(s.ThreadID)
 				} else if s.Dismissed {
 					state = "dismissed"
 				} else if s.Superseded {
@@ -508,7 +509,7 @@ func renderHistory(history []db.ThreadEvent, libraryDir string) []historyMessage
 		case db.EvDecision:
 			var d Decision
 			_ = json.Unmarshal([]byte(m.Payload), &d)
-			asked := "(I asked the user, card " + short(m.ID)
+			asked := "(I asked the user, card " + utils.Short(m.ID)
 			if a := d.about(); a != "" {
 				asked += " about " + a
 			}
@@ -534,10 +535,10 @@ func renderHistory(history []db.ThreadEvent, libraryDir string) []historyMessage
 				break
 			}
 			if pl.Kind == ReportNotify {
-				add("user", envelope(trustRelay, clip(m.Content, notifyMax), "source", "thread", "kind", "notify", "thread", pl.Title, "id", short(pl.ThreadID), "status", pl.Status, "at", stamp(m.CreatedAt)))
+				add("user", envelope(trustRelay, utils.Clip(m.Content, notifyMax), "source", "thread", "kind", "notify", "thread", pl.Title, "id", utils.Short(pl.ThreadID), "status", pl.Status, "at", stamp(m.CreatedAt)))
 				break
 			}
-			rep := envelope(trustRelay, clip(m.Content, 2000), "source", "thread", "kind", "report", "thread", pl.Title, "id", short(pl.ThreadID), "outcome", pl.Kind, "status", pl.Status, "at", stamp(m.CreatedAt))
+			rep := envelope(trustRelay, utils.Clip(m.Content, 2000), "source", "thread", "kind", "report", "thread", pl.Title, "id", utils.Short(pl.ThreadID), "outcome", pl.Kind, "status", pl.Status, "at", stamp(m.CreatedAt))
 			if extra := renderCites(pl.Cites) + renderUserWords(pl.UserWords) + renderSentFiles(pl.Files); rep != "" && extra != "" {
 				rep = strings.TrimSuffix(rep, "\n</event>") + extra + "\n</event>"
 			}
@@ -548,29 +549,6 @@ func renderHistory(history []db.ThreadEvent, libraryDir string) []historyMessage
 		out = out[1:]
 	}
 	return out
-}
-
-func short(id string) string {
-	if len(id) > 8 {
-		return id[:8]
-	}
-	return id
-}
-
-func shortIDs(ids []string) string {
-	var s []string
-	for _, id := range ids {
-		s = append(s, short(id))
-	}
-	return strings.Join(s, ", ")
-}
-
-func clip(s string, n int) string {
-	r := []rune(strings.TrimSpace(s))
-	if len(r) <= n {
-		return string(r)
-	}
-	return string(r[:n]) + "…"
 }
 
 // coordinatorRules are the coordinator's standing rules: the second half of its
@@ -649,10 +627,10 @@ func coordinatorContext(l Layout, p *db.Project, threads []db.Thread, now time.T
 		}
 		b.WriteString(linksNote(t.Links))
 		if t.WaitReason != "" {
-			fmt.Fprintf(&b, " waiting_on_user=%q", clip(t.WaitReason, 200))
+			fmt.Fprintf(&b, " waiting_on_user=%q", utils.Clip(t.WaitReason, 200))
 		}
 		if t.LastReport != "" {
-			fmt.Fprintf(&b, "\n  last report: %s", clip(strings.ReplaceAll(t.LastReport, "\n", " "), 300))
+			fmt.Fprintf(&b, "\n  last report: %s", utils.Clip(strings.ReplaceAll(t.LastReport, "\n", " "), 300))
 		}
 		b.WriteString("\n")
 	}
@@ -713,9 +691,9 @@ type Suggestion struct {
 // alone for one without a number.
 func threadName(t *db.Thread) string {
 	if t.Seq > 0 {
-		return fmt.Sprintf("#%d %s", t.Seq, short(t.ID))
+		return fmt.Sprintf("#%d %s", t.Seq, utils.Short(t.ID))
 	}
-	return short(t.ID)
+	return utils.Short(t.ID)
 }
 
 // findThread finds a project's thread by its number ("#3", or "#3 a1b2c3d4"
@@ -854,7 +832,7 @@ func (c *Coordinator) startSuggestions(ctx context.Context, mainThreadID, eventI
 	}
 	// Record what started even when a later one failed, or the next click
 	// starts it again.
-	m.Payload = jsonString(pl)
+	m.Payload = utils.JSONString(pl)
 	if err := c.store.UpdateThreadEvent(m); err != nil {
 		return nil, err
 	}

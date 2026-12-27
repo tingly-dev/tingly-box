@@ -125,7 +125,7 @@ func BuiltinRuleUUID(scenario typ.RuleScenario, model string) string {
 }
 
 // ccProfileTiers is the set of request models a system-seeded Claude Code
-// profile rule routes on (unified "cc", or the five separate-mode tiers).
+// profile rule routes on (the main "cc" rule and the named slots).
 // Profile rules with any other request model are user-customized and keep
 // whatever UUID they have.
 var ccProfileTiers = map[string]bool{

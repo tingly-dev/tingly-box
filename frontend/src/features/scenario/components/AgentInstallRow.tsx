@@ -2,8 +2,8 @@ import { Box, Button, IconButton, Tooltip, Typography } from '@mui/material';
 import { useState } from 'react';
 import { ContentCopy as CopyIcon } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
-import { ConfigRow } from '@/components/ConfigRow';
-import ChoiceToggle from '@/components/ChoiceToggle';
+import { ConfigRow } from '@tingly/ui/components/ConfigRow';
+import ChoiceToggle from '@tingly/ui/components/ChoiceToggle';
 import { copyableTextStyle } from '@/styles/textStyles';
 import type { AgentInstallAction } from './agentSetup';
 

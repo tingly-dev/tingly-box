@@ -138,7 +138,7 @@ behind a popover.
 ## One link component (`LinkItem`, `LINK_SURFACES`)
 
 Every surface that shows one of a thread's issues or PRs draws the same
-component, `LinkItem` in `components/project/LinkItem.tsx`, with the
+component, `LinkItem` in `components/project/links/LinkItem.tsx`, with the
 surface's entry from `LINK_SURFACES`. The user asked for one source of truth
 instead of a fix per surface (2026-12-17), after the PR pill's hover card
 turned out to be missing the strip's buttons. Adding an action or a surface

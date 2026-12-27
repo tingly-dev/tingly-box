@@ -175,7 +175,7 @@ import { tablerMui, tablerMuiFilled } from './tablerMui';
 
 export { tablerMui, tablerMuiFilled };
 export { OpenAIStyleMark, AnthropicStyleMark, GoogleStyleMark } from './ApiStyleMarks';
-export type { SvgIconComponent } from '@mui/icons-material';
+export type { SvgIconComponent } from './tablerMui';
 
 // --- Navigation / chevrons ---------------------------------------------------
 export const ChevronRight = tablerMui(IconChevronRight);

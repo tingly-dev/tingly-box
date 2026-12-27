@@ -5,6 +5,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // librarySharedDir is the project library, the shared upload directory, as
@@ -21,7 +22,7 @@ func librarySharedDir(library string) agentboot.SharedDir {
 
 // threadOutputDir is where a thread saves what it wants to show the user.
 func threadOutputDir(l Layout, p *db.Project, t *db.Thread) string {
-	return l.OutputDir(p.ID, slugify(t.Title))
+	return l.OutputDir(p.ID, utils.Slugify(t.Title))
 }
 
 // ArtifactGuidance tells a thread where to put files it wants the user to see:

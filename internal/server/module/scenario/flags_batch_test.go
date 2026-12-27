@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -47,9 +48,11 @@ func TestGetScenarioFlagsMatchesIndividualReads(t *testing.T) {
 		require.Equal(t, cfg.GetScenarioStringFlag(typ.ScenarioClaudeCode, name), want, "string flag %s", name)
 	}
 
+	require.NotContains(t, got.Data.Flags, "unified")
+	require.NotContains(t, got.Data.Flags, "separate")
 	// All registered keys are present, not only the ones this test set.
 	for _, name := range []string{
-		constant.FlagUnified, constant.FlagSeparate, constant.FlagSkipUsage,
+		constant.FlagSkipUsage,
 		constant.ExtensionGuardrails, constant.ExtensionSkillIDE, constant.ExtensionProjects,
 	} {
 		_, ok := got.Data.Flags[name]
@@ -69,4 +72,21 @@ func TestGetScenarioFlagsMatchesIndividualReads(t *testing.T) {
 	require.True(t, got.Data.Flags[constant.FlagSkipUsage])
 	require.Equal(t, "high", got.Data.StringFlags[constant.FlagThinkingEffort])
 	require.Equal(t, "default", got.Data.StringFlags[constant.FlagMCPProfile])
+}
+
+func TestScenarioRetiredModeFlags(t *testing.T) {
+	cfg, err := config.NewConfig(config.WithConfigDir(t.TempDir()))
+	require.NoError(t, err)
+	h := NewHandler(cfg, &mockRemoteControlController{})
+	router := gin.New()
+	const path = "/scenario/:scenario/flag/:flag"
+	router.GET(path, h.GetScenarioFlag)
+	router.PUT(path, h.SetScenarioFlag)
+	for _, name := range []string{"unified", "separate"} {
+		for _, method := range []string{http.MethodGet, http.MethodPut} {
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, httptest.NewRequest(method, "/scenario/claude_code/flag/"+name, strings.NewReader(`{"value":true}`)))
+			require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+		}
+	}
 }

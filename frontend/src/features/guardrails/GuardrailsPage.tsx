@@ -20,7 +20,7 @@ import {
 } from '@/components/icons';
 import PageLayout from '@tingly/ui/components/PageLayout';
 import PageHeader from '@tingly/ui/components/PageHeader';
-import UnifiedCard from '@/components/UnifiedCard';
+import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
 import { blurActiveElement } from '@/utils/dom';

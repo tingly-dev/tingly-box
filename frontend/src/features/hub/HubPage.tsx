@@ -14,7 +14,7 @@ import { AiAgents, BarChart, Lock, Settings, TextSnippet } from '@/components/ic
 import { useHealth } from '@/contexts/HealthContext';
 import { useVersion } from '@/contexts/VersionContext';
 import { ProviderQuotaPanel } from '@/features/credential/ProviderQuotaPanel';
-import { fetchUIAPI } from '@/services/api';
+import { controlFetch } from '@/services/openapi';
 import { SHELL_ROUTES } from '@/routes/shellRoutes';
 import { radius } from '@tingly/ui/theme/radius';
 
@@ -36,7 +36,7 @@ export default function HubPage() {
     // stays as fallback in case the HTTP route is unreachable.
     const openMainWindow = async (path: string) => {
         try {
-            await fetchUIAPI(`/gui/open?path=${encodeURIComponent(path)}`, { method: 'POST' });
+            await controlFetch(`/api/v1/gui/open?path=${encodeURIComponent(path)}`, { method: 'POST' });
         } catch {
             await host.openMainWindow(path);
         }

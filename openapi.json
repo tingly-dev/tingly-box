@@ -11269,6 +11269,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "description": "Filter by the Team recorded at request time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -11299,6 +11308,15 @@
             "in": "path",
             "description": "Resource ID",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "description": "Filter by the Team recorded at request time",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -11650,8 +11668,8 @@
         "tags": [
           "scenarios"
         ],
-        "summary": "List the Claude Code model slots that have a rule of their own in unified mode (main routing or a profile)",
-        "description": "List the Claude Code model slots that have a rule of their own in unified mode (main routing or a profile)",
+        "summary": "List the Claude Code model slots that have a rule of their own (main routing or a profile)",
+        "description": "List the Claude Code model slots that have a rule of their own (main routing or a profile)",
         "operationId": "apiV1ScenarioScenarioClaude-codeSlotsGet",
         "parameters": [
           {
@@ -11683,8 +11701,8 @@
         "tags": [
           "scenarios"
         ],
-        "summary": "Give a Claude Code model slot a rule of its own in unified mode (enabled), or hand it back to the main rule",
-        "description": "Give a Claude Code model slot a rule of its own in unified mode (enabled), or hand it back to the main rule",
+        "summary": "Give a Claude Code model slot a rule of its own (enabled), or hand it back to the main rule",
+        "description": "Give a Claude Code model slot a rule of its own (enabled), or hand it back to the main rule",
         "operationId": "apiV1ScenarioScenarioClaude-codeSlotsSlotPut",
         "parameters": [
           {
@@ -12722,6 +12740,15 @@
             "required": false,
             "schema": {
               "type": "integer"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "description": "Filter by the Team recorded at request time",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -13806,6 +13833,47 @@
               "application/json": {
                 "schema": {
                   "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usage/team-activity": {
+      "get": {
+        "tags": [
+          "usage"
+        ],
+        "summary": "Latest Team request and request/error counts since start_time",
+        "description": "Latest Team request and request/error counts since start_time",
+        "operationId": "apiV1UsageTeam-activityGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "description": "RFC3339 start time",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamActivity"
                 }
               }
             }
@@ -15736,6 +15804,48 @@
         }
       }
     },
+    "/api/v2/teams/{team_id}/http-logs": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "HTTP access logs recorded for this team",
+        "description": "HTTP access logs recorded for this team",
+        "operationId": "apiV2TeamsTeam_idHttp-logsGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum number of entries",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamHTTPLogs"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v2/teams/{team_id}/keys": {
       "get": {
         "tags": [
@@ -17360,6 +17470,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ScenarioFlagResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/usage/activity": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Latest request and counts since start_time for this team",
+        "description": "Latest request and counts since start_time for this team",
+        "operationId": "apiV2TeamsTeam_idUsageActivityGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "description": "RFC3339 start time",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamActivity"
                 }
               }
             }
@@ -19406,14 +19558,9 @@
             "items": {
               "$ref": "#/components/schemas/ClaudeCodeModelTier"
             }
-          },
-          "unified": {
-            "type": "boolean",
-            "description": "Field unified"
           }
         },
         "required": [
-          "unified",
           "tiers"
         ]
       },
@@ -23195,14 +23342,9 @@
             "items": {
               "$ref": "#/components/schemas/LaunchModelTier"
             }
-          },
-          "unified": {
-            "type": "boolean",
-            "description": "Field unified"
           }
         },
         "required": [
-          "unified",
           "tiers"
         ]
       },
@@ -25363,6 +25505,10 @@
             "format": "int64",
             "description": "Field status"
           },
+          "team_id": {
+            "type": "string",
+            "description": "Field team_id"
+          },
           "time": {
             "type": "string",
             "format": "date-time",
@@ -25480,6 +25626,10 @@
             "type": "integer",
             "format": "int64",
             "description": "Field status"
+          },
+          "team_id": {
+            "type": "string",
+            "description": "Field team_id"
           },
           "time": {
             "type": "string",
@@ -26900,10 +27050,6 @@
           "name": {
             "type": "string",
             "description": "Field name"
-          },
-          "unified": {
-            "type": "boolean",
-            "description": "Field unified"
           }
         },
         "required": [
@@ -26986,10 +27132,6 @@
           "name": {
             "type": "string",
             "description": "Field name"
-          },
-          "unified": {
-            "type": "boolean",
-            "description": "Field unified"
           }
         }
       },
@@ -27775,6 +27917,13 @@
           "id": {
             "type": "string",
             "description": "Field id"
+          },
+          "image_models": {
+            "type": "array",
+            "description": "Field image_models",
+            "items": {
+              "type": "string"
+            }
           },
           "model_capacities": {
             "type": "object",
@@ -29751,7 +29900,7 @@
               "flag": {
                 "type": "string",
                 "description": "Field flag",
-                "example": "unified"
+                "example": "skip_usage"
               },
               "scenario": {
                 "type": "string",
@@ -29816,10 +29965,6 @@
             "type": "string",
             "description": "Field recording_v2"
           },
-          "separate": {
-            "type": "boolean",
-            "description": "Field separate"
-          },
           "skip_usage": {
             "type": "boolean",
             "description": "Field skip_usage"
@@ -29832,19 +29977,11 @@
             "type": "string",
             "description": "Field thinking_effort"
           },
-          "unified": {
-            "type": "boolean",
-            "description": "Field unified"
-          },
           "web_tool": {
             "type": "string",
             "description": "Field web_tool"
           }
-        },
-        "required": [
-          "unified",
-          "separate"
-        ]
+        }
       },
       "ScenarioFlagsData": {
         "type": "object",
@@ -31126,6 +31263,30 @@
           "size"
         ]
       },
+      "TeamActivity": {
+        "type": "object",
+        "properties": {
+          "error_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field error_count"
+          },
+          "last_request_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field last_request_at"
+          },
+          "request_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field request_count"
+          }
+        },
+        "required": [
+          "request_count",
+          "error_count"
+        ]
+      },
       "TeamDuplicateRequest": {
         "type": "object",
         "properties": {
@@ -31135,6 +31296,28 @@
             "example": "Research copy"
           }
         }
+      },
+      "TeamHTTPLogs": {
+        "type": "object",
+        "properties": {
+          "logs": {
+            "type": "array",
+            "description": "Field logs",
+            "items": {
+              "type": "object",
+              "additionalProperties": {}
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field total"
+          }
+        },
+        "required": [
+          "total",
+          "logs"
+        ]
       },
       "TeamInfo": {
         "type": "object",
@@ -33270,6 +33453,10 @@
             "type": "boolean",
             "description": "Field streamed",
             "example": true
+          },
+          "team_id": {
+            "type": "string",
+            "description": "Team recorded at request time"
           },
           "timestamp": {
             "type": "string",

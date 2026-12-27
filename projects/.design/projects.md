@@ -61,12 +61,12 @@
 ## 4. 架构
 
 ```
-Browser ──REST──▶ HTTP modules (project / thread / settings)
+Browser ──REST──▶ HTTP modules (project / thread / channel；独立版另有 settings / conversation)
    ▲                        │
    └──SSE /projects/:id/events ◀── Hub（项目内事件广播）
                             │
                  ┌──────────┴───────────┐
-           Coordinator（每项目串行队列）   Thread Manager
+           Coordinator（项目主线程）       Threads（共用回合循环，worker-loop.md）
            Claude Code 会话 + Projects MCP   agentboot/engine → claude CLI
                  │                         git worktree / prompter / 汇报
                  └────── Store (SQLite) + 项目目录（memory/、library/、worktrees/）
@@ -165,7 +165,7 @@ threads/<thread-id>.settings.json  线程的 Claude Code 设置（additionalDire
 
 ### 4.7 Review 与合并（本地版 PR）
 - 看改动按 PR：`GET /threads/:id/prs/:number/diff`（及 `/diff/file`），每个 PR 看自己的 head 相对 base，只读本地 refs（本地没有分支时如实说明并给 GitHub 链接；读 GitHub 文件列表的路径已实现但默认关闭）；只给打开着的 PR。取舍见 `github-tools.md` 的 “A PR's diff”。线程本身不再有“当前分支相对 base”的 diff。
-- "Merge…"：`POST /threads/:id/merge`，必填 `method`，只有两种（其他值 400）。**两种都在 GitHub 上完成，本地工作区一律不动**；实现是线程的 `merge` MCP 工具（见 `github-tools.md`）背后的同一个 `Links.Merge`，HTTP 只是它的独立调用入口（用户点击即授权）：
+- "Merge…"：`POST /threads/:id/merge`，必填 `method`，只有两种（其他值 400）。**两种都在 GitHub 上完成，本地工作区一律不动**；实现是线程的 `merge` MCP 工具（见 `github-tools.md`）背后的同一个 `links.Service.Merge`，HTTP 只是它的独立调用入口（用户点击即授权）：
   - 都先推送线程分支（不强推）、找到或开出它的 PR（与 `create_pr` 同一套，已有打开的 PR 就重推并关联，不重复开），并记入线程的 Issue/PR 链接。
   - `squash`：随后用 GitHub 的 `PUT pulls/N/merge`（`merge_method: squash`，带刚推送的 head `sha`，head 变了 GitHub 会拒绝）合并该 PR；`message`（首行为标题）缺省时与 `gh pr merge --squash` 一致：PR 的标题加 `(#编号)`，正文用 PR 的描述。GitHub 拒绝（冲突、必需的检查、保护规则、草稿…）时如实报错，PR 保持打开并保留关联，线程不变。成功后 PR 记为 merged，线程记 `merged_at` 并按歇着规则回到 idle，**不关闭**（是否做完由用户决定，见 [thread-lifecycle.md](thread-lifecycle.md)），分支保留（不删除）。若线程的 PR 已被 `merge` 工具合并且分支之后没有新提交，只记 `merged_at`，不再请求 GitHub；合并后的新提交会再开 PR 合并。
   - `merge_request`：只开 PR，不合并；**线程不会 resolved**（分支要等 PR 合并才算合并）。
@@ -190,7 +190,7 @@ threads/<thread-id>.settings.json  线程的 Claude Code 设置（additionalDire
 - 前端：typecheck / lint / vitest；无头浏览器走一遍主流程截图。
 - 真机：本机 `claude` CLI 指向 fake Anthropic 服务跑通一个真实线程（P1 末）。
 
-## 8. 状态（2026-10-11）
+## 8. MVP 状态（2026-10-11 记录，之后的变化见各专题文档）
 
 MVP 已实现（§2 中标 ✅ 的部分）。验证：
 - 后端单测与 HTTP 端到端测试（含真实 Anthropic SDK 的 tool_use 流），`go test -race` 通过。
@@ -215,9 +215,9 @@ MVP 已实现（§2 中标 ✅ 的部分）。验证：
 
 ### 9.2 后端边界
 
-依赖只朝一个方向：Tingly Box 根模块 → `projects` → `tingly-box/agentboot`、`tingly-box/swagger`。本模块绝不 import Tingly Box 根模块（`task projects:boundary` 用 `go list -deps` 按 module 检查，CI 的 `test-projects` 也跑）。同在一个 go.work 里时，根模块的包是解析得到的，所以这条检查比以前更要紧。对外只有一个公开包：门面 `projects`，其余都在 `internal/` 下（`internal/llm` 只给独立版的 Chats 和连接测试用）。
+依赖只朝一个方向：Tingly Box 根模块 → `projects` → `tingly-box/agentboot`、`tingly-box/swagger`，以及 `tingly-box/remote` 的端口和词汇（`remote/agent`、`remote/interaction`）。本模块绝不 import Tingly Box 根模块（`task projects:boundary` 用 `go list -deps` 按 module 检查，CI 的 `test-projects` 也跑）。同在一个 go.work 里时，根模块的包是解析得到的，所以这条检查比以前更要紧。对外只有一个公开包：门面 `projects`，其余都在 `internal/` 下（`internal/llm` 只给独立版的 Chats 和连接测试用）。
 
-- **门面**：`New(Options{DataDir, Host, Agents})`、`Register(api *swagger.RouteGroup)`（只挂路由，不启动任何东西）、`Start(ctx)`（恢复线程、跑后台任务；幂等，开关打开时再调用即可）、`Close()`。`DataDir` 为空时用内存库，供宿主生成 OpenAPI。`Agents` 为空时用 Claude Code CLI，测试传入脚本替身。
+- **门面**：`New(Options{DataDir, ProtectedDirs, Host, Agents, Sessions})`、`Register(api *swagger.RouteGroup)`（只挂路由，不启动任何东西）、`Start(ctx)`（恢复线程、跑后台任务；幂等，开关打开时再调用即可）、`Close()`。`DataDir` 为空时用内存库，供宿主生成 OpenAPI。`Agents` 为空时用 Claude Code CLI，测试传入脚本替身。
 - **Host**：宿主提供可选模型（`Models`）和协调者、线程里 Claude Code 的环境和默认模型（`ThreadEnv`）。协调者和线程都是 Claude Code 会话（见 [coordinator-session.md](coordinator-session.md)），Projects 本身不直接调用模型。独立版由设置模块实现；Tingly Box 用网关实现（`ThreadEnv` 走 `agent.ResolveAgentConfig` 的默认预设）。
 
 ### 9.3 路由、鉴权、存储

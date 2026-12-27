@@ -14,6 +14,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // toolImageExt is the extension of each image type Claude is shown; other
@@ -113,7 +114,7 @@ func withToolImages(payload string, atts []Attachment) string {
 		_ = json.Unmarshal([]byte(payload), &pl)
 	}
 	pl["attachments"] = atts
-	return jsonString(pl)
+	return utils.JSONString(pl)
 }
 
 // imageSaver stores a tool result's images for one project; nil drops them.

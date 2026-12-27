@@ -42,7 +42,7 @@ lives in `@tingly/projects`, Tingly Box-only parts (profile, model tiers,
 status line, terminal handoff) come in through props/slots, and the
 standalone tingly-project keeps building.
 
-- `WorkspaceLayout` + `useWorkspacePane` (package): header, main area and a
+- `PaneLayout` + `useSidePane` (package): header, main area and a
   resizable side pane that becomes a drawer below `lg`. ProjectPage and the
   working-folder page are built on it.
 - `StatusGroups` (package): rows grouped by status, most urgent first, with

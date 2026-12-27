@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 	"github.com/tingly-dev/tingly-box/remote/agent"
 )
 
@@ -407,7 +408,7 @@ func TestApprovalBodyShowsEveryArgument(t *testing.T) {
 
 	action := "Push branch tp/x to origin and open a pull request " + strings.Repeat("with a long explanation ", 12)
 	pin := map[string]any{"action": action, "scope": "once"}
-	e = db.ThreadEvent{Kind: db.EvApproval, Content: "The thread asks for permission: " + clip(action, 200)}
+	e = db.ThreadEvent{Kind: db.EvApproval, Content: "The thread asks for permission: " + utils.Clip(action, 200)}
 	got = approvalBody(e, requestPayload{RequestID: "r", Tool: githubToolRule(toolRequestPermission), Input: pin})
 	assert.Contains(t, got, strings.TrimSpace(action), "the action is shown in full even though the summary is clipped")
 }

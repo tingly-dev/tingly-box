@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Composer } from './Composer';
 import { ModelPicker } from './ModelPicker';
-import { ConversationPane } from './project/ConversationPane';
+import { ConversationPane } from './project/conversation/ConversationPane';
 import { invalidateModels } from '../hooks/useModels';
 import { MachineProvider } from '../host/machine';
 

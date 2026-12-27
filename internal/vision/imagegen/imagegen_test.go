@@ -6,6 +6,7 @@ import (
 
 	"github.com/openai/openai-go/v4"
 	"github.com/openai/openai-go/v4/packages/param"
+	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -126,5 +127,12 @@ func TestNewOpenAICompatReturnsUnsupported(t *testing.T) {
 		if _, err := New(p, "dall-e-3"); !errors.Is(err, ErrUnsupported) {
 			t.Fatalf("New(%s) err = %v, want ErrUnsupported", base, err)
 		}
+	}
+}
+
+func TestGeminiOAuthDoesNotUseAPIKeyAdapter(t *testing.T) {
+	p := &typ.Provider{APIBase: "https://generativelanguage.googleapis.com/v1beta/openai", AuthType: ai.AuthTypeOAuth, APIStyle: protocol.APIStyleOpenAI}
+	if got := DetectVendor(p); got != VendorOpenAICompat {
+		t.Fatalf("unexpected OAuth route: %s", got)
 	}
 }

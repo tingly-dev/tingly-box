@@ -12,18 +12,20 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 // fakeGitHub stands in for GitHub: nothing in these tests reaches the network.
 type fakeGitHub struct {
 	mu       sync.Mutex
 	calls    []string
-	items    map[int]GitHubItem
+	items    map[int]github.Item
 	next     int
 	def      string
 	fail     error
 	failPR   error
-	existing *GitHubItem
+	existing *github.Item
 	// mergeFail is why GitHub refuses to squash-merge a PR.
 	mergeFail error
 	// protected are the branches GitHub holds protected.
@@ -31,9 +33,9 @@ type fakeGitHub struct {
 	// block, when set, holds every read until it is closed. rate is the budget
 	// every read reports.
 	block chan struct{}
-	rate  GitHubRate
+	rate  github.Rate
 	// prFiles are the files of each PR, as GitHub lists them.
-	prFiles map[int][]GitHubFile
+	prFiles map[int][]github.File
 	// tokenFail is why there is no token to push with.
 	tokenFail error
 	// gitURL is where the tools' git pushes: a local bare repository.
@@ -44,16 +46,16 @@ type fakeGitHub struct {
 // redact would also catch it.
 const fakeToken = "ghs_FakeTokenForTheTestsOnly0123456789"
 
-func (g *fakeGitHub) Credential(context.Context, GitHubRepo) (GitHubCredential, error) {
+func (g *fakeGitHub) Credential(context.Context, github.Repo) (github.Credential, error) {
 	if g.tokenFail != nil {
-		return GitHubCredential{}, g.tokenFail
+		return github.Credential{}, g.tokenFail
 	}
-	return GitHubCredential{Token: fakeToken, Username: "x-access-token", Source: "fake"}, nil
+	return github.Credential{Token: fakeToken, Username: "x-access-token", Source: "fake"}, nil
 }
 
 // GitURL keeps every test's git off the network: a fixture without a bare
 // repository pushes to one that is not there.
-func (g *fakeGitHub) GitURL(GitHubRepo) string {
+func (g *fakeGitHub) GitURL(github.Repo) string {
 	if g.gitURL == "" {
 		return "/nonexistent/fake-github.git"
 	}
@@ -61,7 +63,7 @@ func (g *fakeGitHub) GitURL(GitHubRepo) string {
 }
 
 func newFakeGitHub() *fakeGitHub {
-	return &fakeGitHub{items: map[int]GitHubItem{}, next: 10, def: "main"}
+	return &fakeGitHub{items: map[int]github.Item{}, next: 10, def: "main"}
 }
 
 func (g *fakeGitHub) log(format string, a ...any) error {
@@ -77,22 +79,22 @@ func (g *fakeGitHub) called() []string {
 	return append([]string(nil), g.calls...)
 }
 
-func (g *fakeGitHub) DefaultBranch(_ context.Context, r GitHubRepo) (string, error) {
+func (g *fakeGitHub) DefaultBranch(_ context.Context, r github.Repo) (string, error) {
 	return g.def, g.log("default %s", r.Slug())
 }
 
-func (g *fakeGitHub) Protected(_ context.Context, r GitHubRepo, branch string) (bool, error) {
+func (g *fakeGitHub) Protected(_ context.Context, r github.Repo, branch string) (bool, error) {
 	err := g.log("protected %s %s", r.Slug(), branch)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.protected[branch], err
 }
 
-func (g *fakeGitHub) add(kind, title string, mod func(*GitHubItem)) GitHubItem {
+func (g *fakeGitHub) add(kind, title string, mod func(*github.Item)) github.Item {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.next++
-	it := GitHubItem{Number: g.next, Title: title, State: "open"}
+	it := github.Item{Number: g.next, Title: title, State: "open"}
 	if kind == db.LinkPR {
 		it.URL = fmt.Sprintf("https://github.com/acme/widgets/pull/%d", it.Number)
 		it.IsPR = true
@@ -106,18 +108,18 @@ func (g *fakeGitHub) add(kind, title string, mod func(*GitHubItem)) GitHubItem {
 	return it
 }
 
-func (g *fakeGitHub) CreateIssue(_ context.Context, r GitHubRepo, title, body string) (GitHubItem, error) {
+func (g *fakeGitHub) CreateIssue(_ context.Context, r github.Repo, title, body string) (github.Item, error) {
 	if err := g.log("create-issue %s %q %q", r.Slug(), title, body); err != nil {
-		return GitHubItem{}, err
+		return github.Item{}, err
 	}
 	return g.add(db.LinkIssue, title, nil), nil
 }
 
-func (g *fakeGitHub) Comment(_ context.Context, r GitHubRepo, n int, body string) (string, error) {
+func (g *fakeGitHub) Comment(_ context.Context, r github.Repo, n int, body string) (string, error) {
 	return fmt.Sprintf("https://github.com/acme/widgets/issues/%d#c1", n), g.log("comment %s #%d %q", r.Slug(), n, body)
 }
 
-func (g *fakeGitHub) OpenPR(_ context.Context, r GitHubRepo, branch string) (*GitHubItem, error) {
+func (g *fakeGitHub) OpenPR(_ context.Context, r github.Repo, branch string) (*github.Item, error) {
 	err := g.log("open-pr %s %s", r.Slug(), branch)
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -133,14 +135,14 @@ func (g *fakeGitHub) OpenPR(_ context.Context, r GitHubRepo, branch string) (*Gi
 	return nil, err
 }
 
-func (g *fakeGitHub) CreatePR(_ context.Context, r GitHubRepo, title, body, head, base string, draft bool) (GitHubItem, error) {
+func (g *fakeGitHub) CreatePR(_ context.Context, r github.Repo, title, body, head, base string, draft bool) (github.Item, error) {
 	if err := g.log("create-pr %s %q head=%s base=%s draft=%t", r.Slug(), title, head, base, draft); err != nil {
-		return GitHubItem{}, err
+		return github.Item{}, err
 	}
-	return g.add(db.LinkPR, title, func(it *GitHubItem) { it.Head, it.Base, it.Draft, it.Body = head, base, draft, body }), nil
+	return g.add(db.LinkPR, title, func(it *github.Item) { it.Head, it.Base, it.Draft, it.Body = head, base, draft, body }), nil
 }
 
-func (g *fakeGitHub) MergePR(_ context.Context, r GitHubRepo, n int, method, sha, title, message string) error {
+func (g *fakeGitHub) MergePR(_ context.Context, r github.Repo, n int, method, sha, title, message string) error {
 	if err := g.log("%s-pr %s #%d sha=%s title=%q message=%q", method, r.Slug(), n, sha, title, message); err != nil {
 		return err
 	}
@@ -155,7 +157,7 @@ func (g *fakeGitHub) MergePR(_ context.Context, r GitHubRepo, n int, method, sha
 	return nil
 }
 
-func (g *fakeGitHub) UpdatePR(_ context.Context, r GitHubRepo, n int, title, body, base *string) (GitHubItem, error) {
+func (g *fakeGitHub) UpdatePR(_ context.Context, r github.Repo, n int, title, body, base *string) (github.Item, error) {
 	what := ""
 	if title != nil {
 		what += " title=" + *title
@@ -167,7 +169,7 @@ func (g *fakeGitHub) UpdatePR(_ context.Context, r GitHubRepo, n int, title, bod
 		what += " base=" + *base
 	}
 	if err := g.log("update-pr %s #%d%s", r.Slug(), n, what); err != nil {
-		return GitHubItem{}, err
+		return github.Item{}, err
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -185,7 +187,7 @@ func (g *fakeGitHub) UpdatePR(_ context.Context, r GitHubRepo, n int, title, bod
 	return it, nil
 }
 
-func (g *fakeGitHub) UpdateIssue(_ context.Context, r GitHubRepo, n int, title, body *string) (GitHubItem, error) {
+func (g *fakeGitHub) UpdateIssue(_ context.Context, r github.Repo, n int, title, body *string) (github.Item, error) {
 	what := ""
 	if title != nil {
 		what += " title=" + *title
@@ -194,7 +196,7 @@ func (g *fakeGitHub) UpdateIssue(_ context.Context, r GitHubRepo, n int, title, 
 		what += " body=" + *body
 	}
 	if err := g.log("update-issue %s #%d%s", r.Slug(), n, what); err != nil {
-		return GitHubItem{}, err
+		return github.Item{}, err
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -209,9 +211,9 @@ func (g *fakeGitHub) UpdateIssue(_ context.Context, r GitHubRepo, n int, title, 
 	return it, nil
 }
 
-func (g *fakeGitHub) Close(_ context.Context, r GitHubRepo, n int) (GitHubItem, error) {
+func (g *fakeGitHub) Close(_ context.Context, r github.Repo, n int) (github.Item, error) {
 	if err := g.log("close %s #%d", r.Slug(), n); err != nil {
-		return GitHubItem{}, err
+		return github.Item{}, err
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -223,7 +225,7 @@ func (g *fakeGitHub) Close(_ context.Context, r GitHubRepo, n int) (GitHubItem, 
 	return it, nil
 }
 
-func (g *fakeGitHub) Read(_ context.Context, r GitHubRepo, n int) (GitHubItem, error) {
+func (g *fakeGitHub) Read(_ context.Context, r github.Repo, n int) (github.Item, error) {
 	err := g.log("read %s #%d", r.Slug(), n)
 	if g.block != nil {
 		<-g.block
@@ -242,14 +244,14 @@ func (g *fakeGitHub) Read(_ context.Context, r GitHubRepo, n int) (GitHubItem, e
 	return it, err
 }
 
-func (g *fakeGitHub) PRFiles(_ context.Context, r GitHubRepo, n int) ([]GitHubFile, error) {
+func (g *fakeGitHub) PRFiles(_ context.Context, r github.Repo, n int) ([]github.File, error) {
 	err := g.log("files %s #%d", r.Slug(), n)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.prFiles[n], err
 }
 
-func (g *fakeGitHub) set(n int, mod func(*GitHubItem)) {
+func (g *fakeGitHub) set(n int, mod func(*github.Item)) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	it := g.items[n]
@@ -263,15 +265,15 @@ func (g *fakeGitHub) set(n int, mod func(*GitHubItem)) {
 type linksFixture struct {
 	*toolsFixture
 	gh     *fakeGitHub
-	links  *Links
+	links  *links.Service
 	clock  *time.Time
 	remote string
 	repo   string
 	events []string
 	// approvals are what the tools asked the user; answer is what the user
 	// says (by default no, with no reason).
-	approvals []Approval
-	answer    func(Approval) (bool, string)
+	approvals []links.Approval
+	answer    func(links.Approval) (bool, string)
 }
 
 func newLinksFixture(t *testing.T) *linksFixture {
@@ -295,9 +297,9 @@ func newLinksFixture(t *testing.T) *linksFixture {
 	lf := &linksFixture{toolsFixture: f, gh: gh, remote: remote, repo: repo}
 	now := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
 	lf.clock = &now
-	lf.links = NewLinks(f.store, gh, func(id string) { lf.events = append(lf.events, id) })
-	lf.links.now = func() time.Time { return *lf.clock }
-	lf.links.approve = func(_ context.Context, _ string, a Approval) (bool, string, error) {
+	lf.links = newLinks(f.store, gh, func(id string) { lf.events = append(lf.events, id) })
+	lf.links.Now = func() time.Time { return *lf.clock }
+	lf.links.Approve = func(_ context.Context, _ string, a links.Approval) (bool, string, error) {
 		lf.approvals = append(lf.approvals, a)
 		if lf.answer == nil {
 			return false, "", nil
@@ -352,4 +354,4 @@ func (f *linksFixture) setAuto(t *testing.T, groups ...string) {
 }
 
 // allowAll makes the user allow everything the tools ask.
-func (f *linksFixture) allowAll() { f.answer = func(Approval) (bool, string) { return true, "" } }
+func (f *linksFixture) allowAll() { f.answer = func(links.Approval) (bool, string) { return true, "" } }

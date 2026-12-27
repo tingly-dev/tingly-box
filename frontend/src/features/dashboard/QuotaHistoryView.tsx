@@ -17,7 +17,7 @@ import {
     XAxis,
     YAxis,
 } from 'recharts';
-import { fetchUIAPI } from '@/services/api';
+import { quotaHistory, type QuotaHistoryQuery } from '@/services/quotaApi';
 import { formatNumber, formatNumberWithExact } from '@/utils/formatNumber';
 import { ProviderLabel } from '@/components/ProviderLogo';
 import { QuotaRawResponseButton } from '@/features/credential/QuotaRawResponseButton';
@@ -467,12 +467,12 @@ export default function QuotaHistoryView({ startTime, endTime, provider, daily, 
 
     useEffect(() => {
         const seq = ++requestSeq.current;
-        const params = new URLSearchParams({ start_time: startTime, end_time: endTime, limit: '1000' });
-        if (daily) params.set('daily', 'true');
-        if (provider !== 'all') params.set('provider', provider);
+        const query: QuotaHistoryQuery = { start_time: startTime, end_time: endTime, limit: 1000 };
+        if (daily) query.daily = true;
+        if (provider !== 'all') query.provider = provider;
         setLoading(true);
         setError(false);
-        fetchUIAPI(`/provider-quota/history?${params.toString()}`)
+        quotaHistory(query)
             .then((result: QuotaHistoryResponse) => {
                 if (seq === requestSeq.current) setSnapshots(result.data ?? []);
             })

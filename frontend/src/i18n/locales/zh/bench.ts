@@ -141,6 +141,7 @@ export default {
       "chooseFirst": "选一个模型开始",
       "chooseAnother": "选择其他模型…",
       "chooserTitle": "选择图像模型",
+      "catalog": "生图模型",
       "yourRules": "我的规则",
       "addFailed": "无法使用 {{model}}：{{error}}"
     },

@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Button, Stack } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import CardGrid from '@/components/CardGrid';
+import CardGrid from '@tingly/ui/components/CardGrid';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
-import { CollapsibleCard } from '@/components/CollapsibleCard';
+import { CollapsibleCard } from '@tingly/ui/components/CollapsibleCard';
 import { ShortcutCard, shouldShowShortcutCard } from './ShortcutCard';
 import { ProvidersCard } from './ProvidersCard';
 import { EntryGuideDialog } from '@/features/routing/tier/EntryGuideDialog';

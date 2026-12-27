@@ -5,11 +5,11 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import type { Project, Thread, ThreadEvent } from '../../client';
 import { useThreadRequestsContext, type PendingRequest } from '../../hooks/threadRequests';
 import { ConfirmDialog } from '../ConfirmDialog';
-import { openProposals, SuggestionsCard } from './ConversationPane';
-import { DecisionCard, ShowLink } from './DecisionCard';
-import type { DismissReason } from './decision';
-import { NumberedTitle } from './threadStatus';
-import { RequestCards } from './ThreadRequests';
+import { openProposals, SuggestionsCard } from './conversation/ConversationPane';
+import { DecisionCard, ShowLink } from './conversation/DecisionCard';
+import type { DismissReason } from './conversation/decision';
+import { NumberedTitle } from './threads/threadStatus';
+import { RequestCards } from './threads/ThreadRequests';
 
 interface Props {
     project: Project;

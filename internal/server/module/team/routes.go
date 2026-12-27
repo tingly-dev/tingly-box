@@ -2,6 +2,7 @@ package team
 
 import (
 	"github.com/tingly-dev/tingly-box/ai/quota"
+	"github.com/tingly-dev/tingly-box/internal/db"
 	"github.com/tingly-dev/tingly-box/internal/server/module"
 	"github.com/tingly-dev/tingly-box/internal/server/module/limits"
 	"github.com/tingly-dev/tingly-box/internal/server/module/mcp"
@@ -266,6 +267,14 @@ func (a *API) RegisterRoutes(rt *module.Routes) {
 		swagger.WithResponseModel(usage.UsageRecordsResponse{}))
 
 	// Usage and request logs of the team's scope.
+	g.GET("/teams/:team_id/usage/activity", a.inScope(tgActivity), tags,
+		swagger.WithDescription("Latest request and counts since start_time for this team"),
+		swagger.WithQueryConfig("start_time", swagger.QueryParamConfig{Name: "start_time", Type: "string", Required: true, Description: "RFC3339 start time"}),
+		swagger.WithResponseModel(db.TeamActivity{}))
+	g.GET("/teams/:team_id/http-logs", a.inScope(tgHTTPLogs), tags,
+		swagger.WithDescription("HTTP access logs recorded for this team"),
+		swagger.WithQuery("limit", "integer", "Maximum number of entries"),
+		swagger.WithResponseModel(TeamHTTPLogs{}))
 	g.GET("/teams/:team_id/usage/records", a.inScope(tgUsageRecords), tags,
 		swagger.WithDescription("The team's usage records"),
 		swagger.WithQueryModel(UsageRecordsQuery{}),
@@ -315,4 +324,10 @@ func (a *API) RegisterRoutes(rt *module.Routes) {
 	g.GET("/teams/catalog/webtool", a.passthrough(tgWebTool), tags,
 		swagger.WithDescription("Web Tool setup shared by every rule; keys are never returned"),
 		swagger.WithResponseModel(mcp.WebToolSetupResponse{}))
+}
+
+// TeamHTTPLogs describes the borrowed access log response.
+type TeamHTTPLogs struct {
+	Total int              `json:"total"`
+	Logs  []map[string]any `json:"logs"`
 }

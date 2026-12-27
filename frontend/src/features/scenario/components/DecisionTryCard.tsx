@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import type { Rule } from '@/features/routing/RoutingGraphTypes';
 import type { ProbeResult } from '@/types/probe';
 import { runProbe, formatLatency } from '@/features/probe/runProbe';
-import { CollapsibleCard } from '@/components/CollapsibleCard';
+import { CollapsibleCard } from '@tingly/ui/components/CollapsibleCard';
 import ImageModelPicker from '@/features/image/components/ImageModelPicker';
 import CodeBlock from '@/components/CodeBlock';
 import { radius } from '@tingly/ui/theme/radius';

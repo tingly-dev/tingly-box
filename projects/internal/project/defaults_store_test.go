@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 func defaultsService(t *testing.T) (*Service, *db.Store) {
@@ -40,7 +41,7 @@ func TestSaveDefaultsKeepsSettingsAndGrantsOnly(t *testing.T) {
 	d.MaxRunningThreads = 6
 	d.SkillsHomeOff = true
 	d.AutoStartRequests = true
-	d.GitHubAuto = []string{GitHubPublish}
+	d.GitHubAuto = []string{links.GitHubPublish}
 	require.NoError(t, svc.SaveDefaults(d))
 
 	got, err := svc.Defaults()
@@ -50,7 +51,7 @@ func TestSaveDefaultsKeepsSettingsAndGrantsOnly(t *testing.T) {
 	want.MaxRunningThreads = 6
 	want.SkillsHomeOff = true
 	want.AutoStartRequests = true
-	want.GitHubAuto = []string{GitHubPublish}
+	want.GitHubAuto = []string{links.GitHubPublish}
 	require.Equal(t, want, got)
 }
 
@@ -114,7 +115,7 @@ func TestCreateStartsFromTheDefaults(t *testing.T) {
 	d.MaxRunningThreads = 6
 	d.SkillsHomeOff = true
 	d.AutoStartRequests = true
-	d.GitHubAuto = []string{GitHubPublish}
+	d.GitHubAuto = []string{links.GitHubPublish}
 	d.CoordinatorAutoAnswer = "delay"
 	require.NoError(t, svc.SaveDefaults(d))
 
@@ -128,7 +129,7 @@ func TestCreateStartsFromTheDefaults(t *testing.T) {
 	require.Equal(t, 6, p.MaxRunningThreads)
 	require.True(t, p.SkillsHomeOff)
 	require.True(t, p.AutoStartRequests)
-	require.Equal(t, []string{GitHubPublish}, p.GitHubAuto)
+	require.Equal(t, []string{links.GitHubPublish}, p.GitHubAuto)
 	require.Equal(t, "delay", p.CoordinatorAutoAnswer)
 	require.NotNil(t, p.CoordinatorAutoAnswerSince, "auto-answer counts from the project's creation")
 	require.False(t, p.CoordinatorAutoAnswerSince.Before(before))

@@ -52,12 +52,25 @@ func (ph *ProtocolHandler) ServeStageAnthropic(c *gin.Context, endpoint stage.En
 	ph.completeStageAnthropic(c, endpoint, call, attempt)
 }
 
+func (ph *ProtocolHandler) failAnthropicAttempt(c *gin.Context, err error, streaming bool) {
+	if stream.SendAnthropicPolicyRefusal(c, err) {
+		ph.trackUsageFromContext(c, 0, 0, err)
+		if recorder := recording.FromGin(c); recorder != nil {
+			recorder.RecordError(err)
+		}
+	} else if streaming {
+		ph.handlePreStreamFailure(c, err, recording.FromGin(c))
+	} else {
+		ph.failForward(c, err)
+		holdAfterSideEffects(c, err)
+	}
+}
+
 func (ph *ProtocolHandler) completeStageAnthropic(c *gin.Context, endpoint stage.Endpoint, call stage.Call, attempt StageAnthropicAttempt) {
 	recorder := recording.FromGin(c)
 	response, err := endpoint.Complete(c.Request.Context(), call)
 	if err != nil {
-		ph.failForward(c, err)
-		holdAfterSideEffects(c, err)
+		ph.failAnthropicAttempt(c, err, attempt.Streaming)
 		return
 	}
 	message, ok := response.Value.(*anthropic.BetaMessage)
@@ -107,7 +120,7 @@ func (ph *ProtocolHandler) streamStageAnthropic(c *gin.Context, endpoint stage.E
 	ctx := c.Request.Context()
 	events, err := endpoint.Stream(ctx, call)
 	if err != nil {
-		ph.handlePreStreamFailure(c, err, recorder)
+		ph.failAnthropicAttempt(c, err, attempt.Streaming)
 		return
 	}
 

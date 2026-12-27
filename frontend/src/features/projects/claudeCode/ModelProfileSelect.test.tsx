@@ -15,7 +15,6 @@ afterEach(() => {
 });
 
 const models = {
-    unified: false,
     tiers: [
         { alias: '', model: 'cc', provider_name: 'Anthropic', provider_model: 'claude-sonnet-4-5' },
         { alias: 'opus', model: 'opus', provider_name: 'Zhipu', provider_model: 'glm-4.6' },
@@ -29,7 +28,7 @@ const show = (props: Partial<Parameters<typeof ModelProfileSelect>[0]> = {}) => 
 
 describe('the combined model picker', () => {
     it('browses another profile and picks its tier without saving or reopening in between', async () => {
-        getModels.mockResolvedValueOnce({ unified: true, tiers: models.tiers.slice(0, 1) }).mockResolvedValue(models);
+        getModels.mockResolvedValueOnce({ tiers: models.tiers.slice(0, 1) }).mockResolvedValue(models);
         const onProfileChange = vi.fn();
         show({ onProfileChange });
         fireEvent.click(await screen.findByRole('button', { name: /claude-sonnet-4-5/ }));

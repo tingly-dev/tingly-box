@@ -16,10 +16,10 @@ import { mergeThreadSettings, useThreadSettings } from '../hooks/useThreadSettin
 import { uploadAttachments } from '../components/attachments';
 import { ProjectImTags, useProjectIm } from '../components/im/ProjectImBindings';
 import { IM_BINDINGS_CHANGED } from '../components/im/useImBindings';
-import { ThreadPanel } from '../components/project/ThreadPanel';
-import type { StatusGroup } from '../components/workspace/StatusGroups';
-import { ThreadsView } from '../components/workspace/ThreadsView';
-import { WorkspaceLayout, useWorkspacePane } from '../components/workspace/WorkspaceLayout';
+import { ThreadPanel } from '../components/project/threads/ThreadPanel';
+import type { StatusGroup } from '../components/project/threads/StatusGroups';
+import { ThreadsView } from '../components/project/threads/ThreadsView';
+import { PaneLayout, useSidePane } from '../components/panes/PaneLayout';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { Add, FolderOff, HelpOutline, MoreHoriz, Pencil, Terminal } from '../components/icons';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -35,7 +35,7 @@ import { ReferenceProvider } from '../transcript/ReferenceLink';
 import { folderName } from '../utils/format';
 import { groupHref, groupName, pickGroup, samePath } from '../utils/folderGroups';
 import { RenameDialog } from '../components/RenameDialog';
-import { needsUser } from '../components/project/threadStatus';
+import { needsUser } from '../components/project/threads/threadStatus';
 import { preloadMarkdown } from '../components/Markdown';
 
 // A transcript is markdown and code: fetch the engine and the highlighter with
@@ -88,7 +88,7 @@ function WorkdirPageBody() {
     // same page, over the folders the server lists for that host. A path
     // names a folder on one machine only.
     const host = params.get('host') || undefined;
-    const pane = useWorkspacePane('folder.');
+    const pane = useSidePane('folder.');
     // The folders are the folder-typed projects of the one project list (the
     // sidebar's too); its all-projects stream carries thread / project frames
     // only. Transcript entries (thread_event) come on the open thread's own
@@ -368,7 +368,7 @@ function WorkdirPageBody() {
     return (
         <ReferenceProvider value={references}>
             {folder && <LocalSessionsDialog key={folder.id} open={localOpen} onClose={() => setLocalOpen(false)} projectId={folder.id} onOpen={openLocal} />}
-            <WorkspaceLayout
+            <PaneLayout
                 pane={pane}
                 hideHeader={phone && !!sessionId}
                 headerInsetXs={embedded ? 2 : 6}

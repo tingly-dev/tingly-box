@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 // The thread lifecycle of .design/thread-lifecycle.md: one rule for where a
@@ -135,7 +136,7 @@ func TestAMergeLeavesTheThreadOpenAndItsLaterWorkIsMergedAgain(t *testing.T) {
 	var revoked []string
 	f.threads.RevokeTools = func(id string) { revoked = append(revoked, id) }
 
-	merged, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: MergeSquash})
+	merged, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: links.MergeSquash})
 	require.NoError(t, err)
 	assert.Equal(t, db.ThreadIdle, merged.Status, "merged work is not waiting for review")
 	assert.Nil(t, merged.ResolvedAt, "a merge never closes the thread")
@@ -152,7 +153,7 @@ func TestAMergeLeavesTheThreadOpenAndItsLaterWorkIsMergedAgain(t *testing.T) {
 
 	// Merging again lands them: a new PR, not "already merged".
 	before := len(gh.called())
-	again, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: MergeSquash})
+	again, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: links.MergeSquash})
 	require.NoError(t, err)
 	calls := strings.Join(gh.called()[before:], "\n")
 	assert.Contains(t, calls, "create-pr", "the later commits get their own PR")
@@ -165,7 +166,7 @@ func TestAMergeLeavesAThreadThatWaitsOnTheUserWaiting(t *testing.T) {
 	f, th, _, _ := mergeFixture(t)
 	_, err := f.threads.update(th.ID, func(t *db.Thread) { t.Status, t.WaitReason = db.ThreadWaiting, "Which name?" })
 	require.NoError(t, err)
-	got, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: MergeSquash})
+	got, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: links.MergeSquash})
 	require.NoError(t, err)
 	assert.Equal(t, db.ThreadWaiting, got.Status, "the question is still open")
 	assert.NotNil(t, got.MergedAt)

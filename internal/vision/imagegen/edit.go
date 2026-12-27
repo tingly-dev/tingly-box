@@ -118,16 +118,26 @@ func EditRequestFromOpenAI(p *openai.ImageEditParams) (*EditRequest, error) {
 
 // NewEditor builds the edit adapter for a provider, or ErrEditUnsupported.
 func NewEditor(provider *typ.Provider) (Editor, error) {
+	return NewEditorWithHTTPClient(provider, nil)
+}
+
+func NewEditorWithHTTPClient(provider *typ.Provider, client *http.Client) (Editor, error) {
 	if provider == nil {
 		return nil, fmt.Errorf("imagegen: nil provider")
 	}
-	switch DetectVendor(provider) {
+	vendor := DetectVendor(provider)
+	switch vendor {
+	case VendorGoogle, VendorOpenRouter:
+		if client == nil {
+			client = http.DefaultClient
+		}
+		return &generationClient{provider: provider, vendor: vendor, httpClient: client}, nil
 	case VendorXAI:
 		return newXAIClient(provider)
 	case VendorQianfan:
 		return newQianfanClient(provider)
 	case VendorDashScope:
-		return newDashScopeClient(provider)
+		return dashScopeWithHTTPClient(provider, client)
 	default:
 		return nil, fmt.Errorf("%w: provider %s (api_base=%s)", ErrEditUnsupported, provider.Name, provider.APIBase)
 	}
@@ -136,11 +146,15 @@ func NewEditor(provider *typ.Provider) (Editor, error) {
 // dataURL encodes image bytes as a data URL, the inline form all three
 // vendors accept. The media type is sniffed so callers need not track it.
 func dataURL(data []byte) string {
+	return "data:" + imageMediaType(data) + ";base64," + base64.StdEncoding.EncodeToString(data)
+}
+
+func imageMediaType(data []byte) string {
 	mediaType := http.DetectContentType(data)
 	if !strings.HasPrefix(mediaType, "image/") {
 		mediaType = "image/png"
 	}
-	return "data:" + mediaType + ";base64," + base64.StdEncoding.EncodeToString(data)
+	return mediaType
 }
 
 // maxFetchedImageBytes bounds a result image pulled back from a vendor URL.
@@ -154,6 +168,10 @@ func inlineResultURLs(ctx context.Context, httpClient *http.Client, req *EditReq
 	if req.WantsURL() {
 		return nil
 	}
+	return inlineImageURLs(ctx, httpClient, resp)
+}
+
+func inlineImageURLs(ctx context.Context, httpClient *http.Client, resp *Response) error {
 	for i := range resp.Data {
 		img := &resp.Data[i]
 		if img.B64JSON != "" || img.URL == "" {

@@ -1,10 +1,10 @@
 import { act, cleanup, renderHook, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useProviderQuota } from './useProviderQuota';
-import { fetchUIAPI } from '@/services/api';
+import { getQuota, quotaBatch, refreshAllQuotas, refreshQuota } from '@/services/quotaApi';
 import { QuotaCell } from './QuotaCell';
 
-vi.mock('@/services/api', () => ({ fetchUIAPI: vi.fn() }));
+vi.mock('@/services/quotaApi', () => ({ getQuota: vi.fn(), quotaBatch: vi.fn(), refreshQuota: vi.fn(), refreshAllQuotas: vi.fn(), spendQuotaReward: vi.fn() }));
 vi.mock('@/hooks/useNotify', () => {
     const notify = { error: vi.fn() };
     return { useNotify: () => notify };
@@ -37,12 +37,10 @@ function Row() {
 it.each(['single', 'all'])('renders the %s refresh response even when a cache read returns older data', async mode => {
     const before = reading(40, 10);
     const after = reading(75, 35);
-    vi.mocked(fetchUIAPI).mockImplementation(async url => {
-        if (url === '/provider-quota/batch') return { data: { edge: before } };
-        if (url === '/provider-quota/edge/refresh') return after;
-        if (url === '/provider-quota/refresh') return { data: [after] };
-        return before;
-    });
+    vi.mocked(quotaBatch).mockResolvedValue({ data: { edge: before } } as never);
+    vi.mocked(refreshQuota).mockResolvedValue(after as never);
+    vi.mocked(refreshAllQuotas).mockResolvedValue({ data: [after] } as never);
+    vi.mocked(getQuota).mockResolvedValue(before as never);
     render(<Row />);
     const old = await screen.findByText('60%');
     fireEvent.click(mode === 'single' ? old : screen.getByText('Refresh all'));
@@ -56,7 +54,8 @@ it('keeps the refreshed window when an earlier batch finishes late', async () =>
     let finish!: (value: unknown) => void;
     const batch = new Promise(resolve => { finish = resolve; });
     const after = reading(75, 35);
-    vi.mocked(fetchUIAPI).mockReturnValueOnce(batch).mockResolvedValueOnce(after);
+    vi.mocked(quotaBatch).mockReturnValueOnce(batch as never);
+    vi.mocked(refreshQuota).mockResolvedValueOnce(after as never);
     const { result } = renderHook(() => useProviderQuota([{ uuid: 'edge' }, { uuid: 'other' }]));
     await act(() => result.current.refreshQuota('edge'));
     const other = { ...reading(10, 15), provider_uuid: 'other' };

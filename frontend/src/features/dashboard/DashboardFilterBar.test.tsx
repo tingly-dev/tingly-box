@@ -68,3 +68,17 @@ describe('DashboardFilterBar', () => {
         expect(onTimeRangeChange).toHaveBeenCalledWith('7d');
     });
 });
+
+it('keeps the recorded team when drilling down to one of its keys', () => {
+    const onUserChange = vi.fn();
+    renderBar({ selectedUser: 'team:team-p', onUserChange });
+    fireEvent.mouseDown(screen.getAllByRole('combobox')[3]);
+    fireEvent.click(within(screen.getByRole('listbox')).getByText('Platform CI · Platform'));
+    expect(onUserChange).toHaveBeenCalledWith('team:team-p:user-ci');
+});
+
+it('retains the selected team when it no longer has a key', () => {
+    renderBar({ selectedUser: 'team:team-d', selectedIdentityLabel: 'Whole team · Design' });
+    fireEvent.mouseDown(screen.getAllByRole('combobox')[3]);
+    expect(within(screen.getByRole('listbox')).getByText('Whole team · Design')).toHaveAttribute('aria-selected', 'true');
+});

@@ -16,7 +16,7 @@ import { useProjectsHost } from '../host/ProjectsHost';
 import { BookmarksMenu } from './BookmarksMenu';
 import { NavTree } from './NavTree';
 import { ICON_SLOT_SX, StatusDots, statusWords, VISUALLY_HIDDEN } from './StatusDots';
-import { endProjectDrag, startProjectDrag, type DraggedProject } from './workspace/projectDrag';
+import { endProjectDrag, startProjectDrag, type DraggedProject } from './project/projectDrag';
 import { splitIds } from '../utils/splitView';
 
 /** One row of a sidebar section: a place the user can open. */
@@ -417,7 +417,7 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
 
 const EMPTY_SECTIONS: NonNullable<ProjectsSidebarProps['sections']> = [];
 
-/** The IM block at the sidebar's top; the Workspace home's enablement hint anchors here. */
+/** The IM block at the sidebar's top; the Projects home's enablement hint anchors here. */
 export const IM_SIDEBAR_ANCHOR_ID = 'projects-sidebar-im';
 
 /**

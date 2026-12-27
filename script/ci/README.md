@@ -36,7 +36,10 @@ exported by another check. It does not upgrade dependencies to newer releases.
 Review and commit the resulting manifests and checksums. Initialize the pinned
 `libs/*` submodules before running it; `--dry-run` previews the update commands.
 The default check is read-only, so it can run alongside other checks.
-`verify-ci.yml` runs it before the license gate on dependency changes.
+`verify-ci.yml` runs it before the license gate on dependency changes, and
+`daily.yml` runs it every day, because a code-only change (removing an import)
+can leave a module untidy without touching its `go.mod`. For the same reason
+`run changed` picks it for any `*.go` change; with empty `libs/*` it skips.
 
 `go-license.sh --update` sorts notices by module/package path inside its
 generator with C-locale ordering before writing the rows. CI uses that same
@@ -50,8 +53,8 @@ there). Quick mode changes four things and notes each in the summary:
 
 | Check | Quick | Left for `--full` and CI |
 |---|---|---|
-| `go-root`, `go-projects`, `go-remote`, `go-sandbox`, `go-agentskills`, `go-agentboot`, `imbot-harness` | `go test -race -short` | tests that skip under `testing.Short()`, e.g. the Duo memory regressions (about 170 s of `go-root`) |
-| `go-root`, `go-projects`, `go-remote`, `go-sandbox`, `go-agentskills`, `go-agentboot`, `go-ai`, `go-afk` | `go vet` / `go test` only the packages the change reaches (`go_packages`, below); none, and the check passes at once, when it reaches none | the module's other packages |
+| `go-root`, `go-projects`, `go-remote`, `go-sandbox`, `go-agentskills`, `go-agentboot`, `go-imbot`, `go-swagger`, `imbot-harness` | `go test -race -short` | tests that skip under `testing.Short()`, e.g. the Duo memory regressions (about 170 s of `go-root`) |
+| `go-root`, `go-projects`, `go-remote`, `go-sandbox`, `go-agentskills`, `go-agentboot`, `go-ai`, `go-afk`, `go-imbot`, `go-swagger` | `go vet` / `go test` only the packages the change reaches (`go_packages`, below); none, and the check passes at once, when it reaches none | the module's other packages |
 | `frontend-test`, `frontend-projects` | `vitest --changed <merge-base>`: only the test files that import a changed file | test files that import nothing changed. Vitest runs them all when a `package.json`, a vite/vitest config or a setup file changed, and the check does when `pnpm-lock.yaml` did |
 | `frontend-typecheck`, `frontend-projects` | `tsc --incremental`, the build info in `CI_CACHE_DIR/tsbuildinfo/<worktree>/` | nothing (incremental tsc reports the same errors); the first run in a worktree is a full check |
 
@@ -62,8 +65,10 @@ is none.
 
 ### Parallel, logs and the summary
 
-Checks run `-j N` at a time (default 3, or `CI_JOBS`); each one's output goes to
-its own log under `$TMPDIR/tingly-box-ci.*/<name>.log`. Before they start, `run`
+Checks run `-j N` at a time (default 3, or `CI_JOBS`), the longest first (by the
+time each took last run in this mode, kept in `CI_CACHE_DIR/durations/`; checks
+with no recorded time go first); each one's output goes to its own log under
+`$TMPDIR/tingly-box-ci.*/<name>.log`. Before they start, `run`
 sets up what they share once (the Go workspace and the frontend install), so
 parallel checks never install or fetch at the same time. A failed check's log
 (its last 200 lines) is printed when it ends. `--dry-run` runs one check at a
@@ -115,7 +120,7 @@ Selected by (first changed file → glob):
 
 A check whose environment is missing on this machine (no gtk4 for
 `compile-gui`; no docker, passwordless sudo or `libs/*` submodules for
-`docker-smoke`; the bubblewrap suite skipped by `go-sandbox`) stops through
+`docker-smoke`; no `libs/*` submodules for `go-deps`; the bubblewrap suite skipped by `go-sandbox`) stops through
 `skip` in `lib.sh`: exit 3, listed as `skip` with its reason in the summary,
 and the run still passes. In CI (`CI` set) `skip` fails like `die`, since the
 workflow installs what the check needs.
@@ -127,7 +132,7 @@ workflow installs what the check needs.
 | `run` | Entry: `list`, `changed [BASE]`, `all`, or check names |
 | `checks/<name>.sh` | One check. Line 2 is its summary; `# CI:` names the workflow job that runs it; `# paths:` the globs `run changed` matches (`*` crosses `/`, `!glob` excludes, a later glob takes a file back in); optional `# covered-by:` |
 | `setup/frontend.sh` | `pnpm install --frozen-lockfile` + `pnpm gen:api`; the `setup-frontend` action runs it in CI, the frontend checks run it locally when `frontend/node_modules` is missing |
-| `lib.sh` | Shared helpers: `x`/`xin` (print, then run unless `--dry-run`), `die`, `skip`, `note`, `quick` and the quick-mode flags (`go_short`, `vitest_scope`, `tsc_flags`), `go_workspace`, `isolate_home`, `frontend_ready`, `tool` |
+| `lib.sh` | Shared helpers: `x`/`xin` (print, then run unless `--dry-run`), `die`, `skip`, `note`, `quick` and the quick-mode flags (`go_short`, `vitest_scope`, `tsc_flags`), `workers_flag` / `worker_budget`, `vitest_shard` / `first_shard`, `go_workspace`, `isolate_home`, `frontend_ready`, `tool`. `checks/ci-lib.sh` tests the runner and these helpers |
 
 ## Environment
 
@@ -138,7 +143,8 @@ workflow installs what the check needs.
 | `CI_MODE=full` | Same as `--full`; quick is the local default, CI is always full |
 | `CI_JOBS=N` | How many checks `run` runs at a time (default 3; `-j N` wins) |
 | `CI_BASE` | The ref quick mode compares with (default `origin/main`) |
-| `CI_WORKERS=N` | vitest `--maxWorkers`. Default 4 locally (a full run flakes on a busy machine), the tool's own default in CI |
+| `CI_WORKERS=N` | vitest `--maxWorkers`, exactly. Locally the default follows the host: half the cores the 1-minute load leaves free, split between the test checks `run` runs side by side, within 2..8 (noted in the summary). The tool's own default in CI |
+| `CI_SHARD=K/N` | `frontend-test` / `frontend-projects`: run shard K of N of the vitest files (`--shard`); `frontend-projects` runs its typecheck and build in shard 1 only. `verify-frontend.yml` runs 2 shards of each as separate jobs |
 | `CI_CACHE_DIR` | CI state only: downloaded tools, pinned `libs/*` copies, generated go.work and TypeScript build info. Default `${XDG_CACHE_HOME:-~/.cache}/tingly-box-ci` |
 | `GOCACHE`, `GOMODCACHE`, `pnpm_config_store_dir` | Set these independently to override the Go build cache, Go module cache or pnpm store. Otherwise the tools use the host's settings, even when `CI_CACHE_DIR` is set. |
 | `SANDBOX_CONFORMANCE=0` | `go-sandbox`: ok with a warning, instead of skipped, when the bubblewrap conformance suite skips |
@@ -155,8 +161,9 @@ workflow installs what the check needs.
 - **`~/.tingly-box`**: the Go test checks, `catalog-check` and `openapi-diff`
   run with `HOME` set to a scratch dir (Go's caches and env file are kept), so
   nothing boots against your real data.
-- **Busy machine**: vitest runs with 4 workers locally. Under `-j`, `frontend-test`
-  and `frontend-projects` can run side by side; if tests time out, use `-j 1` or
+- **Busy machine**: the vitest worker count follows the free cores (2 on a
+  saturated host, up to 8 on an idle one), shared when `frontend-test` and
+  `frontend-projects` run side by side. If tests still time out, use `-j 1` or
   `CI_WORKERS=2`.
 - **Symlinked `frontend/node_modules`**: warned about (vitest fails with
   “Denied ID”); run `script/ci/setup/frontend.sh` to install in the tree.

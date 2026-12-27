@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Box, Chip, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import ConfigRow from '@/components/ConfigRow';
+import ConfigRow from '@tingly/ui/components/ConfigRow';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
 import { useProfileContext } from '@/contexts/ProfileContext';
 import { api } from '@/services/api';

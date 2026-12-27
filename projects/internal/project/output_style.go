@@ -121,6 +121,7 @@ func (s *Service) SetOutputStyle(p *db.Project, style, text, scope string) error
 // SetDefaultOutputStyle makes the style the one new projects start with, under
 // the same rules as a project's own.
 func (s *Service) SetDefaultOutputStyle(style, text, scope string) (*db.Project, error) {
+	defer s.lockProject(defaultsLock)()
 	d, err := s.Defaults()
 	if err != nil {
 		return nil, err

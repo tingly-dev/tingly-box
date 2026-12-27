@@ -30,7 +30,7 @@ import { useRecentModels } from './useRecentModels';
 import { useNewModels } from './useNewModels';
 import { useModelDescriptions } from './useModelDescriptions';
 import { notify } from '@/utils/notify';
-import { fetchUIAPI } from '@/services/api';
+import { refreshQuota as refreshQuotaApi } from '@/services/quotaApi';
 import AddCustomModelCard from './AddCustomModelCard';
 import CustomModelCard from './CustomModelCard';
 import ModelCard from './ModelCard';
@@ -66,6 +66,7 @@ function convertToProviderQuota(
 
 export interface ModelsPanelProps {
     provider: Provider;
+    preferredModels?: string[];
     selectedProvider?: string;
     selectedModel?: string;
     // Multi-select: which models of this provider are picked. Overrides
@@ -90,6 +91,7 @@ export interface ModelsPanelProps {
 
 export function ModelsPanel({
     provider,
+    preferredModels,
     selectedProvider,
     selectedModel,
     isModelSelected: isModelSelectedProp,
@@ -182,10 +184,14 @@ export function ModelsPanel({
         customModelsSet.add(selectedModel);
     }
 
-    // Combine all models for unified pagination: custom models first, then standard models
+    // A scenario can offer models the live /models endpoint omits. Preserve
+    // custom card actions and avoid repeating starred or already listed IDs.
+    const starred = new Set(providerModels[provider.uuid]?.star_models);
+    const preferred = new Set(preferredModels?.filter(model => !starred.has(model)));
     const allModels = [
-        ...Array.from(customModelsSet).map(model => ({ model, type: 'custom' as const })),
-        ...standardModelsForDisplay.map(model => ({ model, type: 'standard' as const })),
+        ...Array.from(preferred, model => ({ model, type: customModelsSet.has(model) ? 'custom' as const : 'standard' as const })),
+        ...Array.from(customModelsSet).filter(model => !preferred.has(model)).map(model => ({ model, type: 'custom' as const })),
+        ...standardModelsForDisplay.filter(model => !preferred.has(model)).map(model => ({ model, type: 'standard' as const })),
     ];
 
     // The "Custom Model" card takes the first cell of every page.
@@ -267,9 +273,7 @@ export function ModelsPanel({
     const refreshQuota = useCallback(async (providerUuid: string) => {
         setIsRefreshingQuota(true);
         try {
-            await fetchUIAPI(`/provider-quota/${providerUuid}/refresh`, {
-                method: 'POST',
-            });
+            await refreshQuotaApi(providerUuid);
             // Refresh provider models to get updated quota
             await fetchModels(providerUuid);
         } catch (error) {
@@ -402,7 +406,7 @@ export function ModelsPanel({
                     </Stack>
                 )}
 
-                {modelsLoading ? (
+                {modelsLoading && !preferred.size ? (
                     <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 200 }}>
                         {/* Fade in only if loading is slow, so a quick fetch shows no spinner blink */}
                         <CircularProgress

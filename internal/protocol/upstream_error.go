@@ -101,3 +101,18 @@ func withSDKStatus(fallbackStatus, sdkStatus int, message string) UpstreamFailur
 	}
 	return f
 }
+
+// IsCodexPolicyCode matches request-level policy refusals, independent of
+// whether the provider used an HTTP error or a successful SSE transport.
+func IsCodexPolicyCode(code string) bool {
+	switch code {
+	case "cyber_policy", "bio_policy", "misalignment_policy_violation":
+		return true
+	}
+	return false
+}
+
+func IsCodexPolicyError(err error) bool {
+	var api *openai.Error
+	return errors.As(err, &api) && IsCodexPolicyCode(api.Code)
+}

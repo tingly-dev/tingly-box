@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 const autoAnswerOptions = `"options":[{"label":"Merge base and push"},{"label":"I'll handle it"},{"label":"Drop the PR"}],"recommended":0`
@@ -87,7 +88,7 @@ func TestCoordinatorAutoAnswerNowAppliesRecommended(t *testing.T) {
 	assert.Contains(t, head, `source="system"`)
 	assert.Contains(t, head, `kind="answer"`)
 	assert.Contains(t, head, `auto="true"`)
-	assert.Contains(t, head, `card="`+short(card.ID)+`"`)
+	assert.Contains(t, head, `card="`+utils.Short(card.ID)+`"`)
 	assert.Contains(t, head, `question="Merge?"`)
 	assert.Contains(t, out[0].Content, "auto-answer", "the lead line says it was the system")
 

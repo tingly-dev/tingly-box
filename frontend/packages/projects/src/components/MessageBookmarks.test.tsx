@@ -7,7 +7,7 @@ import { buildTranscript, Transcript } from '../transcript';
 import { MessageBookmarks } from './MessageBookmarks';
 import { AttachmentChips } from './attachments';
 import type { AttachmentsComponent } from '../transcript';
-import { threadTranscript } from './project/threadTranscript';
+import { threadTranscript } from './project/conversation/threadTranscript';
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() }));
 vi.mock('../client', async orig => ({ ...(await orig<typeof import('../client')>()), api }));

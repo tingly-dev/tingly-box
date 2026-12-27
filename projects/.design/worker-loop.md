@@ -19,6 +19,8 @@
 
 ## 2 盘点：到底有几个循环
 
+> 第 2、3 节是 2026-12-05 动工前的盘点，保留作背景。P1–P8 已全部落地（第 8 节）：协调者现在由 `Threads` 的循环驱动，角色差异在 `worker_role.go`；协调者的输入账本是 `worker_inputs`（`AddWorkerInput` / `StartWorkerInput` / `RequeueWorkerInput`），表中的 `coordinator_inputs`、`RequeueCoordinatorInput`、`RecoverCoordinatorInputs`、`Coordinator.work` 等已不存在。门面里按 `AgentLLM` 的分派仍保留（P7 说明）。
+
 | 用户看到的 | 后端是什么 | 回合循环 |
 |---|---|---|
 | 项目线程 | `db.Thread`（`Agent=claude-code`，项目下） | `Threads`（`threads.go`：`enqueue → begin → turnEnded → next`） |

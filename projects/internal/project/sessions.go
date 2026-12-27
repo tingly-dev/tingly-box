@@ -12,6 +12,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // Folder sessions: Claude Code working in a plain folder, with no project,
@@ -135,7 +137,7 @@ func (m *Threads) startFolderThread(spec FolderThreadSpec, beforeStart func(*db.
 	}
 	title := strings.TrimSpace(spec.Title)
 	if title == "" {
-		title = firstLine(task, 60)
+		title = utils.FirstLine(task, 60)
 	}
 	if title == "" {
 		title = spec.Attachments[0].Name
@@ -145,7 +147,7 @@ func (m *Threads) startFolderThread(spec FolderThreadSpec, beforeStart func(*db.
 		Title: title, Task: task, Status: db.ThreadWorking, Origin: "user",
 		Cwd: folder, SessionID: uuid.NewString(),
 		Model: model, EffortOverride: spec.Effort, PermissionMode: spec.PermissionMode, Profile: profile,
-		HeadBranch: HeadBranch(context.Background(), folder),
+		HeadBranch: gitcli.HeadBranch(context.Background(), folder),
 	}
 	if t.PermissionMode == "" {
 		t.PermissionMode = permissionMode(p)

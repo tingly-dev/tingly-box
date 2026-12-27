@@ -1,4 +1,4 @@
-import { Box, ClickAwayListener, Drawer, GlobalStyles, IconButton, Tooltip, Stack } from '@mui/material';
+import { Box, useMediaQuery, useTheme, Drawer, GlobalStyles, IconButton, Tooltip, Stack } from '@mui/material';
 import { fullViewportHeight } from '@tingly/ui/theme/viewport';
 import { Menu as IconMenu, Visibility as IconVisibility, Check as IconCheck, tablerMui } from '@/components/icons';
 import { IconLayoutSidebarLeftCollapse, IconPower } from '@tabler/icons-react';
@@ -7,13 +7,13 @@ import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Z_INDEX } from '@tingly/ui/theme/zIndex';
 import { activityBarWidth, sidebarWidth } from './constants';
-import { mobileContentSx, mobileMenuButtonSx, mobileNavigationBarSx } from './styles';
+import { collapsedRailSx, contentSx, menuButtonSx, navigationBarSx } from './styles';
 import { ActivityBar } from './ActivityBar';
 import { Sidebar } from './Sidebar';
 import { useActivityItems } from './useActivityItems';
 import { menuMemory } from './menuMemory';
 import { resolveActiveActivity } from './activeActivity';
-import { SidebarCollapsedProvider, useSidebarCollapsed } from './useSidebarCollapsed';
+import { useSidebarCollapsed } from './useSidebarCollapsed';
 import type { ActivityItem, LayoutProps, RailSection } from './types';
 import { resolveActiveSection, sectionChildren } from './railSections';
 import { FloatingStatusIndicators } from './FloatingStatusIndicators';
@@ -40,28 +40,18 @@ const withoutHidden = (items: NavItem[]): NavItem[] => {
 
 const IconCollapseSidebar = tablerMui(IconLayoutSidebarLeftCollapse);
 
-const MobileNavigationBar = ({ onMenuClick }: { onMenuClick: () => void }) => (
-    <Box
-        sx={mobileNavigationBarSx}
-    >
-        <IconButton
-            color="primary"
-            aria-label="Open navigation menu"
-            onClick={onMenuClick}
-            sx={mobileMenuButtonSx}
-        >
-            <IconMenu sx={{ fontSize: 24 }} />
-        </IconButton>
-    </Box>
-);
-
 const LayoutInner = ({ children }: LayoutProps) => {
     const { t } = useTranslation();
     const location = useLocation();
     const navigate = useNavigate();
     const notify = useNotify();
     const flags = useFeatureFlags();
+    const theme = useTheme();
+    const mobile = useMediaQuery(theme.breakpoints.down('md'));
     const [mobileOpen, setMobileOpen] = useState(false);
+
+    // Returning to a narrow window should start with the drawer closed.
+    if (!mobile && mobileOpen) setMobileOpen(false);
 
     // Layout only renders after sign-in: bring this surface's UI prefs in
     // line with the server's (see services/uiPrefs.ts).
@@ -77,6 +67,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
 
     const activityItems = useActivityItems(location.pathname.startsWith('/dashboard/users') ? location.search : '', location.pathname);
     const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
+    const showMenu = mobile || sidebarCollapsed;
 
     // The tray hub is a compact, chrome-free landing page — it renders inside
     // Layout for auth/context, but the VS Code-like nav would overwhelm its
@@ -84,7 +75,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
     const isHubPage = location.pathname === '/hub';
     // Projects' pages are work surfaces that lay out their own spacing
     // (full-height split views), so they get the content area edge to edge,
-    // clear of the mobile menu bar only.
+    // below the menu bar when navigation is hidden.
     const isWorkSurface = /^\/design\/[^/]+$/.test(location.pathname) || location.pathname === '/workspace' || location.pathname === '/projects' || location.pathname.startsWith('/projects/');
 
     // Determine active activity from current path, falling back to localStorage
@@ -107,8 +98,6 @@ const LayoutInner = ({ children }: LayoutProps) => {
     const [featureBusy, setFeatureBusy] = useState(false);
     useEffect(() => {
         const onDisabled = (event: Event) => {
-            // The rail is mounted twice (desktop and mobile). Anchor to the
-            // visible settings button, not the rail or the mobile menu button.
             const anchor = Array.from(document.querySelectorAll<HTMLElement>('[data-settings-anchor]'))
                 .find(el => el.offsetParent !== null);
             if (anchor) setDisabledNotice({ name: (event as CustomEvent<string>).detail, anchor });
@@ -116,8 +105,6 @@ const LayoutInner = ({ children }: LayoutProps) => {
         window.addEventListener(FEATURE_DISABLED_EVENT, onDisabled);
         return () => window.removeEventListener(FEATURE_DISABLED_EVENT, onDisabled);
     }, []);
-    // The header renders in both the desktop nav and the (kept-mounted)
-    // mobile drawer; anchor the callout to whichever eye is on screen.
     const [eyeEl, setEyeEl] = useState<HTMLElement | null>(null);
     const eyeRef = useCallback((el: HTMLElement | null) => {
         if (el && el.offsetParent !== null) setEyeEl(el);
@@ -152,17 +139,11 @@ const LayoutInner = ({ children }: LayoutProps) => {
     // Navigation itself now happens via ActivityBar's own <RouterLink> (so
     // right-click "copy link"/"open in new tab" work on level-1 items), so
     // this only handles the side effects the click triggers alongside it.
-    // With the sidebar collapsed, clicking a rail item that has pages to
-    // choose between shows its sidebar as a flyout over the content, so the
-    // pages stay one click away; picking one (or clicking elsewhere) closes it.
-    const [flyoutOpen, setFlyoutOpen] = useState(false);
-
     const handleActivityClick = (item: ActivityItem) => {
         const hasSidebarItems = !!item.sidebar || (item.children?.filter(child => child.type !== 'divider').length ?? 0) > 1;
         if (!hasSidebarItems) {
             setMobileOpen(false);
         }
-        setFlyoutOpen(sidebarCollapsed && hasSidebarItems);
 
         menuMemory.selectActivity(item.key);
     };
@@ -170,7 +151,6 @@ const LayoutInner = ({ children }: LayoutProps) => {
     const handleSectionClick = (item: ActivityItem, section: RailSection) => {
         const hasSidebarItems = sectionChildren(item, section).filter(child => child.type !== 'divider').length > 1;
         if (!hasSidebarItems) setMobileOpen(false);
-        setFlyoutOpen(sidebarCollapsed && hasSidebarItems);
         menuMemory.selectActivity(item.key);
         menuMemory.selectSection(section.key);
     };
@@ -182,7 +162,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
         <Tooltip title={t('layout.sidebar.collapse')} arrow placement="bottom">
             <IconButton
                 size="small"
-                onClick={toggleSidebar}
+                onClick={mobile ? () => setMobileOpen(false) : toggleSidebar}
                 aria-label={t('layout.sidebar.collapse')}
                 sx={{
                     color: 'text.secondary',
@@ -248,7 +228,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
         </Stack>
     );
 
-    const showTip = !disabledNotice && !tipDismissed && canEditAgents && hasSidebar && !sidebarCollapsed && !!eyeEl && eyeEl.isConnected;
+    const showTip = !disabledNotice && !tipDismissed && canEditAgents && hasSidebar && !showMenu && !!eyeEl && eyeEl.isConnected;
     const visibilityTip = (
         <CoachMark
             open={showTip}
@@ -261,7 +241,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
     );
 
     const navigationContent = (
-        <Box data-nav-rail sx={{ display: 'flex', height: '100%', position: 'relative' }}>
+        <Box sx={{ display: 'flex', height: '100%', position: 'relative' }}>
             <ActivityBar
                 activityItems={activityItems}
                 activeActivity={activeActivity}
@@ -272,7 +252,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                 // One callout at a time: the rail's waits for this one.
                 tipsBlocked={showTip || !!disabledNotice}
             />
-            {hasSidebar && !sidebarCollapsed && (
+            {hasSidebar && (
                 <Sidebar
                     sidebarItems={sidebarItems}
                     body={activeSidebar}
@@ -286,31 +266,18 @@ const LayoutInner = ({ children }: LayoutProps) => {
                     onTogglePinned={togglePinned}
                 />
             )}
-            {hasSidebar && sidebarCollapsed && flyoutOpen && (
-                <ClickAwayListener
-                    onClickAway={(e) => {
-                        // The rail's own clicks decide open/closed themselves.
-                        if ((e.target as Element | null)?.closest?.('[data-nav-rail]')) return;
-                        setFlyoutOpen(false);
-                    }}
-                >
-                    <Box sx={{ position: 'absolute', left: '100%', top: 0, bottom: 0, zIndex: Z_INDEX.drawer + 2, boxShadow: 8, bgcolor: 'background.paper' }}>
-                        <Sidebar
-                            sidebarItems={sidebarItems}
-                            body={activeSidebar}
-                            footer={activeSection?.footer}
-                            activeActivityLabel={activeActivityLabel}
-                            onClose={() => { setFlyoutOpen(false); setMobileOpen(false); }}
-                            headerAction={sidebarHeaderAction}
-                            editing={editingAgents}
-                            groupHeadings={!activeSection}
-                            onToggleHidden={toggleHidden}
-                    onTogglePinned={togglePinned}
-                        />
-                    </Box>
-                </ClickAwayListener>
-            )}
         </Box>
+    );
+
+    const menuButton = (
+        <IconButton
+            color="primary"
+            aria-label={t('layout.sidebar.expand')}
+            onClick={mobile ? () => setMobileOpen(true) : toggleSidebar}
+            sx={menuButtonSx}
+        >
+            <IconMenu sx={{ fontSize: 22 }} />
+        </IconButton>
     );
 
     return (
@@ -327,30 +294,28 @@ const LayoutInner = ({ children }: LayoutProps) => {
 
             {!isHubPage && (
                 <>
-                    {/* Desktop nav */}
-                    <Box component="nav" sx={{ display: { xs: 'none', md: 'flex' }, height: '100%', position: 'relative', zIndex: Z_INDEX.drawer + 1 }}>
-                        {navigationContent}
-                    </Box>
-
-                    {/* Mobile Drawer */}
-                    <Drawer
-                        variant="temporary"
-                        open={mobileOpen}
-                        onClose={() => setMobileOpen(false)}
-                        ModalProps={{ keepMounted: true }}
-                        sx={{
-                            display: { xs: 'block', md: 'none' },
-                            '& .MuiDrawer-paper': {
-                                boxSizing: 'border-box',
-                                width: hasSidebar ? activityBarWidth + sidebarWidth : activityBarWidth,
-                                zIndex: Z_INDEX.drawer,
-                            },
-                        }}
-                    >
-                        {navigationContent}
-                    </Drawer>
-
-                    <MobileNavigationBar onMenuClick={() => setMobileOpen(!mobileOpen)} />
+                    {mobile ? (
+                        <Drawer
+                            variant="temporary"
+                            open={mobileOpen}
+                            onClose={() => setMobileOpen(false)}
+                            sx={{
+                                '& .MuiDrawer-paper': {
+                                    boxSizing: 'border-box',
+                                    width: hasSidebar ? activityBarWidth + sidebarWidth : activityBarWidth,
+                                    zIndex: Z_INDEX.drawer,
+                                },
+                            }}
+                        >
+                            {navigationContent}
+                        </Drawer>
+                    ) : sidebarCollapsed ? (
+                        <Box component="nav" sx={collapsedRailSx}>{menuButton}</Box>
+                    ) : (
+                        <Box component="nav" sx={{ display: 'flex', height: '100%', position: 'relative', zIndex: Z_INDEX.drawer + 1 }}>
+                            {navigationContent}
+                        </Box>
+                    )}
                 </>
             )}
 
@@ -359,10 +324,10 @@ const LayoutInner = ({ children }: LayoutProps) => {
                 component="main"
                 sx={{ flexGrow: 1, ...fullViewportHeight, display: 'flex', flexDirection: 'column', overflowX: 'hidden', position: 'relative', zIndex: 1 }}
             >
-                {/* The hub panel is full-bleed: no mobile toolbar exists on
-                    /hub (nav is hidden above), so mobileContentSx's xs
-                    padding-top would just be 72px of dead space. */}
-                <Box sx={isHubPage ? { flex: 1, minHeight: 0, overflow: 'hidden' } : isWorkSurface ? { flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', pt: { xs: 7, md: 0 } } : mobileContentSx}>
+                {!isHubPage && mobile && <Box sx={navigationBarSx}>{menuButton}</Box>}
+                <Box sx={isHubPage ? { flex: 1, minHeight: 0, overflow: 'hidden' }
+                    : isWorkSurface ? { flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }
+                    : contentSx}>
                     {children ?? <Outlet />}
                 </Box>
             </Box>
@@ -375,10 +340,6 @@ const ProjectsNotifications = lazy(async () => ({ default: (await projectsShell(
 // The phone shell is its own chunk: desktop never loads it.
 const MobileShell = lazy(() => import('@/shell/MobileShell'));
 
-// The collapse state is shared between ActivityBar (toggle) and the Sidebar
-// slot here, so the provider is mounted at the Layout boundary — both children
-// consume the same context. The tray hub is a desktop window and keeps the
-// desktop layout whatever the shell preference.
 const Shell = ({ children }: LayoutProps) => {
     const { shell } = useUiShell();
     const { pathname } = useLocation();
@@ -389,11 +350,7 @@ const Shell = ({ children }: LayoutProps) => {
             </Suspense>
         );
     }
-    return (
-        <SidebarCollapsedProvider>
-            <LayoutInner>{children}</LayoutInner>
-        </SidebarCollapsedProvider>
-    );
+    return <LayoutInner>{children}</LayoutInner>;
 };
 
 type LocationChange = (location: Pick<Location, 'pathname' | 'search'>) => void;

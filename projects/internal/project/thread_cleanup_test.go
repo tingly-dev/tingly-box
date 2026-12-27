@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 )
 
 // archiveWithThread starts a thread on a fresh fixture, waits for it to go
@@ -41,7 +42,7 @@ func TestArchiveFreesTheWorktreeAndKeepsTheBranch(t *testing.T) {
 	assert.NoDirExists(t, archived.Cwd)
 	assert.NotContains(t, run(t, f.repo, "git", "-C", f.repo, "worktree", "list", "--porcelain"), archived.Cwd)
 	// The branch stays.
-	assert.True(t, BranchExists(t.Context(), f.repo, archived.Branch), "the branch is kept")
+	assert.True(t, gitcli.BranchExists(t.Context(), f.repo, archived.Branch), "the branch is kept")
 	// The scratch went too, read-only cache included.
 	assert.NoDirExists(t, f.threads.layout.TmpDir(f.project.ID, archived.ID))
 	// The project's shared cache is not the thread's to delete.
@@ -159,7 +160,7 @@ func TestDeleteNeedsAnArchiveAndAMergedBranch(t *testing.T) {
 	assert.ErrorIs(t, err, db.ErrNotFound)
 	events, _ := f.store.ListThreadEvents(archived.ID)
 	assert.Empty(t, events)
-	assert.False(t, BranchExists(t.Context(), f.repo, archived.Branch))
+	assert.False(t, gitcli.BranchExists(t.Context(), f.repo, archived.Branch))
 	assert.DirExists(t, outputs, "the library's outputs are not the thread's to delete")
 	assert.FileExists(t, filepath.Join(f.threads.layout.LibraryDir(f.project.ID), ".cache", "go-mod", "cache.bin"),
 		"the shared cache belongs to the project, not the thread")
@@ -173,7 +174,7 @@ func TestDeleteWithAMergedPRNeedsNoForce(t *testing.T) {
 		return append(links, db.ThreadLink{Kind: db.LinkPR, Repo: "t/r", Number: 7, State: db.LinkStateMerged, Head: archived.Branch})
 	}))
 	require.NoError(t, f.threads.Delete(archived.ID, DeleteSpec{}))
-	assert.False(t, BranchExists(t.Context(), f.repo, archived.Branch))
+	assert.False(t, gitcli.BranchExists(t.Context(), f.repo, archived.Branch))
 	_, err := f.store.GetThread(archived.ID)
 	assert.ErrorIs(t, err, db.ErrNotFound)
 }

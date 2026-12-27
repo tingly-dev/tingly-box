@@ -236,6 +236,7 @@ export default function RosterTable({
                                                 <Typography variant="body2">
                                                     {row.account_type === 'primary'
                                                         ? t('dashboard.userUsage.globalToken', { defaultValue: 'Global model token' })
+                                                        : !row.key_id ? '—'
                                                         : row.last_used_at
                                                         ? t('dashboard.userUsage.lastUsed', {
                                                             value: formatDateTime(row.last_used_at),

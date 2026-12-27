@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
@@ -128,9 +130,9 @@ func (a *decisionAnswer) attrs() []string {
 	if a == nil {
 		return nil
 	}
-	out := []string{"kind", "answer", "card", short(a.Card), "question", a.Question}
+	out := []string{"kind", "answer", "card", utils.Short(a.Card), "question", a.Question}
 	if a.ThreadID != "" {
-		out = append(out, "thread", threadTag(a.ThreadSeq, a.ThreadTitle), "id", short(a.ThreadID))
+		out = append(out, "thread", threadTag(a.ThreadSeq, a.ThreadTitle), "id", utils.Short(a.ThreadID))
 	}
 	if a.Number > 0 {
 		key := a.LinkKind
@@ -166,9 +168,9 @@ func (a *decisionAnswer) lead() string {
 	if a.Auto {
 		// Not the user's words: the recommended option, applied by the
 		// setting they turned on. The label follows on its own line.
-		return escapeEnvelope(fmt.Sprintf("(System: auto-answer to your decision card %s%s, %q. The user did not answer, so the recommended option was applied automatically:)", short(a.Card), where, oneLine(a.Question)))
+		return escapeEnvelope(fmt.Sprintf("(System: auto-answer to your decision card %s%s, %q. The user did not answer, so the recommended option was applied automatically:)", utils.Short(a.Card), where, oneLine(a.Question)))
 	}
-	return escapeEnvelope(fmt.Sprintf("(System: answer to your decision card %s%s, %q. %s)", short(a.Card), where, oneLine(a.Question), pick))
+	return escapeEnvelope(fmt.Sprintf("(System: answer to your decision card %s%s, %q. %s)", utils.Short(a.Card), where, oneLine(a.Question), pick))
 }
 
 // about names a's card's thread and PR in words.
@@ -291,7 +293,7 @@ func (c *Coordinator) resolveSource(p *db.Project, d *Decision) error {
 	}
 	d.LinkKind = linkKind(th.Links, d.Number)
 	for _, l := range th.Links {
-		if l.Kind == db.LinkPR && l.Number == d.Number && conflicting(&l) {
+		if l.Kind == db.LinkPR && l.Number == d.Number && links.Conflicting(&l) {
 			d.Conflicts = true
 		}
 	}
@@ -320,14 +322,14 @@ func linkKind(links []db.ThreadLink, number int) string {
 // superseded by it: the newer question is the one to answer.
 func (c *Coordinator) ask(projectID string, d Decision) string {
 	// The content is the card in words, for chats that cannot show a card.
-	m := c.addEvent(projectID, &db.ThreadEvent{Kind: db.EvDecision, Content: d.text(), Payload: jsonString(d)})
+	m := c.addEvent(projectID, &db.ThreadEvent{Kind: db.EvDecision, Content: d.text(), Payload: utils.JSONString(d)})
 	c.final(m)
 	// With auto-answer on, the card answers itself with the recommended option
 	// if the user does not; off (the default) leaves it waiting for them.
 	c.scheduleAutoAnswer(projectID, m.ID, m.CreatedAt)
 	c.scheduleExpiry(projectID, m.ID, m.CreatedAt)
 	out := fmt.Sprintf("asked the user (card %s). Keep working on %q as long as it can be undone; stop before any step that cannot be. The answer arrives as the user's next message.",
-		short(m.ID), d.Options[d.Recommended].Label)
+		utils.Short(m.ID), d.Options[d.Recommended].Label)
 	if replaced := c.supersede(m, d); len(replaced) > 0 {
 		out += fmt.Sprintf(" It replaces your earlier card %s about the same thread and PR, now closed as superseded.", strings.Join(replaced, ", "))
 	}
@@ -359,7 +361,7 @@ func (c *Coordinator) supersede(card *db.ThreadEvent, d Decision) []string {
 			continue
 		}
 		if _, err := c.closeDecision(card.ThreadID, e.ID, decisionClose{Reason: DecisionSuperseded, By: card.ID}); err == nil {
-			out = append(out, short(e.ID))
+			out = append(out, utils.Short(e.ID))
 		}
 	}
 	return out
@@ -399,7 +401,7 @@ func (c *Coordinator) closeDecision(mainThreadID, eventID string, cl decisionClo
 	c.cancelAutoAnswer(expiryKey(eventID))
 	now := time.Now().UTC()
 	d.Closed, d.ClosedNote, d.SupersededBy, d.ResolvedBy, d.ClosedAt = cl.Reason, oneLine(cl.Note), cl.By, cl.Event, &now
-	m.Payload = jsonString(d)
+	m.Payload = utils.JSONString(d)
 	if err := c.store.UpdateThreadEvent(m); err != nil {
 		return nil, err
 	}
@@ -445,14 +447,14 @@ func (c *Coordinator) DismissDecisions(mainThreadID string, ids []string, reason
 // cards asked while it had them. A card about the PR names its thread or no
 // thread at all; one about another thread's PR of the same number (another
 // repository) is left alone.
-func (c *Coordinator) closeCardsForPR(t *db.Thread, ch prChange) {
+func (c *Coordinator) closeCardsForPR(t *db.Thread, ch links.PRChange) {
 	var note string
 	switch ch.Kind {
-	case EventPRMerged:
+	case links.EventPRMerged:
 		note = fmt.Sprintf("PR #%d merged", ch.Link.Number)
-	case EventPRClosed:
+	case links.EventPRClosed:
 		note = fmt.Sprintf("PR #%d closed", ch.Link.Number)
-	case EventPRConflictsGone:
+	case links.EventPRConflictsGone:
 		note = fmt.Sprintf("conflicts on PR #%d resolved", ch.Link.Number)
 	default:
 		return
@@ -473,7 +475,7 @@ func (c *Coordinator) closeCardsForPR(t *db.Thread, ch prChange) {
 		if d.ThreadID != "" && d.ThreadID != t.ID {
 			continue
 		}
-		if ch.Kind == EventPRConflictsGone && !d.Conflicts {
+		if ch.Kind == links.EventPRConflictsGone && !d.Conflicts {
 			continue
 		}
 		_, _ = c.closeDecision(p.MainThreadID, e.ID, decisionClose{Reason: DecisionResolved, Note: note, Event: ch.Kind})
@@ -580,10 +582,10 @@ func (c *Coordinator) answerDecision(ctx context.Context, mainThreadID, eventID 
 		d.Chosen = &index
 		d.Auto = auto
 	}
-	if _, err := c.post(main.ProjectID, text, jsonString(map[string]any{"answer": answer}), src); err != nil {
+	if _, err := c.post(main.ProjectID, text, utils.JSONString(map[string]any{"answer": answer}), src); err != nil {
 		return nil, err
 	}
-	m.Payload = jsonString(d)
+	m.Payload = utils.JSONString(d)
 	if err := c.store.UpdateThreadEvent(m); err != nil {
 		return nil, err
 	}
@@ -723,11 +725,11 @@ func (d Decision) closedReason() string {
 	switch d.Closed {
 	case DecisionResolved:
 		switch d.ResolvedBy {
-		case EventPRMerged:
+		case links.EventPRMerged:
 			return msgcat.Text(msgcat.KeyRelayDecisionClosedMerged, d.Number)
-		case EventPRClosed:
+		case links.EventPRClosed:
 			return msgcat.Text(msgcat.KeyRelayDecisionClosedPRClosed, d.Number)
-		case EventPRConflictsGone:
+		case links.EventPRConflictsGone:
 			return msgcat.Text(msgcat.KeyRelayDecisionClosedConflictsGone, d.Number)
 		}
 	case DecisionSuperseded:
@@ -755,7 +757,7 @@ func (d Decision) closedText() string {
 	case DecisionSuperseded:
 		s = "closed, superseded by a newer card"
 		if d.SupersededBy != "" {
-			s += " " + short(d.SupersededBy)
+			s += " " + utils.Short(d.SupersededBy)
 		}
 	case DecisionExpired:
 		s = "closed, expired unanswered"

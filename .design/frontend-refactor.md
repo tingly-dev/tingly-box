@@ -51,7 +51,7 @@ Original findings:
 |---|---|---|
 | ~40 unused **non-import** locals | `tsc --noUnusedLocals`: unused `useState` pairs and values in `scenario/ClaudeCodeProfilePage.tsx:81-83` (`showTokenModal`, `token`), `scenario/components/TemplatePage.tsx:71-91,229` (`showCreateRuleButton`, `showImportButton`, `newlyCreatedRuleUuids`, `isLoading`, `cloudPresetId`), `ModelSelectDialog.tsx:52-77` (`customModels`, `recentModels`, `isInitialized`), `OAuthDialog.tsx:47,50`, `BotNotifyGroup.tsx:251-252`, `ImageGenPlaygroundCard.tsx:369` (`handlePasteFromClipboard`), `AgentPage.tsx:153` (`ToggleRow`) … | Low, but each needs a look: some are hook calls (removing changes hook order/side effects) or half-finished features. Do per file, not by script. Then enable `noUnusedLocals` in `tsconfig.json` (see 2a). |
 | `components/dashboard/TokenHistoryChart.tsx` is a self-importing wrapper | Line 5 `from './TokenHistoryChart'` resolves to **itself** (file shadows the `TokenHistoryChart/` directory), the `TokenHistoryChart` component has no user (`DashboardPage.tsx:6-7,279-281` uses Daily/Hourly directly) and `TokenHistoryChart/index.ts` is unreachable. | Low. Done. |
-| Test-only modules | `packages/mannequin/src/landmarks.ts` (only `landmarks.test.ts`), `packages/projects/src/components/project/messageDetail.ts` (only tests), `packages/ui/src/theme/tone.ts` (its only consumer was the deleted `ToolCard`). | Needs a product call: unfinished feature vs dead. Don't delete without owner answer. |
+| Test-only modules | `packages/mannequin/src/landmarks.ts` (only `landmarks.test.ts`), `packages/projects/src/components/project/conversation/messageDetail.ts` (only tests), `packages/ui/src/theme/tone.ts` (its only consumer was the deleted `ToolCard`). | Needs a product call: unfinished feature vs dead. Don't delete without owner answer. |
 | `BrandIcons.tsx:202` `Zai`; unused predefined icons in `packages/projects/src/components/icons/index.tsx:67-95` (`DriveFileMove`, `FolderOff`, `PostAdd`, `MemoryOff`, `HandStop`, `NewFolder`) | No reference. | Icon catalogues are intentionally a palette; low value, drop only if touching the file. |
 | ~200 exports used only inside their own file (mostly `*Props` / option types, a few constants like `ActivityBar.tsx:35-36` `*_TIP_KEY`, `serviceProviders.ts` `getServiceProviders`/`subscribeToProviders`) | export graph | Cosmetic; let `knip` flag them going forward rather than hand-editing. |
 | `react-transition-group` + `@types/react-transition-group` in `frontend/package.json` | No `import` anywhere in `src`/`packages` (MUI brings its own copy). | **Done (phase 6)**: both removed from `frontend/package.json`; `pnpm-lock.yaml` regenerated with `pnpm install --lockfile-only` (1,010 lines removed, MUI keeps its own transitive copy). |
@@ -129,7 +129,7 @@ Files whose **only** importer area is a single page — colocate them with it (o
 - Direction is clean: no file in `packages/*` imports `@/…` or the host `src`; `src` imports `@tingly/ui` (238 sites) and only the documented entry points of `@tingly/projects`.
 - `packages/ui/src/index.ts` is the package entry but hosts import both the barrel and deep paths (`@tingly/ui/components/…`, `/theme/…`, `/hooks/…`) — pick one style (deep for tree-shake-friendly `sideEffects:false`, barrel for the few primitives) and document it in `packages/ui`.
 - `packages/ui/src/theme/palettes/{claude,dark,ds}.ts` export constants (`claudePrimary*`, `darkBg*`, `darkInput*`, `dsSecondary*`) used only inside their own files — un-export.
-- `packages/projects/src/embed.ts` re-exports `Composer`, `StatusGroups`/`StatusHeading`, `WorkspaceLayout`/`useWorkspacePane`, `timeAgo` that no host file appears to import (checked by grep of `from '@tingly/projects'` sites, not by the graph tool — re-verify before trimming); trim to what the host uses, or document them as the public API.
+- `packages/projects/src/embed.ts` re-exports the bindings the host imports by name. The four embedded pages have individual package entry points for lazy loading.
 - Projects' own `ConfirmDialog` adapter (D2), `Sidebar`/`Layout` (host vs standalone, different by design) stay.
 - `@mui/icons-material` is a devDependency used for one type (`SvgIconComponent`, `ui/src/icons/tablerMui.tsx:4`, `icons/index.tsx:178`) — fine, but make it a type-only dependency comment so nobody imports icons from it.
 
@@ -156,7 +156,7 @@ Stack (each PR is based on the previous one): #2644 → #2651 → #2654 → #265
 | 3c | #2659 | `src/features/{scenario,mcp,image}` + lint ban | done; `pages/image|mcp` → `pages/scenario/{components,hooks}` still open |
 | 3d | #2658 (part) | Page folders: Credential, Help, VirtualModels, UserUsage, Guardrails | done; `DashboardPage`, `HubPage`, `Login`, `ModelTestPage`, `QuotaHistoryPage`, `RetiredRecordingsPage` have no sibling folder, left |
 | 4 | #3180 | Unused i18n keys | done: 164 retired key families removed with a usage audit; parity and t-key coverage tests guard it |
-| 5 | — | Package boundaries (§3.5) | **decided against for now**: `embed.ts` exports (`WorkspaceLayout`, `Composer`, `StatusGroups`, `timeAgo`, sidebar prop types) have no host consumer today but are the documented host surface (`.design/projects-panel.md`, `projects-desk-absorption.md`, `workspace-home.md`); the `@tingly/ui` palette constants are an intentional palette API. Trimming either is an owner call, not a refactor |
+| 5 | — | Package boundaries (§3.5) | Projects root and transcript re-exports audited against host and package imports. Removed unused re-exports and obsolete Workspace aliases. The `@tingly/ui` palette is unchanged. |
 
 ## 5. Pass 3 (2026-12): domain-first layout
 
@@ -194,6 +194,10 @@ Enforcement: `scripts/check-feature-boundaries.mjs` runs in `pnpm lint`.
 
 Mechanics:
 - Imports are relative (`./`, `../`) inside one area, meaning a `features/<domain>` or one shared folder (`components/`, `hooks/`, `layout/` …), and use `@/` across areas. Specifiers carry no `.ts`/`.tsx` extension and use single quotes. `scripts/check-import-paths.mjs` checks this in `pnpm lint`, and `--fix` rewrites violations (user, 2026-12-25, after the moves left three styles mixed). A path that starts with `@/features/` therefore always crosses a domain boundary.
+- The workspace packages (`packages/<name>/src`) follow the same style, with their own boundaries, checked by the same script (2026-12-25):
+  - Inside a package, imports are relative and never use the package's own name.
+  - Another package is imported by name, through a subpath its `package.json` `exports` lists, never by a relative path into it. A package never imports the host's `@/`.
+  - The host reaches Projects internals (`@projects/…`) only from tests. `services/projectsEvents.ts` now goes through the new `@tingly/projects/shared-events` export, which keeps the eager nav off the package root.
 - `scripts/move-modules.mjs` performs the moves: `git mv` plus rewriting every specifier, including `vi.mock` paths. A move that makes a file public adds it to its domain's list.
 - A move changes no behaviour. Typecheck, lint, test and build pass, and the `dist/index.html` modulepreload list is unchanged.
 - Names and header comments that a move shows to be wrong are fixed in the same branch. For example, `RuleLogDialog.tsx` exported `ScenarioLogDialog`, and the file now carries that name.
@@ -261,6 +265,23 @@ The first attempt made `index.ts` a barrel that re-exported what outside code us
 - **18 test files broke.** Vitest does not tree-shake, so importing a barrel evaluates the whole domain (i18n setup included), and the tests' `vi.mock` stubs no longer matched. The dev server pays the same cost on every page.
 
 The user chose a public list instead. `index.ts` exports `publicModules`, and outside code imports those files directly. The encapsulation is the same, because an unlisted file cannot be imported from outside, but nothing is evaluated or bundled beyond what an importer uses. The existing barrels (`bots`, `dashboard`, `logs`, `model-select`, `probe`) became lists, and their imports were split into direct imports of the declaring modules. 15 domains list public modules today; 10 domains (pages only) have empty lists.
+
+### 5.5 One data layer for the control plane (2026-12-25)
+
+Three ways to call `/api/v1` lived side by side: the typed openapi-fetch client behind `controlApi` (an envelope, `{success, data, error}`), the untyped `fetchUIAPI` (throws, with `status` and `body` on the error), and per-module copies of the second (`teamFetch`, botApi's `botAccessCall`). Decision: one transport and two shapes on top of it, all in `services/openapi.ts`.
+- **`controlRequest(call)`** is the primitive: the typed client with the auth header; it returns the data or throws `ApiError` (`status`, `body`). New code and domain API modules (`services/quotaApi.ts`, `features/remoteHosts/api.ts`, botApi's access calls) use it and cast to the app's types once, at that module.
+- **`controlApi`** stays as the envelope for the `api.*` aggregate, whose callers branch on `success`. Not migrated: same client, same coalescing, and the churn would be all call sites for no behaviour change.
+- **`controlFetch(path)`** is the escape hatch for routes or parameters the spec does not declare (the design session, the GUI bridge, the gateway's `?host=`, `/api/v2/teams`). Same auth, coalescing and `ApiError`.
+- `fetchUIAPI` is gone. A POST that only reads passes `fetch: readOnlyFetch` (typed) or `{readOnly: true}` (`controlFetch`).
+- Separate transports on purpose: the model gateway (`modelApi`, model token), Projects (`projectsApi`), auth bootstrap (`authState`), the desktop host. `rawControlCall` keeps its callback contract for routes with no declared error (config apply, OAuth refresh).
+
+### 5.6 Mocks per domain, checked against the spec (2026-12-25)
+
+`src/mocks/handlers.ts` held 5,021 lines: 170 routes and every fixture. It is now the ordered list only. Each domain's routes are in their own `*Handlers.ts`, next to the fixtures only that domain uses. Data that two domains share lives in `providerFixtures` / `ruleFixtures` / `quotaFixtures`, and the newcomer switch lives in `newcomer.ts`.
+- **Mechanical split.** A script assigned each route to a domain by path and each fixture to its only user, or to a shared fixture file when it has several. The domains keep their order in the list, and a pairwise check found no route that a moved handler could now shadow. A line-by-line diff against the old file shows only the section headers gone.
+- **Order on load is kept.** The rules are validated against the populated provider catalog before the newcomer profile empties it, as before; both profiles load with no console errors.
+- **`routes.test.ts`** checks every mock route against `openapi.json`, which carries the Projects routes too. Allowances (the model-gateway image routes) need a reason and fail when unused. The first run found 12 `/api/remote-agents` mocks for an API that neither the server nor the UI has; they were removed.
+- Not done: checking response bodies against the schema types. The fixtures are loosely typed, so this would mean retyping each fixture.
 
 ## 6. Notes for whoever continues
 

@@ -1,7 +1,8 @@
-import CardGrid from '@/components/CardGrid';
+import { useAutoRefresh } from '@/hooks/useAutoRefresh';
+import CardGrid from '@tingly/ui/components/CardGrid';
 import { displayVersion } from '@/utils/version';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
-import UnifiedCard from '@/components/UnifiedCard';
+import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import { Logout, Refresh as RefreshIcon, CheckCircle as IconCircleCheck, Cancel as IconCircleX, Info as IconInfoCircle, Lock as IconLock, License as IconLicense, GitHub as IconBrandGithub, Translate as IconLanguage, Brush as IconBrush, Computer as IconInterface, Check as IconCheck, AccessTime as IconClock, Router as IconRouter, tablerMui } from '@/components/icons';
 import { IconPalette } from '@tabler/icons-react';
 import { UpdatePanelDialog } from '@/components/UpdatePanelDialog';
@@ -196,19 +197,11 @@ const System = () => {
             }
         };
 
-        const loadAllData = async () => {
-            setLoading(true);
-            try {
-                await Promise.all([loadServerStatus(), loadProxyConfig()]);
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        void loadAllData();
-        const statusInterval = setInterval(() => { void loadServerStatus(); }, 30000);
-        return () => clearInterval(statusInterval);
+        void Promise.allSettled([loadServerStatus(), loadProxyConfig()])
+            .then(() => setLoading(false));
     }, [loadServerStatus]);
+
+    useAutoRefresh(!loading, loadServerStatus, { intervalMs: 30_000 });
 
     const toggleProxy = () => {
         const newValue = !respectEnvProxy;

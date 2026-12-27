@@ -73,6 +73,62 @@ export const unwrap = (response: { data?: any; error?: any }): any => {
     return {success: false, error: errorMessage(response.error)};
 };
 
+/**
+ * A control-plane call that failed: a non-2xx answer or a declared error body.
+ * `status` lets callers tell "nothing here" (404) from a real failure, and
+ * `body` keeps a typed refusal (a reward spend says whether it was spent).
+ * The one error type of the control-plane layer (.design/frontend-data-loading.md).
+ */
+export class ApiError extends Error {
+    readonly status: number;
+    readonly body: unknown;
+    constructor(status: number, body: unknown, message = errorMessage(body)) {
+        super(message === 'Request failed' ? `API error: ${status}` : message);
+        this.name = 'ApiError';
+        this.status = status;
+        this.body = body;
+    }
+}
+
+export type ControlCall<T> = (client: ApiClient, headers: Record<string, string>) => Promise<{
+    data?: T;
+    error?: unknown;
+    response: Response;
+}>;
+
+/**
+ * The control-plane primitive: runs a typed openapi-fetch call with the
+ * client and auth headers, returns its data, and throws ApiError on a non-2xx
+ * answer. Everything else in services/ builds on it.
+ */
+export async function controlRequest<T>(call: ControlCall<T>): Promise<T> {
+    const [client, headers] = await Promise.all([getControlApiClient(), getControlApiHeaders()]);
+    const { data, error, response } = await call(client, headers);
+    if (error !== undefined || !response.ok) throw new ApiError(response.status, error);
+    return data as T;
+}
+
+/**
+ * The escape hatch for a control-plane route the OpenAPI spec does not declare
+ * (the design session, the desktop GUI bridge): same base URL, auth, coalescing
+ * and ApiError as controlRequest, but untyped. A declared route uses
+ * controlRequest instead.
+ */
+export async function controlFetch(path: string, init: RequestInit = {}, coalesce: { readOnly?: boolean } = {}): Promise<unknown> {
+    const [base, headers] = await Promise.all([getApiBaseUrl(), getControlApiHeaders()]);
+    const response = await coalescedFetch(`${base}${path}`, {
+        ...init,
+        headers: { 'Content-Type': 'application/json', ...headers, ...init.headers },
+    }, coalesce);
+    const body = await response.json().catch(() => undefined);
+    if (!response.ok) throw new ApiError(response.status, body);
+    return body;
+}
+
+/**
+ * The `{success, data?, error?}` envelope most `api.*` methods return, on top
+ * of the same call: never throws, puts the backend's message on `error`.
+ */
 export const controlApi = async (
     request: (client: ApiClient, headers: Record<string, string>) => Promise<any>,
 ): Promise<any> => {

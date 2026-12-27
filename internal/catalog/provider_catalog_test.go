@@ -647,6 +647,28 @@ func TestEmbeddedGatewayProtocolEndpoints(t *testing.T) {
 	}
 }
 
+func TestTokenHubPlanAndPayAsYouGoMatchDifferentTemplates(t *testing.T) {
+	tm := NewProviderCatalogManager(EmbeddedOnly())
+	if err := tm.Initialize(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ baseURL, want string }{
+		{"https://tokenhub.tencentmaas.com/v1", "tencent-tokenhub"},
+		{"https://tokenhub.tencentmaas.com/plan/v3", "tencent-com-token"},
+		{"https://tokenhub.tencentmaas.com/plan/anthropic", "tencent-com-token"},
+		{"https://tokenhub-intl.tencentcloudmaas.com/plan/v3", "tencent-token-plan-intl"},
+	} {
+		t.Run(tc.want+"/"+tc.baseURL, func(t *testing.T) {
+			for i := 0; i < 10; i++ {
+				got := tm.findTemplateByProvider(&typ.Provider{APIBase: tc.baseURL})
+				if got == nil || got.ID != tc.want {
+					t.Fatalf("template = %v, want %q", got, tc.want)
+				}
+			}
+		})
+	}
+}
+
 // TestEmbeddedTemplatesLastUpdatedSourcesPaired checks the optional per-provider
 // last_updated/sources convention documented in providers.json's
 // _naming_rules.provider_meta_fields: whenever one is set, the other must be too,
@@ -1042,5 +1064,32 @@ func TestDecember2026ProviderModels(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestImageModelsSurviveOlderExternalCatalog(t *testing.T) {
+	tm := NewProviderCatalogManager(EmbeddedOnly())
+	if err := tm.Initialize(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for id, model := range map[string]string{
+		"googleapis-com": "gemini-3.1-flash-image", "openrouter-ai": "google/gemini-3.1-flash-image",
+		"dashscope-cn": "qwen-image-3.0-pro", "dashscope-intl": "wan2.7-image",
+		"dashscope-cn-token": "wan2.7-image", "dashscope-intl-token": "qwen-image-3.0-pro",
+		"qianwenaiapi": "qwen-image-2.1-pro", "qwencloud": "z-image-turbo",
+	} {
+		if got := tm.GetAllTemplates()[id]; got == nil || !slices.Contains(got.ImageModels, model) {
+			t.Errorf("%s missing %s", id, model)
+		}
+	}
+	old := &ProviderCatalog{ID: "googleapis-com", Name: "remote"}
+	empty := &ProviderCatalog{ID: "openrouter-ai", ImageModels: []string{}}
+	tm.setExternalTemplates(&ProviderCatalogRegistry{Providers: map[string]*ProviderCatalog{old.ID: old, empty.ID: empty}})
+	got := tm.GetAllTemplates()
+	if got[old.ID].Name != "remote" || len(got[old.ID].ImageModels) == 0 || old.ImageModels != nil {
+		t.Error("expected fallback without mutating the external catalog")
+	}
+	if len(got[empty.ID].ImageModels) != 0 {
+		t.Error("explicit empty list should override the embedded catalog")
 	}
 }

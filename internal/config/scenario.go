@@ -79,25 +79,16 @@ func (c *Config) setClaudeCodeModeRulesActiveLocked(unifiedActive, separateActiv
 	}
 }
 
-// GetScenarioFlag reads a scenario flag. For Claude Code the legacy "unified"
-// and "separate" flags are derived from the slots: separate means every slot
-// has a rule of its own.
+// GetScenarioFlag reads a scenario flag.
 func (c *Config) GetScenarioFlag(scenario typ.RuleScenario, flagName string) bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	if scenario.Is(typ.ScenarioClaudeCode) && (flagName == constant.FlagUnified || flagName == constant.FlagSeparate) {
-		return (len(c.ccSlotsLocked(scenario)) == len(CCSlots)) == (flagName == constant.FlagSeparate)
-	}
 	config := c.scenarioConfigLocked(scenario)
 	if config == nil {
 		return false
 	}
-	flags := config.GetDefaultFlags()
+	flags := config.Flags
 	switch flagName {
-	case constant.FlagUnified:
-		return flags.Unified
-	case constant.FlagSeparate:
-		return flags.Separate
 	case constant.FlagSkipUsage:
 		return flags.SkipUsage
 	default:
@@ -142,44 +133,16 @@ func (c *Config) findOrCreateScenarioConfigLocked(scenario typ.RuleScenario) *ty
 
 // SetScenarioFlag sets a specific flag value for a scenario
 func (c *Config) SetScenarioFlag(scenario typ.RuleScenario, flagName string, value bool) error {
+	if !constant.IsScenarioBoolFlag(flagName) {
+		return fmt.Errorf("unknown flag name: %s", flagName)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	// Claude Code has no modes any more: the legacy flags are shortcuts for
-	// every slot having a rule of its own ("separate") or none ("unified").
-	if scenario.Is(typ.ScenarioClaudeCode) && (flagName == constant.FlagUnified || flagName == constant.FlagSeparate) {
-		if !value {
-			return nil
-		}
-		if err := c.checkCCSlotScenarioLocked(scenario); err != nil {
-			return err
-		}
-		if err := c.setAllCCSlotsLocked(scenario, flagName == constant.FlagSeparate); err != nil {
-			return err
-		}
-		return c.saveLocked()
-	}
-
-	// Find or create the scenario's own config
 	config := c.findOrCreateScenarioConfigLocked(scenario)
-
-	// Set the specific flag
-	switch flagName {
-	case constant.FlagUnified:
-		config.Flags.Unified = value
-	case constant.FlagSeparate:
-		config.Flags.Separate = value
-	case constant.FlagSkipUsage:
+	if flagName == constant.FlagSkipUsage {
 		config.Flags.SkipUsage = value
-	default:
-		// Any other flag name is a generic boolean toggle stored in the
-		// Extensions map (mirrors GetScenarioFlag's default fallback), gated
-		// by the KnownExtensionBoolFlags registry so a typo'd flag name still
-		// fails loudly instead of silently creating an orphan key. Adding a
-		// new toggle only means adding it to that registry — no case here.
-		if !constant.KnownExtensionBoolFlags[flagName] {
-			return fmt.Errorf("unknown flag name: %s", flagName)
-		}
+	} else {
 		if config.Extensions == nil {
 			config.Extensions = make(map[string]interface{})
 		}
@@ -201,7 +164,7 @@ func (c *Config) GetScenarioStringFlag(scenario typ.RuleScenario, flagName strin
 	if config == nil {
 		return ""
 	}
-	flags := config.GetDefaultFlags()
+	flags := config.Flags
 	switch flagName {
 	case constant.FlagThinkingEffort:
 		return flags.ThinkingEffort
@@ -412,7 +375,7 @@ func (c *Config) GetScenarioRecordingMode(scenario typ.RuleScenario) typ.Recordi
 		return typ.RecordingModeDisabled
 	}
 
-	flags := config.GetDefaultFlags()
+	flags := config.Flags
 
 	if flags.RecordingV2 != typ.RecordingModeDisabled {
 		return flags.RecordingV2

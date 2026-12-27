@@ -24,7 +24,7 @@ import {
     LockOutlined,
 } from '@/components/icons';
 import PageLayout from '@tingly/ui/components/PageLayout';
-import UnifiedCard from '@/components/UnifiedCard';
+import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
 import { uniqueIdFromName } from './rules/editorState';

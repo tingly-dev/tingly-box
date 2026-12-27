@@ -1,6 +1,6 @@
-import CardGrid from '@/components/CardGrid';
+import CardGrid from '@tingly/ui/components/CardGrid';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
-import UnifiedCard from '@/components/UnifiedCard';
+import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import { Button, Stack, Typography } from '@mui/material';
 import { useNotify } from '@/hooks/useNotify';
 

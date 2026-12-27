@@ -7,7 +7,7 @@ export default {
     "profileDefault": "Default configuration profile",
     "model": "Model",
     "modelDefault": "Default",
-    "modelUnifiedHint": "This profile uses one model for every tier. Change it in the profile's rules.",
+    "singleModelHint": "This profile uses one model for every tier. Change it in the profile's rules.",
     "modelUnavailable": "Models unavailable",
     "statusRoute": "Routed by the {{scenario}} rules",
     "statusContext": "Context: {{used}} of {{window}} tokens",

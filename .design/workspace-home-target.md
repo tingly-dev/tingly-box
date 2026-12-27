@@ -14,7 +14,7 @@ Projects is the product's point (a coordinator and parallel threads), but the Wo
 box:
 
 - With no remembered target, `NewSessionView` picks `attachmentFolder ?? picked ?? initialFolder ?? folders[0]`, so a
-  new user lands on a **workdir** (`NewSessionView.tsx:48`; `WorkspaceHomePage.tsx` passes `initialTarget` only when
+  new user lands on a **workdir** (`NewSessionView.tsx:48`; `ProjectsHomePage.tsx` passes `initialTarget` only when
   `workspace.lastTarget` is still valid).
 - The Projects group is in the picker (first in the menu) but the picker is a small chip; nothing on the page says there
   are two ways to start. The heading "What should Claude work on?" and the placeholder "Describe a task…" describe a
@@ -34,7 +34,7 @@ When `workspace.lastTarget` is missing or no longer exists, the start box's targ
 3. else (no active project) the first workdir, as today.
 
 A remembered target always wins, whichever kind. Active = not paused and has a main thread (the existing `targets`).
-The choice is made in `WorkspaceHomePage` (it already owns `targets`, `fs` and the remembered value) and passed down as
+The choice is made in `ProjectsHomePage` (it already owns `targets`, `fs` and the remembered value) and passed down as
 `initialFolder`; `NewSessionView`'s own `folders[0]` fallback stays for the Workdirs page, where a project is not offered.
 
 ### B. A visible mode switch above the box
@@ -81,7 +81,7 @@ A two-option segmented control sits where the picker strip is now:
 
 ## Implementation notes
 
-- `WorkspaceHomePage.tsx`: compute `initialTarget` per A; pass `mode`-aware props.
+- `ProjectsHomePage.tsx`: compute `initialTarget` per A; pass `mode`-aware props.
 - `NewSessionView.tsx`: render the segmented control; mode-aware heading/placeholder; the picker gets `kind`.
 - `FolderPicker.tsx`: optional `kind: 'project' | 'folder'` filtering its groups.
 - i18n (`session.ts`, `workspace.ts`; en, zh, ru): mode labels, hints, headings.

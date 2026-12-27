@@ -49,6 +49,16 @@ func TestOpenCodeMergeInto(t *testing.T) {
 	}
 }
 
+func TestOpenCodeMergeIntoTypedProviders(t *testing.T) {
+	p := agent.OpenCodeConfigPayload{Provider: map[string]agent.OpenCodeProviderConfig{"new": {Name: "new"}}}
+	existing := map[string]agent.OpenCodeProviderConfig{"user": {Name: "keep"}}
+	doc := p.MergeInto(map[string]any{"provider": existing})
+	got := doc["provider"].(map[string]agent.OpenCodeProviderConfig)
+	if got["user"].Name != "keep" || got["new"].Name != "new" {
+		t.Fatalf("unexpected providers: %v", got)
+	}
+}
+
 func TestCodexChatGPTTokensOptionalFields(t *testing.T) {
 	data, err := json.Marshal(agent.CodexChatGPTTokens{AccessToken: "a", RefreshToken: "r"})
 	if err != nil {

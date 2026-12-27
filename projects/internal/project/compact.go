@@ -10,6 +10,7 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // /compact for a thread (projects/.design/session-commands.md): the user's line is a
@@ -152,7 +153,7 @@ func stepCard(card *db.ThreadEvent, ce agentboot.CompactEvent, manual bool, add,
 		return card, nil
 	}
 	if ce.Phase == agentboot.CompactStarted || card == nil {
-		card = &db.ThreadEvent{Kind: db.EvCommand, Content: "compact", Payload: jsonString(openingPayload(manual))}
+		card = &db.ThreadEvent{Kind: db.EvCommand, Content: "compact", Payload: utils.JSONString(openingPayload(manual))}
 		add(card)
 		if ce.Phase == agentboot.CompactStarted {
 			return card, nil
@@ -161,7 +162,7 @@ func stepCard(card *db.ThreadEvent, ce agentboot.CompactEvent, manual bool, add,
 	var pl commandPayload
 	_ = json.Unmarshal([]byte(card.Payload), &pl)
 	pl = pl.settled(ce)
-	card.Payload = jsonString(pl)
+	card.Payload = utils.JSONString(pl)
 	update(card)
 	return nil, &pl
 }
@@ -172,7 +173,7 @@ func stopCard(card *db.ThreadEvent) {
 	var pl commandPayload
 	_ = json.Unmarshal([]byte(card.Payload), &pl)
 	pl.State = "stopped"
-	card.Payload = jsonString(pl)
+	card.Payload = utils.JSONString(pl)
 }
 
 // closeCard settles the thread's compaction card still open when its turn

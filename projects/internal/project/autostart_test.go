@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // autoStartFixture is a project with auto-start on or off and one worker
@@ -30,7 +31,7 @@ func autoStartFixture(t *testing.T, on bool, origin string) (*testFixture, *Serv
 func notifyFrom(t *testing.T, f *testFixture, svc *Service, th *db.Thread, at time.Time) {
 	t.Helper()
 	e := &db.ThreadEvent{Kind: db.EvThreadUpdate, Content: "The export bug needs its own thread.", CreatedAt: at,
-		Payload: jsonString(map[string]any{"thread_id": th.ID, "title": th.Title, "kind": ReportNotify, "status": th.Status})}
+		Payload: utils.JSONString(map[string]any{"thread_id": th.ID, "title": th.Title, "kind": ReportNotify, "status": th.Status})}
 	svc.Coordinator.addEvent(f.project.ID, e)
 }
 

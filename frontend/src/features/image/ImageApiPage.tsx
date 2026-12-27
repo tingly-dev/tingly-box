@@ -1,4 +1,4 @@
-import CardGrid from '@/components/CardGrid';
+import CardGrid from '@tingly/ui/components/CardGrid';
 import ProviderConfigCard from '@/features/scenario/components/ProviderConfigCard';
 import ImageGenQuickStartDialog from './components/ImageGenQuickStartDialog';
 import { Box, Button, Stack } from '@mui/material';

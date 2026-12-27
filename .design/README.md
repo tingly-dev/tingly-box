@@ -40,6 +40,7 @@
 | [usecase-layer.md](./usecase-layer.md) | internal/usecase | 设计说明；局部实施状态见正文 |
 | [agent-config-ssot.md](./agent-config-ssot.md) | Agent 配置单一来源：解析管线、优先级、生效时机与各 consumer 的迁移 | Phase 1（resolver + CLI/Projects 迁移）已实现；后续阶段为提案 |
 | [db.md](./db.md) | Database Layer (internal/db) | 设计说明；局部实施状态见正文 |
+| [db-schema-gate.md](./db-schema-gate.md) | 启动期 schema 门控：模型指纹 + PRAGMA schema_version 相符时跳过 AutoMigrate/DDL，数据回填照跑 | 已实现 |
 | [sqlite-open.md](./sqlite-open.md) | SQLite 打开方式统一：标准 DSN（WAL/FK/busy_timeout/_txlock=immediate）、各模块 opener 归属、外部库（Codex）例外 | 已实现 |
 | [config-migration.md](./config-migration.md) | Config Migration Pipeline | 设计说明；局部实施状态见正文 |
 | [rule-storage.md](./rule-storage.md) | Rule 存储迁移：config.json → SQLite | 设计说明；局部实施状态见正文 |

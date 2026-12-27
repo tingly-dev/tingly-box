@@ -60,7 +60,7 @@ Coordinator 还可以用 Claude Code 的 `Read` 读取本 Project 自己的文�
 4. 后续回合将当前输入追加到同一 session；首次上下文含一份当前设置，之后仅在设置相对于已确认快照变化或确认状态未知时附完整替换信封（含空值）。多次修改合并，改回已确认值不重复投递。模型和启动选项取领取输入后的项目快照；回合期间再改设置时，下条真实输入使用新快照。工作线程状态可以通过 `list_threads`、`get_thread` 等工具按需读取。agentboot 有常驻进程时复用，进程被回收或重启后以保存的 session ID 恢复。Claude Code 的 init 事件记录 session 已启动，以便后续使用 resume。
 5. Coordinator 的 MCP 配置文件指向仅监听 loopback 的随机 capability URL，按主线程作用域注册工具。启用 `ENABLE_TOOL_SEARCH=false`，让首个模型请求直接看到 Projects 工具；一次回合开始时记录项目配置快照和触发来源，结束后关闭该回合的工具权限。
 6. MCP 调用序列化执行，并在执行前检查活动回合、项目暂停/归档状态及配置快照；配置变化时返回错误，要求模型根据新设置重新评估。用户确认仍通过 `message_thread` 的 `cite` 由系统原样引用，线程汇报和共享文件内容不能冒充用户授权。
-7. 用户触发回合的文本投影到主线程事件，并向前端发布更新；报告触发的文本在回合结束后决定是否发布。`no_update` 在用户消息回合被拒绝；其他回合调用后标记静默并拒绝后续工具调用，最终不发布该回合文本。它是 MCP 结果，不能假定会立即停止 Claude Code 进程。
+7. 用户触发回合的文本投影到主线程事件，并向前端发布更新；报告触发的文本在回合结束后决定是否发布。`no_update` 在用户消息回合被拒绝；其他回合调用后标记静默并拒绝后续工具调用（`no_update` 表示进入等待，新信息留到下一次交互；同一回合再调 `no_update` 不算错误，返回成功），最终不发布该回合文本。它是 MCP 结果，不能假定会立即停止 Claude Code 进程。
 8. 成功结束将输入标为 `done`；失败、中断或启动后结果无法确定时标为 `uncertain`，并显示错误。运行中的输入不能被越过；`uncertain` 的输入不再挡住后续输入（worker-loop.md Q4）。
 
 工具定义与原 Coordinator 共用，包括 `start_thread`、`message_thread`、`get_thread`、`list_threads`、`read_conversation`、决策、记忆、指令更新和静默工具；MCP 层不接受模型传入的 Project ID。工作线程的 capability 不获得 Coordinator 工具。实现入口分别在 [coordinator_session.go](../internal/project/coordinator_session.go)、[coordinator.go](../internal/project/coordinator.go)、[coordinator_mcp.go](../internal/project/coordinator_mcp.go) 和 [session_tools_mcp.go](../internal/project/session_tools_mcp.go)。
@@ -94,7 +94,7 @@ Claude transcript、SQLite 和工具副作用不共享事务。例如进程可�
 **与线程不统一是根源。** 普通线程（`threads.go`）早就处理了这类情况：`Engine.Start` 返回 false 或回合以 `NotSent` 结束（Claude 抢先开了自己的回合）时，消息放回队列，等那个回合结束后由 `turnEnded → next` 接着发；`Unsolicited` 的结束事件不属于任何在途消息。线程没有“结果未知”的输入账本，所以几乎不会卡住。协调者有自己的一套回合循环和 `uncertain` 账本，却没有这两条处理：`Start` 失败或 `NotSent` 都被当成回合失败。本次让协调者对这两种情形与线程一致（放回队列、继续排空），并把 `OnTurnEnd` 抽成 `coordinatorSessions.turnEnded`，与线程同名同职责。
 
 **改动。**
-- 与线程同一套派发规则：`Engine.Start` 返回 false，或回合以 `NotSent` 结束（Claude 抢先开了自己的回合），都返回 `errNotStarted`：没有发送任何内容，输入用 `RequeueCoordinatorInput` 放回 `pending`，不进入 `uncertain`，也不要求用户决策。若会话仍被那个回合占着，队列停下，等它结束；`coordinatorSessions.turnEnded` 收到一个不属于任何 run 的回合结束时唤醒有待处理输入的队列（对应线程的 `turnEnded → next`）。若占用已经结束，立即重试。没有轮询，也不会强行停掉 Claude 的回合。
+- 与线程同一套派发规则：`Engine.Start` 返回 false，或回合以 `NotSent` 结束（Claude 抢先开了自己的回合），结果都判为 `outcomeNotSent`（`worker_turn.go`）：没有发送任何内容，输入由 `coordinatorSessions.requeue`（`Store.RequeueWorkerInput`）放回 `pending`，不进入 `uncertain`，也不要求用户决策。若会话仍被那个回合占着，队列停下，等它结束；`coordinatorSessions.turnEnded` 收到一个不属于任何 run 的回合结束时唤醒有待处理输入的队列（对应线程的 `turnEnded → next`）。若占用已经结束，立即重试。没有轮询，也不会强行停掉 Claude 的回合。
 - `Coordinator.Busy` 与 `Threads.Running` 一致，包含引擎里该会话的在途回合（不论谁开的）：Claude 自己的回合运行时页面显示“工作中”，停止按钮会停掉它，排队的消息随后运行。
 - `RecoverInput` 不再检查 `Busy`：恢复只是对已存储状态的事务性修改（`uncertain → pending/done`），任何时候都可用，随后唤醒队列。
 - 真正结果未知的输入（回合中途出错、进程重启）仍为 `uncertain`，绝不静默重放；错误文字改为可操作：在输入框上方选择“重试/跳过”，或重启协调者。

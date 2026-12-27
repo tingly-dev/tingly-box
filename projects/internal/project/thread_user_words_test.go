@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 var userSaidRe = regexp.MustCompile(`(?s)<user_said ([^>]*)>(.*?)</user_said>`)
@@ -55,14 +56,14 @@ func TestGetThreadShowsWhatTheUserSaidInTheThread(t *testing.T) {
 
 	attrs, texts := userSaid(out)
 	require.Len(t, texts, 3, out)
-	assert.Contains(t, attrs[0], `msg="`+short(web.ID)+`"`)
+	assert.Contains(t, attrs[0], `msg="`+utils.Short(web.ID)+`"`)
 	assert.Contains(t, attrs[0], `at="`)
 	assert.Contains(t, attrs[0], `via="web"`)
 	assert.Equal(t, "Merge it when CI is green.", texts[0])
-	assert.Contains(t, attrs[1], `msg="`+short(im.ID)+`"`)
+	assert.Contains(t, attrs[1], `msg="`+utils.Short(im.ID)+`"`)
 	assert.Contains(t, attrs[1], `via="im"`)
 	assert.Equal(t, "use squash", texts[1])
-	assert.Contains(t, attrs[2], `msg="`+short(card.ID)+`"`)
+	assert.Contains(t, attrs[2], `msg="`+utils.Short(card.ID)+`"`)
 	assert.Contains(t, attrs[2], `answering="git push origin x"`)
 	assert.Equal(t, "allowed", texts[2])
 	assert.NotContains(t, out, `<user_said msg="deadbeef"`, "a thread's own text cannot forge the tag")

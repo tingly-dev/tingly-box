@@ -9,7 +9,7 @@ import { getFolderSessions, subscribeFolderSessions } from '../hooks/folderSessi
 import { folderName, timeAgo } from '../utils/format';
 import { readLocal, writeLocal } from '../utils/storage';
 import { ChevronRight, ExpandMore, Folder, Terminal } from './icons';
-import { needsUser, ThreadStateMark } from './project/threadStatus';
+import { needsUser, ThreadStateMark } from './project/threads/threadStatus';
 import { ICON_SLOT_SX, ROW_PAD_LEFT, StatusDots, statusWords, VISUALLY_HIDDEN } from './StatusDots';
 import { NAV_ROW_COMPACT_SX, navRowSelectedSx } from '@tingly/ui/theme/nav';
 import { radius } from '@tingly/ui/theme/radius';

@@ -41,7 +41,7 @@ shares. Menus pass only their label/description sizes.
 | Permission mode (`PermissionModeSelect`) | `packages/projects/src/components/workdir/PermissionModeSelect.tsx` | no check (highlight only) → left check |
 | Custom-value select (`SelectWithCustom`, covers auto-answer + log limit) | `packages/ui/src/components/SelectWithCustom.tsx` | no check → left check |
 | Folder picker (`FolderPicker`) | `packages/projects/src/components/workdir/FolderPicker.tsx` | no check → left check; add-folder row uses the same slot |
-| Placement menu (`PlacementMenu`) | `packages/projects/src/components/workspace/PlacementMenu.tsx` | check right → left |
+| Placement menu (`PlacementMenu`) | `packages/projects/src/components/project/PlacementMenu.tsx` | check right → left |
 | Workspace model / profile selects | `src/components/claudeCode/ModelSelect.tsx`, `ProfileSelect.tsx` | no check → left check |
 | Rule 1M-context / endpoint menus | `src/features/routing/ModelRequestHeader.tsx` | no check → left check |
 | Credential sort menu | `src/features/credential/CredentialPage.tsx` | check far right → left |

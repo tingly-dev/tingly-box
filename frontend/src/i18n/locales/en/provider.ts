@@ -238,6 +238,8 @@ export default {
     }
   },
   "credentialPage": {
+    "quotaLabel": "Quota",
+    "modelsLabel": "Models",
     "sortBy": "Sort by",
     "sortName": "Name",
     "sortProvider": "Provider",

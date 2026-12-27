@@ -9,7 +9,7 @@ import EmptyState from '@tingly/ui/components/EmptyState';
 import RuleCard from '@/features/routing/RuleCard';
 import ConnectAIDialogs from '@/features/provider/ConnectAIDialogs';
 import {useScopeApi} from '@/services/scopeApi';
-import UnifiedCard from '@/components/UnifiedCard';
+import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import { EntryGuideDialog } from '@/features/routing/tier/EntryGuideDialog';
 import type {TemplatePageProps} from './TemplatePage.types';
 import {TemplatePageActions} from './TemplatePageActions';
@@ -191,6 +191,7 @@ const TemplatePage: React.FC<TemplatePageProps> = (props) => {
         ModelSelectDialog,
         isOpen: modelSelectDialogOpen,
     } = useModelSelectDialog({
+        scenario,
         providers,
         rules,
         onRuleChange: handleRuleChange,

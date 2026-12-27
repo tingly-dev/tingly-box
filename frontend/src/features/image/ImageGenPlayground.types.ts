@@ -100,6 +100,7 @@ export interface GenerationRun {
 }
 
 export interface SelectedImage {
+    openTools?: boolean;
     mimeType?: string;
     src: string;
     prompt: string;

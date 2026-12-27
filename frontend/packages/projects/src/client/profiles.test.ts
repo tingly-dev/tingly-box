@@ -54,7 +54,7 @@ describe('launchProfiles.route', () => {
 
 describe('the profile API', () => {
     it("asks the page's machine: a remote host is ?host=, and its answers are its own", async () => {
-        answer({ profiles: [], unified: false, tiers: [], quota: [] });
+        answer({ profiles: [], tiers: [], quota: [] });
         await launchProfiles.list();
         await launchProfiles.list('dev');
         await launchProfiles.models('p1', 'dev');
@@ -75,7 +75,7 @@ describe('the profile API', () => {
         forgetLaunchProfileReads();
         setApiFetch(async () => new Response('{"error":"down"}', { status: 500, headers: { 'Content-Type': 'application/json' } }));
         await expect(launchProfiles.models('')).rejects.toThrow('down');
-        answer({ unified: false, tiers: [] });
-        await expect(launchProfiles.models('')).resolves.toEqual({ unified: false, tiers: [] });
+        answer({ tiers: [] });
+        await expect(launchProfiles.models('')).resolves.toEqual({ tiers: [] });
     });
 });

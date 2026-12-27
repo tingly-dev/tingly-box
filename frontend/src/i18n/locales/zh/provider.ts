@@ -238,6 +238,8 @@ export default {
     }
   },
   "credentialPage": {
+    "quotaLabel": "额度",
+    "modelsLabel": "模型列表",
     "sortBy": "排序方式",
     "sortName": "按名称",
     "sortProvider": "按 Provider",

@@ -10,6 +10,7 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/coordtest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 func bareCoordinator(t *testing.T, f *testFixture) *Coordinator {
@@ -21,7 +22,7 @@ func proposalCard(t *testing.T, f *testFixture, card ProposalCard) *db.ThreadEve
 	t.Helper()
 	p, err := f.store.GetProject(f.project.ID)
 	require.NoError(t, err)
-	e := &db.ThreadEvent{ThreadID: p.MainThreadID, Kind: db.EvSuggestions, Payload: jsonString(card)}
+	e := &db.ThreadEvent{ThreadID: p.MainThreadID, Kind: db.EvSuggestions, Payload: utils.JSONString(card)}
 	require.NoError(t, f.store.AddThreadEvent(e))
 	return e
 }
@@ -62,7 +63,7 @@ func TestDismissSuggestionsPersists(t *testing.T) {
 	// Dismissing again changes nothing: the card is already settled.
 	again, err := c.DismissSuggestions(p.MainThreadID, e.ID, nil, Source{})
 	require.NoError(t, err)
-	assert.Equal(t, jsonString(pl), again.Payload)
+	assert.Equal(t, utils.JSONString(pl), again.Payload)
 
 	// A dismissed proposal is never started.
 	_, err = c.StartSuggestions(context.Background(), p.MainThreadID, e.ID, nil, Source{})

@@ -287,7 +287,7 @@ worker 可能以 yolo 模式跑，此时沙箱是唯一的防线，要按“沙�
 
 | 途径 | 状况 | 必须的处理 |
 |---|---|---|
-| **主仓库 `.git` 可写 → 宿主执行仓库配置里的命令** | **实测可逃逸**：沙箱写 `core.fsmonitor`，宿主下一次 `git status`（`Stats`）就在宿主上执行它。同类：`fetchBase` 的 `git fetch`（`core.sshCommand`、`protocol.*.allow`、`remote.*.uploadpack`）、filter 驱动、hooks；用户自己在主仓库里敲 `git status` 也会中招 | 沙箱里把主仓库的 `.git/config`、`.git/hooks`（及 `.git/modules` 若有）**只读覆盖挂载**（实测：写配置与 hook 被拒，正常 `add`/`commit` 不受影响）；宿主侧 `git()` 再加固：`-c core.fsmonitor=false -c core.hooksPath=/dev/null`，`fetch` 改走推送那样的临时裸仓库（`githubRemote` 已是：`--template=`、`GIT_CONFIG_GLOBAL=/dev/null`、`GIT_CONFIG_NOSYSTEM=1`，只经 alternates 读对象，不读工作区配置——推送路径本身是安全的） |
+| **主仓库 `.git` 可写 → 宿主执行仓库配置里的命令** | **实测可逃逸**：沙箱写 `core.fsmonitor`，宿主下一次 `git status`（`Stats`）就在宿主上执行它。同类：`fetchBase` 的 `git fetch`（`core.sshCommand`、`protocol.*.allow`、`remote.*.uploadpack`）、filter 驱动、hooks；用户自己在主仓库里敲 `git status` 也会中招 | 沙箱里把主仓库的 `.git/config`、`.git/hooks`（及 `.git/modules` 若有）**只读覆盖挂载**（实测：写配置与 hook 被拒，正常 `add`/`commit` 不受影响）；宿主侧 `gitcli.Run` 再加固：`-c core.fsmonitor=false -c core.hooksPath=/dev/null`，`fetch` 改走推送那样的临时裸仓库（`github.Remote` 已是：`--template=`、`GIT_CONFIG_GLOBAL=/dev/null`、`GIT_CONFIG_NOSYSTEM=1`，只经 alternates 读对象，不读工作区配置——推送路径本身是安全的） |
 | **共用网络 → 宿主本地服务** | 开发机上 `0.0.0.0`/回环有 redis 6379、ollama、Tingly Box 等；无认证的服务（如 redis 可写文件）就是逃逸面；X11 的抽象 socket 也在网络命名空间里 | yolo 下 **`--unshare-net` 必须开**（实测断网生效），只把网关和 MCP 转发进去；要外网就加用户态网络（pasta，需装 `passt`），它不给宿主回环 |
 | 线程设置文件、MCP 配置 | 沙箱若能写，就能改自己的权限规则（非 yolo 时有意义） | 只读挂载 |
 | 宿主读沙箱写的文件 | library 用 `os.Root` + `Lstat`（安全）；`send_file` 先 `EvalSymlinks` 再检查根（安全，有极小的 TOCTOU 窗口） | 保持；新代码读工作区文件一律用 `os.Root` |
@@ -304,7 +304,7 @@ worker 可能以 yolo 模式跑，此时沙箱是唯一的防线，要按“沙�
 
 - **agentboot**：`process.Sandbox`（同路径挂载、空 tmpfs HOME、环境变量白名单）挂在 `LaunchSpec` 与 `ExecutionOptions` 上，Runner 交给 factory；`OSExecFactory` 用 bwrap 包住命令：空根 + 宿主 `/usr` `/etc` 等只读、私有 `/proc` `/dev` `/tmp`、user/pid/ipc/uts 命名空间、`--disable-userns`、`--cap-drop ALL`、`--new-session`、`--die-with-parent`。**没有 bwrap 就拒绝启动**（`ErrNoSandbox`），从不退回宿主。沙箱变化进 `launchSignature`，常驻进程带 `--resume` 重开。
 - **Projects**：项目设置 `thread_sandbox`（`""` 本机 / `bwrap`，界面“沙箱”）。`sandboxFor` 的挂载：线程目录与仓库 git 目录（读写；`config`、`hooks`、子模块与 `config.worktree` 只读覆盖）、项目其它仓库、library、memory、本目录的转录（`$CLAUDE_CONFIG_DIR` 或 `~/.claude` 下 `projects/<名>`；名字超过 200 字符时按 Claude Code 的规则截断并加路径哈希）、设置与 MCP 配置（只读）、用户的 `CLAUDE.md`/skills/agents/commands（只读，不含 `settings.json`）、PATH 上家目录里的工具链（只读）、cwd 祖先目录的 `CLAUDE.md`；最小 `GIT_CONFIG_GLOBAL`（只有 user.name/email）。建不出沙箱时线程失败并写明原因。
-- **宿主 git**：`git()` 一律 `-c core.fsmonitor=false`。
+- **宿主 git**：`gitcli.Run` 一律 `-c core.fsmonitor=false`。
 - **验证**：bwrap 真实运行的单元测试（秘密文件不可见、只读 config 写不进、环境变量被滤、杀掉后无残留进程、无 bwrap 拒绝启动）；挂载计划测试；`TB_SANDBOX_LIVE=1` 的端到端：真实 `claude` 2.1.259 以 `bypassPermissions` 在沙箱里跑，本地脚本模型让它的 Bash 去探家目录、植入的秘密、token 环境变量、仓库 `.git/config` 并在工作区写文件——全部挡住、写入落到宿主、转录在宿主读的位置。`TB_SANDBOX_LIVE_HOST=1` 是对照（不进沙箱），探针此时看到整个家目录，证明探针有效。端到端发现并修了一个问题：长路径的转录目录名被 Claude Code 截断加哈希，原先挂错目录。
 
 未做：Projects 线程还没开资源上限（运行时已支持，见 §11）；运行中经审批新加的目录（`AddDirectories`）不会自动挂进沙箱；`library/.cache` 线程间共享；网络（按决定后补）。宿主侧 agentboot 的 `SessionReader` 也没按长路径规则找转录（已告知协调者）。

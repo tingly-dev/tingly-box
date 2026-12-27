@@ -75,6 +75,8 @@ describe('Team page requests', () => {
             // Let the late readers (plugins, quota, observation) go out too.
             await new Promise((r) => setTimeout(r, 500));
 
+            expect(requested.some((r) => r.startsWith(`GET /api/v2/teams/${teamId}/usage/activity?`))).toBe(true);
+            expect(requested.filter((r) => /\/usage\/(records|stats)\?/.test(r))).toEqual([]);
             const outside = requested.filter((r) => {
                 const pathname = r.split(' ')[1];
                 return !pathname.startsWith('/api/v2/teams') && !bundled.some((b) => pathname.startsWith(b));
@@ -91,7 +93,7 @@ describe('Team page requests', () => {
             expect(requested.some((r) => r.startsWith('GET /api/v2/teams/keys/limits'))).toBe(true);
         }, { timeout: 5000 });
         await new Promise((r) => setTimeout(r, 300));
-        expect(requested.filter((r) => !r.split(' ')[1].startsWith('/api/v2/teams'))).toEqual([]);
+        expect(requested.filter((r) => r !== 'GET /api/v2/provider-catalog?view=icons' && !r.split(' ')[1].startsWith('/api/v2/teams'))).toEqual([]);
     }, 15000);
 
     it('key lists carry no key string; showing one is a reveal', async () => {
@@ -119,11 +121,12 @@ describe('Team page requests', () => {
         await screen.findAllByText(/dev-box\.example\.com\/tingly\/team/);
         await new Promise((r) => setTimeout(r, 500));
         const teamCalls = requested.filter((r) => r.split(' ')[1].startsWith('/api/v2/teams'));
+        expect(teamCalls.some((r) => r.startsWith(`GET /api/v2/teams/${remote}/usage/activity?`))).toBe(true);
         // Catalog reads name the host; polls neither open nor pin its tunnel.
         expect(teamCalls.filter((r) => r.includes('/api/v2/teams/catalog/')).every((r) => r.includes('host=dev-box'))).toBe(true);
         expect(teamCalls.filter((r) => r.includes('/usage/')).every((r) => r.includes('_background=1'))).toBe(true);
         // Nothing of this box's own Team scope is read for it.
         expect(teamCalls.some((r) => r.includes('/api/v2/teams/00000000-0000-0000-0000-000000000001/'))).toBe(false);
-        expect(requested.filter((r) => !r.split(' ')[1].startsWith('/api/v2/teams') && !r.split(' ')[1].startsWith('/api/v1/remote-hosts') && !bundled.some((b) => r.split(' ')[1].startsWith(b)))).toEqual([]);
+        expect(requested.filter((r) => r !== 'GET /api/v2/provider-catalog?view=icons' && !r.split(' ')[1].startsWith('/api/v2/teams') && !r.split(' ')[1].startsWith('/api/v1/remote-hosts') && !bundled.some((b) => r.split(' ')[1].startsWith(b)))).toEqual([]);
     }, 15000);
 });

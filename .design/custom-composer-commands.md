@@ -439,7 +439,7 @@ so the other pane's menu updates without a reload.
 - `projects/internal/server/module/thread/handler.go` — GET returns the merged
   list with `source` and `editable: true`; PUT calls `SetProjectCommands`.
 - `frontend/packages/projects/src/hooks/useCustomCommands.ts`,
-  `components/project/CustomCommandsDialog.tsx`, `components/Composer.tsx`
+  `components/project/conversation/CustomCommandsDialog.tsx`, `components/Composer.tsx`
   (menu entry + `onManageCommands`).
 
 ## As built (v1)

@@ -82,6 +82,14 @@ func (p OpenCodeConfigPayload) MergeInto(dst map[string]any) map[string]any {
 		}
 		dst["$schema"] = schema
 	}
+	if typed, ok := dst["provider"].(map[string]OpenCodeProviderConfig); ok {
+		if typed == nil {
+			typed = make(map[string]OpenCodeProviderConfig)
+		}
+		maps.Copy(typed, p.Provider)
+		dst["provider"] = typed
+		return dst
+	}
 	providers, _ := dst["provider"].(map[string]any)
 	if providers == nil {
 		providers = make(map[string]any)

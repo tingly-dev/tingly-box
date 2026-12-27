@@ -17,7 +17,7 @@ import QuotaHistoryView from './QuotaHistoryView';
 import api from '@/services/api';
 import { toLocalISOString } from '@/utils/datetime';
 import { radius } from '@tingly/ui/theme/radius';
-import TimeRangeControl from '@/components/TimeRangeControl';
+import TimeRangeControl from '@tingly/ui/components/TimeRangeControl';
 
 type TimeRange = '5h' | '1d' | '7d' | '30d';
 

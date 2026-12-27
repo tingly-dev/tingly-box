@@ -8,6 +8,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // SendMode is how a user's message meets a turn that is already running
@@ -331,12 +332,12 @@ func messagePayload(atts []Attachment, injected bool) string {
 	if !injected {
 		return AttachmentsPayload(atts)
 	}
-	return jsonString(map[string]any{"injected": true, "attachments": atts})
+	return utils.JSONString(map[string]any{"injected": true, "attachments": atts})
 }
 
 // holdMessage records q as a chip above the composer and returns its id.
 func (m *Threads) holdMessage(t *db.Thread, q queued) string {
-	ev := &db.ThreadEvent{Kind: db.EvQueued, Content: q.text, Payload: jsonString(queuedPayload{State: "held", Attachments: q.atts, Compact: q.compact != nil})}
+	ev := &db.ThreadEvent{Kind: db.EvQueued, Content: q.text, Payload: utils.JSONString(queuedPayload{State: "held", Attachments: q.atts, Compact: q.compact != nil})}
 	q.src.stamp(ev)
 	m.addEvent(t, ev)
 	return ev.ID
@@ -359,7 +360,7 @@ func (m *Threads) setChip(t *db.Thread, eventID, state string) (*db.ThreadEvent,
 			return e, false
 		}
 		pl.State = state
-		e.Payload = jsonString(pl)
+		e.Payload = utils.JSONString(pl)
 		_ = m.store.UpdateThreadEvent(e)
 		m.hub.Publish(Event{Type: EventThreadEvent, ProjectID: t.ProjectID, Data: e})
 		return e, true

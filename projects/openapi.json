@@ -6904,14 +6904,9 @@
             "items": {
               "$ref": "#/components/schemas/LaunchModelTier"
             }
-          },
-          "unified": {
-            "type": "boolean",
-            "description": "Field unified"
           }
         },
         "required": [
-          "unified",
           "tiers"
         ]
       },

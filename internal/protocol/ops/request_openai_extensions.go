@@ -6,6 +6,7 @@ import (
 
 	"github.com/openai/openai-go/v4"
 	"github.com/openai/openai-go/v4/packages/param"
+	"github.com/tidwall/gjson"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 )
 
@@ -243,94 +244,98 @@ func textPartText(part openai.ChatCompletionContentPartTextParam) (string, bool)
 }
 
 func unionPartText(part openai.ChatCompletionContentPartUnionParam) (string, bool) {
-	if part.OfText == nil {
+	switch {
+	case part.OfText != nil:
+		return part.OfText.Text, true
+	case part.OfImageURL != nil, part.OfInputAudio != nil, part.OfFile != nil:
 		return "", false
 	}
-	return part.OfText.Text, true
+	return unregisteredPartText(part)
 }
 
 func assistantPartText(part openai.ChatCompletionAssistantMessageParamContentArrayOfContentPartUnion) (string, bool) {
-	if part.OfText == nil {
+	switch {
+	case part.OfText != nil:
+		return part.OfText.Text, true
+	case part.OfRefusal != nil:
 		return "", false // a refusal part has no string form
 	}
-	return part.OfText.Text, true
+	return unregisteredPartText(part)
+}
+
+// unregisteredPartText reads a part whose type the SDK has no variant for,
+// such as {"type":"input_text"}. The SDK keeps such a part as its raw JSON;
+// its "text" (or else "content") string is the part's text, as in the
+// map-based flattening this replaced. Only these rare parts are marshaled.
+func unregisteredPartText(part any) (string, bool) {
+	raw, err := json.Marshal(part)
+	if err != nil {
+		return "", false
+	}
+	for _, key := range [...]string{"text", "content"} {
+		if v := gjson.GetBytes(raw, key); v.Type == gjson.String {
+			return v.Str, true
+		}
+	}
+	return "", false
 }
 
 // ApplyCursorCompatContentNormalization flattens rich content in messages for
 // Cursor compatibility. Applies to ALL providers when cursor_compat is enabled.
+//
+// It works on the typed content unions: string content is left alone, and an
+// array of parts becomes one string of its non-blank text parts joined by
+// "\n", with a "[non-text content omitted]" marker when any part is not text
+// (an image, file, audio, refusal). A part of a type the SDK does not know
+// counts as text when it has a "text" or "content" string. Golden tests in
+// request_openai_cursor_compat_golden_test.go pin the wire output.
 func ApplyCursorCompatContentNormalization(req *openai.ChatCompletionNewParams) {
 	for i := range req.Messages {
-		msgMap, err := messageToMap(req.Messages[i])
-		if err != nil {
-			continue
+		msg := &req.Messages[i]
+		switch {
+		case msg.OfDeveloper != nil:
+			flattenContentParts(&msg.OfDeveloper.Content.OfString, &msg.OfDeveloper.Content.OfArrayOfContentParts, textPartText)
+		case msg.OfSystem != nil:
+			flattenContentParts(&msg.OfSystem.Content.OfString, &msg.OfSystem.Content.OfArrayOfContentParts, textPartText)
+		case msg.OfUser != nil:
+			flattenContentParts(&msg.OfUser.Content.OfString, &msg.OfUser.Content.OfArrayOfContentParts, unionPartText)
+		case msg.OfTool != nil:
+			flattenContentParts(&msg.OfTool.Content.OfString, &msg.OfTool.Content.OfArrayOfContentParts, unionPartText)
+		case msg.OfAssistant != nil:
+			flattenContentParts(&msg.OfAssistant.Content.OfString, &msg.OfAssistant.Content.OfArrayOfContentParts, assistantPartText)
 		}
-		content, ok := msgMap["content"]
-		if !ok {
-			continue
-		}
-		contentParts, ok := content.([]interface{})
-		if !ok {
-			continue
-		}
-		flattened, _ := flattenRichContent(contentParts)
-		msgMap["content"] = flattened
-
-		updatedBytes, err := json.Marshal(msgMap)
-		if err != nil {
-			continue
-		}
-		var updated openai.ChatCompletionMessageParamUnion
-		if err := json.Unmarshal(updatedBytes, &updated); err != nil {
-			continue
-		}
-		req.Messages[i] = updated
+		// OfFunction content is a plain string already.
 	}
 }
 
-func messageToMap(msg openai.ChatCompletionMessageParamUnion) (map[string]interface{}, error) {
-	msgBytes, err := json.Marshal(msg)
-	if err != nil {
-		return nil, err
-	}
-	var result map[string]interface{}
-	if err := json.Unmarshal(msgBytes, &result); err != nil {
-		return nil, err
-	}
-	return result, nil
-}
+// nonTextContentMarker stands in for parts that have no text form.
+const nonTextContentMarker = "[non-text content omitted]"
 
-func flattenRichContent(parts []interface{}) (string, bool) {
+// flattenContentParts replaces an array of parts (even an empty one) with a
+// string: the non-blank text parts joined by "\n", plus nonTextContentMarker
+// when a part is not text. A nil slice means string or absent content and is
+// left untouched.
+func flattenContentParts[T any](str *param.Opt[string], parts *[]T, text func(T) (string, bool)) {
+	if *parts == nil {
+		return
+	}
 	var segments []string
-	var dropped bool
-	for _, part := range parts {
-		switch value := part.(type) {
-		case string:
-			if strings.TrimSpace(value) != "" {
-				segments = append(segments, value)
-			}
-		case map[string]interface{}:
-			if textValue, ok := value["text"].(string); ok {
-				if strings.TrimSpace(textValue) != "" {
-					segments = append(segments, textValue)
-				}
-			} else if contentValue, ok := value["content"].(string); ok {
-				if strings.TrimSpace(contentValue) != "" {
-					segments = append(segments, contentValue)
-				}
-			} else {
-				dropped = true
-			}
-		default:
+	dropped := false
+	for _, part := range *parts {
+		s, ok := text(part)
+		if !ok {
 			dropped = true
+			continue
 		}
-	}
-	if len(segments) == 0 && dropped {
-		return "[non-text content omitted]", true
+		if strings.TrimSpace(s) != "" {
+			segments = append(segments, s)
+		}
 	}
 	if dropped {
-		segments = append(segments, "[non-text content omitted]")
+		segments = append(segments, nonTextContentMarker)
 	}
-	return strings.Join(segments, "\n"), dropped
+	*parts = nil
+	*str = openai.String(strings.Join(segments, "\n"))
 }
 
 // applyDefaultTransform applies the standard OpenAI-compatible thinking

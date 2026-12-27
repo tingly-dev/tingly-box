@@ -7,6 +7,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // Claude Code lets sessions on one machine message each other (ListAgents and
@@ -56,7 +57,7 @@ func (l Layout) coordinatorSettings(render func(agentboot.SessionConfig) ([]byte
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return profile, err
 	}
-	return path, writeFileIfChanged(path, out, 0o644)
+	return path, utils.WriteFileIfChanged(path, out, 0o644)
 }
 
 // coordinatorReadRoots are where the coordinator may Read without asking: the

@@ -1,7 +1,7 @@
 import { Visibility as VisibilityIcon, ContentCopy as CopyIcon } from '@/components/icons';
 import { IconButton, Tooltip, Typography } from '@mui/material';
 import React, { useState } from 'react';
-import { ConfigRow } from '@/components/ConfigRow';
+import { ConfigRow } from '@tingly/ui/components/ConfigRow';
 import { EnvironmentModeSwitcher, type EnvironmentMode } from './EnvironmentModeSwitcher';
 import { useScenarioPageModal } from '../ScenarioPageContext';
 import { copyableTextStyle } from '@/styles/textStyles';

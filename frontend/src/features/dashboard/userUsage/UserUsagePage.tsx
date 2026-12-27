@@ -44,7 +44,7 @@ import {
 import type { TimeRange, ViewMode, UserUsageRow, TeamUsageRow, PrimaryColumn } from './userUsageModel';
 import { radius } from '@tingly/ui/theme/radius';
 import { Link as RouterLink, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import TimeRangeControl, { TOOLBAR_CONTROL_HEIGHT } from '@/components/TimeRangeControl';
+import TimeRangeControl, { TOOLBAR_CONTROL_HEIGHT } from '@tingly/ui/components/TimeRangeControl';
 import { USAGE_MORE_RANGES, USAGE_PRESET_RANGES, usageRangeOption } from '../usageRanges';
 import { TIME_RANGE_CONFIG } from '../useDashboardData';
 import { useLocalTeams, useTeamContext } from '@/contexts/TeamContext';
@@ -209,7 +209,7 @@ function UsageScope({ teamId }: { teamId?: string }) {
         : viewMode === 'account'
         ? {
             label: t('dashboard.userUsage.registeredUsers', { defaultValue: 'Registered users' }),
-            value: String(rows.length),
+            value: String(rows.filter(row => row.key_id).length),
             hint: t('dashboard.userUsage.activeUsers', {
                 count: activeAccounts,
                 defaultValue: `${activeAccounts} active in this period`,

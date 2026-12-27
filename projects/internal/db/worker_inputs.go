@@ -52,20 +52,6 @@ func (s *Store) AddWorkerInput(e *ThreadEvent) error {
 	})
 }
 
-// SaveProjectWithWorkerInput saves project settings and the notice that tells
-// a worker of them together.
-func (s *Store) SaveProjectWithWorkerInput(p *Project, e *ThreadEvent) error {
-	return s.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Save(p).Error; err != nil {
-			return err
-		}
-		if e == nil {
-			return nil
-		}
-		return (&Store{db: tx}).AddWorkerInput(e)
-	})
-}
-
 // WorkersWithInputs lists the threads with inputs waiting or needing recovery.
 func (s *Store) WorkersWithInputs() ([]string, error) {
 	var ids []string

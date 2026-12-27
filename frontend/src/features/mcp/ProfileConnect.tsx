@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Box, Typography } from '@mui/material';
-import ConfigRow from '@/components/ConfigRow';
-import { ChoiceToggle } from '@/components/ChoiceToggle';
+import ConfigRow from '@tingly/ui/components/ConfigRow';
+import { ChoiceToggle } from '@tingly/ui/components/ChoiceToggle';
 import { CopyIconButton } from '@tingly/ui/components/CopyIconButton';
 import { api } from '@/services/api';
 import { getApiBaseUrl } from '@/utils/protocol';

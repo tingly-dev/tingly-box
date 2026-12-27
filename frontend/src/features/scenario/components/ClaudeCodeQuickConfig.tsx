@@ -15,7 +15,7 @@ import {
 } from '@mui/material';
 import { InfoOutlined as InfoOutlinedIcon } from '@/components/icons';
 import { ExpandMore as ExpandMoreIcon } from '@/components/icons';
-import { AdvancedSection } from '@/components/AdvancedSection';
+import { AdvancedSection } from '@tingly/ui/components/AdvancedSection';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { type AppLanguage } from '@/i18n';
@@ -1339,6 +1339,7 @@ const ClaudeCodeQuickConfig: React.FC<QuickConfigPanelWithBehaviorProps> = ({
     setCoAuthoredBy,
 }) => {
     const lang = useAppLanguage();
+    const { t } = useTranslation();
     const webFetchText = WEB_FETCH_PREFLIGHT_TEXT[lang];
     // Model slots are derived from routing rules, so only the settings a user
     // typed in by hand count as "customised".
@@ -1357,7 +1358,10 @@ const ClaudeCodeQuickConfig: React.FC<QuickConfigPanelWithBehaviorProps> = ({
             />
             <ShowThinkingSummariesSection lang={lang} checked={showThinkingSummaries} onChange={setShowThinkingSummaries} />
             <CoAuthoredBySection lang={lang} checked={coAuthoredBy} onChange={setCoAuthoredBy} />
-            <AdvancedSection customizedCount={customizedCount}>
+            <AdvancedSection
+                label={t('common.advanced')}
+                badge={customizedCount > 0 ? t('common.advancedCustomized', { count: customizedCount }) : undefined}
+            >
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                     <Section group="model" lang={lang} prefs={prefs} setPrefs={setPrefs} />
                     <Section group="limits" lang={lang} prefs={prefs} setPrefs={setPrefs} />

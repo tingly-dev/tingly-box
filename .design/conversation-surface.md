@@ -1,6 +1,6 @@
 # 对话区底色与消息气泡
 
-> 状态：**已定并实施**（2026-12-15）。范围：Workspace 里协调者对话和线程会话的对话区（`WorkspaceLayout` 主列、`ThreadPanel` 会话列）与用户气泡（`transcript/conversationStyles.ts` 的 `userBubble`）。
+> 状态：**已定并实施**（2026-12-15）。范围：Workspace 里协调者对话和线程会话的对话区（`PaneLayout` 主列、`ThreadPanel` 会话列）与用户气泡（`transcript/conversationStyles.ts` 的 `userBubble`）。
 > 截图：`pr-assets` 分支的 `pr3199/`（before / after / option-b，en/zh，亮/暗），全表见 PR #3199 评论。例：亮色线程会话 [before](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3199/before-thread-en-light.png) / [after](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3199/after-thread-en-light.png)。
 
 ## 问题
@@ -30,4 +30,4 @@
 
 ## 测试
 
-`ConversationPane.test.tsx` 的 “conversation presentation” 断言气泡底色等于 `action.hover`、没有边框；`WorkspaceLayout.test.tsx` 断言主列是 `background.paper` 而非 `background.default`。
+`ConversationPane.test.tsx` 的 “conversation presentation” 断言气泡底色等于 `action.hover`、没有边框；`PaneLayout.test.tsx` 断言主列是 `background.paper` 而非 `background.default`。

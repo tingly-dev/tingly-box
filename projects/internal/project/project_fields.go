@@ -84,13 +84,6 @@ var projectFields = map[string]FieldKind{
 	"UpdatedAt":  FieldState,
 }
 
-// ProjectFieldKind returns the kind of the db.Project field with Go name
-// name, and false for a name that is not classified.
-func ProjectFieldKind(name string) (FieldKind, bool) {
-	k, ok := projectFields[name]
-	return k, ok
-}
-
 // copyFields copies src's fields of the given kinds onto dst. Slices are
 // copied, not shared, so changing one project's list never changes the
 // other's.

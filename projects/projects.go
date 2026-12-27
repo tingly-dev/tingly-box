@@ -1,8 +1,8 @@
 // Package projects embeds Projects in another Go server, such as Tingly Box.
 //
 // The host builds an App with its own model access (Host), mounts the routes
-// on one of its swagger groups and starts the runtime. Everything under
-// /projects and /threads is served the same way the standalone tingly-project binary
+// on one of its swagger groups and starts the runtime. Every route under
+// /api/v1/projects is served the same way the standalone tingly-project binary
 // serves it, so the web UI talks to either one unchanged.
 //
 // The dependency runs one way: the host imports this package; this module
@@ -72,7 +72,7 @@ type (
 	// ChannelFile is a file a chat sent with a message.
 	ChannelFile = project.ChannelFile
 	// CommandSource lets a host supply config-defined composer commands
-	// (custom slash commands); see .design/custom-composer-commands.md.
+	// (custom slash commands); see the repo root .design/custom-composer-commands.md.
 	CommandSource = project.CommandSource
 	// CustomCommand is one config-defined composer command.
 	CustomCommand = project.CustomCommand
@@ -160,8 +160,9 @@ func New(opts Options) (*App, error) {
 }
 
 // Register mounts every Projects route on api, the host's /api/v1 group
-// (behind whatever authentication the host applies to it). All paths start
-// with /projects or /threads.
+// (behind whatever authentication the host applies to it). Every path in the
+// spec starts with /projects; the old /threads paths are still mounted,
+// outside the spec, for one release.
 func (a *App) Register(api *swagger.RouteGroup) {
 	module.Mount(&module.Routes{API: api}, a.mods...)
 }

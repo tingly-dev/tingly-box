@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"slices"
 	"time"
 
@@ -811,6 +812,43 @@ func (c *Config) backfillFableRule() bool {
 	return true
 }
 
+const foldCCSeparateMarker = "20261023"
+
+// legacyCCModes is read only for the one-time slot migrations. The old
+// fields never enter the live scenario/profile API or newly saved files.
+type legacyCCModes struct {
+	separate        bool
+	unifiedProfiles map[string]bool
+}
+
+func (c *Config) readLegacyCCModes(data []byte) error {
+	var old struct {
+		Scenarios []struct {
+			Scenario typ.RuleScenario
+			Flags    struct{ Separate bool }
+		}
+		Profiles map[string][]struct {
+			ID      string
+			Unified bool
+		}
+	}
+	if err := json.Unmarshal(data, &old); err != nil {
+		return err
+	}
+	modes := legacyCCModes{unifiedProfiles: make(map[string]bool)}
+	for _, sc := range old.Scenarios {
+		if sc.Scenario == typ.ScenarioClaudeCode {
+			modes.separate = sc.Flags.Separate
+			break
+		}
+	}
+	for _, p := range old.Profiles[string(typ.ScenarioClaudeCode)] {
+		modes.unifiedProfiles[p.ID] = p.Unified
+	}
+	c.legacyCCModes = modes
+	return nil
+}
+
 // resetUnifiedSlotRulesOnce hands every slot back to the main rule when
 // claude_code is in unified mode. A switched-on slot rule means "this slot has
 // its own rule" from now on (cc_slots.go), but before that agent apply
@@ -821,7 +859,7 @@ func resetUnifiedSlotRulesOnce(c *Config) bool {
 	if c.hasMigrationCompleted(marker) {
 		return false
 	}
-	if sc := c.scenarioConfigLocked(typ.ScenarioClaudeCode); sc == nil || !sc.GetDefaultFlags().Separate {
+	if !c.legacyCCModes.separate {
 		c.setClaudeCodeModeRulesActiveLocked(true, false)
 	}
 	c.markMigrationCompleted(marker)
@@ -834,23 +872,18 @@ func resetUnifiedSlotRulesOnce(c *Config) bool {
 // default slot rule "cc", and the "default" rule goes away (a request for
 // tingly/cc-default keeps routing through the alias in MatchRuleByModelAndScenario).
 func foldClaudeCodeSeparateOnce(c *Config) bool {
-	const marker = "20261023"
+	const marker = foldCCSeparateMarker
 	if c.hasMigrationCompleted(marker) {
 		return false
 	}
-	separate := false
-	if sc := c.scenarioConfigLocked(typ.ScenarioClaudeCode); sc != nil {
-		separate = sc.GetDefaultFlags().Separate
-		sc.Flags.Unified, sc.Flags.Separate = false, false
-	}
-	c.foldCCDefaultRuleLocked(typ.ScenarioClaudeCode, separate)
+	c.foldCCDefaultRuleLocked(typ.ScenarioClaudeCode, c.legacyCCModes.separate)
 
 	profiles := c.Profiles[string(typ.ScenarioClaudeCode)]
 	for i := range profiles {
 		scenario := typ.ProfiledScenarioName(typ.ScenarioClaudeCode, profiles[i].ID)
-		c.foldCCDefaultRuleLocked(scenario, !profiles[i].Unified)
-		profiles[i].Unified = true
+		c.foldCCDefaultRuleLocked(scenario, !c.legacyCCModes.unifiedProfiles[profiles[i].ID])
 	}
+	c.legacyCCModes = legacyCCModes{}
 	c.markMigrationCompleted(marker)
 	return true
 }

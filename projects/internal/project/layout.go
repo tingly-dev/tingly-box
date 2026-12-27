@@ -42,7 +42,7 @@ func (l Layout) LibraryDir(projectID string) string {
 
 // SkillsDir holds a project's composer skills as .agents/skills/<name>/SKILL.md.
 // This is the canonical, neutral location the composer editor writes
-// (Agent Skills standard; .design/custom-composer-commands.md).
+// (Agent Skills standard; repo root .design/custom-composer-commands.md).
 func (l Layout) SkillsDir(projectID string) string {
 	return filepath.Join(l.Dir(projectID), ".agents", "skills")
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 // forkFixture is a service over an in-memory store and a fresh layout root.
@@ -287,7 +288,7 @@ func readLib(t *testing.T, layout Layout, projectID, rel string) string {
 // given per project and stay behind whatever the options (projectFields).
 func TestForkWithoutLibraryOrMemory(t *testing.T) {
 	svc, store, layout := forkFixture(t)
-	p := mkProject(t, store, &db.Project{Name: "Origin", GitHubAuto: []string{GitHubPublish, GitHubMerge}, NotifyPRConflicts: true})
+	p := mkProject(t, store, &db.Project{Name: "Origin", GitHubAuto: []string{links.GitHubPublish, links.GitHubMerge}, NotifyPRConflicts: true})
 	require.NoError(t, layout.Ensure(p.ID))
 	require.NoError(t, os.MkdirAll(filepath.Join(layout.LibraryDir(p.ID), "uploads"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(layout.LibraryDir(p.ID), "uploads", "brief.md"), []byte("# brief"), 0o644))
@@ -617,7 +618,7 @@ func TestLibraryCopyRefusesALinkedStagingFolder(t *testing.T) {
 // (GitHub approvals, auto-start of requested threads) are given per project.
 func TestForkLeavesBindingsAndGrantsBehind(t *testing.T) {
 	svc, store, layout := forkFixture(t)
-	p := mkProject(t, store, &db.Project{Name: "Origin", GitHubAuto: []string{GitHubPublish}, AutoStartRequests: true})
+	p := mkProject(t, store, &db.Project{Name: "Origin", GitHubAuto: []string{links.GitHubPublish}, AutoStartRequests: true})
 	require.NoError(t, layout.Ensure(p.ID))
 	require.NoError(t, store.UpsertChannelBinding(&db.ChannelBinding{Platform: "feishu", ChatID: "oc_1", ThreadID: mainThread(t, store, p.ID)}))
 

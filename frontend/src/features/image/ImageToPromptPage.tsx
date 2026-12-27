@@ -15,7 +15,7 @@ import { AssistantTabs, usePromptEditor } from './prompt/PromptAssistant';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { IconLibraryPhoto, IconPhotoScan } from '@tabler/icons-react';
-import UnifiedCard from '@/components/UnifiedCard';
+import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import { Close, ContentPaste, FileUpload, Palette, tablerMui } from '@/components/icons';
 import { useNotify } from '@/hooks/useNotify';
 import { useRuleManagement } from '@/features/scenario/hooks/useRuleManagement';

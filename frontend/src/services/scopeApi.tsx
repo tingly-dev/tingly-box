@@ -1,5 +1,6 @@
 import {createContext, useContext, useMemo, type ReactNode} from 'react';
-import {api, fetchUIAPI} from './api';
+import {api} from './api';
+import {quotaBatch, refreshQuota} from './quotaApi';
 import {getControlApiClient, getControlApiHeaders} from './openapi';
 import {teamApi} from './teamApi';
 
@@ -30,6 +31,9 @@ export interface ScopeApi {
     getScenarioFlags(scenario: string): Promise<any>;
     getScenarioStringFlag(scenario: string, flag: string): Promise<any>;
     setScenarioStringFlag(scenario: string, flag: string, value: string): Promise<any>;
+    teamId?: string;
+    getTeamActivity?(startTime: string): Promise<any>;
+    getTeamHTTPLogs?(limit?: number): Promise<any>;
     getUsageRecords(params: any): Promise<any>;
     getUsageStats(params: any): Promise<any>;
     getProviders(opts?: {fresh?: boolean}): Promise<any>;
@@ -82,8 +86,8 @@ export const scenarioScope: ScopeApi = {
     updateProviderModelsByUUID: (uuid) => api.updateProviderModelsByUUID(uuid),
     getWebToolSetup: () => api.getWebToolSetup(),
     getMCPConfig: () => api.getMCPConfig(),
-    quotaBatch: (uuids) => fetchUIAPI('/provider-quota/batch', {method: 'POST', body: JSON.stringify({provider_uuids: uuids})}, {readOnly: true}),
-    quotaRefresh: (uuid) => fetchUIAPI(`/provider-quota/${uuid}/refresh`, {method: 'POST'}),
+    quotaBatch: (uuids) => quotaBatch(uuids),
+    quotaRefresh: (uuid) => refreshQuota(uuid),
     listRequests: async (query) => {
         const [client, headers] = await rawClient();
         return client.GET('/api/v1/requests', {headers, params: {query: query as any}});
@@ -111,6 +115,9 @@ export function teamScope(teamId: string, scenario: string, host?: string): Scop
     const passive = (params: any) => (host ? {...params, _background: '1'} : params);
     return {
         key: `team:${teamId}`,
+        teamId,
+        getTeamActivity: (startTime) => teamApi.getActivity(teamId, passive({start_time: startTime})),
+        getTeamHTTPLogs: (limit) => teamApi.getHTTPLogs(teamId, passive({limit})),
         getRules: (s) => (mine(s) ? teamApi.getRules(teamId) : api.getRules(s)),
         createRule: (uuid, data) => (mine(data?.scenario ?? scenario) ? teamApi.createRule(teamId, data) : api.createRule(uuid, data)),
         updateRule: (uuid, data) => teamApi.updateRule(teamId, uuid, data),

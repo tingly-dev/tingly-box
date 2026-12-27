@@ -1,4 +1,4 @@
-import TimeRangeControl from '@/components/TimeRangeControl';
+import TimeRangeControl from '@tingly/ui/components/TimeRangeControl';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Box,
@@ -27,7 +27,7 @@ import {
     Refresh as RefreshIcon,
 } from '@/components/icons';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
-import UnifiedCard from '@/components/UnifiedCard';
+import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
 import { formatTimestamp } from '@/utils/datetime';

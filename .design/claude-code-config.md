@@ -215,10 +215,10 @@ two differ when the UI is reached through a forwarded port or a proxy.
 form. `GET /config/claude` reads only the typed preference keys plus
 `defaultMode` and whether a status line is configured; it never returns the
 server-injected token or base URL. Reopening the modal restores applied tuning
-values, while the five model slots are always regenerated from the current
-mode's well-known rule UUIDs. This keeps max-output, timeout, privacy, and
+values, while the five model slots are always regenerated from the active
+routing rules. This keeps max-output, timeout, privacy, and
 network adjustments durable without allowing stale strings in the local file
-to mask a renamed rule `request_model` or a unified/separate mode change.
+to mask a renamed rule `request_model` or a change in slot routing.
 The auto-compact window is restored too, except that a tb default
 (`200000` / `1000000`) follows the rules' current 1M flag (§5.6).
 

@@ -121,13 +121,13 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 	)
 
 	router.GET("/scenario/:scenario/claude-code/slots", h.GetClaudeCodeSlots,
-		swagger.WithDescription("List the Claude Code model slots that have a rule of their own in unified mode (main routing or a profile)"),
+		swagger.WithDescription("List the Claude Code model slots that have a rule of their own (main routing or a profile)"),
 		swagger.WithTags("scenarios"),
 		swagger.WithResponseModel(ClaudeCodeSlotsResponse{}),
 	)
 
 	router.PUT("/scenario/:scenario/claude-code/slots/:slot", h.SetClaudeCodeSlot,
-		swagger.WithDescription("Give a Claude Code model slot a rule of its own in unified mode (enabled), or hand it back to the main rule"),
+		swagger.WithDescription("Give a Claude Code model slot a rule of its own (enabled), or hand it back to the main rule"),
 		swagger.WithTags("scenarios"),
 		swagger.WithRequestModel(ClaudeCodeSlotRequest{}),
 		swagger.WithResponseModel(ClaudeCodeSlotsResponse{}),

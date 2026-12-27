@@ -50,6 +50,11 @@ jobs:
       - name: actionlint + shellcheck
         run: script/ci/checks/ci-lint.sh
 
+      # The runner (exit codes, skips, --stop, longest-first order) and the
+      # lib.sh helpers the frontend checks use (worker budget, CI_SHARD).
+      - name: script/ci self-test
+        run: script/ci/checks/ci-lib.sh
+
   go-license:
     name: Go module consistency and licenses
     runs-on: ubuntu-latest

@@ -7,8 +7,8 @@
 // follows at once.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ApiError, api, unwrap, type Thread, type ThreadEvent } from '../client';
-import { threadOps } from '../components/project/threadOps';
-import { threadTranscript } from '../components/project/threadTranscript';
+import { threadOps } from '../components/project/threads/threadOps';
+import { threadTranscript } from '../components/project/conversation/threadTranscript';
 import type { TranscriptEntry } from '../transcript';
 
 /** One approval or question a thread waits on, as the transcript's own entry. */

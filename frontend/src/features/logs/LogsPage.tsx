@@ -2,7 +2,7 @@ import { Stack, Switch, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import LogExplorer from './LogExplorer';
-import UnifiedCard from '@/components/UnifiedCard';
+import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import { controlApi } from '@/services/openapi';
 
 const LogsPage = () => {

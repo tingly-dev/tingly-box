@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
@@ -106,6 +107,8 @@ func (s *Service) Save(p *db.Project) error { return s.SaveSettings(p) }
 // values are kept, so an edit that landed from elsewhere while the form was
 // open — the coordinator's update_instructions tool — is not put back by the
 // form's older copy. Everything else is written as p says, as before.
+// p is a row read under the project's settings lock: an edit from outside
+// the runtime goes through EditProject or UpdateProject, which hold it.
 func (s *Service) SaveSettings(p *db.Project, keep ...string) error {
 	if len([]rune(p.Instructions)) > MaxInstructions {
 		return fmt.Errorf("instructions exceed %d characters", MaxInstructions)
@@ -131,19 +134,15 @@ func (s *Service) SaveSettings(p *db.Project, keep ...string) error {
 	if fields := configurationChanges(previous, &saved); len(fields) > 0 && p.Type == db.ProjectProject && p.MainThreadID != "" {
 		notice = &db.ThreadEvent{ThreadID: p.MainThreadID, Kind: db.EvSystem, Source: db.SourceSystem,
 			Content: "Project settings changed: " + strings.Join(fields, ", ") + ". Use the current project settings instead of older values in the conversation. Repository and worktree settings apply to new threads; existing threads keep their working directories.",
-			Payload: jsonString(map[string]bool{"settings_changed": true}),
+			Payload: utils.JSONString(map[string]bool{"settings_changed": true}),
 		}
 	}
 	if err := s.Store.SaveProjectWithEvent(p, notice, keep...); err != nil {
 		return err
 	}
-	view := saved
-	view.Repos = append([]db.Repo(nil), saved.Repos...)
-	view.ApplyDirectoryDefaults()
-	// The effective config rides along, so another tab's notification engine
-	// follows a save without reloading the list.
-	cfg := db.ParseProjectConfig(saved.ConfigJSON)
-	view.Config = &cfg
+	// The effective config rides along (ProjectView), so another tab's
+	// notification engine follows a save without reloading the list.
+	view := ProjectView(saved)
 	s.Hub.Publish(Event{Type: EventProject, ProjectID: p.ID, Data: &view})
 	// An auto-answer setting change (or a pause/archive) re-times the cards
 	// still waiting, as a thread's setting does.
@@ -174,6 +173,7 @@ func (s *Service) SetCoordinatorPrompt(p *db.Project, text string) error {
 // SetDefaultCoordinatorPrompt makes text the coordinator prompt new projects
 // start with, under the same rules as a project's own.
 func (s *Service) SetDefaultCoordinatorPrompt(text string) (*db.Project, error) {
+	defer s.lockProject(defaultsLock)()
 	text, err := normalizeCoordinatorPrompt(text)
 	if err != nil {
 		return nil, err
@@ -366,6 +366,7 @@ func (s *Service) DeleteProject(p *db.Project, confirmName string) error {
 // until the user unarchives it. What the user removed from disk meanwhile
 // stays removed.
 func (s *Service) RestoreProject(id string) (*db.Project, error) {
+	defer s.lockProject(id)()
 	p, err := s.Store.GetProjectAny(id)
 	if err != nil {
 		return nil, err
@@ -481,7 +482,7 @@ func (s *Service) SideQuestion(ctx context.Context, threadID, question string, s
 func (s *Service) runCommand(ctx context.Context, t *db.Thread, cmd command, src Source, mode SendMode, cmds map[string]CustomCommand) (*db.Thread, error) {
 	if cmd.kind == cmdCustom {
 		// A project/config command: send its prompt as the message, with the
-		// typed arguments folded in (.design/custom-composer-commands.md).
+		// typed arguments folded in (repo root .design/custom-composer-commands.md).
 		cc, ok := cmds[cmd.name]
 		if !ok {
 			return nil, &ErrCommandUnsupported{Name: cmd.name}

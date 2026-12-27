@@ -37,7 +37,7 @@ func newToolsFixture(t *testing.T) *toolsFixture {
 	require.NoError(t, store.CreateThread(folder))
 	svc := &Service{Store: store, Layout: Layout{Root: t.TempDir()}, Hub: NewHub()}
 	svc.Coordinator = &Coordinator{store: store, layout: svc.Layout, hub: svc.Hub}
-	svc.Links = NewLinks(store, newFakeGitHub(), nil)
+	svc.Links = newLinks(store, newFakeGitHub(), nil)
 	// Only to be offered request_permission; no test here calls it.
 	svc.Threads = &Threads{store: store}
 	return &toolsFixture{store: store, svc: svc, tools: &sessionToolsMCP{service: svc}, p: p, worker: worker, folder: folder}

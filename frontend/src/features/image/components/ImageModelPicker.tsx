@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import type { Rule } from '@/features/routing/RoutingGraphTypes';
 import ModelSelectDialog, { type ProviderSelectTabOption } from '@/features/model-select/ModelSelectDialog';
 import { Add } from '@/components/icons';
+import { useImageCatalog } from '@/features/model-select/useImageCatalog';
 import { api } from '@/services/api';
 import type { Provider } from '@/types/provider';
 import { resolveRuleName } from '@/features/scenario/hooks/useTemplatePageRules';
@@ -65,6 +66,19 @@ const ImageModelPicker: React.FC<ImageModelPickerProps> = ({
         });
         return () => { cancelled = true; };
     }, []);
+
+    const preferredModels = useImageCatalog(scenario === 'imagegen');
+    const suggestions = useMemo(() => {
+        const entries = new Map<string, ProviderSelectTabOption>();
+        if (!preferredModels) return entries;
+        for (const provider of providers) {
+            for (const model of preferredModels(provider)) {
+                if (findDirectRule(rules, provider.uuid, model)) continue;
+                entries.set(JSON.stringify([provider.uuid, model]), { provider, model });
+            }
+        }
+        return entries;
+    }, [providers, preferredModels, rules]);
 
     const providerNames = useMemo(
         () => new Map(providers.map((provider) => [provider.uuid, provider.name])),
@@ -138,13 +152,14 @@ const ImageModelPicker: React.FC<ImageModelPickerProps> = ({
             {chooserOpen && (
                 <ModelSelectDialog
                     providers={providers}
+                    preferredModels={preferredModels}
                     onSelected={(option) => { void handleChosen(option); }}
                 />
             )}
         </ModelPickerDialog>
     );
 
-    if (options.length === 0) {
+    if (options.length === 0 && suggestions.size === 0) {
         return (
             <>
                 <Button
@@ -183,6 +198,11 @@ const ImageModelPicker: React.FC<ImageModelPickerProps> = ({
                             setChooserOpen(true);
                             return;
                         }
+                        const suggestion = suggestions.get(next);
+                        if (suggestion) {
+                            void handleChosen(suggestion);
+                            return;
+                        }
                         onChange(next);
                     }}
                 >
@@ -209,6 +229,16 @@ const ImageModelPicker: React.FC<ImageModelPickerProps> = ({
                     {ruleOptions.map((option) => (
                         <MenuItem key={option.requestModel} value={option.requestModel}>
                             {option.requestModel}
+                        </MenuItem>
+                    ))}
+                    {suggestions.size > 0 && (
+                        <ListSubheader>
+                            {t('playground.modelPicker.catalog', { defaultValue: 'Image models' })}
+                        </ListSubheader>
+                    )}
+                    {Array.from(suggestions, ([key, { provider, model }]) => (
+                        <MenuItem key={key} value={key}>
+                            {provider.name} · {model}
                         </MenuItem>
                     ))}
                     <Divider />

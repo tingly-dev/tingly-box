@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Divider, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Tooltip } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { usePlacement } from '../../hooks/usePlacement';
-import { PlacementMenu } from '../workspace/PlacementMenu';
+import { PlacementMenu } from './PlacementMenu';
 import { ChevronRight, LayoutIcon, MoreHoriz, Pause, PlayArrow, Refresh, Star, StarBorder, Terminal } from '../icons';
 
 /** Layout replaces More at the same anchor; the pane toggle stays in the header. */

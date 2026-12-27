@@ -1,7 +1,7 @@
 import type { Dict } from '../../dict';
 import type { workspace as workspaceEn } from '../en/workspace';
 
-// Workspace shell: landing page, navigation, sidebar/rail, layout chrome,
+// Projects shell: landing page, navigation, sidebar/rail, layout chrome,
 // shared labels.
 export const workspace: Dict<typeof workspaceEn> = {
     bookmarks: {
@@ -43,7 +43,7 @@ export const workspace: Dict<typeof workspaceEn> = {
         failed: '本轮运行失败',
         decision: '等待你拍板',
     },
-    // 工作区首页：输入框，下面是“最近”和“教学”两个标签页（pages/WorkspaceHomePage.tsx）。
+    // 项目首页：输入框，下面是“最近”和“教学”两个标签页（pages/ProjectsHomePage.tsx）。
     workspaceHome: {
         starredProjects: '收藏的项目',
         coordinator: '协调者', decisions_one: '{{count}} 个决定等你', decisions_other: '{{count}} 个决定等你',

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 // A tool's own request reaches the user as an ordinary approval card: it is in
@@ -22,7 +23,7 @@ func TestToolApprovalIsAnApprovalCardTheCallWaitsOn(t *testing.T) {
 	require.NoError(t, err)
 	f.report(t)
 
-	ask := Approval{Tool: "mcp__tingly-projects__create_pr", Summary: "Push branch b", Reason: "branch b belongs to another thread", Input: map[string]any{"head": "b"}, Key: "k"}
+	ask := links.Approval{Tool: "mcp__tingly-projects__create_pr", Summary: "Push branch b", Reason: "branch b belongs to another thread", Input: map[string]any{"head": "b"}, Key: "k"}
 	type result struct {
 		ok  bool
 		why string

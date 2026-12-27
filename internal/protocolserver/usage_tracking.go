@@ -513,6 +513,11 @@ func (ph *ProtocolHandler) ReportHealthStatus(provider *typ.Provider, model stri
 		return
 	}
 
+	// A policy refusal says nothing about account health, even on HTTP 403.
+	if protocol.IsCodexPolicyError(err) {
+		return
+	}
+
 	// Error - classify and report appropriately
 	errStr := err.Error()
 

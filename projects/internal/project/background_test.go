@@ -13,6 +13,7 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // backgroundFixture runs worker turns that say what script says, with a
@@ -328,7 +329,7 @@ func TestFollowUpTurnKeepsTheHeldReportsQuotes(t *testing.T) {
 	relay := fromThread(f.project.MainThreadID)
 
 	for name, spec := range map[string]StartSpec{
-		"quoted":    {Task: "review and merge" + userQuoteNote + "\n> [m:" + short(asked.ID) + "] review it, then merge", Origin: "coordinator"},
+		"quoted":    {Task: "review and merge" + userQuoteNote + "\n> [m:" + utils.Short(asked.ID) + "] review it, then merge", Origin: "coordinator"},
 		"user said": {Task: "review it, then merge", Origin: "user"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -346,7 +347,7 @@ func TestFollowUpTurnKeepsTheHeldReportsQuotes(t *testing.T) {
 			assert.Equal(t, "Reviewers found nothing; merged.", rep.Text)
 			if spec.Origin == "coordinator" {
 				require.Len(t, rep.Cites, 1, "the held turn's quote")
-				assert.Equal(t, short(asked.ID), rep.Cites[0].ID)
+				assert.Equal(t, utils.Short(asked.ID), rep.Cites[0].ID)
 				assert.Equal(t, "review it, then merge", rep.Cites[0].Text)
 			} else {
 				require.Len(t, rep.UserWords, 1, "what the user told the held turn")

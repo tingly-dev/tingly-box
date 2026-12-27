@@ -1,4 +1,5 @@
-import { api, fetchUIAPI } from '@/services/api';
+import { api } from '@/services/api';
+import { controlFetch, controlRequest } from '@/services/openapi';
 import type {
     RemoteHostInput,
     RemoteHostStatus,
@@ -9,39 +10,40 @@ import type {
     RemoteTestResult,
 } from './types';
 
-const host = (id: string) => `/remote-hosts/${encodeURIComponent(id)}`;
-
-const json = (body: unknown) => ({ body: JSON.stringify(body) });
+// Typed control-plane calls (controlRequest throws ApiError on failure); the
+// results are cast to this domain's types (./types), which narrow the schema's.
+const id_ = (id: string) => ({ params: { path: { id } } });
 
 export const remoteHostsApi = {
-    list: () => fetchUIAPI('/remote-hosts') as Promise<{ hosts: RemoteHostStatus[] }>,
+    list: () => controlRequest((c, headers) => c.GET('/api/v1/remote-hosts', { headers })) as Promise<{ hosts: RemoteHostStatus[] }>,
     create: (input: RemoteHostInput) =>
-        fetchUIAPI('/remote-hosts', { method: 'POST', ...json(input) }) as Promise<{ host: RemoteHostStatus }>,
+        controlRequest((c, headers) => c.POST('/api/v1/remote-hosts', { headers, body: input as never })) as Promise<{ host: RemoteHostStatus }>,
     update: (id: string, input: RemoteHostInput) =>
-        fetchUIAPI(host(id), { method: 'PATCH', ...json(input) }) as Promise<{ host: RemoteHostStatus }>,
-    remove: (id: string) => fetchUIAPI(host(id), { method: 'DELETE' }) as Promise<{ success: boolean }>,
+        controlRequest((c, headers) => c.PATCH('/api/v1/remote-hosts/{id}', { headers, ...id_(id), body: input as never })) as Promise<{ host: RemoteHostStatus }>,
+    remove: (id: string) => controlRequest((c, headers) => c.DELETE('/api/v1/remote-hosts/{id}', { headers, ...id_(id) })) as Promise<{ success: boolean }>,
     testNew: (input: RemoteHostInput & { trusted_fingerprint?: string }) =>
-        fetchUIAPI('/remote-hosts/test', { method: 'POST', ...json(input) }) as Promise<RemoteTestResult>,
+        controlRequest((c, headers) => c.POST('/api/v1/remote-hosts/test', { headers, body: input as never })) as Promise<RemoteTestResult>,
     testExisting: (id: string) =>
-        fetchUIAPI(`${host(id)}/test`, { method: 'POST', ...json({}) }) as Promise<RemoteTestResult>,
+        controlRequest((c, headers) => c.POST('/api/v1/remote-hosts/{id}/test', { headers, ...id_(id) })) as Promise<RemoteTestResult>,
     trust: (id: string, fingerprint: string) =>
-        fetchUIAPI(`${host(id)}/trust`, { method: 'POST', ...json({ fingerprint }) }) as Promise<{ host: RemoteHostStatus }>,
-    connect: (id: string) => fetchUIAPI(`${host(id)}/connect`, { method: 'POST', ...json({}) }) as Promise<{ host: RemoteHostStatus }>,
-    disconnect: (id: string) => fetchUIAPI(`${host(id)}/disconnect`, { method: 'POST', ...json({}) }) as Promise<{ host: RemoteHostStatus }>,
+        controlRequest((c, headers) => c.POST('/api/v1/remote-hosts/{id}/trust', { headers, ...id_(id), body: { fingerprint } })) as Promise<{ host: RemoteHostStatus }>,
+    connect: (id: string) => controlRequest((c, headers) => c.POST('/api/v1/remote-hosts/{id}/connect', { headers, ...id_(id) })) as Promise<{ host: RemoteHostStatus }>,
+    disconnect: (id: string) => controlRequest((c, headers) => c.POST('/api/v1/remote-hosts/{id}/disconnect', { headers, ...id_(id) })) as Promise<{ host: RemoteHostStatus }>,
     /** Which of the host's projects this Workspace shows: local state, not a
      *  write to the remote. */
     setProjects: (id: string, projects: RemoteProjectRef[]) =>
-        fetchUIAPI(`${host(id)}/projects`, { method: 'PUT', ...json({ projects }) }) as Promise<{ host: RemoteHostStatus }>,
+        controlRequest((c, headers) => c.PUT('/api/v1/remote-hosts/{id}/projects', { headers, ...id_(id), body: { projects } as never })) as Promise<{ host: RemoteHostStatus }>,
     /** Which of the host's Teams this box's Team section shows: local state too. */
     setTeams: (id: string, teams: RemoteTeamRef[]) =>
-        fetchUIAPI(`${host(id)}/teams`, { method: 'PUT', ...json({ teams }) }) as Promise<{ host: RemoteHostStatus }>,
+        controlRequest((c, headers) => c.PUT('/api/v1/remote-hosts/{id}/teams', { headers, ...id_(id), body: { teams } as never })) as Promise<{ host: RemoteHostStatus }>,
 
-    sshConfig: () => fetchUIAPI('/remote-hosts/ssh-config') as Promise<RemoteSSHConfigList>,
+    sshConfig: () => controlRequest((c, headers) => c.GET('/api/v1/remote-hosts/ssh-config', { headers })) as unknown as Promise<RemoteSSHConfigList>,
     /** The host's whole project list, for choosing which appear: the Projects
      *  list sent to the host (?host=, .design/remote-hosts.md D14), by the
-     *  host's own ids (the chosen list keeps those). */
+     *  host's own ids (the chosen list keeps those). The gateway's `host`
+     *  parameter is not in the Projects spec, so this read goes through controlFetch. */
     projects: async (id: string) => {
-        const res = (await fetchUIAPI(`/projects?host=${encodeURIComponent(id)}`)) as { projects: RemoteProject[] };
+        const res = (await controlFetch(`/api/v1/projects?host=${encodeURIComponent(id)}`)) as { projects: RemoteProject[] };
         const prefix = `${id}~`;
         return { projects: (res.projects ?? []).map((p) => ({ ...p, id: p.id.startsWith(prefix) ? p.id.slice(prefix.length) : p.id })) };
     },
@@ -62,7 +64,7 @@ export const remoteHostsApi = {
     },
 };
 
-/** The HTTP status of a failed fetchUIAPI call, when there is one. */
+/** The HTTP status of a failed call (an ApiError), when there is one. */
 export function remoteErrorStatus(error: unknown): number | undefined {
     return (error as { status?: number })?.status;
 }

@@ -114,10 +114,14 @@ func HandleAnthropic(hc *protocol.HandleContext, streamResp *anthropicstream.Str
 			return acc.Result(), nil
 		}
 		if !hc.GinContext.Writer.Written() {
-			SendStreamingError(hc.GinContext, processErr)
+			if !SendAnthropicPolicyRefusal(hc.GinContext, processErr) {
+				SendStreamingError(hc.GinContext, processErr)
+			}
 			return acc.Result(), processErr
 		}
-		MarshalAndSendErrorEvent(hc.GinContext, processErr, "stream_failed")
+		if !sawMessageStop {
+			MarshalAndSendErrorEvent(hc.GinContext, processErr, "stream_failed")
+		}
 		return acc.Result(), processErr
 	}
 
@@ -238,10 +242,14 @@ func HandleAnthropicBeta(hc *protocol.HandleContext, streamResp *anthropicstream
 			return acc.Result(), nil
 		}
 		if !hc.GinContext.Writer.Written() {
-			SendStreamingError(hc.GinContext, processErr)
+			if !SendAnthropicPolicyRefusal(hc.GinContext, processErr) {
+				SendStreamingError(hc.GinContext, processErr)
+			}
 			return acc.Result(), processErr
 		}
-		MarshalAndSendErrorEvent(hc.GinContext, processErr, "stream_failed")
+		if !sawMessageStop {
+			MarshalAndSendErrorEvent(hc.GinContext, processErr, "stream_failed")
+		}
 		return acc.Result(), processErr
 	}
 

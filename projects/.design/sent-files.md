@@ -35,7 +35,7 @@ conversation with `source = thread`.
 
 ## UI
 
-`components/project/PublishedFiles.tsx` holds `PublishedFilesList`,
+`components/project/library/PublishedFiles.tsx` holds `PublishedFilesList`,
 `usePublishedFiles` and `ProjectFilesPanel` (the Files page's body;
 `ProjectSettingsDialog`'s `FilesTab` hosts it).
 

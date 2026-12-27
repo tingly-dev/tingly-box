@@ -48,10 +48,13 @@ export default function DashboardPage() {
     // (the agent pages' usage panel links here). Read once; the filter bar
     // owns it from then on.
     const [searchParams] = useSearchParams();
-    const initialScenario = searchParams.get('scenario') || 'all';
+    const scenarioParam = searchParams.get('scenario') || 'all';
+    // Older Team log links put the routing scenario in the agent filter.
+    const legacyTeam = scenarioParam.startsWith('team:') && scenarioParam.length > 5 ? scenarioParam : undefined;
+    const initialScenario = legacyTeam ? 'all' : scenarioParam;
     // `?user=<user_id | team:<team id>>&view=requests` opens one key's or one
     // Team's requests (the Team usage page links here).
-    const initialUser = searchParams.get('user') || 'all';
+    const initialUser = searchParams.get('user') || legacyTeam || 'all';
 
     // Validate and set time range from URL
     const validTimeRanges: TimeRange[] = ['today', 'yesterday', '3d', '7d', '30d', '90d'];

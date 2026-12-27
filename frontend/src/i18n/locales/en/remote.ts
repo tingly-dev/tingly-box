@@ -231,8 +231,6 @@ export default {
       "dialogSubtitle": "New sessions from this bot's chats run under this profile: its rules, model mapping and settings overrides.",
       "dialogTitle": "Claude Code profile",
       "empty": "No Claude Code profiles yet. Create one on the Claude Code scenario page first.",
-      "separate": "separate",
-      "unified": "unified",
       "chip": "Profile",
       "defaultTooltip": "Uses the main claude_code scenario. Click to pick a Claude Code profile instead.",
       "missingTooltip": "Profile \"{{id}}\" no longer exists, so new sessions use the default claude_code scenario. Click to pick another.",

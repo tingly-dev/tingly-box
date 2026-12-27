@@ -3,39 +3,43 @@ import { writeToClipboard } from '../utils/clipboard';
 
 export type CopyFeedbackState = 'idle' | 'copied' | 'failed';
 
-// useCopyFeedback: copy text to the clipboard and flip a "copied" (or, when
-// the write is refused — permissions, insecure context — a "failed") flag for
-// a couple seconds so the caller can swap a tooltip/icon to acknowledge it.
-// `onCopied` / `onFailed` run once the outcome is known, for callers that also
-// fire a toast/notification alongside the visual flip. The timer is cleared
-// on unmount so nothing updates a gone component.
+/** Show the latest copy result until reset or timeout. */
 export function useCopyFeedback(resetMs = 2000) {
     const [state, setState] = useState<CopyFeedbackState>('idle');
     const timer = useRef<number | undefined>(undefined);
-    useEffect(() => () => window.clearTimeout(timer.current), []);
+    const revision = useRef(0);
+
+    const invalidate = useCallback(() => {
+        // A pending write can finish after an edit, a newer copy or unmount.
+        revision.current++;
+        window.clearTimeout(timer.current);
+    }, []);
+    useEffect(() => invalidate, [invalidate]);
+
+    const reset = useCallback(() => {
+        invalidate();
+        setState('idle');
+    }, [invalidate]);
+
     const copy = useCallback(
         async (text: string, onCopied?: () => void, onFailed?: () => void) => {
+            const current = ++revision.current;
+            let outcome: 'copied' | 'failed';
             try {
                 await writeToClipboard(text);
+                outcome = 'copied';
             } catch {
-                setState('failed');
-                onFailed?.();
-                window.clearTimeout(timer.current);
-                timer.current = window.setTimeout(() => setState('idle'), resetMs);
-                return;
+                outcome = 'failed';
             }
-            setState('copied');
-            onCopied?.();
-            window.clearTimeout(timer.current);
-            timer.current = window.setTimeout(() => setState('idle'), resetMs);
+            if (current === revision.current) {
+                window.clearTimeout(timer.current);
+                setState(outcome);
+                timer.current = window.setTimeout(() => setState('idle'), resetMs);
+            }
+            if (outcome === 'copied') onCopied?.();
+            else onFailed?.();
         },
         [resetMs],
     );
-    // For a caller that needs to clear the flag early — e.g. a dialog
-    // resetting it on close instead of waiting out the timer.
-    const reset = useCallback(() => {
-        window.clearTimeout(timer.current);
-        setState('idle');
-    }, []);
     return { copied: state === 'copied', failed: state === 'failed', copy, reset };
 }

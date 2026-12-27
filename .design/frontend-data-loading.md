@@ -69,7 +69,7 @@ were already visibility-gated.
   reached from quota cells in the always-loaded layout but pulls the syntax
   highlighter; it now loads on first open and stays mounted afterwards.
 - **Concurrent identical GETs share one request** (`services/coalescedFetch.ts`,
-  wired into the generated client and `fetchUIAPI`). Several components each
+  wired into the generated client and `controlFetch`). Several components each
   fetch the same list on mount (`/config` was sent 7× on `/credentials`).
   Entries live only while the request is in flight; any mutation clears them;
   callers get their own `Response` clone; a caller's abort does not cancel the
@@ -140,7 +140,7 @@ team, the dashboard once it has provider rows) keep it.
   per-request checker meant every page load did a registry round trip and paid
   both 10 s timeouts offline.
 - **A POST that only reads keeps the read cache** (`coalescedFetch`'s
-  `{ readOnly: true }`, passed via `fetchUIAPI`'s third argument). The quota
+  `{ readOnly: true }`, passed as `fetch: readOnlyFetch` on the typed call). The quota
   batch query is one; as a plain POST it dropped every 5 s cached read and
   made the agent page read providers, its scenario and four string flags
   twice.
@@ -169,8 +169,10 @@ team, the dashboard once it has provider rows) keep it.
 
 ## Rules going forward
 
-- Call the API through `api.*` / `controlApi` / `fetchUIAPI` — that is what
-  makes duplicate GETs fold together. A raw `fetch` to `/api/v1` does not
+- Call the API through `services/openapi.ts`: `controlRequest` (typed, throws
+  `ApiError`), the `controlApi` envelope behind `api.*`, or `controlFetch` for a
+  route the spec does not declare (`.design/frontend-refactor.md` §5.5) — that
+  is what makes duplicate GETs fold together. A raw `fetch` to `/api/v1` does not
   (and does not invalidate the read cache after a write). Projects' calls go
   through `projectsFetch`, which folds its JSON GETs the same way (the typed
   client's, and any that ask for `application/json`; never an event stream
@@ -188,8 +190,8 @@ team, the dashboard once it has provider rows) keep it.
 - Never start a request at module top level. If a module has data a component
   reads, load it from the first subscriber (`services/serviceProviders.ts` is
   the reference) so pages that never render that component do not pay for it.
-- A POST that only reads goes through `fetchUIAPI(url, init, { readOnly: true })`
-  (or `coalescedFetch`'s third argument); otherwise it drops every readCache
+- A POST that only reads passes `fetch: readOnlyFetch` to the typed call
+  (or `{ readOnly: true }` to `controlFetch` / `coalescedFetch`); otherwise it drops every readCache
   entry for nothing.
 - A hook that re-reads when its inputs change should not read before its
   inputs have loaded: take an `enabled` flag (see `useClientConfigStatus`).

@@ -142,6 +142,7 @@ func (s *Server) UseWebAPIEndpoints(manager *swagger.RouteManager) *module.Route
 		swagger.WithDescription("Get recent system logs with optional filtering (from JSON log file). Use 'limit' parameter to control how many recent entries to return."),
 		swagger.WithTags("system-logs"),
 		swagger.WithQuery("limit", "integer", "Maximum number of recent entries (default 100, max 1000)"),
+		swagger.WithQuery("team_id", "string", "Filter by the Team recorded at request time"),
 		swagger.WithResponseModel(SystemLogsResponse{}),
 	)
 	apiV1.GET("/system/logs/stats", s.webHandler.GetSystemLogStats,
@@ -168,11 +169,13 @@ func (s *Server) UseWebAPIEndpoints(manager *swagger.RouteManager) *module.Route
 		swagger.WithQuery("scenario", "string", "Exact scenario filter"),
 		swagger.WithQuery("provider", "string", "Exact provider filter"),
 		swagger.WithQuery("status", "string", "Exact HTTP status filter"),
+		swagger.WithQuery("team_id", "string", "Filter by the Team recorded at request time"),
 		swagger.WithResponseModel(ModelRequestsResponse{}),
 	)
 	apiV1.GET("/requests/:id", s.webHandler.GetModelRequestDetail,
 		swagger.WithDescription("Get the full, time-ordered event timeline for a single model request by correlation id."),
 		swagger.WithTags("requests"),
+		swagger.WithQuery("team_id", "string", "Filter by the Team recorded at request time"),
 		swagger.WithResponseModel(ModelRequestDetail{}),
 	)
 

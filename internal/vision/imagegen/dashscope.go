@@ -14,14 +14,11 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
-// dashscopeClient implements image generation against Alibaba Model Studio /
-// DashScope (Tongyi Wanxiang "Wan" models and qwen-image). DashScope's
-// text-to-image API is asynchronous: a submit call returns a task_id, and the
-// caller polls a task endpoint until the task reaches a terminal state.
+// dashscopeClient uses the configured regional, workspace or plan host.
+// Current models generate synchronously via multimodal-generation. Legacy
+// Wan models submit a text2image task and poll until it finishes.
 //
-// Endpoints (host derived from the provider APIBase, so both the Beijing
-// dashscope.aliyuncs.com and the Singapore dashscope-intl.aliyuncs.com sites
-// are supported):
+// POST {scheme}://{host}/api/v1/services/aigc/multimodal-generation/generation
 //
 //	POST {scheme}://{host}/api/v1/services/aigc/text2image/image-synthesis
 //	     header: X-DashScope-Async: enable
@@ -39,6 +36,13 @@ type dashscopeClient struct {
 }
 
 func newDashScopeClient(provider *typ.Provider) (*dashscopeClient, error) {
+	return dashScopeWithHTTPClient(provider, nil)
+}
+
+func dashScopeWithHTTPClient(provider *typ.Provider, client *http.Client) (*dashscopeClient, error) {
+	if client == nil {
+		client = http.DefaultClient
+	}
 	host := apiHost(provider.APIBase)
 	if host == "" {
 		return nil, fmt.Errorf("imagegen: dashscope provider %q has no API base host", provider.Name)
@@ -52,7 +56,7 @@ func newDashScopeClient(provider *typ.Provider) (*dashscopeClient, error) {
 	}
 	return &dashscopeClient{
 		provider:     provider,
-		httpClient:   &http.Client{Transport: http.DefaultTransport},
+		httpClient:   client,
 		submitURL:    base + "/services/aigc/text2image/image-synthesis",
 		apiBase:      base,
 		taskBaseURL:  base + "/tasks/",
@@ -65,12 +69,8 @@ func (c *dashscopeClient) Provider() *typ.Provider { return c.provider }
 
 func (c *dashscopeClient) Vendor() Vendor { return VendorDashScope }
 
-func (c *dashscopeClient) Close() error {
-	if c.httpClient != nil {
-		c.httpClient.CloseIdleConnections()
-	}
-	return nil
-}
+// The HTTP client is shared with the provider or http.DefaultClient.
+func (c *dashscopeClient) Close() error { return nil }
 
 // dashscopeSubmitBody is the async task submission payload.
 type dashscopeSubmitBody struct {
@@ -107,15 +107,39 @@ type dashscopeTaskResponse struct {
 }
 
 func (c *dashscopeClient) Generate(ctx context.Context, req *Request) (*Response, error) {
-	taskID, err := c.submit(ctx, req)
+	var out *Response
+	var err error
+	model := strings.ToLower(req.Model)
+	// https://docs.qwencloud.com/api-reference/image-generation/qwen-text-to-image
+	switch {
+	case strings.HasPrefix(model, "qwen-image-2."), strings.HasPrefix(model, "qwen-image-3."),
+		strings.HasPrefix(model, "wan2.6-t2i"), strings.HasPrefix(model, "wan2.7-image"), strings.HasPrefix(model, "z-image"):
+		body := &dashscopeMultimodalBody{Model: req.Model, Parameters: dashscopeParams(req)}
+		body.Input.Messages = []dashscopeMessage{{Role: "user", Content: []map[string]any{{"text": req.Prompt}}}}
+		out, err = c.multimodal(ctx, body)
+	default:
+		taskID, submitErr := c.submit(ctx, req)
+		if submitErr != nil {
+			return nil, submitErr
+		}
+		logrus.Debugf("[DashScope] image task submitted: %s", taskID)
+		out, err = c.poll(ctx, req.Model, taskID)
+	}
 	if err != nil {
 		return nil, err
 	}
-	logrus.Debugf("[DashScope] image task submitted: %s", taskID)
-	return c.poll(ctx, req.Model, taskID)
+	if len(out.Data) == 0 {
+		return nil, fmt.Errorf("imagegen: dashscope returned no images for %s", req.Model)
+	}
+	if req.ResponseFormat == "b64_json" {
+		if err := inlineImageURLs(ctx, http.DefaultClient, out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
-func (c *dashscopeClient) submit(ctx context.Context, req *Request) (string, error) {
+func dashscopeParams(req *Request) map[string]any {
 	params := map[string]interface{}{}
 	if n := req.N; n > 0 {
 		params["n"] = n
@@ -126,6 +150,11 @@ func (c *dashscopeClient) submit(ctx context.Context, req *Request) (string, err
 	// Allow callers to pass DashScope-native knobs (seed, prompt_extend,
 	// watermark, ...) straight through.
 	maps.Copy(params, req.Extra)
+	return params
+}
+
+func (c *dashscopeClient) submit(ctx context.Context, req *Request) (string, error) {
+	params := dashscopeParams(req)
 
 	body := dashscopeSubmitBody{
 		Model:      req.Model,
@@ -231,7 +260,7 @@ func (c *dashscopeClient) toResponse(model string, parsed *dashscopeTaskResponse
 // upstream can apply its own default.
 func dashscopeSize(size string) string {
 	size = strings.TrimSpace(size)
-	if size == "" {
+	if size == "" || strings.EqualFold(size, "auto") {
 		return ""
 	}
 	return strings.ReplaceAll(strings.ToLower(size), "x", "*")

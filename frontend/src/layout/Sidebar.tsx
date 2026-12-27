@@ -25,7 +25,7 @@ import { teamPath } from '@/utils/team';
 import { useNotify } from '@/hooks/useNotify';
 import { useVersion } from '@/contexts/VersionContext';
 import { displayVersion } from '@/utils/version';
-import { sidebarWidth } from './constants';
+import { navIconSize, sidebarWidth } from './constants';
 import {
     NAV_ROW_SX,
     navRowSelectedSx,
@@ -267,7 +267,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, footer, ac
                                 }}
                             >
                                 {item.icon && (
-                                    <ListItemIcon sx={{ minWidth: gatewayRow ? 26 : 32, color: 'inherit', '& svg': { fontSize: 20 } }}>
+                                    <ListItemIcon sx={{ minWidth: gatewayRow ? 26 : 32, color: 'inherit', '& svg': { fontSize: navIconSize } }}>
                                         {item.icon}
                                     </ListItemIcon>
                                 )}

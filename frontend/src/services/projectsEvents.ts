@@ -6,7 +6,7 @@
 // it, the last one closes it; it reconnects when it drops and tells every
 // subscriber, so each can re-read what it may have missed. Kept page-free:
 // the nav loads it eagerly.
-import { listenEvents } from '@projects/client/sharedEvents';
+import { listenEvents } from '@tingly/projects/shared-events';
 import { getApiBaseUrl } from '@/utils/protocol';
 import { getControlApiHeaders } from './openapi';
 import { forgetInflight } from './coalescedFetch';

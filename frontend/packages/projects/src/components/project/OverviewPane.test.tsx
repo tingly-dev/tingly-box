@@ -4,7 +4,7 @@ import type { Thread, ThreadEvent } from '../../client';
 import { OverviewPane } from './OverviewPane';
 
 const m = vi.hoisted(() => ({ ops: vi.fn(), finish: vi.fn(), archiveSession: vi.fn(), post: vi.fn() }));
-vi.mock('./threadOps', () => ({ threadOps: (id: string) => { m.ops(id); return { finish: m.finish, archiveSession: m.archiveSession }; } }));
+vi.mock('./threads/threadOps', () => ({ threadOps: (id: string) => { m.ops(id); return { finish: m.finish, archiveSession: m.archiveSession }; } }));
 // Pins are the thread's, saved on the backend; the toggle POSTs.
 vi.mock('../../client', async (actual) => ({
     ...(await actual<typeof import('../../client')>()),

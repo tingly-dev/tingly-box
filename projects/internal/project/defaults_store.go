@@ -129,6 +129,7 @@ func (s *Service) SaveDefaults(p *db.Project) error {
 // ResetDefaults forgets the user's project defaults: new projects start
 // from the built-in values again.
 func (s *Service) ResetDefaults() error {
+	defer s.lockProject(defaultsLock)()
 	return s.Store.DeleteSetting(defaultsKey)
 }
 

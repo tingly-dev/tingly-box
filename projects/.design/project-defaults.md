@@ -196,7 +196,7 @@ effect in one click.
   answering `{ defaults, builtin }` (both complete and `Project`-shaped, so the
   dialog shows effective values and reuses its tabs). PATCH takes the settings
   part of a project's PATCH and runs the same checks (one function,
-  `applySettings`); DELETE ("Restore built-in") clears the row. The route is
+  `Service.applySettings`, behind `UpdateProject` and `UpdateDefaults`); DELETE ("Restore built-in") clears the row. The route is
   static and sits beside `/projects/{id}`.
 - **One list of fields.** A table in `project/` classifies every `db.Project`
   field: `copyable` (defaults and fork), `fork-only` (directories, goal,

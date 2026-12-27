@@ -35,7 +35,7 @@ const ScenarioLogDialog = ({ open, onClose, scenario, title }: ScenarioLogDialog
                 onClose={onClose}
             />
             <DialogContent sx={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', pt: 0 }}>
-                <LogExplorer scenario={scenario} />
+                <LogExplorer key={scenario} scenario={scenario} />
             </DialogContent>
         </Dialog>
     );

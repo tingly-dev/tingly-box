@@ -5,4 +5,5 @@
 export const publicModules = [
     'ModelPickerDialog',
     'ModelSelectDialog',
+    'useImageCatalog',
 ] as const;

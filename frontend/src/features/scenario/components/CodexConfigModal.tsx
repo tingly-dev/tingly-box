@@ -5,7 +5,7 @@ import { InfoOutlined, RestartAlt } from '@/components/icons';
 import CodexQuickConfig, { type CodexPrefs, CodexSwitchRow, defaultCodexPrefs, mergeSavedCodexPrefs } from './CodexQuickConfig';
 import Context1MChangeBanner from './Context1MChangeBanner';
 import { ConfigModalShell, QuickApplyActions } from './config/ConfigModalShell';
-import { AdvancedSection } from '@/components/AdvancedSection';
+import { AdvancedSection } from '@tingly/ui/components/AdvancedSection';
 import { ManualFileSection } from './config/ManualFileSection';
 import { writeFileScripts } from './config/writeFileScripts';
 import { useAppliedPrefs } from './config/useAppliedPrefs';
@@ -372,7 +372,10 @@ const CodexConfigModal: React.FC<CodexConfigModalProps> = ({
                 )}
 
                 {authMode !== 'chatgpt' && mainTab === 'quick' && !isConfigLoading && (
-                    <AdvancedSection customizedCount={customizedCount}>
+                    <AdvancedSection
+                        label={t('common.advanced')}
+                        badge={customizedCount > 0 ? t('common.advancedCustomized', { count: customizedCount }) : undefined}
+                    >
                         <CodexQuickConfig
                             prefs={prefs}
                             setPrefs={setPrefs}
