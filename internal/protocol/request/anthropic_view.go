@@ -455,6 +455,9 @@ func convertAnthropicViewAssistantToOpenAI(blocks []anthropic.ContentBlockParamU
 // image blocks from the same Anthropic user message, so the source block index
 // must not be used as the destination index.
 func applyAnthropicToolResultIDs(messages []openai.ChatCompletionMessageParamUnion, blocks []anthropic.ContentBlockParamUnion, toolIDs map[string]string) {
+	if toolIDs == nil {
+		return
+	}
 	toolResultIDs := make([]string, 0, len(blocks))
 	for _, block := range blocks {
 		if block.OfToolResult != nil {
@@ -478,7 +481,7 @@ func applyAnthropicToolResultIDs(messages []openai.ChatCompletionMessageParamUni
 // applyAnthropicToolUseIDs fills assistant tool call IDs by walking the actual
 // OpenAI function call slots, keeping source and destination indexes independent.
 func applyAnthropicToolUseIDs(assistant *openai.ChatCompletionAssistantMessageParam, blocks []anthropic.ContentBlockParamUnion, toolIDs map[string]string) {
-	if assistant == nil {
+	if assistant == nil || toolIDs == nil {
 		return
 	}
 

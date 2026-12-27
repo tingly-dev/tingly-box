@@ -5,7 +5,8 @@ import (
 	"encoding/hex"
 	"strconv"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/tingly-dev/tingly-box/internal/protocol/msgparam"
 )
 
 const (
@@ -31,7 +32,7 @@ func mapAnthropicToolIDs(messages []anthropic.MessageParam) map[string]string {
 	var mapped map[string]string
 	var pending []string
 	for _, message := range messages {
-		for _, block := range message.Content {
+		for _, block := range msgparam.Content(message) {
 			var id string
 			if block.OfToolUse != nil {
 				id = block.OfToolUse.ID
@@ -57,7 +58,7 @@ func mapAnthropicToolIDs(messages []anthropic.MessageParam) map[string]string {
 	// Reserve existing short IDs before assigning generated IDs so a generated
 	// value cannot alias a real tool call in the same request.
 	for _, message := range messages {
-		for _, block := range message.Content {
+		for _, block := range msgparam.Content(message) {
 			var id string
 			if block.OfToolUse != nil {
 				id = block.OfToolUse.ID

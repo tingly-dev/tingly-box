@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/anthropics/anthropic-sdk-go"
-	"github.com/openai/openai-go/v3"
+	"github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/openai/openai-go/v4"
 )
 
 func TestAnthropicToolIDsRemainPaired(t *testing.T) {
@@ -50,7 +50,7 @@ func TestAnthropicToolIDsRemainPaired(t *testing.T) {
 			seen := map[string]bool{}
 			for i, call := range out.Messages[0].OfAssistant.ToolCalls {
 				id := call.OfFunction.ID
-				if len(id) > 40 || seen[id] {
+				if id == "" || len(id) > 40 || seen[id] {
 					t.Errorf("invalid or duplicate call ID %q", id)
 				}
 				seen[id] = true
@@ -99,6 +99,41 @@ func TestAnthropicToolIDMappingReservesShortIDs(t *testing.T) {
 	}
 }
 
+func TestAnthropicShortToolIDsRemainPaired(t *testing.T) {
+	ids := []string{"toolu_short_a", "toolu_short_b"}
+	req := &anthropic.MessageNewParams{
+		Model:     "m",
+		MaxTokens: 100,
+		Messages: []anthropic.MessageParam{
+			anthropic.NewAssistantMessage(
+				anthropic.NewToolUseBlock(ids[0], map[string]any{}, "first"),
+				anthropic.NewToolUseBlock(ids[1], map[string]any{}, "second"),
+			),
+			anthropic.NewUserMessage(
+				anthropic.NewToolResultBlock(ids[0], "first result", false),
+				anthropic.NewToolResultBlock(ids[1], "second result", false),
+			),
+		},
+	}
+
+	out, _ := ConvertAnthropicToOpenAIRequest(req, false, false, false)
+	if len(out.Messages) != 3 || out.Messages[0].OfAssistant == nil {
+		t.Fatalf("unexpected converted messages: %+v", out.Messages)
+	}
+	calls := out.Messages[0].OfAssistant.ToolCalls
+	if len(calls) != len(ids) {
+		t.Fatalf("expected %d tool calls, got %d", len(ids), len(calls))
+	}
+	for i, call := range calls {
+		if call.OfFunction == nil || call.OfFunction.ID != ids[i] {
+			t.Fatalf("tool call %d ID changed: %+v", i, call)
+		}
+		if out.Messages[i+1].OfTool == nil || out.Messages[i+1].OfTool.ToolCallID != ids[i] {
+			t.Fatalf("tool result %d ID changed: %+v", i, out.Messages[i+1])
+		}
+	}
+}
+
 func TestAnthropicToolIDsRemainPairedWithMixedContent(t *testing.T) {
 	ids := []string{"toolu_" + strings.Repeat("a", 80), "toolu_" + strings.Repeat("b", 80)}
 	req := &anthropic.MessageNewParams{
@@ -111,15 +146,12 @@ func TestAnthropicToolIDsRemainPairedWithMixedContent(t *testing.T) {
 				anthropic.NewTextBlock("between tools"),
 				anthropic.NewToolUseBlock(ids[1], map[string]any{"n": 2}, "second"),
 			),
-			{
-				Role: anthropic.MessageParamRoleUser,
-				Content: []anthropic.ContentBlockParamUnion{
-					anthropic.NewTextBlock("tool outputs:"),
-					anthropic.NewToolResultBlock(ids[0], "first result", false),
-					anthropic.NewImageBlockBase64("image/png", "iVBORw0KGgo="),
-					anthropic.NewToolResultBlock(ids[1], "second result", false),
-				},
-			},
+			anthropic.NewUserMessage(
+				anthropic.NewTextBlock("tool outputs:"),
+				anthropic.NewToolResultBlock(ids[0], "first result", false),
+				anthropic.NewImageBlockBase64("image/png", "iVBORw0KGgo="),
+				anthropic.NewToolResultBlock(ids[1], "second result", false),
+			),
 		},
 	}
 
