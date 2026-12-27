@@ -31,6 +31,7 @@ const host = (over: Partial<RemoteHostStatus> = {}): RemoteHostStatus => ({
     has_token: true,
     has_password: false,
     has_passphrase: false,
+    has_proxy_password: false,
     projects: [{ id: 'payments-api', name: 'payments-api', type: 'project' }],
     ...over,
 });

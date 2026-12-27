@@ -716,6 +716,35 @@ gateway like every other Projects route.
   shows "Models unavailable" until it is upgraded. No legacy mapping: the
   gateway forwards Projects routes only.
 
+### D16 — A per-host SOCKS5 proxy for the first SSH hop (decided)
+
+Some networks only reach sshd through a proxy. A host gets an optional
+`ssh.proxy_url`, `socks5://[user@]host[:port]` (port 1080 by default;
+`socks5h://` means the same).
+
+- **SOCKS5 only** (user's choice, 2026-12-27). HTTP CONNECT was assessed and
+  left out: many corporate proxies only allow CONNECT to 443.
+- **It carries the first hop**, as OpenSSH does: the jump host when the alias
+  has a `ProxyJump`, otherwise the target. It is used for both Test connection
+  (host-key inspection) and the connection itself. The dialling is done in
+  tingly-ssh (`sshclient.Config.ProxyURL`, PR #13, through
+  `golang.org/x/net/proxy`), and the per-hop 30 s connect timeout and
+  cancellation cover the SOCKS handshake.
+- **The proxy resolves the host name** (the name is sent unresolved), so
+  internal names work behind the proxy.
+- **The password lives in the secrets file** (`proxy_password`, `0600`), not
+  in the URL. A password typed into the URL (`socks5://user:pass@…`) is moved
+  there on save, and the API returns only `proxy_url` (without the password)
+  plus `has_proxy_password`. An empty password field keeps the stored one. A
+  URL without a user, or no proxy at all, drops the stored password.
+- **Validation is tingly-ssh's**: tb checks a saved `proxy_url` with
+  `sshclient.Config.Validate`, so a host that saves is one the client accepts.
+- **Not adopted:** reading `ALL_PROXY`/`HTTPS_PROXY` (tb often runs with a
+  different environment from the user's shell, so it would work only some of
+  the time, and `HTTPS_PROXY` is an HTTP setting), and `ProxyCommand` (it lets
+  anyone who can edit a host run any command on this machine, and it does not
+  work well on Windows).
+
 ### Decided
 
 - **One Projects API** (D14): a remote entity is `<host>~<id>`; the server
@@ -761,7 +790,8 @@ gateway like every other Projects route.
         "ssh_config_host": "dev-box",
         "ssh_config_file": "",
         "auth": "agent",
-        "known_hosts_file": ""
+        "known_hosts_file": "",
+        "proxy_url": ""
       },
       "remote": {
         "scheme": "http",
@@ -783,7 +813,8 @@ gateway like every other Projects route.
     "dev-box": {
       "token": "tb-user-…",
       "key_passphrase": "…",
-      "password": "…"
+      "password": "…",
+      "proxy_password": "…"
     }
   }
 }

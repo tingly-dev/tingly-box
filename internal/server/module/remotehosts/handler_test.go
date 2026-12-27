@@ -35,3 +35,38 @@ func TestUpdateKeepsChosenProjects(t *testing.T) {
 		t.Fatalf("an update dropped the subscription list: %+v", cfg.Projects)
 	}
 }
+
+func TestMergeSecretProxyPassword(t *testing.T) {
+	stored := remotehost.Secret{Token: "tok", Password: "pw", ProxyPassword: "old"}
+
+	// A password typed into the URL is moved to the secret, never stored in config.
+	req := HostRequest{SSH: remotehost.SSHAuth{Host: "h", User: "u", Auth: remotehost.AuthAgent, ProxyURL: "socks5://alice:typed@proxy:1080"}}
+	cfg := req.hostConfig("id-1", nil)
+	sec := req.mergeSecret(&cfg, stored)
+	if cfg.SSH.ProxyURL != "socks5://alice@proxy:1080" || sec.ProxyPassword != "typed" {
+		t.Fatalf("url %q pass %q", cfg.SSH.ProxyURL, sec.ProxyPassword)
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("validate after split: %v", err)
+	}
+
+	// Empty secret fields keep the stored values.
+	req = HostRequest{SSH: remotehost.SSHAuth{Host: "h", User: "u", Auth: remotehost.AuthAgent, ProxyURL: "socks5://alice@proxy:1080"}}
+	cfg = req.hostConfig("id-1", nil)
+	sec = req.mergeSecret(&cfg, stored)
+	if sec != stored {
+		t.Fatalf("an empty update changed secrets: %+v", sec)
+	}
+
+	// The form field wins, and removing the proxy clears its password.
+	req.ProxyPassword = "field"
+	cfg = req.hostConfig("id-1", nil)
+	if sec = req.mergeSecret(&cfg, stored); sec.ProxyPassword != "field" {
+		t.Fatalf("pass %q, want field", sec.ProxyPassword)
+	}
+	req = HostRequest{SSH: remotehost.SSHAuth{Host: "h", User: "u", Auth: remotehost.AuthAgent}}
+	cfg = req.hostConfig("id-1", nil)
+	if sec = req.mergeSecret(&cfg, stored); sec.ProxyPassword != "" || sec.Token != "tok" {
+		t.Fatalf("removing the proxy: %+v", sec)
+	}
+}

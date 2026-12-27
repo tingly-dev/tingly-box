@@ -140,6 +140,11 @@ type SSHAuth struct {
 	SSHConfigHost string `json:"ssh_config_host,omitempty"`
 	// SSHConfigFile overrides the client config path (default ~/.ssh/config).
 	SSHConfigFile string `json:"ssh_config_file,omitempty"`
+	// ProxyURL reaches sshd through a SOCKS5 proxy: socks5://[user@]host[:port]
+	// (port 1080 by default). It carries the first hop: the jump host when the
+	// alias has a ProxyJump. The SSH host name is resolved by the proxy. The
+	// password is never here: it lives in the secrets file (Secret.ProxyPassword).
+	ProxyURL string `json:"proxy_url,omitempty"`
 }
 
 // UsesSSHConfig reports whether the host is configured by alias rather than
@@ -160,6 +165,7 @@ func (h *HostConfig) Normalize() {
 	h.Name = strings.TrimSpace(h.Name)
 	h.SSH.SSHConfigHost = strings.TrimSpace(h.SSH.SSHConfigHost)
 	h.SSH.SSHConfigFile = strings.TrimSpace(h.SSH.SSHConfigFile)
+	h.SSH.ProxyURL = strings.TrimSpace(h.SSH.ProxyURL)
 	if h.Name == "" {
 		h.Name = h.SSH.Host
 		if h.Name == "" {
@@ -210,6 +216,9 @@ func (h HostConfig) Validate() error {
 		}
 	default:
 		return fmt.Errorf("unknown ssh auth %q (want agent, key or password)", h.SSH.Auth)
+	}
+	if err := validateProxyURL(h.SSH.ProxyURL); err != nil {
+		return err
 	}
 	if h.Remote.Scheme != "http" {
 		return fmt.Errorf("remote scheme must be http (reached through SSH)")

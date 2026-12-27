@@ -27,6 +27,8 @@ type MockHost = {
     has_token: boolean
     has_password: boolean
     has_passphrase: boolean
+    has_proxy_password: boolean
+    proxy_url?: string
     ssh_config_host?: string
     resolved?: string
     jump?: string
@@ -57,6 +59,7 @@ const hosts: MockHost[] = [
         has_token: true,
         has_password: false,
         has_passphrase: false,
+        has_proxy_password: false,
         projects: [
             { id: 'p-migrate', name: 'Postgres 17 migration', type: 'project' },
             { id: 'f-website', name: 'website', type: 'folder', path: '/Users/me/code/website' },
@@ -87,6 +90,8 @@ const hosts: MockHost[] = [
         has_token: true,
         has_password: false,
         has_passphrase: true,
+        proxy_url: 'socks5://alice@proxy.corp:1080',
+        has_proxy_password: true,
         projects: [],
         teams: [{ id: '00000000-0000-0000-0000-000000000002', name: 'Research', slug: 't1' }],
     },

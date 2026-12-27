@@ -16,6 +16,8 @@ type Secret struct {
 	KeyPassphrase      string `json:"key_passphrase,omitempty"`
 	Password           string `json:"password,omitempty"`
 	TrustedFingerprint string `json:"trusted_fingerprint,omitempty"`
+	// ProxyPassword is the SOCKS5 password for SSHAuth.ProxyURL's user.
+	ProxyPassword string `json:"proxy_password,omitempty"`
 }
 
 // Empty reports whether nothing is stored for the host.

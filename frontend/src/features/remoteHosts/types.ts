@@ -30,6 +30,8 @@ export interface RemoteHostStatus {
     known_hosts_file?: string;
     ssh_config_host?: string;
     ssh_config_file?: string;
+    /** SOCKS5 proxy for the first SSH hop, without its password. */
+    proxy_url?: string;
     endpoint: string;
     /** "user@host:port" the alias last resolved to, and its jump host. */
     resolved?: string;
@@ -37,6 +39,7 @@ export interface RemoteHostStatus {
     has_token: boolean;
     has_password: boolean;
     has_passphrase: boolean;
+    has_proxy_password: boolean;
     /** The projects the user chose to show in this Workspace (a local list). */
     projects: RemoteProjectRef[];
     /** The host's Teams shown in this box's Team section (a local list). */
@@ -75,6 +78,8 @@ export interface RemoteSSH {
     /** A Host alias from the local ~/.ssh/config; resolved at connect time. */
     ssh_config_host?: string;
     ssh_config_file?: string;
+    /** socks5://[user@]host[:port]; the password goes in proxy_password. */
+    proxy_url?: string;
 }
 
 /** One alias of the local OpenSSH client config, as the picker lists it. */
@@ -109,6 +114,7 @@ export interface RemoteHostInput {
     token?: string;
     key_passphrase?: string;
     password?: string;
+    proxy_password?: string;
 }
 
 export interface RemoteTestResult {

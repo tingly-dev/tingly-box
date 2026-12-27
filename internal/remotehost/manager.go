@@ -75,7 +75,9 @@ type RemoteHostStatus struct {
 	KnownHostsFile string `json:"known_hosts_file,omitempty"`
 	SSHConfigHost  string `json:"ssh_config_host,omitempty"`
 	SSHConfigFile  string `json:"ssh_config_file,omitempty"`
-	Endpoint       string `json:"endpoint"`
+	// ProxyURL is the SOCKS5 proxy without its password (see HasProxyPassword).
+	ProxyURL string `json:"proxy_url,omitempty"`
+	Endpoint string `json:"endpoint"`
 	// Resolved and Jump are the alias's effective target and jump host once a
 	// connection has resolved them ("user@host:port").
 	Resolved      string `json:"resolved,omitempty"`
@@ -83,6 +85,8 @@ type RemoteHostStatus struct {
 	HasToken      bool   `json:"has_token"`
 	HasPassword   bool   `json:"has_password"`
 	HasPassphrase bool   `json:"has_passphrase"`
+	// HasProxyPassword reports a stored SOCKS5 proxy password.
+	HasProxyPassword bool `json:"has_proxy_password"`
 	// Projects is the local subscription list (HostConfig.Projects).
 	Projects []ProjectRef `json:"projects"`
 	// Teams is the chosen Teams (HostConfig.Teams).
@@ -494,12 +498,14 @@ func (h *host) status() RemoteHostStatus {
 		KnownHostsFile:     h.cfg.SSH.KnownHostsFile,
 		SSHConfigHost:      h.cfg.SSH.SSHConfigHost,
 		SSHConfigFile:      h.cfg.SSH.SSHConfigFile,
+		ProxyURL:           h.cfg.SSH.ProxyURL,
 		Endpoint:           h.cfg.Remote.Endpoint,
 		Resolved:           h.resolved,
 		Jump:               h.jump,
 		HasToken:           sec.Token != "",
 		HasPassword:        sec.Password != "",
 		HasPassphrase:      sec.KeyPassphrase != "",
+		HasProxyPassword:   sec.ProxyPassword != "",
 		Projects:           append([]ProjectRef{}, h.cfg.Projects...),
 		Teams:              append([]TeamRef{}, h.cfg.Teams...),
 		TeamBaseURL:        h.cfg.TeamBaseURL,
@@ -978,6 +984,12 @@ func sshConfig(cfg HostConfig, sec Secret) (*sshclient.Config, *sshResolution, e
 			return nil, nil, err
 		}
 		sc.Jump = jump
+	}
+	// The proxy is set on the target config; tingly-ssh applies it to the
+	// first hop (the jump host when there is one).
+	sc.ProxyURL = cfg.SSH.ProxyURL
+	if proxyUser(cfg.SSH.ProxyURL) != "" {
+		sc.ProxyPassword = sec.ProxyPassword
 	}
 	return sc, resolved, nil
 }
