@@ -1,0 +1,86 @@
+### get config
+GET /api/v1/guardrails/config
+status: 500
+body: {
+  "error": "guardrails config must define groups or policies",
+  "success": false
+}
+
+### reload
+POST /api/v1/guardrails/reload
+status: 400
+body: {
+  "error": "guardrails config must define groups or policies",
+  "success": false
+}
+
+### update policy
+PUT /api/v1/guardrails/policy/x
+request: {}
+status: 500
+body: {
+  "error": "guardrails config must define groups or policies",
+  "success": false
+}
+
+### delete policy
+DELETE /api/v1/guardrails/policy/x
+status: 500
+body: {
+  "error": "guardrails config must define groups or policies",
+  "success": false
+}
+
+### create policy
+POST /api/v1/guardrails/policy
+request: {"id":"x","kind":"content"}
+status: 400
+body: {
+  "error": "guardrails config must define groups or policies",
+  "success": false
+}
+
+### update group
+PUT /api/v1/guardrails/group/x
+request: {}
+status: 500
+body: {
+  "error": "guardrails config must define groups or policies",
+  "success": false
+}
+
+### delete group
+DELETE /api/v1/guardrails/group/x
+status: 500
+body: {
+  "error": "guardrails config must define groups or policies",
+  "success": false
+}
+
+### create group
+POST /api/v1/guardrails/group
+request: {"id":"x"}
+status: 400
+body: {
+  "error": "guardrails config must define groups or policies",
+  "success": false
+}
+
+### import
+POST /api/v1/guardrails/fragment/import
+request: {"content":"policies:\n  - id: a\n    kind: content\n"}
+status: 400
+body: {
+  "error": "guardrails config must define groups or policies",
+  "success": false
+}
+
+### export
+POST /api/v1/guardrails/fragment/export
+request: {"paths":["x"]}
+status: 500
+body: {
+  "error": "guardrails config must define groups or policies",
+  "success": false
+}
+
