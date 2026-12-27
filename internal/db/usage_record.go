@@ -234,8 +234,10 @@ func NewUsageStore(baseDir string) (*UsageStore, error) {
 // newUsageStore finishes setting up a UsageStore (migrate) over an
 // already-open connection.
 func newUsageStore(conn storeConn) (*UsageStore, error) {
-	if err := migrateUsageTables(conn.db); err != nil {
-		return nil, err
+	if !conn.schemaCurrent {
+		if err := migrateUsageTables(conn.db); err != nil {
+			return nil, err
+		}
 	}
 	return &UsageStore{storeConn: conn, perfCacheTTL: defaultPerfCacheTTL, performanceQuery: make(chan struct{}, 1)}, nil
 }

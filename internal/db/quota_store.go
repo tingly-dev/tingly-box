@@ -35,6 +35,9 @@ var (
 
 func newQuotaStore(conn storeConn) (*QuotaStore, error) {
 	s := &QuotaStore{storeConn: conn}
+	if conn.schemaCurrent {
+		return s, nil
+	}
 	if err := s.migrate(); err != nil {
 		return nil, fmt.Errorf("failed to migrate quota database: %w", err)
 	}
@@ -298,17 +301,20 @@ func derefString(s *string) string {
 	return *s
 }
 
+// quotaIndexDDL is part of the startup schema fingerprint (schema_gate.go).
+var quotaIndexDDL = []string{
+	"CREATE INDEX IF NOT EXISTS idx_provider_usage_type ON provider_usage(provider_type)",
+	"CREATE INDEX IF NOT EXISTS idx_provider_usage_fetched ON provider_usage(fetched_at)",
+	"CREATE INDEX IF NOT EXISTS idx_quota_history_provider_fetched ON provider_usage_history(provider_uuid, fetched_at)",
+	"CREATE INDEX IF NOT EXISTS idx_quota_history_fetched ON provider_usage_history(fetched_at)",
+	"CREATE INDEX IF NOT EXISTS idx_quota_history_epoch ON provider_usage_history(unixepoch(fetched_at))",
+}
+
 func (s *QuotaStore) migrate() error {
 	if err := s.db.AutoMigrate(&ProviderUsageRecord{}, &ProviderUsageHistoryRecord{}); err != nil {
 		return err
 	}
-	for _, statement := range []string{
-		"CREATE INDEX IF NOT EXISTS idx_provider_usage_type ON provider_usage(provider_type)",
-		"CREATE INDEX IF NOT EXISTS idx_provider_usage_fetched ON provider_usage(fetched_at)",
-		"CREATE INDEX IF NOT EXISTS idx_quota_history_provider_fetched ON provider_usage_history(provider_uuid, fetched_at)",
-		"CREATE INDEX IF NOT EXISTS idx_quota_history_fetched ON provider_usage_history(fetched_at)",
-		"CREATE INDEX IF NOT EXISTS idx_quota_history_epoch ON provider_usage_history(unixepoch(fetched_at))",
-	} {
+	for _, statement := range quotaIndexDDL {
 		if err := s.db.Exec(statement).Error; err != nil {
 			return err
 		}

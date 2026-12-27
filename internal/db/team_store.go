@@ -69,7 +69,7 @@ func NewTeamStore(baseDir string) (*TeamStore, error) {
 }
 
 func newTeamStore(conn storeConn) (*TeamStore, error) {
-	if err := conn.db.AutoMigrate(&TeamRecord{}); err != nil {
+	if err := conn.autoMigrate(&TeamRecord{}); err != nil {
 		return nil, fmt.Errorf("failed to migrate teams: %w", err)
 	}
 

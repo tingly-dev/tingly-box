@@ -96,6 +96,10 @@ func openTinglyDB(baseDir string) (*gorm.DB, error) {
 type storeConn struct {
 	db     *gorm.DB
 	ownsDB bool
+	// schemaCurrent is set by StoreManager when schema_meta shows the schema
+	// is already current (schema_gate.go); stores then skip their schema
+	// steps but still run their data backfills.
+	schemaCurrent bool
 }
 
 // borrowedConn wraps a shared *gorm.DB the store must not close.
