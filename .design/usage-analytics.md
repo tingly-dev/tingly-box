@@ -277,7 +277,7 @@ provided there is a bounded window holding at least one complete, eligible hour 
 
 The steady-state query cost of the daily path is effectively flat in raw record count; the original benchmark measured roughly 25× faster reads around 200k records over 90 days.
 
-All usage reads take `UsageStore.mu.RLock()`, so concurrent dashboard requests do not serialize behind one another.
+All usage reads take `UsageStore.mu.RLock()`, so concurrent dashboard requests do not serialize behind one another. The per-request write (`RecordRequestOutcome`) does not take `UsageStore.mu`, so a slow dashboard read never holds up a proxied request (`db.md`, "Lock scope").
 
 ## Usage Dashboard frontend data flow
 
