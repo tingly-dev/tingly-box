@@ -77,10 +77,19 @@ func hideKeyStrings(body []byte) []byte {
 	return out
 }
 
+// teamObjectRoutes answer Team objects, whose own `id` is a Team id.
+var teamObjectRoutes = map[string]bool{
+	"/api/v2/teams":                    true,
+	"/api/v2/teams/:team_id":           true,
+	"/api/v2/teams/:team_id/enable":    true,
+	"/api/v2/teams/:team_id/disable":   true,
+	"/api/v2/teams/:team_id/duplicate": true,
+}
+
 // teamsAPI is the Team policy.
 func (h *Handler) teamsAPI() *gatewayAPI {
 	return &gatewayAPI{
-		routes: teamRoutes,
+		base: "/api/v2",
 		prefix: func(c *gin.Context, host string, body []byte) []byte {
 			if strings.Contains(c.FullPath(), "/keys") {
 				body = hideKeyStrings(body)

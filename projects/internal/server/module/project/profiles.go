@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	rt "github.com/tingly-dev/tingly-box/projects/internal/project"
+	"github.com/tingly-dev/tingly-box/projects/internal/remoteclass"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module/apierr"
 	"github.com/tingly-dev/tingly-box/swagger"
 )
@@ -22,21 +23,27 @@ type LaunchProfilesResponse struct {
 }
 
 func (h *Handler) registerProfileRoutes(api *swagger.RouteGroup, tag func(*swagger.RouteConfig)) {
+	// Plain for a host's gateway: a remote project's launch picker and quota
+	// views read that host's profiles, whose ids are names on that machine,
+	// not entities.
 	api.GET("/projects/profiles", h.launchProfiles, tag,
 		swagger.WithDescription("The launch profiles a coordinator, thread or folder session can run with; empty when the host has none"),
-		swagger.WithResponseModel(LaunchProfilesResponse{}))
+		swagger.WithResponseModel(LaunchProfilesResponse{}),
+		remoteclass.With(remoteclass.Plain))
 	api.GET("/projects/profiles/models", h.profileModels, tag,
 		swagger.WithDescription("The model tiers a session can ask for under the host's default routing or a profile, each with where it is routed"),
 		swagger.WithQuery("profile", "string", "Launch profile id; empty is the host's default routing"),
 		swagger.WithResponseModel(rt.LaunchModels{}),
-		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: 404, Message: "profile not found"}))
+		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: 404, Message: "profile not found"}),
+		remoteclass.With(remoteclass.Plain))
 	api.GET("/projects/profiles/route", h.profileRoute, tag,
 		swagger.WithDescription("Where a session's next request goes under a profile and tier, and the quota it draws on"),
 		swagger.WithQuery("profile", "string", "Launch profile id; empty is the host's default routing"),
 		swagger.WithQuery("tier", "string", "Model tier alias the session asks for; empty is the default tier"),
 		swagger.WithQuery("model", "string", "Model the latest turn asked for, used when the tier cannot be read"),
 		swagger.WithResponseModel(rt.LaunchRoute{}),
-		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: 404, Message: "profile not found"}))
+		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: 404, Message: "profile not found"}),
+		remoteclass.With(remoteclass.Plain))
 }
 
 func (h *Handler) profiles() rt.ProfileSource {

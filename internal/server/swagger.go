@@ -11,6 +11,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/server/module"
 	guardrailsmodule "github.com/tingly-dev/tingly-box/internal/server/module/guardrails"
 	"github.com/tingly-dev/tingly-box/internal/typ"
+	projectsapp "github.com/tingly-dev/tingly-box/projects"
 	"github.com/tingly-dev/tingly-box/swagger"
 )
 
@@ -68,7 +69,19 @@ func GenerateOpenAPI() (string, error) {
 	registerAllAPIRoutes(manager, server)
 
 	// Generate and return OpenAPI v3 JSON
-	return manager.GenerateOpenAPI(swagger.VersionV3)
+	spec, err := manager.GenerateOpenAPI(swagger.VersionV3)
+	if err != nil {
+		return "", err
+	}
+	// Every route the remote-hosts gateways front declares how they treat it
+	// (projects.WithRemoteClass, .design/remote-hosts.md D16); one that does
+	// not fails code generation.
+	for _, g := range []struct{ base, under string }{{"/api/v1", "/projects"}, {"/api/v2", "/teams"}} {
+		if err := projectsapp.CheckRemoteClasses(spec, g.base, g.under); err != nil {
+			return "", err
+		}
+	}
+	return spec, nil
 }
 
 // registerAllAPIRoutes registers all API routes for OpenAPI generation without

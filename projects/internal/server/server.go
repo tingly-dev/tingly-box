@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tingly-dev/tingly-box/projects/internal/project"
+	"github.com/tingly-dev/tingly-box/projects/internal/remoteclass"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module"
 	"github.com/tingly-dev/tingly-box/projects/web"
 	"github.com/tingly-dev/tingly-box/swagger"
@@ -47,7 +48,16 @@ func OpenAPI(d Deps) (string, error) {
 	manager := newManager(engine)
 	mods, _ := build(d)
 	module.Mount(&module.Routes{API: manager.NewGroup("api", "v1", ""), Engine: engine}, mods...)
-	return manager.GenerateOpenAPI(swagger.VersionV3)
+	spec, err := manager.GenerateOpenAPI(swagger.VersionV3)
+	if err != nil {
+		return "", err
+	}
+	// Every route declares how a host's remote-hosts gateway treats it
+	// (remoteclass.With); one that does not fails code generation.
+	if err := remoteclass.Check(spec, "/api/v1", ""); err != nil {
+		return "", err
+	}
+	return spec, nil
 }
 
 func newManager(engine *gin.Engine) *swagger.RouteManager {
@@ -75,7 +85,8 @@ func (healthModule) RegisterRoutes(rt *module.Routes) {
 	},
 		swagger.WithTags("system"),
 		swagger.WithDescription("Health check"),
-		swagger.WithResponseModel(HealthResponse{}))
+		swagger.WithResponseModel(HealthResponse{}),
+		remoteclass.With(remoteclass.Local))
 }
 
 // serveUI serves the embedded single-page app, falling back to index.html

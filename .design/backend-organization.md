@@ -106,6 +106,13 @@ Everything in the table is merged. The backlog is §5.
 - **Error shapes are wire contract.** Three shapes exist (`{"error":{message,type}}`, `{"error":"…"}`, `{"success":false,"error":"…"}`) and the web UI consumes each, so `apierr` has one named writer per shape (`Send`, `Message`, `Failure`) instead of unifying them. `bind.JSON` takes the writer so each endpoint keeps its shape. Unifying shapes is a separate change that needs the frontend.
 - **Scope of the helper migration.** ~460 single-key error responses and 25 `ShouldBindJSON` sites that answered with the bare binder error moved to the helpers. 33 bind sites with bespoke messages and 11 multi-key error bodies were left alone on purpose. `paginate` replaced four hand-rolled "default 100, clamp N" parsers; `desk`'s limit keeps its own semantics (0 = service default, unclamped). `sharing`'s private `sendError` was a copy of `apierr.Send` and is gone.
 - **One module list.** The server and OpenAPI generation each used to carry a ~100-line copy of the wiring, and they had already drifted (sharing/team, `imbot` error handling, desk). Handler-owned extras that used to be parameters moved onto the handler (`desk.Handler.WithGate`, `mcp` reads its own sub-handlers, `oauth` registers its callback routes, `notify.BotAPIHandler` is its own `Module`).
+- **Route metadata is declared at registration** (2026-12). The remote-hosts
+  gateway's route classes were hand tables in `remotehosts`, kept in step by
+  tests; each route now carries a route option (`projects.WithRemoteClass`)
+  that records its class, codegen fails on a route without one, and the
+  gateway looks the matched route up (`remote-hosts.md` D16). `swagger` is
+  untouched: a consumer's own `func(*swagger.RouteConfig)` option is the
+  pattern for the next piece of per-route metadata.
 - **Dependency edge removed.** `tokenrefresh` depended on the OAuth HTTP module for one 3-line `oauth.Option`; `WithKimiDeviceID` moved to `ai/oauth/options.go`.
 
 ### Intentional behaviour changes

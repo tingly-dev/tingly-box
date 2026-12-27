@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	rt "github.com/tingly-dev/tingly-box/projects/internal/project"
+	"github.com/tingly-dev/tingly-box/projects/internal/remoteclass"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module/apierr"
 	"github.com/tingly-dev/tingly-box/swagger"
 )
@@ -57,25 +58,31 @@ type PreviewScheduleResponse struct {
 func (h *Handler) registerScheduleRoutes(api *swagger.RouteGroup, tag func(*swagger.RouteConfig)) {
 	api.GET("/projects/:id/schedules", h.listSchedules, tag,
 		swagger.WithDescription("List a project's scheduled prompts with their next and last run"),
-		swagger.WithResponseModel(ScheduleListResponse{}))
+		swagger.WithResponseModel(ScheduleListResponse{}),
+		remoteclass.With(remoteclass.Rewrite))
 	api.POST("/projects/:id/schedules", h.createSchedule, tag,
 		swagger.WithDescription("Add a scheduled prompt: at the times the cron expression names (in its timezone), the prompt is sent to the project's coordinator as a user message"),
 		swagger.WithRequestModel(CreateScheduleRequest{}),
-		swagger.WithResponseModel(db.Schedule{}))
+		swagger.WithResponseModel(db.Schedule{}),
+		remoteclass.With(remoteclass.Rewrite))
 	api.POST("/projects/:id/schedules/preview", h.previewSchedule, tag,
 		swagger.WithDescription("Check a cron expression and list its next runs in its timezone; an invalid expression answers with error and no runs"),
 		swagger.WithRequestModel(PreviewScheduleRequest{}),
-		swagger.WithResponseModel(PreviewScheduleResponse{}))
+		swagger.WithResponseModel(PreviewScheduleResponse{}),
+		remoteclass.With(remoteclass.Rewrite))
 	api.PATCH("/projects/:id/schedules/:scheduleId", h.updateSchedule, tag,
 		swagger.WithDescription("Change a scheduled prompt, its schedule, timezone or enabled switch; the next run is recomputed"),
 		swagger.WithRequestModel(UpdateScheduleRequest{}),
-		swagger.WithResponseModel(db.Schedule{}))
+		swagger.WithResponseModel(db.Schedule{}),
+		remoteclass.With(remoteclass.Rewrite))
 	api.POST("/projects/:id/schedules/:scheduleId/run", h.runSchedule, tag,
 		swagger.WithDescription("Run a scheduled prompt once now, as a scheduled run does: its prompt goes to the coordinator and the result is its last run. Its next run, switch and cron stay as they are; 409 while it is already running"),
-		swagger.WithResponseModel(db.Schedule{}))
+		swagger.WithResponseModel(db.Schedule{}),
+		remoteclass.With(remoteclass.Rewrite))
 	api.DELETE("/projects/:id/schedules/:scheduleId", h.deleteSchedule, tag,
 		swagger.WithDescription("Delete a scheduled prompt"),
-		swagger.WithResponseModel(OKResponse{}))
+		swagger.WithResponseModel(OKResponse{}),
+		remoteclass.With(remoteclass.Rewrite))
 }
 
 // scheduleProject loads the project and refuses a folder: only a project has a
