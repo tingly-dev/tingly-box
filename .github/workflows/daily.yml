@@ -92,7 +92,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version: '1.27'
           cache-dependency-path: '**/go.sum'
 
       - name: Build and vet CLI
@@ -117,7 +117,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version: '1.27'
           cache-dependency-path: '**/go.sum'
 
       - name: Build and vet GUI package
@@ -137,7 +137,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version: '1.27'
           cache-dependency-path: '**/go.sum'
 
       - name: Vet and test
@@ -157,7 +157,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version: '1.27'
           cache-dependency-path: '**/go.sum'
 
       - name: Vet and test
@@ -177,7 +177,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version: '1.27'
           cache-dependency-path: '**/go.sum'
 
       # ai is a leaf library; its public ai/agent package is stdlib-only.
@@ -201,7 +201,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version: '1.27'
           cache-dependency-path: '**/go.sum'
 
       - name: Vet and test
@@ -221,7 +221,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version: '1.27'
           cache-dependency-path: '**/go.sum'
 
       # agentboot sits under Projects and Remote: it imports only sandbox.
@@ -245,7 +245,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version: '1.27'
           cache-dependency-path: '**/go.sum'
 
       - name: Boundary
@@ -274,7 +274,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version: '1.27'
           cache-dependency-path: '**/go.sum'
 
       # Remote is a library: the root module and Projects import it, never the
@@ -297,7 +297,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version: '1.27'
           cache-dependency-path: '**/go.sum'
 
       # The sandbox module is the isolation layer every host uses: it imports no
@@ -333,7 +333,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version: '1.27'
           cache-dependency-path: '**/go.sum'
 
       # imbot (the IM platform adapters) imports no other module of this
@@ -358,7 +358,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version: '1.27'
           cache-dependency-path: '**/go.sum'
 
       - name: Vet and test
@@ -378,7 +378,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version: '1.27'
           cache-dependency-path: '**/go.sum'
 
       # GOWORK=off tidy of every module reads the libs/* submodules.
@@ -399,7 +399,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version: '1.27'
           cache-dependency-path: '**/go.sum'
 
       - name: Run Tingly integration harness
@@ -429,7 +429,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version: '1.27'
           cache-dependency-path: '**/go.sum'
 
       - name: Catalog check
