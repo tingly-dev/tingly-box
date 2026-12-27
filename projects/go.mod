@@ -1,6 +1,6 @@
 module github.com/tingly-dev/tingly-box/projects
 
-go 1.27.0
+go 1.26.0
 
 replace github.com/tingly-dev/tingly-box/agentboot => ../agentboot
 

@@ -1,6 +1,6 @@
 module github.com/tingly-dev/tingly-box/afk
 
-go 1.27.0
+go 1.26.0
 
 require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.24.0
