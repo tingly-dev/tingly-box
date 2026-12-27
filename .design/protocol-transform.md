@@ -86,7 +86,6 @@ func (t *FooTransform) Apply(ctx *TransformContext) error {
 | `consistency.go` | 当前 590 行，4 shape × 4 类操作全内联 | 按 shape 拆为 `consistency_openai_chat.go` 等；可纯函数化的部分放 `protocol/ops/` |
 | `base.go` | 当前 265 行，协议转换大开关 + 字段辅助混在一起 | 抽 `base_thinking.go` / `base_stop.go` 等辅助文件；主开关不拆 op |
 | `rule_thinking.go` | **已收敛**：`Apply` 调 `ops.ApplyThinkingEffort`，本文件只做类型分发与配置同步 | 不再列为待抽取项；effort 元数据的后续问题见 `protocol-stage-pipeline.md` |
-| `vendor.go` | Responses 路径仍有内联 Codex 字段处理 | 移入已有的 `protocol/ops/request_openai_codex.go` |
 
 ---
 

@@ -192,9 +192,8 @@ A flat upstream cannot take these, so `Functions` drops them:
 - **`tool_choice`** naming a namespaced function is not remapped.
 - **Custom tools inside a namespace** have no flat equivalent and are dropped.
 - **Length.** Flat names are not shortened. A name over 64 characters can be
-  rejected by the upstream (Codex's ChatGPT backend path has its own
-  shortening in `internal/protocol/ops/request_openai_codex.go`; this one does
-  not touch it).
+  rejected by the upstream. No path shortens tool names today (the unwired
+  Codex transform that had a shortener was deleted in #3432).
 - **Other targets.** Only the Chat and Anthropic targets were changed. Responses
   → Responses is a passthrough and needs nothing; Responses → Google was not
   looked at.
