@@ -331,8 +331,8 @@ github.com/tingly-dev/tingly-design/go v0.6.0 h1:ODv2wlSZ8P0p7FUr1JS55T7f5e5VruQ
 github.com/tingly-dev/tingly-design/go v0.6.0/go.mod h1:HFvNZPVjSEjv2a83y3u8DVwKN7uzw+wUk4u3U9tm3/k=
 github.com/tingly-dev/tingly-ssh v0.1.1-0.20261216061619-02e9b5a593ab h1:n/bGlcQL67uUh9sYZqslfVzNctEJWm74zzwvybkSGdc=
 github.com/tingly-dev/tingly-ssh v0.1.1-0.20261216061619-02e9b5a593ab/go.mod h1:64Gb8xhs3YaA4w8IuMzNbL18GvmfGzdYLF50M/6gUhc=
-github.com/tingly-dev/weixin/v2 v2.4.16-0.20261228123851-0b7735bad70d h1:/J5w70QP5seUnSWl22qD7X/HadQstGKQpWfVwjWEiHk=
-github.com/tingly-dev/weixin/v2 v2.4.16-0.20261228123851-0b7735bad70d/go.mod h1:sZKEjKeWNMLD5rz3Mr7BnAUcP3pzDEXlbNT1nQsQl0Q=
+github.com/tingly-dev/weixin/v2 v2.4.16 h1:t6Atunj13XDkxWYQ6gi8gxBDWc7iHf7J6SkzPJ4U7vU=
+github.com/tingly-dev/weixin/v2 v2.4.16/go.mod h1:sZKEjKeWNMLD5rz3Mr7BnAUcP3pzDEXlbNT1nQsQl0Q=
 github.com/twitchyliquid64/golang-asm v0.15.1 h1:SU5vSMR7hnwNxj24w34ZyCi/FmDZTkS4MhqMhdFk5YI=
 github.com/twitchyliquid64/golang-asm v0.15.1/go.mod h1:a1lVb/DtPvCB8fslRZhAngC2+aY1QWCk3Cedj/Gdt08=
 github.com/ugorji/go/codec v1.3.1 h1:waO7eEiFDwidsBN6agj1vJQ4AG7lh2yqXyOXqhgQuyY=
