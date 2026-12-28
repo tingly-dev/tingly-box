@@ -1,6 +1,6 @@
 module github.com/tingly-dev/tingly-box/remote
 
-go 1.26.0
+go 1.27.0
 
 replace github.com/tingly-dev/tingly-box/imbot => ../imbot
 

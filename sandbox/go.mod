@@ -1,6 +1,6 @@
 module github.com/tingly-dev/tingly-box/sandbox
 
-go 1.26.0
+go 1.27.0
 
 require (
 	github.com/Code-Hex/vz/v3 v3.8.0

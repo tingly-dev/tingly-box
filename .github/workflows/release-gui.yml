@@ -59,7 +59,7 @@ on:
         type: string
 
 env:
-  GO_VERSION: '1.26'
+  GO_VERSION: '1.27'
   # Keep in lockstep with gui/wails3/go.mod and Taskfile.wails.yml's wails:check.
   WAILS_VERSION: v3.2.0
 
