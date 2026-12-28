@@ -358,7 +358,6 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     }, [showNotification, t]);
 
     const profileId = profile?.id;
-    const [settingsOpen, setSettingsOpen] = useState(false);
     const reserved = profileId === DEFAULT_DRAWING_ID;
     useEffect(() => {
         if (!profileId) return;
@@ -452,7 +451,6 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
             setReasoningEffort(run.reasoningEffort ?? 'auto');
             setCount(run.count ?? 1);
             setOutput(run.output);
-            setSettingsOpen(true);
             setReferenceImages(sources.slice(0, MAX_EDIT_REFERENCE_IMAGES));
             controlsPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             // A model that no longer has a rule can't be silently swapped for
@@ -1007,18 +1005,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                             {tabs}
                             {promptField}
                             {references}
-                            <Button
-                                onClick={() => setSettingsOpen(open => !open)}
-                                aria-expanded={settingsOpen} color="inherit"
-                                sx={{ justifyContent: 'space-between', bgcolor: 'action.hover', py: 1, gap: 1 }}
-                            >
-                                {i18n.language.startsWith('zh') ? '生成设置' : 'Settings'}
-                                <Typography variant="caption" color="text.secondary">
-                                    {!settingsOpen && [size, quality, output?.format.toUpperCase(), `× ${count}`].filter(Boolean).join(' · ')}
-                                    {settingsOpen ? '  −' : '  ＋'}
-                                </Typography>
-                            </Button>
-                            {settingsOpen && settings}
+                            {settings}
                             <Box sx={{ position: { lg: 'sticky' }, bottom: 0, bgcolor: 'background.paper', zIndex: 1 }}>
                                 {generateButton}
                             </Box>
