@@ -74,7 +74,7 @@ require (
 	github.com/tingly-dev/puresqlite/gorm/sqlite v0.3.0
 	github.com/tingly-dev/spii v0.0.0-20261217074100-553e2e395fa6
 	github.com/tingly-dev/tingly-ssh v0.1.1-0.20261216061619-02e9b5a593ab
-	github.com/tingly-dev/weixin/v2 v2.4.16-0.20261228085114-f07f4afe83cd
+	github.com/tingly-dev/weixin/v2 v2.4.16-0.20261228123851-0b7735bad70d
 	go.opentelemetry.io/otel v1.44.0
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc v1.44.0
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp v1.44.0
