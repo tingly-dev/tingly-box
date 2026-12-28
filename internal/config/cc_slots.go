@@ -80,6 +80,11 @@ func (c *Config) SetAllClaudeCodeSlots(scenario typ.RuleScenario, enabled bool) 
 // setAllCCSlotsLocked splits (or merges) every slot, without the checks and the save.
 func (c *Config) setAllCCSlotsLocked(scenario typ.RuleScenario, enabled bool) error {
 	for _, slot := range CCSlots {
+		// The classifier is not a model tier: "split all" leaves it following
+		// the default; "merge all" still hands it back.
+		if enabled && slot == "classifier" {
+			continue
+		}
 		if _, err := c.setCCSlotLocked(scenario, slot, enabled); err != nil {
 			return err
 		}
