@@ -162,9 +162,16 @@ Custom Model dialog shows the accepted forms for Infer providers.
 
 ### 0.7 MLX (tingly-infer #184, 2026-12-25)
 
-TB requires tingly-infer `v0.2.0` (`5f7c0db`; same code as the main
-`048f09b` pseudo-version it was built on, only docs differ) in the root and
-`gui/wails3`. Validated on the user's Mac (all steps below pass).
+MLX was validated on the user's Mac with tingly-infer `v0.2.0`. Since
+2026-12-28 TB pins infer main `260a3df` (pseudo-version
+`v0.2.1-0.20261228054719-260a3df4c4f9`, its own commit) until `v0.3.0` is
+tagged: GoInfer/aikit are gone, infer is back on Go 1.26 and so are TB's root
+module, `go.work` and `gui/wails3`. The only API change TB needed is the
+`CPUOptions` rename (`GPULayers`/`GPUDevice`/`GPUSplit`/`GPUSplitMode` →
+`OffloadLayers`/`Devices`/`Split`/`SplitMode`); TB's own config keys
+(`gpu_layers`, `gpu_device`, `gpu_split`, `gpu_split_mode`) are unchanged.
+The new per-plan fit verdict (`setup.ModelPlan.Fit`) is not shown on the cards
+(MVP frozen); they keep the catalog RAM verdict.
 
 - **Provider**: `tingly-infer-mlx` (`infer://mlx`) exists only on macOS
   arm64 (`EngineAvailable`); elsewhere it is not created or stays disabled.
@@ -639,7 +646,7 @@ a local HF cache, llama.cpp `b13368` downloaded, served through the gateway):
 | **L2 MVP (§0)** | builtin `tingly-infer-llama` / `tingly-infer-mlx` providers, Infer model list, catalog `engine`, `not_installed` 503; Model Select Infer group + `InferModelCard` + corner progress panel, mocks, en/zh/ru | vitest for card states, job store and stream; ui-preview of every card state in mock mode; real server: switch on, install `qwen2.5-0.5b` from Model Select, select it for `anthropic`, one chat request |
 | **L3 operate** | the §5 pages: `/infer` page, ModelPage status/memory/load/unload, lifecycle settings, Settings drawer (mirror/offline/profile/dir), doctor/repair, Test, uninstall UI | reload under load keeps in-flight requests; profile switch re-Ensures runtime |
 | **L4 capabilities** | embeddings → OpenAI `/embeddings`; vision/audio blocks; speech & image through existing TB image/audio surfaces; Prefix/Identity cache wiring | per-capability live tests with catalog fixtures |
-| **L5 ship** | published infer module version, CI on Go 1.27, third-party notices, desktop (Wails) build check, user docs | CI green; release build no-CGO on linux/darwin/windows |
+| **L5 ship** | published infer module version, CI on Go 1.26, third-party notices, desktop (Wails) build check, user docs | CI green; release build no-CGO on linux/darwin/windows |
 
 ## 8. Test plan
 

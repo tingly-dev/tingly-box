@@ -3,12 +3,12 @@
 > Status: **P1 chat implemented on a local branch** (TEP-3393, issue
 > [#3393](https://github.com/tingly-dev/tingly-box/issues/3393); branch
 > `tp/file-tep-issue-for-infer-integra-dfc37d`, no PR; tingly-infer is the
-> published module `v0.2.0`). This document is the ADR for the TEP; the issue
+> published module; pinned at main `260a3df` until `v0.3.0`). This document is the ADR for the TEP; the issue
 > carries the short version. See §14 for what the P1 branch does and does not
 > cover. The full product plan (extension, install/setup flow, frontend
 > package, phases) is [infer-extension.md](./infer-extension.md).
 > Counterpart: `github.com/tingly-dev/tingly-infer` (public, root package
-> `infer`; pinned at `v0.2.0`, earlier referenced at main `7bce72d`). Its design notes
+> `infer`; pinned at main `260a3df` until `v0.3.0`, earlier `v0.2.0`). Its design notes
 > are `NATIVE.md` and `.design/{packages,gateway-usage,prefix,lifecycle,setup}.md`.
 > Related here: [dual-provider.md](./dual-provider.md),
 > [protocol-stage-pipeline.md](./protocol-stage-pipeline.md),
@@ -268,8 +268,8 @@ requests).
 ## 9. Build, distribution and the symlink spike
 
 **Wiring (since 2026-12-25).** tingly-infer is public and tagged; the root
-`go.mod` requires `github.com/tingly-dev/tingly-infer v0.2.0` (first
-`v0.1.0`, commit `df239fd`) and `gui/wails3/go.mod` carries it as an indirect requirement. There
+`go.mod` requires tingly-infer main `260a3df` until `v0.3.0` is tagged
+(before: `v0.2.0`, first `v0.1.0`, commit `df239fd`) and `gui/wails3/go.mod` carries it as an indirect requirement. There
 is no `replace`, symlink or `/infer` ignore entry any more; a fresh checkout
 builds from the module proxy. Upgrading is a normal `go get
 github.com/tingly-dev/tingly-infer@<tag>` plus `go mod tidy` in both modules.
@@ -293,6 +293,8 @@ amd64, Go 1.27.3, scratch copy with the symlink and a stub import in
   '1.26'`. It built here only because the local toolchain is 1.27.3. The
   integration PR must bump TB's `go` directive and CI to 1.27 (or rely on
   `GOTOOLCHAIN=auto` downloading 1.27, which is not acceptable for offline CI).
+  Resolved the other way (2026-12-28): infer removed GoInfer/aikit and moved
+  to `go 1.26.0`, so TB stays on 1.26.
 - **Shared dependencies:** no conflict; MVS picks TB's newer `x/sys` 0.51.0
   (infer 0.47.0), `x/text` 0.45.0 (0.40.0), `x/exp`; `yaml/v3` is the same
   3.0.6; `logrus` 1.10.2. `purego` moves 0.9.1 → 0.11.3 (infer requires it;
@@ -396,7 +398,7 @@ default; no existing provider or scenario changes behavior.
   exported scripted backend from infer is optional.
 - **Standalone config parser** (`cmd/tingly-infer`) is not importable; TB
   uses `infer.ModelConfig` directly rather than the service YAML.
-- **Module publication:** done: `v0.2.0` is the pinned version (§9).
+- **Module publication:** done (`v0.1.0`, `v0.2.0`); TB now pins main until `v0.3.0` (§9).
 
 ## 14. P1 implementation on the local branch (2026-12-25)
 
@@ -410,10 +412,9 @@ machine with Qwen2.5-0.5B Instruct Q8_0 on GoInfer CPU):
 
 - **Wiring:** `go.mod` requires `github.com/tingly-dev/tingly-infer`
   (first through a `./infer` symlink + `replace`, now the published `v0.2.0`,
-  §9). `go mod tidy` bumped the root
-  module to `go 1.27.0` (infer's minimum) and `go.work` was raised to match;
-  the GitHub workflows still pin Go 1.26 and must follow in the integration
-  PR. `go.sum` gained infer's transitive modules; `go.work.sum` stays
+  §9). While infer needed Go 1.27 (GoInfer/aikit) the root module and
+  `go.work` were raised to 1.27; since infer dropped them (2026-12-28) TB is
+  back on `go 1.26.0` everywhere, matching its workflows. `go.sum` gained infer's transitive modules; `go.work.sum` stays
   gitignored.
 - **Config:** `local_inference` in `config.json` (`models[]` with `id`, `path`
   and infer's CPUOptions subset + `keep_alive`, `preload`, `pinned_only`,
