@@ -72,7 +72,7 @@ export function ImageHome({ onStart, onBlank, onDesign }: Props) {
             >
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', md: 'repeat(5, 1fr)' }, gap: { xs: 1.5, sm: 2 } }}>
                     <ButtonBase onClick={onBlank} sx={{
-                        aspectRatio: { xs: '4 / 3', md: '4 / 5' }, borderRadius: radius.card, border: '1.5px dashed',
+                        aspectRatio: '4 / 5', borderRadius: radius.card, border: '1.5px dashed',
                         borderColor: 'divider', flexDirection: 'column', gap: 0.5, color: 'primary.main',
                         '&:hover': { borderColor: 'primary.main', bgcolor: 'action.hover' }, ...focusRing,
                     }}>
@@ -84,7 +84,7 @@ export function ImageHome({ onStart, onBlank, onDesign }: Props) {
                         const [title, text] = zh ? example.zh : example.en;
                         return (
                             <ButtonBase key={title} onClick={() => onStart(title, text)} sx={{
-                                aspectRatio: { xs: '4 / 3', md: '4 / 5' }, borderRadius: radius.card, overflow: 'hidden',
+                                aspectRatio: '4 / 5', borderRadius: radius.card, overflow: 'hidden',
                                 color: 'common.white', alignItems: 'flex-end', justifyContent: 'space-between',
                                 '&:hover img': { transform: 'scale(1.045)' }, ...focusRing,
                             }}>
