@@ -1,6 +1,7 @@
 package design
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -81,4 +82,61 @@ func TestWorkspace(t *testing.T) {
 	}
 	token = "rotated"
 	request("GET", projects, "", "", "same-origin", 401)
+}
+
+// TB leaves the folder name of a copy and of an import to the server, so they follow tingly-design's
+// own rules: a copy is `<name>-copy`, `-copy-2`…; an import takes the archive's project name, `-2`… when taken.
+// Projects made under an older TB keep their UUID folders and open, copy and export as before.
+func TestServerChosenNames(t *testing.T) {
+	h, err := New(t.TempDir(), func() string { return "test-admin" }, nil, Render{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	session := httptest.NewRequest("POST", Prefix+"/session", nil)
+	session.Header.Set("Sec-Fetch-Site", "same-origin")
+	session.Header.Set("Authorization", "Bearer test-admin")
+	login := httptest.NewRecorder()
+	h.ServeHTTP(login, session)
+	cookie := login.Result().Cookies()[0]
+	call := func(method, path, body string, want int) string {
+		t.Helper()
+		r := httptest.NewRequest(method, Prefix+"/api"+path, strings.NewReader(body))
+		r.Header.Set("Sec-Fetch-Site", "same-origin")
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	name := func(body string) string {
+		t.Helper()
+		var out struct{ Name string }
+		if err := json.Unmarshal([]byte(body), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.Name
+	}
+	const legacy = "123e4567-e89b-42d3-a456-426614174000"
+	call("POST", "/projects", `{"name":"my-launch-deck","kind":"slides","title":"My Launch Deck"}`, 200)
+	call("POST", "/projects", `{"name":"`+legacy+`","kind":"design","title":"Old"}`, 200)
+	call("GET", "/projects/"+legacy+"/files", "", 200)
+	for _, want := range []string{"my-launch-deck-copy", "my-launch-deck-copy-2"} {
+		if got := name(call("POST", "/projects/my-launch-deck/duplicate", `{}`, 200)); got != want {
+			t.Fatalf("copy named %q, want %q", got, want)
+		}
+	}
+	if got := name(call("POST", "/projects/"+legacy+"/duplicate", `{}`, 200)); got != legacy+"-copy" {
+		t.Fatalf("legacy copy named %q", got)
+	}
+	zip := call("GET", "/projects/my-launch-deck/archive", "", 200)
+	if got := name(call("POST", "/archive?file=my-launch-deck.zip", zip, 200)); got != "my-launch-deck-2" {
+		t.Fatalf("import named %q, want my-launch-deck-2", got)
+	}
+	zip = call("GET", "/projects/"+legacy+"/archive", "", 200)
+	if got := name(call("POST", "/archive?file=old.zip", zip, 200)); got != legacy+"-2" {
+		t.Fatalf("legacy import named %q", got)
+	}
 }
