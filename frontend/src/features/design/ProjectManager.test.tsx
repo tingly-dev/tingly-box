@@ -25,7 +25,6 @@ vi.mock('@tingly-dev/tingly-design/react/create', () => ({
 beforeEach(() => { language.current = 'en'; warning.mockClear(); saved.mockClear(); });
 
 const openNew = () => fireEvent.click(screen.getByRole('button', { name: 'new' }));
-const uuid = /^[a-f0-9-]{36}$/;
 const source: Project = { name: 'a', title: 'Same', kind: 'design', updatedAt: null, count: 1, preview: { kind: 'design', boards: [] } };
 const grants = { projects: true, write: true, createProject: true, duplicateProject: true, renameProject: true, trashProject: true, trash: true, restoreTrashed: true };
 function setupApi() {
@@ -75,20 +74,28 @@ it('never shows a generated folder name as the title', () => {
     expect(screen.queryByText(`projects/${name}`)).toBeNull();
 });
 
-it('leaves creation to the dialog, renews the UUID on reopen and opens its result even if refresh fails', async () => {
+it('still opens a project an older TB named with a UUID, by that folder name', () => {
+    const name = '123e4567-e89b-42d3-a456-426614174000';
+    const open = vi.fn();
+    const { container } = render(<MemoryRouter><ProjectManager api={setupApi()} projects={[{ ...source, name }]} capabilities={grants} open={open} refresh={vi.fn()} /></MemoryRouter>);
+    fireEvent.click(container.querySelector<HTMLElement>(`[data-project="${name}"] .tdp-open`)!);
+    expect(open).toHaveBeenCalledExactlyOnceWith(name);
+});
+
+it('leaves creation and its folder name to the dialog and opens its result even if refresh fails', async () => {
     const { api, open, refresh } = setup();
     openNew();
     fireEvent.click(document.querySelector<HTMLElement>('[data-new="motion"]')!);
     const first = await screen.findByRole('dialog', {}, { timeout: 5000 });
     expect(first).toHaveTextContent('motion:en');
-    const name = first.dataset.name;
-    expect(name).toMatch(uuid);
+    // No host name: the dialog names the folder from the title, as standalone tingly-design does.
+    expect(first.dataset.name).toBeUndefined();
     fireEvent.click(screen.getByText('Cancel'));
     expect(open).not.toHaveBeenCalled();
     expect(refresh).not.toHaveBeenCalled();
     openNew();
     fireEvent.click(document.querySelector<HTMLElement>('[data-new="motion"]')!);
-    expect((await screen.findByRole('dialog', {}, { timeout: 5000 })).dataset.name).not.toBe(name);
+    expect((await screen.findByRole('dialog', {}, { timeout: 5000 })).dataset.name).toBeUndefined();
     refresh.mockRejectedValueOnce(new Error('offline'));
     fireEvent.click(screen.getByText('Done'));
     await waitFor(() => expect(open).toHaveBeenCalledWith('actual'));
@@ -97,7 +104,7 @@ it('leaves creation to the dialog, renews the UUID on reopen and opens its resul
     expect(refresh).toHaveBeenCalledOnce();
 });
 
-it('names a copy with a fresh UUID, keeps the page on failure and opens the actual copy on retry', async () => {
+it('leaves the copy name to the server, keeps the page on failure and opens the actual copy on retry', async () => {
     const { api, open, refresh, container } = setup();
     api.duplicateProject.mockRejectedValueOnce(Object.assign(new Error('taken'), { status: 409 }));
     fireEvent.click(within(await menu(container)).getByText('Duplicate'));
@@ -105,7 +112,7 @@ it('names a copy with a fresh UUID, keeps the page on failure and opens the actu
     expect(open).not.toHaveBeenCalled();
     fireEvent.click(within(await menu(container)).getByText('Duplicate'));
     await waitFor(() => expect(open).toHaveBeenCalledWith('copy-2'));
-    expect(api.duplicateProject.mock.calls.map(call => call[1])).toEqual([expect.stringMatching(uuid), expect.stringMatching(uuid)]);
+    expect(api.duplicateProject.mock.calls.map(call => call[1])).toEqual([undefined, undefined]);
     expect(refresh).toHaveBeenCalledOnce();
 });
 
@@ -182,7 +189,7 @@ it('does not offer managed-only actions for external projects', async () => {
     expect(list.queryByText('Move to trash')).toBeNull();
 });
 
-it('imports only with import, write and create grants, under a UUID, and says skipped parts in TB words', async () => {
+it('imports only with import, write and create grants, under the server-chosen name, and says skipped parts in TB words', async () => {
     const api = setupApi();
     const open = vi.fn();
     const props = { api, projects: [source], open, refresh: vi.fn().mockResolvedValue(undefined) };
@@ -196,7 +203,7 @@ it('imports only with import, write and create grants, under a UUID, and says sk
     expect(input.accept).toContain('.zip');
     fireEvent.change(input, { target: { files: [new File(['PK'], 'a.zip', { type: 'application/zip' })] } });
     await waitFor(() => expect(open).toHaveBeenCalledWith('imported'));
-    expect(api.importArchive.mock.calls[0][1]).toMatch(uuid);
+    expect(api.importArchive.mock.calls[0][1]).toBeUndefined();
     expect(warning).toHaveBeenCalledExactlyOnceWith('archiveJournalSkipped archiveFilesSkipped:2');
 });
 

@@ -46,7 +46,7 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
     const { t, i18n } = useTranslation();
     const theme = useTheme();
     const notify = useNotify();
-    const [creation, setCreation] = useState<{ kind: Kind; name: string }>();
+    const [creation, setCreation] = useState<{ kind: Kind }>();
     const [trash, setTrash] = useState<Deleted[] | null>(null);
     const [newAnchor, setNewAnchor] = useState<HTMLElement | null>(null);
     const [busy, setBusy] = useState(false);
@@ -87,7 +87,10 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
     const locale = i18n.language;
     // TB requires explicit grants even for older servers without a capability map.
     const actions = useMemo(() => projectActions(api, { backendCapabilities: capabilities ?? {} }), [api, capabilities]);
-    const archive = useMemo(() => createArchiveHelper(api, { capabilities: capabilities ?? {}, newName: () => crypto.randomUUID() }), [api, capabilities]);
+    // Folder names follow tingly-design's own rules, shared with standalone TD on ~/.tingly-design/projects:
+    // a new project is named from its title by the create dialog, a copy and an import by the server
+    // (`<name>-copy`, the archive's name, `-2`… when taken). Older UUID-named projects keep their folders.
+    const archive = useMemo(() => createArchiveHelper(api, { capabilities: capabilities ?? {} }), [api, capabilities]);
     const { trash: listTrash, restore } = actions;
     const canCreate = canCreateProject(capabilities ?? {});
     const inTrash = !!listTrash && view === 'trash';
@@ -192,7 +195,7 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
             <NewProjectMenu {...look} variant="menu" capabilities={capabilities ?? {}} disabled={busy || !!creation} onSelect={kind => {
                 setNewAnchor(null);
                 setError('');
-                setCreation({ kind, name: crypto.randomUUID() });
+                setCreation({ kind });
             }} />
         </Menu>
         {error && <Alert severity="error" action={error === 'refreshError' ? <Button onClick={() => void settle()}>{label('retry')}</Button> : undefined}>{label(error)}</Alert>}
@@ -202,10 +205,10 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
         : <>
             {view === 'new' && <NewProjectMenu {...look} variant="cards" capabilities={capabilities ?? {}} disabled={busy || !!creation} onSelect={kind => {
                 setError('');
-                setCreation({ kind, name: crypto.randomUUID() });
+                setCreation({ kind });
             }} />}
             {creation && <Suspense fallback={<CircularProgress size={24} />}>
-                <CreateDialog client={api} initialKind={creation.kind} projectName={creation.name}
+                <CreateDialog client={api} initialKind={creation.kind}
                     language={locale.split('-')[0] === 'zh' ? 'zh' : 'en'}
                     onCancel={() => setCreation(undefined)}
                     onCreated={name => {
@@ -222,7 +225,7 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
             {view !== 'new' && <ProjectList {...look} projects={shown} view={view_} previews="visible"
                 renderPreview={project => <ProjectPreview project={project} api={api} />}
                 onOpen={project => open(project.name)} actions={actions} extraActions={extraActions} busy={busy}
-                newName={() => crypto.randomUUID()} confirm={confirm}
+                confirm={confirm}
                 onChanged={change => void settle(change.type === 'duplicated' ? change.name : undefined)} onError={failed} />}
         </>}
         <ConfirmDialog open={!!asking} title={label('move')} description={asking?.project.title}
