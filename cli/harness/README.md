@@ -207,6 +207,11 @@ go build -o harness ./cli/harness
 ./harness agent claude   --mock
 ./harness agent batch    --providers providers.yaml
 
+# Claude Code auto-mode contract: the real claude CLI against the vmodel
+# auto-mode fixtures (safeguard_results shape; dummy key, harmless echo;
+# skipped when no claude binary is installed). Manual: CI has no claude CLI.
+./harness automode
+
 # Offline catalog validity check (providers.json + claude.models.json + cross-consistency)
 ./harness catalog check                       # embedded catalogs
 ./harness catalog check -f providers.json -f claude.models.json --json
