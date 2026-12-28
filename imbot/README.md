@@ -52,7 +52,7 @@ Per-platform connection detail is in each `platform/<name>/README.md`.
 | Feishu | oauth | WebSocket (event push) | [`feishu/`](platform/feishu/README.md) |
 | Lark | oauth | WebSocket (event push) | [`lark/`](platform/lark/README.md) |
 | DingTalk | oauth | Stream SDK | [`dingtalk/`](platform/dingtalk/README.md) |
-| Weixin | token (+ account/user ids) | WebSocket | [`weixin/`](platform/weixin/README.md) |
+| Weixin | token (+ account/user ids) | long-polling | [`weixin/`](platform/weixin/README.md) |
 | WeCom | oauth | WebSocket | [`wecom/`](platform/wecom/README.md) |
 | WhatsApp | token | REST (Meta Cloud API) | [`whatsapp/`](platform/whatsapp/README.md) |
 | Tingly (test) | none | in-process Transport | [`tingly/`](platform/tingly/README.md) |

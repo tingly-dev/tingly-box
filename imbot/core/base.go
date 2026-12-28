@@ -16,6 +16,10 @@ type BaseBot struct {
 	handlers *eventHandlers
 	mu       sync.RWMutex
 	logger   Logger
+
+	// reconnectSince is when the current run of failed (re)connect attempts
+	// began (see ReportReconnecting); zero while connected.
+	reconnectSince time.Time
 }
 
 // eventHandlers stores event handlers
