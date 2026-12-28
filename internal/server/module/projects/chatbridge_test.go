@@ -58,7 +58,7 @@ func echoAgents() *agentboot.AgentService {
 func TestChatToProjectAndBack(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	bridge := NewChatBridge()
-	app, err := projectsapp.New(projectsapp.Options{Host: echoHost{bridge: bridge}, Agents: echoAgents()})
+	app, err := projectsapp.New(projectsapp.Options{Host: echoHost{bridge: bridge}, Agents: echoAgents(), DataDir: t.TempDir()})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = app.Close() })
 

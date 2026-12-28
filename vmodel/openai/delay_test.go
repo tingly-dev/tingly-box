@@ -6,7 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -30,14 +30,19 @@ type metricsTestServer struct {
 
 func newMetricsTestServer(t *testing.T) *metricsTestServer {
 	t.Helper()
-	configDir, err := os.MkdirTemp("", "vm-metrics-test-*")
-	require.NoError(t, err)
-	t.Cleanup(func() { os.RemoveAll(configDir) })
-
+	// A subdirectory, because the server keeps embedded Projects' data beside
+	// the config dir ("<config dir>-project"); both go with t.TempDir. Cleanups
+	// run last-in first-out, so the server and stores close before removal.
+	configDir := filepath.Join(t.TempDir(), "config")
 	appConfig, err := appconfig.NewAppConfig(appconfig.WithConfigDir(configDir))
 	require.NoError(t, err)
+	t.Cleanup(func() { _ = appConfig.GetGlobalConfig().CloseStores() })
 
 	httpServer := server.NewServer(appConfig.GetGlobalConfig())
+	t.Cleanup(func() {
+		httpServer.CloseMCPRuntime()
+		httpServer.CloseVirtualModelServer()
+	})
 	return &metricsTestServer{
 		appConfig: appConfig,
 		ginEngine: httpServer.GetRouter(),

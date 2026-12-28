@@ -144,7 +144,7 @@ script/ci/run frontend-lint go-projects --dry-run
 | `daily` test-projects / remote / sandbox | 边界检查、vet、`test -race`；sandbox 还断言 bubblewrap 一致性测试没被跳过 | `boundary-*`、`go-projects` / `go-remote` / `go-sandbox` | 现在 | bubblewrap/passt/nftables 安装、sysctl |
 | `daily` test-projects 的 "Harness coverage (report)" 步骤 | 进程内 harness 的按区域覆盖表，写进 job summary；`continue-on-error`，只报告不卡 | `harness-projects-coverage` | 现在 | step summary |
 | —（CI 里没有，需要 `claude` CLI） | 真实档 Projects 旅程（真实服务器 + 真实 `claude` + vmodel 脚本）全部跑一遍，加按区域覆盖表 | `harness-projects-live`（没有 `claude` 时 skip） | 仅本地；改了 live harness / vmodel/script 或 Claude Code 升级时跑 | CI 装 `claude` 后可进每日 |
-| `daily` test-root | 根模块（Tingly Box 本体，不含 gui/wails3）的 vet、`test -race` | `go-root` | 现在 | — |
+| `daily` test-root | 根模块（Tingly Box 本体，不含 gui/wails3）的 vet、`test -race`；测试在一个新建的空 TMPDIR 里跑，跑完有残留就失败（`no_tmp_leaks`：之前每次约 950 个目录、230M 留在 TMPDIR，多半是 `<config dir>-project` 兄弟目录） | `go-root` | 现在 | — |
 | `daily` test-agentskills | vet、`test -race` | `go-agentskills` | 现在 | — |
 | `daily` test-ai / test-afk | vet、`test -race`（`ai/`、`afk/` 是独立模块，根模块的 `./...` 不进去；2026-12-17 之前没有任何地方测它们）；ai 还有边界检查：不 import 仓库内其他模块，公开的 `ai/agent` 只依赖标准库 | `boundary-ai`、`go-ai`、`go-afk` | 现在 | — |
 | `daily` test-agentboot | 边界检查（仓库内只依赖 sandbox）、vet、`test -race`（Projects 之下的 Claude Code 运行时：engine、claude 适配、进程池、进程） | `boundary-agentboot`、`go-agentboot` | 现在 | — |

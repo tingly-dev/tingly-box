@@ -378,11 +378,17 @@ func NewDuoEnv(cfg DuoEnvConfig) (*DuoEnv, error) {
 // tokens from the child's config.json. The caller fills the role-specific
 // spec fields; config dir and port are allocated here.
 func (env *DuoEnv) startInstance(spec duoInstanceSpec, cfg DuoEnvConfig) (*DuoInstance, error) {
-	dir, err := os.MkdirTemp("", "duo-"+spec.Name+"-*")
+	// The config dir sits one level down: the child keeps embedded Projects'
+	// data beside it ("<config dir>-project"), and Close removes both.
+	root, err := os.MkdirTemp("", "duo-"+spec.Name+"-*")
 	if err != nil {
 		return nil, err
 	}
-	env.dirs = append(env.dirs, dir)
+	env.dirs = append(env.dirs, root)
+	dir := filepath.Join(root, "config")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		return nil, err
+	}
 	spec.ConfigDir = dir
 
 	spec.Port, err = pickFreePort()
