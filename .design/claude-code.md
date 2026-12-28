@@ -48,6 +48,9 @@ server. The user's choice always wins over the default. Where the default is set
 - `agentboot/claude` `buildCleanEnv`, covering `@cc` and Projects threads
   (an exported variable, `CustomEnv`, `opts.Env` or a settings file override)
 
+Claude Code calls the variable temporary and may remove it; revisit when it
+does.
+
 ### Classifier model (`CLAUDE_CODE_AUTO_MODE_MODEL`)
 
 > **Expiry: the local classifier stops working on 2027-02-16 18:00 UTC**, when
@@ -89,8 +92,5 @@ only the final `message_delta` is held while the judge runs. No judge model is
 wired yet (`ProtocolHandler.safeguardJudge`), so every tool_use is `unavailable`
 and never reads as an allow. `autoclassify.ClassifierContextSource` is the seam for
 the stripped `classifier_context`; today the handler reads it from the raw body.
-
-Claude Code calls the variable temporary and may remove it; revisit when it
-does.
 
 Session lifecycle is in `agentboot-runtime.md`; wire identity in `claude-code-oauth-compat.md`.
