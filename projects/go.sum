@@ -208,8 +208,8 @@ github.com/tingly-dev/puresqlite v0.3.0 h1:XZY/OE73clnvJj4DHpvgXvzfotaEE/806UDrx
 github.com/tingly-dev/puresqlite v0.3.0/go.mod h1:ITRMVcKCvzXa4U0z73aFn2bVPEi2Wm2VcmVFyM2oEMA=
 github.com/tingly-dev/puresqlite/gorm/sqlite v0.3.0 h1:RDlmnJ2nZJzj0049GTHZJUT2zWrEH1GCJtNFlpkm5og=
 github.com/tingly-dev/puresqlite/gorm/sqlite v0.3.0/go.mod h1:UPiwoNR1kR89MosQaJC4fd0sx4nMUqguJhNeHWwqo4A=
-github.com/tingly-dev/weixin/v2 v2.4.15-0.20261228040922-b178422dad0c h1:KiJqqR55xPw5gPRZDeeq5KIISHtEJprTqmvdoBnT13Y=
-github.com/tingly-dev/weixin/v2 v2.4.15-0.20261228040922-b178422dad0c/go.mod h1:sZKEjKeWNMLD5rz3Mr7BnAUcP3pzDEXlbNT1nQsQl0Q=
+github.com/tingly-dev/weixin/v2 v2.4.15-0.20261228053253-c852f7fb2784 h1:TP/jTmUO9WnQu6TSMxvpAuiwB7scNV2YwSMa4viKzDA=
+github.com/tingly-dev/weixin/v2 v2.4.15-0.20261228053253-c852f7fb2784/go.mod h1:sZKEjKeWNMLD5rz3Mr7BnAUcP3pzDEXlbNT1nQsQl0Q=
 github.com/twitchyliquid64/golang-asm v0.15.1 h1:SU5vSMR7hnwNxj24w34ZyCi/FmDZTkS4MhqMhdFk5YI=
 github.com/twitchyliquid64/golang-asm v0.15.1/go.mod h1:a1lVb/DtPvCB8fslRZhAngC2+aY1QWCk3Cedj/Gdt08=
 github.com/ugorji/go/codec v1.3.1 h1:waO7eEiFDwidsBN6agj1vJQ4AG7lh2yqXyOXqhgQuyY=

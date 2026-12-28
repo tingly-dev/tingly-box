@@ -188,7 +188,7 @@ require (
 	github.com/tingly-dev/tingly-box/swagger v0.0.0-20260706041525-46cbb39cc7ff // indirect
 	github.com/tingly-dev/tingly-design/go v0.6.0 // indirect
 	github.com/tingly-dev/tingly-ssh v0.1.1-0.20261216061619-02e9b5a593ab // indirect
-	github.com/tingly-dev/weixin/v2 v2.4.15-0.20261228040922-b178422dad0c // indirect
+	github.com/tingly-dev/weixin/v2 v2.4.15-0.20261228053253-c852f7fb2784 // indirect
 	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
 	github.com/ugorji/go/codec v1.3.1 // indirect
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect

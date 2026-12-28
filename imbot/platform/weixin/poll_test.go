@@ -2,6 +2,7 @@ package weixin
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -206,9 +207,15 @@ func TestServerLongPollTimeoutBoundsTheNextPoll(t *testing.T) {
 // (or a middlebox on the path) dropping a long-poll: "read: connection reset
 // by peer".
 func reset(w http.ResponseWriter, _ *http.Request) {
-	conn, _, err := w.(http.Hijacker).Hijack()
+	hj, ok := w.(http.Hijacker)
+	if !ok {
+		http.Error(w, "cannot hijack", http.StatusInternalServerError)
+		return
+	}
+	conn, _, err := hj.Hijack()
 	if err != nil {
-		panic(err)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
 	if tc, ok := conn.(*net.TCPConn); ok {
 		_ = tc.SetLinger(0)
@@ -300,5 +307,22 @@ func TestPollRetryDelay(t *testing.T) {
 				t.Fatalf("pollRetryDelay(%d) = %v, want in [%v, %v]", tc.failures, got, tc.want/2, tc.want)
 			}
 		}
+	}
+}
+
+func TestPollRecoveryKeepsAnotherPathsError(t *testing.T) {
+	_, url := newMockILink(t)
+	b := newPollingBot(t, "clear-bot", url, nil)
+	var h pollHealth
+	for i := 0; i < pollFailureThreshold; i++ {
+		b.pollFailed(&h, errors.New("read: connection reset by peer"))
+	}
+	if st := b.Status(); !strings.HasPrefix(st.Error, pollErrorPrefix) {
+		t.Fatalf("status error = %q", st.Error)
+	}
+	b.SetError(errors.New("send failed"))
+	b.pollSucceeded(&h)
+	if st := b.Status(); st.Error != "send failed" {
+		t.Fatalf("recovery cleared another path's error: %q", st.Error)
 	}
 }

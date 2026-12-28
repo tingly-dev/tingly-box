@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"strings"
 	"time"
 
 	"github.com/tingly-dev/tingly-box/imbot/core"
@@ -19,6 +20,8 @@ const (
 	// failure in the bot status and send an error event. One reset is
 	// routine on a long-poll; three in a row (about 7s of retries) is not.
 	pollFailureThreshold = 3
+	// pollErrorPrefix starts the status error pollFailed sets.
+	pollErrorPrefix = "cannot reach Weixin:"
 )
 
 // A failed poll needs no connection cleanup here: the weixin SDK (since
@@ -65,12 +68,18 @@ func (b *Bot) pollFailed(h *pollHealth, err error) time.Duration {
 		h.since = time.Now()
 	}
 	delay := pollRetryDelay(h.failures, b.pollRetryBase, b.pollRetryMax)
-	b.Logger().Error("Failed to get updates (failure %d in a row, retrying in %v): %v",
+	// One failed poll is routine on a long-poll; it is an error once it
+	// reaches the threshold.
+	logf := b.Logger().Warn
+	if h.failures >= pollFailureThreshold {
+		logf = b.Logger().Error
+	}
+	logf("Failed to get updates (failure %d in a row, retrying in %v): %v",
 		h.failures, delay.Round(time.Millisecond), err)
 
 	if h.failures >= pollFailureThreshold {
-		msg := fmt.Sprintf("cannot reach Weixin: %d failed polls since %s, retrying: %v",
-			h.failures, h.since.Format(time.RFC3339), err)
+		msg := fmt.Sprintf("%s %d failed polls since %s, retrying: %v",
+			pollErrorPrefix, h.failures, h.since.Format(time.RFC3339), err)
 		b.SetError(errors.New(msg))
 		if h.failures == pollFailureThreshold {
 			b.EmitError(core.NewBotError(core.ErrConnectionFailed, msg, true))
@@ -85,7 +94,8 @@ func (b *Bot) pollSucceeded(h *pollHealth) {
 	if h.failures == 0 {
 		return
 	}
-	if h.failures >= pollFailureThreshold {
+	// Clear only our own error, not one another path recorded meanwhile.
+	if h.failures >= pollFailureThreshold && strings.HasPrefix(b.Status().Error, pollErrorPrefix) {
 		b.ClearError()
 	}
 	b.Logger().Info("Weixin polling recovered after %d failed polls (%v)",
