@@ -65,6 +65,26 @@ the user then edits provider/model. Env key set by `ClaudeCodeSlotModels`
 (settings file, default env, Projects) and `ClaudeCodePrefs` (`Extra`/profile
 override wins).
 
+### Classifier reply shaping (`internal/autoclassify`)
+
+The local classifier's requests are recognised in `HandleAnthropicMessages`
+(system prompt starts "You are a security monitor for autonomous AI coding
+agents", no `tools`; `max_tokens` <= 256 is stage 1, else stage 2). The
+handler's whole reply, streaming or not, is buffered and rewritten to only
+`<severity>N</severity>` (+ `<category>` in stage 2): thinking/prose are
+dropped, the last tag wins, severity is clamped to 0-100. No parsable severity
+gives the fail-safe `75` (above Claude Code's 50 boundary, so never an allow).
+Non-2xx replies pass through unchanged. Streams are re-emitted as a short
+well-formed SSE stream, so classifier replies are not incrementally streamed.
+
+`safeguard_results` (server review) is deliberately not implemented: its entry
+schema is not public and guessed shapes were rejected by 2.1.358 (the client
+bytecode keeps only the field name). `autoclassify/safeguards.go` holds the
+interfaces (`ClassifierContextSource`, `Judge`) and a stub that returns
+"unsupported". It needs a capture of a real api.anthropic.com auto-mode session
+through a logging proxy (needs real credentials) before it can be built; ship
+it behind an off-by-default flag.
+
 Claude Code calls the variable temporary and may remove it; revisit when it
 does.
 

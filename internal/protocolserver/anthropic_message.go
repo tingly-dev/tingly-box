@@ -8,6 +8,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
+	"github.com/tingly-dev/tingly-box/internal/autoclassify"
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
 	"github.com/tingly-dev/tingly-box/internal/obs"
@@ -55,6 +56,12 @@ func (ph *ProtocolHandler) HandleAnthropicMessages(c *gin.Context) {
 			},
 		})
 		return
+	}
+
+	// Claude Code's local auto-mode classifier calls need a reply that holds
+	// only the <severity>/<category> tags; third-party models add text.
+	if st := autoclassify.Detect(bodyBytes); st != autoclassify.NotClassifier {
+		defer autoclassify.Wrap(c, st)()
 	}
 
 	// Determine provider & requestModel
