@@ -14,6 +14,8 @@ import (
 
 	"github.com/tingly-dev/tingly-box/imbot/core"
 	"github.com/tingly-dev/weixin/v2/message"
+	"github.com/tingly-dev/weixin/v2/types"
+	"github.com/tingly-dev/weixin/v2/wechat"
 )
 
 // mockILink serves ilink/bot/getupdates from a script: the n-th poll gets
@@ -295,34 +297,56 @@ func TestPollStatusShowsFailureWhileItLasts(t *testing.T) {
 	}
 }
 
-func TestPollRetryDelay(t *testing.T) {
-	base, max := time.Second, 30*time.Second
-	for _, tc := range []struct {
-		failures int
-		want     time.Duration // before jitter
-	}{{0, time.Second}, {1, time.Second}, {2, 2 * time.Second}, {3, 4 * time.Second}, {5, 16 * time.Second}, {6, 30 * time.Second}, {100, 30 * time.Second}} {
-		for i := 0; i < 50; i++ {
-			got := pollRetryDelay(tc.failures, base, max)
-			if got < tc.want/2 || got > tc.want {
-				t.Fatalf("pollRetryDelay(%d) = %v, want in [%v, %v]", tc.failures, got, tc.want/2, tc.want)
-			}
-		}
-	}
-}
-
 func TestPollRecoveryKeepsAnotherPathsError(t *testing.T) {
 	_, url := newMockILink(t)
 	b := newPollingBot(t, "clear-bot", url, nil)
-	var h pollHealth
-	for i := 0; i < pollFailureThreshold; i++ {
-		b.pollFailed(&h, errors.New("read: connection reset by peer"))
+	h := &sdkEventHandler{bot: b}
+	ctx := context.Background()
+	since := time.Now()
+	for attempt := 1; attempt <= pollFailureThreshold; attempt++ {
+		h.OnEvent(ctx, &types.Event{EventType: wechat.EventReconnecting, Payload: map[string]interface{}{
+			"attempt": attempt, "delay_ms": int64(10), "error": "read: connection reset by peer", "since": since,
+		}})
 	}
 	if st := b.Status(); !strings.HasPrefix(st.Error, pollErrorPrefix) {
 		t.Fatalf("status error = %q", st.Error)
 	}
 	b.SetError(errors.New("send failed"))
-	b.pollSucceeded(&h)
+	h.OnEvent(ctx, &types.Event{EventType: wechat.EventReconnected, Payload: map[string]interface{}{
+		"attempts": pollFailureThreshold, "downtime_ms": int64(30),
+	}})
 	if st := b.Status(); st.Error != "send failed" {
 		t.Fatalf("recovery cleared another path's error: %q", st.Error)
 	}
+}
+
+// A panic in the message path must not end polling (Run does not recover).
+func TestPollSurvivesAPanickingMessage(t *testing.T) {
+	mock, url := newMockILink(t, reply(inboundHello), reply(inboundHello))
+	b := newPollingBot(t, "panic-bot", url, nil)
+	var n int
+	var mu sync.Mutex
+	got := make(chan struct{}, 4)
+	b.OnMessage(func(core.Message) {
+		mu.Lock()
+		n++
+		first := n == 1
+		mu.Unlock()
+		got <- struct{}{}
+		if first {
+			panic("handler bug")
+		}
+	})
+	if err := b.Connect(context.Background()); err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(func() { _ = b.Disconnect(context.Background()) })
+	for i := 0; i < 2; i++ {
+		select {
+		case <-got:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("message %d not delivered", i+1)
+		}
+	}
+	mock.nextPoll(5 * time.Second)
 }

@@ -10,7 +10,7 @@ require (
 	github.com/sirupsen/logrus v1.10.2
 	github.com/slack-go/slack v0.36.0
 	github.com/stretchr/testify v1.12.1
-	github.com/tingly-dev/weixin/v2 v2.4.15
+	github.com/tingly-dev/weixin/v2 v2.4.16-0.20261228062846-018d20df4583
 	github.com/yuin/goldmark v1.8.7
 	golang.org/x/net v0.65.0
 	golang.org/x/sync v0.25.0
