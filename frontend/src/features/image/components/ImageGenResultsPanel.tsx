@@ -7,7 +7,6 @@ import { fontMono } from '@tingly/ui/theme/fonts';
 import GenerationRunCard from './GenerationRunCard';
 import ImportedImageCard from './ImportedImageCard';
 import { BatchPreview } from './BatchPreview';
-import { ResultStage } from './ResultStage';
 import PanelAction from './PanelAction';
 import { buildGalleryTiles } from './imageGenSession';
 import type { GenerationRun, ImportedImage, SelectedImage } from '../ImageGenPlayground.types';
@@ -41,7 +40,6 @@ interface ImageGenResultsPanelProps {
     onReuseRun: (run: GenerationRun) => void;
     onSaveRunAsProfile?: (run: GenerationRun) => void;
     onOpenRunSource: (run: GenerationRun, index: number) => void;
-    onDownload: (image: SelectedImage) => void;
     onOpenOutput: (image: SelectedImage) => void;
     onRemoveRun: (id: string) => void;
 }
@@ -67,7 +65,6 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
     onReuseRun,
     onSaveRunAsProfile,
     onOpenRunSource,
-    onDownload,
     onOpenOutput,
     onRemoveRun,
 }) => {
@@ -78,7 +75,7 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
         visibleTimeline.flatMap(entry => entry.kind === 'run' ? [entry.run] : []), [],
     ).filter(tile => tile.kind === 'output'), [visibleTimeline]);
     const newest = timeline.at(-1);
-    type View = 'preview' | 'batch' | 'history';
+    type View = 'batch' | 'history';
     const [view, setView] = useState<{ id?: string; mode: View; batchId?: string }>();
     const latestId = newest?.kind === 'run' ? newest.run.id : newest?.item.id;
     const latestRun = outputs[0]?.run;
@@ -88,9 +85,8 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
     const batch = activeRun && Math.max(activeRun.images.length, activeRun.count ?? 1) > 1 ? activeRun : undefined;
     const compare = useCallback((batchId: string) => setView({ id: latestId, mode: 'batch', batchId }), [latestId]);
     const pending = visibleTimeline.some(entry => entry.kind === 'run' && entry.run.status === 'pending');
-    const defaultMode = pending || newest?.kind !== 'run' || latestRun?.id !== latestId ? 'history' : batch ? 'batch' : 'preview';
+    const defaultMode = pending || newest?.kind !== 'run' || latestRun?.id !== latestId ? 'history' : batch ? 'batch' : 'history';
     const mode = view && view.id === latestId && (view.mode !== 'batch' || batch) ? view.mode : defaultMode;
-    const preview = outputs.length > 0 && mode !== 'history';
     const tab = (value: View, label: string) => (
         <Button size="small" variant={mode === value ? 'contained' : 'text'} aria-pressed={mode === value}
             onClick={() => setView({ id: latestId, mode: value, batchId: value === 'history' ? undefined : selectedBatch?.id })}>
@@ -146,7 +142,7 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
                 border: '1px solid',
                 borderColor: 'divider',
                 borderRadius: radius.card,
-                bgcolor: preview ? 'background.paper' : 'action.hover',
+                bgcolor: mode === 'batch' ? 'background.paper' : 'action.hover',
                 p: { xs: 1.25, sm: 2 },
                 display: 'flex',
                 alignItems: timeline.length === 0 ? 'center' : 'stretch',
@@ -209,10 +205,9 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
             ) : (
                 <Stack spacing={1.5} sx={{ width: '100%', minWidth: 0, height: '100%' }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                        {outputs.length ? (
+                        {batch ? (
                             <Stack direction="row" sx={{ gap: 0.5 }}>
-                                {batch && tab('batch', zh ? '同批对比' : 'Compare')}
-                                {tab('preview', zh ? '大图' : 'Preview')}
+                                {tab('batch', zh ? '同批对比' : 'Compare')}
                                 {tab('history', t('playground.sessionOutputs', { defaultValue: 'History' }))}
                             </Stack>
                         ) : (
@@ -265,15 +260,6 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
 
                     {batch && mode === 'batch' ? (
                         <BatchPreview run={batch} onOpen={onOpenOutput} />
-                    ) : preview ? (
-                        <ResultStage
-                            key={batch?.id ?? latestId}
-                            outputs={batch ? outputs.filter(tile => tile.run.id === batch.id) : outputs}
-                            onOpen={onOpenOutput}
-                            onDownload={onDownload}
-                            onUseAsReference={onUseAsReference}
-                            onReuse={onReuseRun}
-                        />
                     ) : (
                         <Box
                             key={latestId}

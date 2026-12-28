@@ -972,7 +972,6 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                                 onReuseRun={handleReuseRun}
                                 onSaveRunAsProfile={profile && !reserved ? undefined : handleSaveRunAsProfile}
                                 onOpenRunSource={handleOpenRunSource}
-                                onDownload={handleDownload}
                                 onOpenOutput={setSelectedImage}
                                 onRemoveRun={handleRemoveRun}
                             />
