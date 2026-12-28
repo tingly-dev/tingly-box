@@ -19,6 +19,12 @@ describe('ThreadLinkRows', () => {
         expect(container.innerHTML).toBe('');
     });
 
+    it('names the repository of each item when the thread\'s are in several', () => {
+        render(<ThreadLinkRows links={[link({ number: 218 }), link({ repo: 'acme/sdk', number: 13, title: 'Flag', url: 'https://github.com/acme/sdk/pull/13' })]} />);
+        expect(screen.getByText('app#218 Fix login')).toBeTruthy();
+        expect(screen.getByText('sdk#13 Flag').closest('a')!.getAttribute('href')).toBe('https://github.com/acme/sdk/pull/13');
+    });
+
     it('lists every item, open PR first, each a link to GitHub with where it stands', () => {
         render(<ThreadLinkRows links={[
             link({ kind: 'issue', number: 3, title: 'Login broken', url: 'https://github.com/acme/app/issues/3' }),

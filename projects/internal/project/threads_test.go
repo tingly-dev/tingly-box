@@ -169,16 +169,16 @@ func TestThreadCommitsBecomeReady(t *testing.T) {
 	assert.Equal(t, "Added feature.txt and committed it.", rep.Text)
 	assert.EqualValues(t, 5, got.OutputTokens)
 
-	_, err = f.threads.PRDiff(context.Background(), th.ID, 12)
+	_, err = f.threads.PRDiff(context.Background(), th.ID, "", 12)
 	require.Error(t, err, "a PR the thread does not hold has no diff")
 	addOpenPR(t, f, th, 12)
-	d, err := f.threads.PRDiff(context.Background(), th.ID, 12)
+	d, err := f.threads.PRDiff(context.Background(), th.ID, "", 12)
 	require.NoError(t, err)
 	assert.Equal(t, "local", d.Source)
 	require.Len(t, d.Files, 1)
 	assert.Equal(t, "feature.txt", d.Files[0].Path)
 	assert.Equal(t, "added", d.Files[0].Status)
-	fd, err := f.threads.PRDiffFile(context.Background(), th.ID, 12, "feature.txt", "")
+	fd, err := f.threads.PRDiffFile(context.Background(), th.ID, "", 12, "feature.txt", "")
 	require.NoError(t, err)
 	assert.Contains(t, fd.Patch, "+x")
 }
@@ -798,7 +798,7 @@ func TestThreadsShareRepositoryWhenWorktreesDisabled(t *testing.T) {
 	assert.Contains(t, threadSystemPrompt(f.threads.layout, f.project, first), "shared repository checkout")
 	_, err = f.threads.Merge(context.Background(), first.ID, MergeSpec{Method: links.MergeSquash})
 	require.Error(t, err)
-	_, err = f.threads.PRDiff(context.Background(), first.ID, 1)
+	_, err = f.threads.PRDiff(context.Background(), first.ID, "", 1)
 	require.Error(t, err)
 	f.project.DisableWorktree = false
 	third, err := f.threads.Start(context.Background(), f.project, StartSpec{Title: "Third", Task: "z"})

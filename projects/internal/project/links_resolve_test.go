@@ -2,6 +2,7 @@ package project
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -166,7 +167,7 @@ func TestResolveSendsTheUsersRequestAndTheReadingAfterTheTurnClearsIt(t *testing
 	require.NoError(t, err)
 	user, cleared := false, false
 	for _, e := range events {
-		if e.Kind == db.EvUser && strings.HasPrefix(e.Content, resolveLead(k.Number)) {
+		if e.Kind == db.EvUser && strings.HasPrefix(e.Content, resolveLead("#"+strconv.Itoa(k.Number))) {
 			user = true
 			assert.Empty(t, e.Source, "sent as the user on the web")
 		}

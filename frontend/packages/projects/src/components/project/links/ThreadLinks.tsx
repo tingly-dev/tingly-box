@@ -27,7 +27,7 @@ export function ThreadLinkRows({ links }: { links: ThreadLink[] | undefined }) {
     const shown = folds && !all ? list.slice(0, ROWS_SHOWN) : list;
     return (
         <Box data-link-rows onClick={stop} onKeyDown={stop} sx={subRowsSx}>
-            {shown.map((l) => <LinkItem key={linkKey(l)} link={l} surface="threadList" />)}
+            {shown.map((l) => <LinkItem key={linkKey(l)} link={l} surface="threadList" siblings={list} />)}
             {folds && (
                 <Link component="button" type="button" underline="hover" color="text.secondary" aria-expanded={all} onClick={() => setAll((a) => !a)}
                     sx={{ minHeight: 24, fontSize: 'inherit' }}>

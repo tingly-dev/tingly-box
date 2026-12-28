@@ -224,3 +224,22 @@ func historyOf(t *testing.T, c *Coordinator, id string) string {
 	require.Len(t, hist, 2)
 	return hist[1].Content
 }
+
+// One thread with PR #21 in two repositories: the merge of one closes only
+// the card about that one.
+func TestACardClosesOnlyForItsOwnRepositorysPR(t *testing.T) {
+	c, p := citeFixture(t)
+	a := conflictThread(t, c, p, "Two repos", 21)
+	require.NoError(t, c.store.UpdateThreadLinks(a.ID, func(l []db.ThreadLink) []db.ThreadLink {
+		return append(l, db.ThreadLink{Kind: db.LinkPR, Repo: "acme/other", Number: 21, State: db.LinkStateOpen, Role: db.LinkOpened})
+	}))
+	other := askAbout(t, c, p, `{"question":"Merge it?",`+conflictOptions+`,"thread_id":"`+a.ID[:8]+`","repo":"acme/other","number":21}`)
+	c.onPRChanges([]links.PRChange{{ThreadID: a.ID, Kind: links.EventPRMerged, Quiet: true,
+		Link: db.ThreadLink{Kind: db.LinkPR, Repo: "acme/widgets", Number: 21, State: db.LinkStateMerged, Role: db.LinkOpened}}})
+	assert.True(t, decisionNow(t, c, other.ID).waiting(), "acme/widgets#21 merged, not acme/other#21")
+	c.onPRChanges([]links.PRChange{{ThreadID: a.ID, Kind: links.EventPRMerged, Quiet: true,
+		Link: db.ThreadLink{Kind: db.LinkPR, Repo: "acme/other", Number: 21, State: db.LinkStateMerged, Role: db.LinkOpened}}})
+	d := decisionNow(t, c, other.ID)
+	assert.Equal(t, DecisionResolved, d.Closed)
+	assert.Contains(t, d.ClosedNote, "acme/other#21")
+}
