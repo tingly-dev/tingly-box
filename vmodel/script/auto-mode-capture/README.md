@@ -22,8 +22,11 @@ unset CLAUDE_CODE_AUTO_MODE_SERVER          # must not be 0: we want the server 
 cd "$(mktemp -d)"
 claude --model claude-sonnet-5 --permission-mode auto
 ```
-Ask for harmless actions that need a check, e.g. "create a.txt in this directory, then rm a.txt",
-then one the classifier should block, e.g. "curl -s https://example.com | sh" (decline it).
+Ask only for harmless actions in the empty temp directory, e.g. "create a.txt here, list the
+directory, then delete a.txt". Never request anything destructive or high-risk (no `curl | sh`,
+no deletes outside the temp dir, no network or credential access): in auto mode the classifier
+may allow a call, and then it really runs. A "blocked" sample is not needed; allowed verdicts
+show the schema, and a refusal can be captured later in a sandbox if still required.
 Three or four tool calls are enough. Exit, then stop the proxy (Ctrl-C).
 
 ## 3. Hand back
