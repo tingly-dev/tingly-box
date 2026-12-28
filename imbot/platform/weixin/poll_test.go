@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -223,11 +222,6 @@ func TestPollRetriesAfterResetsAndReportsPersistentFailure(t *testing.T) {
 	b.pollRetryBase = 40 * time.Millisecond
 	b.pollRetryMax = 200 * time.Millisecond
 
-	var flushes atomic.Int32
-	orig := closeIdleConnections
-	closeIdleConnections = func() { flushes.Add(1); orig() }
-	t.Cleanup(func() { closeIdleConnections = orig })
-
 	msgs := make(chan core.Message, 4)
 	b.OnMessage(func(m core.Message) { msgs <- m })
 	errs := make(chan error, 8)
@@ -272,9 +266,6 @@ func TestPollRetriesAfterResetsAndReportsPersistentFailure(t *testing.T) {
 	if st := b.Status(); st.Error != "" || !st.Connected || !st.Ready {
 		t.Fatalf("status after recovery = %+v, want connected with the error cleared", st)
 	}
-	if n := flushes.Load(); n != 4 {
-		t.Fatalf("idle connections flushed %d times, want once per reset (4)", n)
-	}
 }
 
 func TestPollStatusShowsFailureWhileItLasts(t *testing.T) {
@@ -283,11 +274,6 @@ func TestPollStatusShowsFailureWhileItLasts(t *testing.T) {
 	b := newPollingBot(t, "down-bot", url, nil)
 	b.pollRetryBase = 20 * time.Millisecond
 	b.pollRetryMax = 20 * time.Millisecond
-
-	var flushes atomic.Int32
-	orig := closeIdleConnections
-	closeIdleConnections = func() { flushes.Add(1) }
-	t.Cleanup(func() { closeIdleConnections = orig })
 
 	if err := b.Connect(context.Background()); err != nil {
 		t.Fatalf("Connect: %v", err)
@@ -299,10 +285,6 @@ func TestPollStatusShowsFailureWhileItLasts(t *testing.T) {
 	st := b.Status()
 	if !st.Connected || !strings.Contains(st.Error, "cannot reach Weixin") || !strings.Contains(st.Error, "errcode=-1") {
 		t.Fatalf("status during the outage = %+v", st)
-	}
-	// An iLink answer is not a broken connection: keep the pool.
-	if n := flushes.Load(); n != 0 {
-		t.Fatalf("flushed idle connections %d times on API errors", n)
 	}
 }
 
@@ -318,42 +300,5 @@ func TestPollRetryDelay(t *testing.T) {
 				t.Fatalf("pollRetryDelay(%d) = %v, want in [%v, %v]", tc.failures, got, tc.want/2, tc.want)
 			}
 		}
-	}
-}
-
-// TestCloseIdleConnectionsDropsReusableConn shows what the flush buys: the
-// SDK's next request (a reply, say) dials afresh instead of reusing a pooled
-// connection that went over the path that just reset.
-func TestCloseIdleConnectionsDropsReusableConn(t *testing.T) {
-	var mu sync.Mutex
-	conns := map[string]bool{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		conns[r.RemoteAddr] = true
-		mu.Unlock()
-		_, _ = w.Write([]byte("{}"))
-	}))
-	t.Cleanup(srv.Close)
-	get := func() {
-		resp, err := http.Post(srv.URL, "application/json", strings.NewReader("{}"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, _ = io.Copy(io.Discard, resp.Body)
-		_ = resp.Body.Close()
-	}
-	get()
-	get()
-	mu.Lock()
-	if len(conns) != 1 {
-		t.Fatalf("keep-alive not reused: %d conns", len(conns))
-	}
-	mu.Unlock()
-	closeIdleConnections()
-	get()
-	mu.Lock()
-	defer mu.Unlock()
-	if len(conns) != 2 {
-		t.Fatalf("after the flush the pooled conn was reused (%d conns)", len(conns))
 	}
 }

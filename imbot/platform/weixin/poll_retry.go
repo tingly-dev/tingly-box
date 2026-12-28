@@ -3,10 +3,7 @@ package weixin
 import (
 	"errors"
 	"fmt"
-	"io"
 	"math/rand/v2"
-	"net"
-	"net/http"
 	"time"
 
 	"github.com/tingly-dev/tingly-box/imbot/core"
@@ -24,19 +21,11 @@ const (
 	pollFailureThreshold = 3
 )
 
-// closeIdleConnections drops the idle keep-alive connections the Weixin SDK
-// would reuse. The SDK sends every iLink call (getupdates and sendmessage)
-// through http.DefaultTransport. After a reset, the other idle connections to
-// iLink most likely went over the same broken path (a network change, a NAT
-// or middlebox that dropped its state), and reusing one fails the next
-// request too. A POST that fails on a reused connection is not retried by
-// net/http, so that request, often a reply, is lost. Only idle connections
-// are closed; requests in flight are left alone. A var so tests can see it.
-var closeIdleConnections = func() {
-	if t, ok := http.DefaultTransport.(*http.Transport); ok {
-		t.CloseIdleConnections()
-	}
-}
+// A failed poll needs no connection cleanup here: the weixin SDK (since
+// tingly-dev/weixin#12) sends through its own transport and closes its idle
+// keep-alive connections itself after a request fails on the connection, so
+// the next poll or reply dials afresh instead of reusing one over the broken
+// path.
 
 // pollRetryDelay returns the wait before the next getupdates after the
 // failures-th failure in a row: base doubled per failure and capped at max,
@@ -60,32 +49,22 @@ func pollRetryDelay(failures int, base, max time.Duration) time.Duration {
 	return half + rand.N(half+1)
 }
 
-// isTransportError reports whether err came from the connection (reset, EOF,
-// dial or TLS failure, timeout) rather than from an iLink answer.
-func isTransportError(err error) bool {
-	var ne net.Error
-	return errors.As(err, &ne) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
-}
-
 // pollHealth tracks failed getupdates in a row for the poll loop.
 type pollHealth struct {
 	failures int
 	since    time.Time
 }
 
-// failed records a failed getupdates and returns how long to wait before the
-// next one. It logs every failure, flushes idle connections after transport
-// errors, and once failures pass pollFailureThreshold keeps the bot status
-// error up to date (the bot stays connected: the loop keeps retrying).
+// pollFailed records a failed getupdates and returns how long to wait before
+// the next one. It logs every failure and, from pollFailureThreshold failures
+// in a row on, keeps the bot status error up to date (the bot stays
+// connected: the loop keeps retrying).
 func (b *Bot) pollFailed(h *pollHealth, err error) time.Duration {
 	h.failures++
 	if h.failures == 1 {
 		h.since = time.Now()
 	}
 	delay := pollRetryDelay(h.failures, b.pollRetryBase, b.pollRetryMax)
-	if isTransportError(err) {
-		closeIdleConnections()
-	}
 	b.Logger().Error("Failed to get updates (failure %d in a row, retrying in %v): %v",
 		h.failures, delay.Round(time.Millisecond), err)
 
