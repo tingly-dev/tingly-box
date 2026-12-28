@@ -1,6 +1,6 @@
 module github.com/tingly-dev/tingly-box
 
-go 1.27.0
+go 1.26.0
 
 replace github.com/openai/openai-go/v4 => ./libs/openai-go
 
@@ -65,7 +65,7 @@ require (
 	github.com/tingly-dev/tingly-box/remote v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/swagger v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-design/go v0.6.0
-	github.com/tingly-dev/tingly-infer v0.2.0
+	github.com/tingly-dev/tingly-infer v0.2.1-0.20261228054719-260a3df4c4f9
 	github.com/tingly-dev/tingly-ssh v0.1.1-0.20261216061619-02e9b5a593ab
 	github.com/tingly-dev/weixin/v2 v2.4.14
 	go.opentelemetry.io/otel v1.44.0
@@ -134,7 +134,6 @@ require (
 	github.com/dop251/goja v0.0.0-20261212152308-d06156346660 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
-	github.com/eitamring/gocudrv v0.3.2 // indirect
 	github.com/erikgeiser/coninput v0.0.0-20211004153227-1c3628e74d0f // indirect
 	github.com/esiqveland/notify v0.13.3 // indirect
 	github.com/felixge/httpsnoop v1.0.4 // indirect
@@ -205,10 +204,6 @@ require (
 	github.com/tidwall/pretty v1.3.0 // indirect
 	github.com/tingly-dev/tingly-box/agentskills v0.0.0-00010101000000-000000000000 // indirect
 	github.com/tingly-dev/tingly-box/sandbox v0.0.0-00010101000000-000000000000 // indirect
-	github.com/townsendmerino/aikit/v2 v2.2.1 // indirect
-	github.com/townsendmerino/goinfer v0.27.0 // indirect
-	github.com/townsendmerino/goinfer/backend/cuda v0.27.0 // indirect
-	github.com/townsendmerino/goinfer/backend/metal v0.27.0 // indirect
 	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
 	github.com/ugorji/go/codec v1.3.1 // indirect
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect

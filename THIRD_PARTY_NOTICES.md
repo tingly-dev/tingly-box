@@ -155,12 +155,10 @@ NOTICE.
 | github.com/tingly-dev/puresqlite/gorm/sqlite | v0.3.0 | MIT | [LICENSE](https://github.com/tingly-dev/puresqlite/blob/gorm/sqlite/v0.3.0/gorm/sqlite/LICENSE) | - |
 | github.com/tingly-dev/spii | v0.0.0-20261217074100-553e2e395fa6 | MPL-2.0 | [LICENSE.txt](https://github.com/tingly-dev/spii/blob/553e2e395fa6/LICENSE.txt) | - |
 | github.com/tingly-dev/tingly-design/go | v0.6.0 | Apache-2.0 | [LICENSE](https://github.com/tingly-dev/tingly-design/blob/go/v0.6.0/go/LICENSE) | - |
-| github.com/tingly-dev/tingly-infer | v0.2.0 | MPL-2.0 | [LICENSE.txt](https://github.com/tingly-dev/tingly-infer/blob/v0.2.0/LICENSE.txt) | - |
-| github.com/tingly-dev/tingly-infer/internal/whisperpack | v0.2.0 | MIT | [license.go](https://github.com/tingly-dev/tingly-infer/blob/v0.2.0/internal/whisperpack/license.go) | - |
+| github.com/tingly-dev/tingly-infer | v0.2.1-0.20261228054719-260a3df4c4f9 | MPL-2.0 | [LICENSE.txt](https://github.com/tingly-dev/tingly-infer/blob/260a3df4c4f9/LICENSE.txt) | - |
+| github.com/tingly-dev/tingly-infer/internal/whisperpack | v0.2.1-0.20261228054719-260a3df4c4f9 | MIT | [license.go](https://github.com/tingly-dev/tingly-infer/blob/260a3df4c4f9/internal/whisperpack/license.go) | - |
 | github.com/tingly-dev/tingly-ssh/pkg | v0.1.1-0.20261216061619-02e9b5a593ab | MPL-2.0 | [LICENSE](https://github.com/tingly-dev/tingly-ssh/blob/02e9b5a593ab/LICENSE) | - |
 | github.com/tingly-dev/weixin/v2 | v2.4.14 | MIT | [LICENSE](https://github.com/tingly-dev/weixin/blob/v2.4.14/LICENSE) | - |
-| github.com/townsendmerino/aikit/v2 | v2.2.1 | MIT | [LICENSE](https://github.com/townsendmerino/aikit/blob/v2.2.1/LICENSE) | [NOTICE](https://github.com/townsendmerino/aikit/blob/v2.2.1/NOTICE) |
-| github.com/townsendmerino/goinfer | v0.27.0 | MIT | [LICENSE](https://github.com/townsendmerino/goinfer/blob/v0.27.0/LICENSE) | [NOTICE](https://github.com/townsendmerino/goinfer/blob/v0.27.0/NOTICE) |
 | github.com/ugorji/go/codec | v1.3.1 | MIT | [LICENSE](https://github.com/ugorji/go/blob/codec/v1.3.1/codec/LICENSE) | - |
 | github.com/xo/terminfo | v0.0.0-20220910002029-abceb7e1c41e | MIT | [LICENSE](https://github.com/xo/terminfo/blob/abceb7e1c41e/LICENSE) | - |
 | github.com/yosida95/uritemplate/v3 | v3.0.2 | BSD-3-Clause | [LICENSE](https://github.com/yosida95/uritemplate/blob/v3.0.2/LICENSE) | - |
