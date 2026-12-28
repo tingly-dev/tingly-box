@@ -70,7 +70,7 @@ export function ImageHome({ onStart, onBlank, onDesign }: Props) {
                 title={zh ? '生图' : 'Generate images'}
                 hint={zh ? '点击卡片，带着提示词开一条新会话' : 'Select a card to open a new session with its prompt'}
             >
-                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', md: 'repeat(5, 1fr)' }, gap: { xs: 1.5, sm: 2 } }}>
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(3, 1fr)', md: 'repeat(5, 1fr)' }, gap: { xs: 1, sm: 2 } }}>
                     <ButtonBase onClick={onBlank} sx={{
                         aspectRatio: '4 / 5', borderRadius: radius.card, border: '1.5px dashed',
                         borderColor: 'divider', flexDirection: 'column', gap: 0.5, color: 'primary.main',
@@ -95,11 +95,11 @@ export function ImageHome({ onStart, onBlank, onDesign }: Props) {
                                 }} />
                                 <Stack direction="row" sx={{
                                     position: 'relative', width: '100%', alignItems: 'center', justifyContent: 'space-between',
-                                    p: { xs: 1.5, sm: 2 }, pt: { xs: 4, sm: 6 },
+                                    p: { xs: 1, sm: 2 }, pt: { xs: 3, sm: 6 },
                                     background: `linear-gradient(transparent, ${overlay.buttonHover})`,
                                 }}>
-                                    <Typography component="span" sx={{ color: 'common.white', fontSize: fontSizes.title, fontWeight: 600 }}>{title}</Typography>
-                                    <Arrow fontSize="small" />
+                                    <Typography component="span" sx={{ color: 'common.white', fontSize: { xs: fontSizes.base, sm: fontSizes.title }, fontWeight: 600 }}>{title}</Typography>
+                                    <Arrow fontSize="small" sx={{ display: { xs: 'none', sm: 'block' } }} />
                                 </Stack>
                             </ButtonBase>
                         );
