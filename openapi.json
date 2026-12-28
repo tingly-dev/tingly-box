@@ -22675,10 +22675,6 @@
             "type": "string",
             "description": "Field password"
           },
-          "proxy_password": {
-            "type": "string",
-            "description": "Field proxy_password"
-          },
           "remote": {
             "$ref": "#/components/schemas/Endpoint"
           },
@@ -22702,7 +22698,6 @@
           "token",
           "key_passphrase",
           "password",
-          "proxy_password",
           "team_base_url"
         ]
       },
@@ -28725,10 +28720,6 @@
             "type": "boolean",
             "description": "Field has_password"
           },
-          "has_proxy_password": {
-            "type": "boolean",
-            "description": "Field has_proxy_password"
-          },
           "has_token": {
             "type": "boolean",
             "description": "Field has_token"
@@ -28840,7 +28831,6 @@
           "has_token",
           "has_password",
           "has_passphrase",
-          "has_proxy_password",
           "projects",
           "teams"
         ]
@@ -31478,10 +31468,6 @@
             "type": "string",
             "description": "Field password"
           },
-          "proxy_password": {
-            "type": "string",
-            "description": "Field proxy_password"
-          },
           "remote": {
             "$ref": "#/components/schemas/Endpoint"
           },
@@ -31503,7 +31489,6 @@
           "token",
           "key_passphrase",
           "password",
-          "proxy_password",
           "trusted_fingerprint"
         ]
       },
