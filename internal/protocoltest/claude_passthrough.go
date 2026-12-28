@@ -224,7 +224,7 @@ func claudePassthroughCases() []recorderCase {
 			kind: claudePassthroughNative,
 			extra: map[string]any{
 				"tags":       map[string]any{"team": "a"},
-				"safeguards": []map[string]any{{"type": "auto_mode"}},
+				"safeguards": []map[string]any{{"type": "dangerous_tool_use", "classifier_context": map[string]any{"transcript": "x"}}},
 			},
 			betas: []string{ptBetaRequestTags},
 			check: func(t flagTB, up *CapturedRequest) {
@@ -238,7 +238,7 @@ func claudePassthroughCases() []recorderCase {
 			kind: claudePassthroughGeneric,
 			extra: map[string]any{
 				"tags":       map[string]any{"team": "a"},
-				"safeguards": []map[string]any{{"type": "auto_mode"}},
+				"safeguards": []map[string]any{{"type": "dangerous_tool_use", "classifier_context": map[string]any{"transcript": "x"}}},
 			},
 			betas: []string{ptBetaRequestTags},
 			check: func(t flagTB, up *CapturedRequest) {

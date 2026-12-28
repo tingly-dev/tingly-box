@@ -42,6 +42,9 @@ type ruleFlagTransport struct {
 	// Anthropic-protocol inbound). Set only by the generic Anthropic client's
 	// api_key chain; OpenAI/Google chains and the Claude OAuth chain never see it.
 	forwardAnthropicHeaders bool
+	// firstParty marks an official Anthropic upstream (isOfficialAnthropicHost);
+	// it additionally lets the auto-mode beta through.
+	firstParty bool
 }
 
 // forwardedAnthropicBetas is the allowlist of inbound anthropic-beta values the
@@ -69,10 +72,16 @@ var forwardedAnthropicBetas = map[string]struct{}{
 }
 
 // allowlistedBetas returns the inbound values the generic api_key chain forwards.
-func allowlistedBetas(inbound []string) []string {
+//
+// firstParty marks an official Anthropic upstream: only there is the auto-mode
+// beta (betaDangerousToolUse) forwarded, since a third-party upstream rejects
+// the beta and the safeguards field it enables.
+func allowlistedBetas(inbound []string, firstParty bool) []string {
 	var out []string
 	for _, b := range inbound {
 		if _, ok := forwardedAnthropicBetas[b]; ok {
+			out = append(out, b)
+		} else if firstParty && b == betaDangerousToolUse {
 			out = append(out, b)
 		}
 	}
@@ -81,7 +90,7 @@ func allowlistedBetas(inbound []string) []string {
 
 // mergeBetas adds the allowlisted inbound betas to the request's existing
 // anthropic-beta values (e.g. context-1m added by the SDK), deduplicated.
-func mergeBetas(req *http.Request, inbound []string) {
+func mergeBetas(req *http.Request, inbound []string, firstParty bool) {
 	seen := map[string]struct{}{}
 	var merged []string
 	for _, v := range req.Header.Values("anthropic-beta") {
@@ -94,7 +103,7 @@ func mergeBetas(req *http.Request, inbound []string) {
 			}
 		}
 	}
-	for _, b := range allowlistedBetas(inbound) {
+	for _, b := range allowlistedBetas(inbound, firstParty) {
 		if _, dup := seen[b]; !dup {
 			seen[b] = struct{}{}
 			merged = append(merged, b)
@@ -173,7 +182,7 @@ func (t *ruleFlagTransport) RoundTrip(req *http.Request) (*http.Response, error)
 		req.Header.Set("x-app", fwd.XApp)
 	}
 	if len(fwd.Betas) > 0 {
-		mergeBetas(req, fwd.Betas)
+		mergeBetas(req, fwd.Betas, t.firstParty)
 	}
 	for name, value := range extra {
 		req.Header.Set(name, value)

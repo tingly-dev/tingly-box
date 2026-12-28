@@ -176,6 +176,9 @@ var claudeCodeBodyExtraBetas = map[string]string{
 	"resumption":          betaResumption,
 	"program_use_case_id": betaProgramUseCaseIDs,
 	"thread":              betaMessageThreads,
+	// safeguards asks the server to run the auto-mode review; the field is
+	// valid only with its beta, which only first-party upstreams receive.
+	"safeguards": betaDangerousToolUse,
 }
 
 // claudeCacheControlExtraBetas pairs the cache_control members the SDK's
@@ -186,11 +189,12 @@ var claudeCacheControlExtraBetas = map[string]string{
 }
 
 // claudeCodeGatewayOnlyFields are members addressed to the gateway itself
-// (request routing tags, server-side classifier hints), never to an API
-// upstream: they and their betas must be stripped before any upstream.
+// (request routing tags), never to an API upstream: they and their betas must
+// be stripped before any upstream. safeguards is not here: it follows its beta
+// (claudeCodeBodyExtraBetas); a stripped copy stays readable through
+// typ.GetAutoModeSafeguards.
 var claudeCodeGatewayOnlyFields = map[string]struct{}{
-	"tags":       {},
-	"safeguards": {},
+	"tags": {},
 }
 
 // claudeCodeExtraParams is the extra-fields surface shared by the v1/beta

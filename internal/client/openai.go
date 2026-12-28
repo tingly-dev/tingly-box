@@ -85,6 +85,7 @@ func anthropicProviderTransportChain(base http.RoundTripper, provider *typ.Provi
 	rf := wrapWithRuleFlags(base, provider, true)
 	if t, ok := rf.(*ruleFlagTransport); ok {
 		t.forwardAnthropicHeaders = t.applyExtraHeaders
+		t.firstParty = isOfficialAnthropicHost(provider.APIBase)
 	}
 	return wrapWithLogging(rf, provider)
 }

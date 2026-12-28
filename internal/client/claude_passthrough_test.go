@@ -33,7 +33,7 @@ const passthroughBody = `{"model":"claude-opus-4-8","max_tokens":64,"stream":fal
 "program_use_case_id":"puc_1",
 "thread":{"id":"thr_1"},
 "fallback_credit_token":"fct_123",
-"safeguards":[{"type":"auto_mode"}],
+"safeguards":[{"type":"dangerous_tool_use","classifier_context":{"transcript":"x"}}],
 "tags":{"team":"a"}}`
 
 // sendPassthrough decodes body like the server, applies the extras the way
@@ -86,7 +86,7 @@ func TestClaudeClient_PassThroughFollowsBeta(t *testing.T) {
 	assert.Equal(t, int64(1000), gjson.GetBytes(up, "output_config.task_budget.total").Int())
 	assert.True(t, gjson.GetBytes(up, "diagnostics").Exists())
 
-	// Not replayed: tags are gateway-only, safeguards need a server classifier.
+	// Not replayed: tags are gateway-only, safeguards need their beta (dangerous-tool-use).
 	assert.False(t, gjson.GetBytes(up, "tags").Exists())
 	assert.False(t, gjson.GetBytes(up, "safeguards").Exists())
 }
@@ -110,7 +110,7 @@ func TestClaudeClient_GatewayOnlyFieldsDroppedWithoutBodyExtras(t *testing.T) {
 	const body = `{"model":"claude-opus-4-8","max_tokens":64,
 "metadata":{"user_id":"{\"device_id\":\"d\",\"account_uuid\":\"a\",\"session_id\":\"11111111-2222-3333-4444-555555555555\"}"},
 "messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],
-"tags":{"team":"a"},"safeguards":[{"type":"auto_mode"}]}`
+"tags":{"team":"a"},"safeguards":[{"type":"dangerous_tool_use","classifier_context":{"transcript":"x"}}]}`
 	up, _ := sendPassthrough(t, body, nil)
 	for _, f := range []string{"tags", "safeguards"} {
 		assert.False(t, gjson.GetBytes(up, f).Exists(), f)
@@ -140,7 +140,7 @@ func TestExtractClaudeCodeBodyExtras(t *testing.T) {
 	for k := range got {
 		names = append(names, k)
 	}
-	assert.ElementsMatch(t, []string{"resumption", "program_use_case_id", "thread", "cache_control"}, names)
+	assert.ElementsMatch(t, []string{"resumption", "program_use_case_id", "thread", "cache_control", "safeguards"}, names)
 	assert.Nil(t, typ.ExtractClaudeCodeBodyExtras([]byte(`{"model":"m","resumption":null}`)))
 	assert.Nil(t, typ.ExtractClaudeCodeBodyExtras([]byte(`not json`)))
 	assert.False(t, strings.Contains(string(got["cache_control"]), "tags"))
@@ -164,7 +164,7 @@ const apiKeyPassthroughBody = `{"model":"claude-opus-4-8","max_tokens":64,
 "resumption":{"type":"enabled"},
 "program_use_case_id":"puc_1",
 "thread":{"type":"create"},
-"safeguards":[{"type":"auto_mode"}],
+"safeguards":[{"type":"dangerous_tool_use","classifier_context":{"transcript":"x"}}],
 "tags":{"team":"a"}}`
 
 // newTestLegacyClaudeClient builds the non-native Claude client (no
@@ -296,7 +296,7 @@ func TestAnthropicClient_MessagesPathStripsUngatedExtras(t *testing.T) {
 
 	const body = `{"model":"claude-opus-4-8","max_tokens":64,
 "messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],
-"temperature":0.2,"tags":{"team":"a"},"safeguards":[{"type":"auto_mode"}],
+"temperature":0.2,"tags":{"team":"a"},"safeguards":[{"type":"dangerous_tool_use","classifier_context":{"transcript":"x"}}],
 "resumption":{"type":"enabled"},"cache_control":{"type":"ephemeral","evict_on_complete":true}}`
 	var req protocol.AnthropicMessagesRequest
 	require.NoError(t, json.Unmarshal([]byte(body), &req))
@@ -317,7 +317,7 @@ func TestAnthropicClient_CountTokensStripsUngatedExtras(t *testing.T) {
 
 	const body = `{"model":"claude-opus-4-8",
 "messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],
-"tags":{"team":"a"},"safeguards":[{"type":"auto_mode"}],
+"tags":{"team":"a"},"safeguards":[{"type":"dangerous_tool_use","classifier_context":{"transcript":"x"}}],
 "cache_control":{"type":"ephemeral","evict_on_complete":true}}`
 	var req anthropic.BetaMessageCountTokensParams
 	require.NoError(t, json.Unmarshal([]byte(body), &req))

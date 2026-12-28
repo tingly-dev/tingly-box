@@ -314,7 +314,7 @@ const ClaudeOrgIDAuto = "auto"
 // sends that the SDK's typed params drop (they hold a fixed field list). Each
 // is replayed to a Claude OAuth upstream only together with the beta that
 // enables it (client.claudeCodeBodyExtraBetas).
-var ClaudeCodeBodyExtraFields = []string{"resumption", "program_use_case_id", "thread", "cache_control"}
+var ClaudeCodeBodyExtraFields = []string{"resumption", "program_use_case_id", "thread", "cache_control", "safeguards"}
 
 // ExtractClaudeCodeBodyExtras picks the ClaudeCodeBodyExtraFields present in
 // a raw Messages request body. It returns nil when none is present.

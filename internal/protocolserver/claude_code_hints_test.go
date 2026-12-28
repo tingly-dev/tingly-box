@@ -104,3 +104,21 @@ func TestResolveRuleFlags_AnthropicInboundHeadersGatedByProtocol(t *testing.T) {
 		}
 	}
 }
+
+// The classifier context stays readable in the request context (for both the
+// current and the legacy shape) regardless of what the upstream receives.
+func TestApplyClaudeCodeClientHints_ExposesAutoModeSafeguards(t *testing.T) {
+	c := newGinContext(t)
+	stashClaudeCodeBodyExtras(c, []byte(`{"safeguards":[{"type":"dangerous_tool_use","classifier_context":{"k":"v"}}]}`))
+	applyClaudeCodeClientHints(c)
+	got := typ.GetAutoModeSafeguards(c.Request.Context())
+	assert.Len(t, got, 1)
+	assert.JSONEq(t, `{"k":"v"}`, string(got[0].ClassifierContext))
+
+	c = newGinContext(t)
+	stashClaudeCodeBodyExtras(c, []byte(`{"safeguards":[{"type":"auto_mode"}]}`))
+	applyClaudeCodeClientHints(c)
+	got = typ.GetAutoModeSafeguards(c.Request.Context())
+	assert.Len(t, got, 1)
+	assert.Equal(t, typ.SafeguardAutoMode, got[0].Type)
+}

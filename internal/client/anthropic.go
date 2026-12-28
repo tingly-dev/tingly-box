@@ -344,7 +344,7 @@ func (c *AnthropicClient) withForwardedBetas(ctx context.Context) context.Contex
 			return ctx
 		}
 	}
-	return typ.WithForwardedAnthropicBetas(ctx, allowlistedBetas(typ.GetAnthropicInboundHeaders(ctx).Betas))
+	return typ.WithForwardedAnthropicBetas(ctx, allowlistedBetas(typ.GetAnthropicInboundHeaders(ctx).Betas, isOfficialAnthropicHost(c.provider.APIBase)))
 }
 
 // gateClaudeCodeBodyExtras strips the gateway-only and beta-gated body members
