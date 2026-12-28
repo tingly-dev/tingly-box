@@ -36,11 +36,15 @@ type Bot struct {
 	// sessionPause is how long polling stops after the session expires
 	// (errcode -14) before it is tried again.
 	sessionPause time.Duration
-	adapter      *Adapter
-	ctx          context.Context
-	cancel       context.CancelFunc
-	wg           sync.WaitGroup
-	mu           sync.RWMutex
+	// pollRetryBase and pollRetryMax bound the backoff between failed
+	// getupdates (see pollRetryDelay).
+	pollRetryBase time.Duration
+	pollRetryMax  time.Duration
+	adapter       *Adapter
+	ctx           context.Context
+	cancel        context.CancelFunc
+	wg            sync.WaitGroup
+	mu            sync.RWMutex
 }
 
 // NewBot creates a new Weixin bot.
@@ -100,11 +104,13 @@ func NewBot(config *core.Config) (*Bot, error) {
 	account := weixinBot.Account()
 
 	bot := &Bot{
-		BaseBot:      core.NewBaseBot(config),
-		WechatBot:    weixinBot,
-		accountID:    accountID,
-		account:      account,
-		sessionPause: time.Duration(config.GetOptionInt("sessionPauseSeconds", int(DefaultSessionPause/time.Second))) * time.Second,
+		BaseBot:       core.NewBaseBot(config),
+		WechatBot:     weixinBot,
+		accountID:     accountID,
+		account:       account,
+		sessionPause:  time.Duration(config.GetOptionInt("sessionPauseSeconds", int(DefaultSessionPause/time.Second))) * time.Second,
+		pollRetryBase: DefaultPollRetryBase,
+		pollRetryMax:  DefaultPollRetryMax,
 	}
 	if bot.sessionPause <= 0 {
 		bot.sessionPause = DefaultSessionPause
@@ -471,6 +477,10 @@ func (b *Bot) receiveMessages() {
 	// The server says how long the next long-poll may hang
 	// (longpolling_timeout_ms); zero keeps the SDK default.
 	var pollTimeout time.Duration
+	// A failed poll never ends the loop: it waits out a capped, jittered
+	// backoff and polls again with the same sync buffer, so nothing the
+	// server queued meanwhile is skipped.
+	var health pollHealth
 
 	for b.ctx.Err() == nil {
 		result, err := b.GetUpdates(b.ctx, syncBuf, wechat.WithPollTimeout(pollTimeout))
@@ -478,15 +488,16 @@ func (b *Bot) receiveMessages() {
 			if b.ctx.Err() != nil {
 				return
 			}
-			b.Logger().Error("Failed to get updates: %v", err)
-			// Wait before retrying
+			timer := time.NewTimer(b.pollFailed(&health, err))
 			select {
-			case <-time.After(5 * time.Second):
+			case <-timer.C:
 			case <-b.ctx.Done():
+				timer.Stop()
 				return
 			}
 			continue
 		}
+		b.pollSucceeded(&health)
 
 		b.Logger().Debug("GetUpdates result: ErrCode=%d, Messages=%d", result.ErrCode, len(result.Messages))
 

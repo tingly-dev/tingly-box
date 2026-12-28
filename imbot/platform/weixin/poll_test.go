@@ -3,10 +3,12 @@ package weixin
 import (
 	"context"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -198,5 +200,160 @@ func TestServerLongPollTimeoutBoundsTheNextPoll(t *testing.T) {
 	afterAt := mock.nextPoll(5 * time.Second)
 	if gap := afterAt.Sub(hungAt); gap < 250*time.Millisecond || gap > 3*time.Second {
 		t.Fatalf("hung poll lasted %v, want about 300ms", gap)
+	}
+}
+
+// reset answers the poll with a TCP RST, the way the user's log shows iLink
+// (or a middlebox on the path) dropping a long-poll: "read: connection reset
+// by peer".
+func reset(w http.ResponseWriter, _ *http.Request) {
+	conn, _, err := w.(http.Hijacker).Hijack()
+	if err != nil {
+		panic(err)
+	}
+	if tc, ok := conn.(*net.TCPConn); ok {
+		_ = tc.SetLinger(0)
+	}
+	_ = conn.Close()
+}
+
+func TestPollRetriesAfterResetsAndReportsPersistentFailure(t *testing.T) {
+	mock, url := newMockILink(t, reset, reset, reset, reset, reply(inboundHello))
+	b := newPollingBot(t, "reset-bot", url, nil)
+	b.pollRetryBase = 40 * time.Millisecond
+	b.pollRetryMax = 200 * time.Millisecond
+
+	var flushes atomic.Int32
+	orig := closeIdleConnections
+	closeIdleConnections = func() { flushes.Add(1); orig() }
+	t.Cleanup(func() { closeIdleConnections = orig })
+
+	msgs := make(chan core.Message, 4)
+	b.OnMessage(func(m core.Message) { msgs <- m })
+	errs := make(chan error, 8)
+	b.OnError(func(err error) { errs <- err })
+	if err := b.Connect(context.Background()); err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(func() { _ = b.Disconnect(context.Background()) })
+
+	start := mock.nextPoll(5 * time.Second)
+	for i := 0; i < 4; i++ {
+		mock.nextPoll(5 * time.Second)
+	}
+	// Four failures with 40ms doubling up to 200ms, jittered: well under a
+	// second in total, where the old fixed 5s wait took 20s.
+	if took := time.Since(start); took > 2*time.Second {
+		t.Fatalf("five polls took %v, want the short backoff", took)
+	}
+
+	select {
+	case err := <-errs:
+		if !strings.Contains(err.Error(), "cannot reach Weixin: 3 failed polls") {
+			t.Fatalf("error event = %q", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no error event after 3 failed polls in a row")
+	}
+	select {
+	case err := <-errs:
+		t.Fatalf("want one error event per outage, got another: %v", err)
+	default:
+	}
+
+	select {
+	case m := <-msgs:
+		if m.GetText() != "hello again" {
+			t.Fatalf("message text = %q", m.GetText())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no message delivered after the resets")
+	}
+	if st := b.Status(); st.Error != "" || !st.Connected || !st.Ready {
+		t.Fatalf("status after recovery = %+v, want connected with the error cleared", st)
+	}
+	if n := flushes.Load(); n != 4 {
+		t.Fatalf("idle connections flushed %d times, want once per reset (4)", n)
+	}
+}
+
+func TestPollStatusShowsFailureWhileItLasts(t *testing.T) {
+	apiErr := reply(`{"ret":-1,"errcode":-1,"errmsg":"busy"}`)
+	mock, url := newMockILink(t, apiErr, apiErr, apiErr, apiErr, apiErr, apiErr)
+	b := newPollingBot(t, "down-bot", url, nil)
+	b.pollRetryBase = 20 * time.Millisecond
+	b.pollRetryMax = 20 * time.Millisecond
+
+	var flushes atomic.Int32
+	orig := closeIdleConnections
+	closeIdleConnections = func() { flushes.Add(1) }
+	t.Cleanup(func() { closeIdleConnections = orig })
+
+	if err := b.Connect(context.Background()); err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(func() { _ = b.Disconnect(context.Background()) })
+	for i := 0; i < 5; i++ {
+		mock.nextPoll(5 * time.Second)
+	}
+	st := b.Status()
+	if !st.Connected || !strings.Contains(st.Error, "cannot reach Weixin") || !strings.Contains(st.Error, "errcode=-1") {
+		t.Fatalf("status during the outage = %+v", st)
+	}
+	// An iLink answer is not a broken connection: keep the pool.
+	if n := flushes.Load(); n != 0 {
+		t.Fatalf("flushed idle connections %d times on API errors", n)
+	}
+}
+
+func TestPollRetryDelay(t *testing.T) {
+	base, max := time.Second, 30*time.Second
+	for _, tc := range []struct {
+		failures int
+		want     time.Duration // before jitter
+	}{{0, time.Second}, {1, time.Second}, {2, 2 * time.Second}, {3, 4 * time.Second}, {5, 16 * time.Second}, {6, 30 * time.Second}, {100, 30 * time.Second}} {
+		for i := 0; i < 50; i++ {
+			got := pollRetryDelay(tc.failures, base, max)
+			if got < tc.want/2 || got > tc.want {
+				t.Fatalf("pollRetryDelay(%d) = %v, want in [%v, %v]", tc.failures, got, tc.want/2, tc.want)
+			}
+		}
+	}
+}
+
+// TestCloseIdleConnectionsDropsReusableConn shows what the flush buys: the
+// SDK's next request (a reply, say) dials afresh instead of reusing a pooled
+// connection that went over the path that just reset.
+func TestCloseIdleConnectionsDropsReusableConn(t *testing.T) {
+	var mu sync.Mutex
+	conns := map[string]bool{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		conns[r.RemoteAddr] = true
+		mu.Unlock()
+		_, _ = w.Write([]byte("{}"))
+	}))
+	t.Cleanup(srv.Close)
+	get := func() {
+		resp, err := http.Post(srv.URL, "application/json", strings.NewReader("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+	}
+	get()
+	get()
+	mu.Lock()
+	if len(conns) != 1 {
+		t.Fatalf("keep-alive not reused: %d conns", len(conns))
+	}
+	mu.Unlock()
+	closeIdleConnections()
+	get()
+	mu.Lock()
+	defer mu.Unlock()
+	if len(conns) != 2 {
+		t.Fatalf("after the flush the pooled conn was reused (%d conns)", len(conns))
 	}
 }

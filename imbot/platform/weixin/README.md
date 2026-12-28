@@ -47,9 +47,20 @@ Auth: core.AuthConfig{
 
 ## Connection model
 
-The bot wraps `wechat.WechatBot` from the tingly-dev weixin SDK and connects
-via a **WebSocket** to the configured `baseUrl`. Each bot is associated with a
-single WeChat account identified by `accountID`.
+The bot wraps `wechat.WechatBot` from the tingly-dev weixin SDK and receives
+messages by **HTTP long-polling** `ilink/bot/getupdates` on the configured
+`baseUrl` (sends are plain POSTs). Each bot is associated with a single WeChat
+account identified by `accountID`.
+
+The poll loop never exits on a failed poll. It keeps the sync buffer and
+retries after a capped, jittered backoff (1s doubling to 30s, reset on
+success). After a transport error (reset, EOF, timeout) it closes the idle
+keep-alive connections of `http.DefaultTransport`, which the SDK uses for
+every call, so the next request dials afresh instead of reusing a connection
+over the path that just broke. Three failures in a row set the bot status
+error (`cannot reach Weixin: …`) and emit one error event; the first good poll
+clears it. Errcode -14 (session expired) is handled separately: polling pauses
+for `sessionPauseSeconds`.
 
 ## Capabilities
 
@@ -66,6 +77,7 @@ single WeChat account identified by `accountID`.
 | File | Purpose |
 |---|---|
 | `weixin.go` | `Bot` struct, lifecycle, send methods; React/Edit/Delete return "not supported" |
+| `poll_retry.go` | Backoff, idle-connection flush and status reporting for failed polls |
 | `adapter.go` | Converts WeChat message types → `core.Message` |
 | `pairing.go` | `InteractionHandler` — QR-code login and account management for a provisioned bot |
 | `qr_client.go` | `QRClient` — provisions bot credentials via the Weixin iLink QR onboarding flow |
