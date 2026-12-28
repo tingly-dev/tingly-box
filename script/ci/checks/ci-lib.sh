@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Test the runner and the lib.sh helpers the frontend checks use, offline in a
-# few seconds: worker_budget, vitest_shard / first_shard, and `run` against
+# few seconds: worker_budget, vitest_shard / first_shard, no_tmp_leaks, and `run` against
 # fixture checks (a failing check fails the run with exit 1 and its log, a
 # skip does not, and the next run starts the longest check first).
 # CI: verify-ci.yml (actionlint + shellcheck job).
@@ -36,9 +36,22 @@ rc=0; (CI_SHARD=1/2 first_shard) || rc=$?; eq "first_shard: 1/2" 0 "$rc"
 rc=0; (CI_SHARD='' first_shard) || rc=$?; eq "first_shard: unsharded" 0 "$rc"
 rc=0; (CI_SHARD=2/2 first_shard) || rc=$?; eq "first_shard: 2/2" 1 "$rc"
 
-# run against fixture checks, with its own durations store.
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/ci-lib-check.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
+
+# no_tmp_leaks: a clean command passes, a leak fails, the command's own exit
+# code wins, and the scratch TMPDIR is gone in every case.
+leaks="$scratch/leaks"
+mkdir -p "$leaks"
+rc=0; (TMPDIR="$leaks" no_tmp_leaks bash -c 'd="$(mktemp -d)"; rm -rf "$d"') 2>/dev/null || rc=$?
+eq "no_tmp_leaks: a clean command passes" 0 "$rc"
+rc=0; (TMPDIR="$leaks" no_tmp_leaks bash -c 'mktemp -d >/dev/null') 2>/dev/null || rc=$?
+eq "no_tmp_leaks: a leak fails" 1 "$rc"
+rc=0; (TMPDIR="$leaks" no_tmp_leaks bash -c 'mktemp -d >/dev/null; exit 7') 2>/dev/null || rc=$?
+eq "no_tmp_leaks: the command's failure wins" 7 "$rc"
+eq "no_tmp_leaks: its TMPDIR is removed" "" "$(ls -A "$leaks")"
+
+# run against fixture checks, with its own durations store.
 fx="$scratch/checks"
 mkdir -p "$fx" "$scratch/cache"
 fixture() { # fixture NAME BODY

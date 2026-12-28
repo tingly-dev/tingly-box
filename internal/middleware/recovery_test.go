@@ -42,7 +42,7 @@ func TestRecoveryRetainsAccessLogAndCorrelatedStack(t *testing.T) {
 func TestErrorWritersRetainMessagesWithoutChangingWireShapes(t *testing.T) {
 	for _, name := range []string{"message", "failure", "send"} {
 		t.Run(name, func(t *testing.T) {
-			access, _ := setupTestMiddleware()
+			access, _ := setupTestMiddleware(t)
 			engine := gin.New()
 			engine.Use(access.Middleware())
 			engine.GET("/bad", func(c *gin.Context) {
@@ -65,7 +65,7 @@ func TestErrorWritersRetainMessagesWithoutChangingWireShapes(t *testing.T) {
 }
 
 func TestCommittedStreamFailureIsLoggedAsError(t *testing.T) {
-	access, _ := setupTestMiddleware()
+	access, _ := setupTestMiddleware(t)
 	engine := gin.New()
 	engine.Use(access.Middleware())
 	engine.GET("/stream", func(c *gin.Context) {
@@ -82,7 +82,7 @@ func TestCommittedStreamFailureIsLoggedAsError(t *testing.T) {
 }
 
 func TestManagementScenarioParameterDoesNotMakeAnAIRequest(t *testing.T) {
-	access, _ := setupTestMiddleware()
+	access, _ := setupTestMiddleware(t)
 	engine := gin.New()
 	engine.Use(access.Middleware())
 	engine.GET("/api/v1/scenario/:scenario", func(c *gin.Context) { c.Status(200) })

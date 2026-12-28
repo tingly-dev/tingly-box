@@ -97,8 +97,10 @@ type AgentTestResult struct {
 // - Routing rules configured for the Agent
 // - A virtual server that captures requests for validation
 type AgentTestEnv struct {
-	// configDir is the temporary configuration directory
+	// configDir is the temporary configuration directory; rootDir is the
+	// temp dir holding it (and the server's "<config dir>-project" sibling)
 	configDir string
+	rootDir   string
 
 	// appConfig is the application configuration
 	appConfig *appconfig.AppConfig
@@ -145,6 +147,7 @@ func NewAgentTestEnv(AgentType AgentType) (*AgentTestEnv, error) {
 
 	return &AgentTestEnv{
 		configDir:        core.configDir,
+		rootDir:          core.rootDir,
 		appConfig:        core.appConfig,
 		gateway:          core.server,
 		gatewayServer:    core.gateway,
@@ -182,8 +185,8 @@ func (env *AgentTestEnv) Close(preserve bool) error {
 	}
 
 	// Clean up config directory unless preserved
-	if !preserve && env.configDir != "" {
-		if err := os.RemoveAll(env.configDir); err != nil {
+	if !preserve && env.rootDir != "" {
+		if err := os.RemoveAll(env.rootDir); err != nil {
 			return fmt.Errorf("remove config dir: %w", err)
 		}
 	}

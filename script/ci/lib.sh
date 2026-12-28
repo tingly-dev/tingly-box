@@ -240,6 +240,25 @@ xin() {
   (cd "$ROOT/$dir" && "$@")
 }
 
+# no_tmp_leaks CMD...: run CMD (through x) with TMPDIR pointed at a fresh,
+# empty dir, then fail if CMD left anything in it. Go tests that use
+# os.MkdirTemp without removing the dir (or a server's sibling of it) leaked
+# ~1000 dirs, ~230M, per go-root run; t.TempDir() cleans up after itself.
+# The dir is removed either way; CMD's own failure wins.
+no_tmp_leaks() {
+  [ -n "$DRY_RUN" ] && { x "$@"; return 0; }
+  local tmp rc=0 left
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/no-tmp-leaks.XXXXXX")"
+  TMPDIR="$tmp" x "$@" || rc=$?
+  left="$(ls -A "$tmp")"
+  rm -rf "$tmp"
+  [ "$rc" = 0 ] || return "$rc"
+  if [ -n "$left" ]; then
+    printf '%s\n' "$left" | head -20 >&2
+    die "the command left $(printf '%s\n' "$left" | wc -l) entries in TMPDIR (listed above): use t.TempDir(), or remove the dir in a t.Cleanup after stopping what writes to it"
+  fi
+}
+
 # isolate_home: point HOME at a scratch dir for anything that may boot the app
 # or read ~/.tingly-box, while keeping Go's caches, env file and module proxy
 # settings (they default to paths under HOME and would otherwise be re-downloaded).

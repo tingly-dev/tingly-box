@@ -346,16 +346,7 @@ func (s *Server) Stop(ctx context.Context) error {
 		log.Println("MCP runtime stopped: all sessions closed and subprocesses terminated")
 	}
 
-	// Close all scenario recording sinks
-	s.scenarioRecordSinksMu.Lock()
-	for scenario, sink := range s.scenarioRecordSinks {
-		if sink != nil {
-			sink.Close()
-			logrus.Debugf("Closed scenario recording sink for %s", scenario)
-		}
-	}
-	s.scenarioRecordSinks = make(map[typ.RuleScenario]*obs.Sink)
-	s.scenarioRecordSinksMu.Unlock()
+	s.CloseRecordSinks()
 
 	// Shutdown OTel meter setup
 	if s.otelSetup != nil {
@@ -415,6 +406,23 @@ func (s *Server) undoCodexImportOnStop() error {
 		codeximport.ImportStateStateDBPathKey():    nil,
 		codeximport.ImportStateAutoUndoOnStopKey(): false,
 	})
+}
+
+// CloseRecordSinks flushes and closes every scenario recording sink. Stop
+// calls it; an embedder that never called Start (e.g. a test harness serving
+// the router through httptest) calls it before removing the record dir, so
+// no sink writes into the dir after it is gone. A later request opens a new
+// sink.
+func (s *Server) CloseRecordSinks() {
+	s.scenarioRecordSinksMu.Lock()
+	defer s.scenarioRecordSinksMu.Unlock()
+	for scenario, sink := range s.scenarioRecordSinks {
+		if sink != nil {
+			sink.Close()
+			logrus.Debugf("Closed scenario recording sink for %s", scenario)
+		}
+	}
+	s.scenarioRecordSinks = make(map[typ.RuleScenario]*obs.Sink)
 }
 
 // CloseMCPRuntime releases external sessions and subprocesses for embedded servers.
