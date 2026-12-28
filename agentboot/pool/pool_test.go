@@ -277,7 +277,8 @@ func (h *holder) hold(key string) bool {
 func TestPool_IdleSweepSkipsHeldSession(t *testing.T) {
 	h := &holder{}
 	h.set("a", true)
-	p := pool.New(pool.Config{IdleTimeout: 30 * time.Millisecond, SweepInterval: 5 * time.Millisecond, Hold: h.hold})
+	const idle = 30 * time.Millisecond
+	p := pool.New(pool.Config{IdleTimeout: idle, SweepInterval: 5 * time.Millisecond, Hold: h.hold})
 	t.Cleanup(func() { p.Shutdown(context.Background()) })
 
 	s := newFakeSession(agentboot.SessionStateIdle)
@@ -292,7 +293,9 @@ func TestPool_IdleSweepSkipsHeldSession(t *testing.T) {
 	h.set("a", false)
 	released := time.Now()
 	require.Eventually(t, func() bool { return s.closedCount() == 1 }, time.Second, 5*time.Millisecond)
-	assert.GreaterOrEqual(t, time.Since(released), 10*time.Millisecond, "the idle clock restarted when the hold ended")
+	// The sweep that sees the hold end restarts the clock after Hold answers,
+	// so this lower bound is exact, not a timing guess.
+	assert.GreaterOrEqual(t, time.Since(released), idle, "the idle clock restarted when the hold ended")
 }
 
 func TestPool_CapacityEvictionSkipsHeldSession(t *testing.T) {
