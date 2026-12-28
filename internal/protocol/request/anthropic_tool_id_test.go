@@ -2,6 +2,8 @@ package request
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -131,6 +133,87 @@ func TestAnthropicShortToolIDsRemainPaired(t *testing.T) {
 		if out.Messages[i+1].OfTool == nil || out.Messages[i+1].OfTool.ToolCallID != ids[i] {
 			t.Fatalf("tool result %d ID changed: %+v", i, out.Messages[i+1])
 		}
+	}
+}
+
+func TestAnthropicShortToolIDMappingAvoidsAllocation(t *testing.T) {
+	messages := []anthropic.MessageParam{
+		anthropic.NewAssistantMessage(
+			anthropic.NewToolUseBlock("toolu_short_a", map[string]any{}, "first"),
+			anthropic.NewToolUseBlock("toolu_short_b", map[string]any{}, "second"),
+		),
+		anthropic.NewUserMessage(
+			anthropic.NewToolResultBlock("toolu_short_a", "first result", false),
+			anthropic.NewToolResultBlock("toolu_short_b", "second result", false),
+		),
+	}
+
+	if got := mapAnthropicToolIDs(messages); got != nil {
+		t.Fatalf("short IDs should bypass the mapping table, got %#v", got)
+	}
+	if allocations := testing.AllocsPerRun(100, func() {
+		if mapAnthropicToolIDs(messages) != nil {
+			t.Fatal("short IDs should bypass the mapping table")
+		}
+	}); allocations != 0 {
+		t.Fatalf("short-ID mapping allocated %.2f objects per run", allocations)
+	}
+}
+
+func TestAnthropicToolIDsRoundTripThroughProviderHTTP(t *testing.T) {
+	longID := strings.Repeat("long", 12)
+	req := &anthropic.MessageNewParams{
+		Model:     "m",
+		MaxTokens: 100,
+		Messages: []anthropic.MessageParam{
+			anthropic.NewAssistantMessage(anthropic.NewToolUseBlock(longID, map[string]any{}, "lookup")),
+			anthropic.NewUserMessage(anthropic.NewToolResultBlock(longID, "ok", false)),
+		},
+	}
+	out, err := ConvertAnthropicToOpenAIRequest(req, false, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer r.Body.Close()
+		var payload struct {
+			Messages []struct {
+				Role      string `json:"role"`
+				ToolCalls []struct {
+					ID string `json:"id"`
+				} `json:"tool_calls"`
+				ToolCallID string `json:"tool_call_id"`
+			} `json:"messages"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if len(payload.Messages) != 2 || len(payload.Messages[0].ToolCalls) != 1 {
+			http.Error(w, "missing tool call", http.StatusBadRequest)
+			return
+		}
+		callID := payload.Messages[0].ToolCalls[0].ID
+		if len(callID) > maxToolCallIDLength || callID == longID || payload.Messages[1].ToolCallID != callID {
+			http.Error(w, "tool call and result IDs are not paired", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"response","choices":[]}`))
+	})); defer server.Close()
+
+	body, err := json.Marshal(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := http.Post(server.URL, "application/json", strings.NewReader(string(body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("provider rejected converted request with status %d", response.StatusCode)
 	}
 }
 
