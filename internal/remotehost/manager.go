@@ -75,7 +75,7 @@ type RemoteHostStatus struct {
 	KnownHostsFile string `json:"known_hosts_file,omitempty"`
 	SSHConfigHost  string `json:"ssh_config_host,omitempty"`
 	SSHConfigFile  string `json:"ssh_config_file,omitempty"`
-	// ProxyURL is the SOCKS5 proxy without its password (see HasProxyPassword).
+	// ProxyURL is the SOCKS5 proxy for the first hop (HostConfig.SSH.ProxyURL).
 	ProxyURL string `json:"proxy_url,omitempty"`
 	Endpoint string `json:"endpoint"`
 	// Resolved and Jump are the alias's effective target and jump host once a
@@ -85,8 +85,6 @@ type RemoteHostStatus struct {
 	HasToken      bool   `json:"has_token"`
 	HasPassword   bool   `json:"has_password"`
 	HasPassphrase bool   `json:"has_passphrase"`
-	// HasProxyPassword reports a stored SOCKS5 proxy password.
-	HasProxyPassword bool `json:"has_proxy_password"`
 	// Projects is the local subscription list (HostConfig.Projects).
 	Projects []ProjectRef `json:"projects"`
 	// Teams is the chosen Teams (HostConfig.Teams).
@@ -505,7 +503,6 @@ func (h *host) status() RemoteHostStatus {
 		HasToken:           sec.Token != "",
 		HasPassword:        sec.Password != "",
 		HasPassphrase:      sec.KeyPassphrase != "",
-		HasProxyPassword:   sec.ProxyPassword != "",
 		Projects:           append([]ProjectRef{}, h.cfg.Projects...),
 		Teams:              append([]TeamRef{}, h.cfg.Teams...),
 		TeamBaseURL:        h.cfg.TeamBaseURL,
@@ -988,9 +985,6 @@ func sshConfig(cfg HostConfig, sec Secret) (*sshclient.Config, *sshResolution, e
 	// The proxy is set on the target config; tingly-ssh applies it to the
 	// first hop (the jump host when there is one).
 	sc.ProxyURL = cfg.SSH.ProxyURL
-	if proxyUser(cfg.SSH.ProxyURL) != "" {
-		sc.ProxyPassword = sec.ProxyPassword
-	}
 	return sc, resolved, nil
 }
 

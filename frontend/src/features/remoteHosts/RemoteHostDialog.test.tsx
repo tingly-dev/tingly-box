@@ -33,7 +33,6 @@ const host = (over: Partial<RemoteHostStatus> = {}): RemoteHostStatus => ({
     has_token: true,
     has_password: false,
     has_passphrase: false,
-    has_proxy_password: false,
     projects: [],
     ...over,
 });
@@ -48,53 +47,52 @@ function fillManual() {
     fireEvent.change(field('remoteHosts.dialog.token'), { target: { value: 'tb-user-1' } });
 }
 
-it('sends the SOCKS5 proxy URL and its password with a new host', async () => {
+it('sends the SOCKS5 proxy address with a new host', async () => {
     vi.mocked(remoteHostsApi.create).mockResolvedValue({ host: host() });
     render(<RemoteHostDialog open onClose={() => {}} onSaved={() => {}} />);
     await waitFor(() => expect(remoteHostsApi.sshConfig).toHaveBeenCalled());
     fillManual();
 
-    const password = field('remoteHosts.dialog.proxyPassword');
-    expect(password).toBeDisabled();
-    fireEvent.change(field('remoteHosts.dialog.proxy'), { target: { value: ' socks5://bob@proxy.corp:1080 ' } });
-    expect(password).not.toBeDisabled();
-    fireEvent.change(password, { target: { value: 'pw' } });
+    fireEvent.change(field('remoteHosts.dialog.proxy'), { target: { value: ' 127.0.0.1:1080 ' } });
     fireEvent.click(screen.getByRole('button', { name: 'remoteHosts.dialog.save' }));
 
     await waitFor(() => expect(remoteHostsApi.create).toHaveBeenCalled());
     const body = vi.mocked(remoteHostsApi.create).mock.calls[0][0];
-    expect(body.ssh.proxy_url).toBe('socks5://bob@proxy.corp:1080');
-    expect(body.proxy_password).toBe('pw');
+    expect(body.ssh.proxy_url).toBe('127.0.0.1:1080');
 });
 
-it('refuses a proxy that is not SOCKS5', async () => {
+it.each(['http://proxy.corp:3128', 'socks5://bob:pw@proxy.corp:1080'])('refuses %s', async (value) => {
     render(<RemoteHostDialog open onClose={() => {}} onSaved={() => {}} />);
     await waitFor(() => expect(remoteHostsApi.sshConfig).toHaveBeenCalled());
     fillManual();
-    fireEvent.change(field('remoteHosts.dialog.proxy'), { target: { value: 'http://proxy.corp:3128' } });
+    fireEvent.change(field('remoteHosts.dialog.proxy'), { target: { value } });
     fireEvent.click(screen.getByRole('button', { name: 'remoteHosts.dialog.save' }));
 
-    expect(await screen.findByText('remoteHosts.dialog.proxyScheme')).toBeInTheDocument();
+    expect(await screen.findByText('remoteHosts.dialog.proxyInvalid')).toBeInTheDocument();
     expect(remoteHostsApi.create).not.toHaveBeenCalled();
 });
 
-it('on edit shows the stored proxy, keeps its password when blank and clears the proxy when emptied', async () => {
+it('puts the proxy right after the SSH connection, before the remote endpoint', async () => {
+    render(<RemoteHostDialog open onClose={() => {}} onSaved={() => {}} />);
+    await waitFor(() => expect(remoteHostsApi.sshConfig).toHaveBeenCalled());
+    const proxy = field('remoteHosts.dialog.proxy');
+    const endpoint = field('remoteHosts.dialog.endpoint');
+    expect(proxy.compareDocumentPosition(endpoint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('on edit shows the stored proxy and clears it when emptied', async () => {
     vi.mocked(remoteHostsApi.update).mockResolvedValue({ host: host() });
-    const stored = host({ proxy_url: 'socks5://bob@proxy.corp:1080', has_proxy_password: true });
+    const stored = host({ proxy_url: 'socks5://proxy.corp:1080' });
     render(<RemoteHostDialog open host={stored} onClose={() => {}} onSaved={() => {}} />);
     await waitFor(() => expect(remoteHostsApi.sshConfig).toHaveBeenCalled());
 
-    expect(field('remoteHosts.dialog.proxy').value).toBe('socks5://bob@proxy.corp:1080');
-    expect(field('remoteHosts.dialog.proxyPassword').placeholder).toBe('remoteHosts.dialog.keepSecret');
+    expect(field('remoteHosts.dialog.proxy').value).toBe('socks5://proxy.corp:1080');
     fireEvent.click(screen.getByRole('button', { name: 'remoteHosts.dialog.save' }));
     await waitFor(() => expect(remoteHostsApi.update).toHaveBeenCalledTimes(1));
-    let body = vi.mocked(remoteHostsApi.update).mock.calls[0][1];
-    expect(body.ssh.proxy_url).toBe('socks5://bob@proxy.corp:1080');
-    expect(body.proxy_password).toBeUndefined();
+    expect(vi.mocked(remoteHostsApi.update).mock.calls[0][1].ssh.proxy_url).toBe('socks5://proxy.corp:1080');
 
     fireEvent.change(field('remoteHosts.dialog.proxy'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'remoteHosts.dialog.save' }));
     await waitFor(() => expect(remoteHostsApi.update).toHaveBeenCalledTimes(2));
-    body = vi.mocked(remoteHostsApi.update).mock.calls[1][1];
-    expect(body.ssh.proxy_url).toBeUndefined();
+    expect(vi.mocked(remoteHostsApi.update).mock.calls[1][1].ssh.proxy_url).toBeUndefined();
 });

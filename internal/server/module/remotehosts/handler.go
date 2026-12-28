@@ -68,9 +68,6 @@ type HostRequest struct {
 	Token         string              `json:"token"`
 	KeyPassphrase string              `json:"key_passphrase"`
 	Password      string              `json:"password"`
-	// ProxyPassword is the SOCKS5 password for ssh.proxy_url's user. A
-	// password typed into the URL is moved here, never stored in config.
-	ProxyPassword string `json:"proxy_password"`
 	// TeamBaseURL is where Team members reach the host (optional).
 	TeamBaseURL string `json:"team_base_url"`
 }
@@ -82,7 +79,6 @@ type TestHostRequest struct {
 	Token              string              `json:"token"`
 	KeyPassphrase      string              `json:"key_passphrase"`
 	Password           string              `json:"password"`
-	ProxyPassword      string              `json:"proxy_password"`
 	TrustedFingerprint string              `json:"trusted_fingerprint"`
 }
 
@@ -203,12 +199,13 @@ func (h *Handler) create(c *gin.Context) {
 		apierr.Message(c, http.StatusBadRequest, "remote user token is required")
 		return
 	}
-	sec := req.mergeSecret(&cfg, remotehost.Secret{})
 	if err := cfg.Validate(); err != nil {
 		apierr.Message(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	status, err := h.mgr.Add(cfg, sec)
+	status, err := h.mgr.Add(cfg, remotehost.Secret{
+		Token: req.Token, KeyPassphrase: req.KeyPassphrase, Password: req.Password,
+	})
 	if err != nil {
 		h.fail(c, err)
 		return
@@ -236,10 +233,19 @@ func (h *Handler) update(c *gin.Context) {
 	if req.Enabled == nil {
 		cfg.Enabled = current.Enabled
 	}
-	sec := req.mergeSecret(&cfg, h.mgr.Secret(id))
 	if err := cfg.Validate(); err != nil {
 		apierr.Message(c, http.StatusBadRequest, err.Error())
 		return
+	}
+	sec := h.mgr.Secret(id)
+	if req.Token != "" {
+		sec.Token = req.Token
+	}
+	if req.KeyPassphrase != "" {
+		sec.KeyPassphrase = req.KeyPassphrase
+	}
+	if req.Password != "" {
+		sec.Password = req.Password
 	}
 	status, err := h.mgr.Update(cfg, sec)
 	if err != nil {
@@ -273,12 +279,10 @@ func (h *Handler) testNew(c *gin.Context) {
 	}
 	cfg := remotehost.HostConfig{SSH: req.SSH, Remote: req.Remote, Enabled: true}
 	cfg.Normalize()
-	sec := remotehost.Secret{
+	res, err := h.mgr.Test(c.Request.Context(), cfg, remotehost.Secret{
 		Token: req.Token, KeyPassphrase: req.KeyPassphrase, Password: req.Password,
 		TrustedFingerprint: req.TrustedFingerprint,
-	}
-	remotehost.ApplyProxyCredentials(&cfg.SSH, &sec, req.ProxyPassword)
-	res, err := h.mgr.Test(c.Request.Context(), cfg, sec)
+	})
 	if err != nil {
 		apierr.Message(c, http.StatusBadRequest, err.Error())
 		return
@@ -442,22 +446,6 @@ func (h *Handler) persist() error {
 
 // hostConfig builds the stored config from a request body. An update keeps the
 // subscription list, which this body does not carry.
-// mergeSecret applies the request's write-only secrets over sec (empty fields
-// keep the stored values) and moves a proxy password out of cfg's proxy URL.
-func (r HostRequest) mergeSecret(cfg *remotehost.HostConfig, sec remotehost.Secret) remotehost.Secret {
-	if r.Token != "" {
-		sec.Token = r.Token
-	}
-	if r.KeyPassphrase != "" {
-		sec.KeyPassphrase = r.KeyPassphrase
-	}
-	if r.Password != "" {
-		sec.Password = r.Password
-	}
-	remotehost.ApplyProxyCredentials(&cfg.SSH, &sec, r.ProxyPassword)
-	return sec
-}
-
 func (r HostRequest) hostConfig(id string, current *remotehost.RemoteHostStatus) remotehost.HostConfig {
 	enabled := true
 	if r.Enabled != nil {

@@ -716,34 +716,33 @@ gateway like every other Projects route.
   shows "Models unavailable" until it is upgraded. No legacy mapping: the
   gateway forwards Projects routes only.
 
-### D16 — A per-host SOCKS5 proxy for the first SSH hop (decided)
+### D16 — An optional SOCKS5 proxy for the first SSH hop (decided)
 
 Some networks only reach sshd through a proxy. A host gets an optional
-`ssh.proxy_url`, `socks5://[user@]host[:port]` (port 1080 by default;
-`socks5h://` means the same).
+`ssh.proxy_url`: just an address, `host:port` or `socks5://host:port` (port
+1080 by default; `socks5h://` means the same).
 
-- **SOCKS5 only** (user's choice, 2026-12-27). HTTP CONNECT was assessed and
-  left out: many corporate proxies only allow CONNECT to 443.
-- **It carries the first hop**, as OpenSSH does: the jump host when the alias
-  has a `ProxyJump`, otherwise the target. It is used for both Test connection
-  (host-key inspection) and the connection itself. The dialling is done in
-  tingly-ssh (`sshclient.Config.ProxyURL`, PR #13, through
-  `golang.org/x/net/proxy`), and the per-hop 30 s connect timeout and
+- **SOCKS5, address only** (user, 2026-12-27/28). No proxy user or password,
+  so nothing proxy-related goes to the secrets file. HTTP CONNECT was left
+  out too: many corporate proxies only allow CONNECT to 443.
+- **Only the first hop**: the path is this machine → sshd. However many jump
+  hosts follow, only the first connection from this machine goes through the
+  proxy (the jump host when the alias has a `ProxyJump`), as in OpenSSH. It is
+  used for both Test connection (host-key inspection) and the connection
+  itself. The dialling is done in tingly-ssh (`sshclient.Config.ProxyURL`,
+  PR #13, via `golang.org/x/net/proxy`); the per-hop 30 s connect timeout and
   cancellation cover the SOCKS handshake.
 - **The proxy resolves the host name** (the name is sent unresolved), so
   internal names work behind the proxy.
-- **The password lives in the secrets file** (`proxy_password`, `0600`), not
-  in the URL. A password typed into the URL (`socks5://user:pass@…`) is moved
-  there on save, and the API returns only `proxy_url` (without the password)
-  plus `has_proxy_password`. An empty password field keeps the stored one. A
-  URL without a user, or no proxy at all, drops the stored password.
-- **Validation is tingly-ssh's**: tb checks a saved `proxy_url` with
-  `sshclient.Config.Validate`, so a host that saves is one the client accepts.
-- **Not adopted:** reading `ALL_PROXY`/`HTTPS_PROXY` (tb often runs with a
+- **Form placement**: like a model provider's optional proxy after its URL and
+  key, the proxy field comes right after the SSH connection (the alias card,
+  or the manual host and auth fields), before the remote endpoint and token.
+  The other settings stay where they were, including under Advanced.
+- **Not adopted**: proxy authentication (keeps this to a single field; add it
+  later if needed), reading `ALL_PROXY`/`HTTPS_PROXY` (tb often runs with a
   different environment from the user's shell, so it would work only some of
-  the time, and `HTTPS_PROXY` is an HTTP setting), and `ProxyCommand` (it lets
-  anyone who can edit a host run any command on this machine, and it does not
-  work well on Windows).
+  the time), and `ProxyCommand` (it lets anyone who can edit a host run any
+  command on this machine).
 
 ### Decided
 
@@ -813,8 +812,7 @@ Some networks only reach sshd through a proxy. A host gets an optional
     "dev-box": {
       "token": "tb-user-…",
       "key_passphrase": "…",
-      "password": "…",
-      "proxy_password": "…"
+      "password": "…"
     }
   }
 }

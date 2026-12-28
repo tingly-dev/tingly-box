@@ -8,12 +8,26 @@ import (
 	"github.com/tingly-dev/tingly-ssh/pkg/sshclient"
 )
 
-// validateProxyURL checks SSHAuth.ProxyURL with tingly-ssh's own rules
-// (socks5 only, host required, no password in the URL), so a host that saves
-// is one the client accepts.
+// normalizeProxyURL trims the proxy address and reads a bare host:port as
+// socks5://host:port, so the field takes just an address.
+func normalizeProxyURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw != "" && !strings.Contains(raw, "://") {
+		raw = "socks5://" + raw
+	}
+	return raw
+}
+
+// validateProxyURL accepts a SOCKS5 proxy address, socks5://host[:port],
+// checked with tingly-ssh's own rules so a host that saves is one the client
+// accepts. Proxy authentication is not supported: the address carries no
+// user or password.
 func validateProxyURL(raw string) error {
 	if raw == "" {
 		return nil
+	}
+	if u, err := url.Parse(raw); err == nil && u.User != nil {
+		return fmt.Errorf("proxy_url: proxy authentication is not supported; enter socks5://host:port")
 	}
 	probe := &sshclient.Config{
 		Host: "probe", Port: 22, Username: "probe", Password: "probe",
@@ -21,46 +35,7 @@ func validateProxyURL(raw string) error {
 		ProxyURL:      raw,
 	}
 	if err := probe.Validate(); err != nil {
-		msg := err.Error()
-		if strings.Contains(msg, "ProxyPassword") {
-			msg = "the URL carries a password; enter it in the proxy password field"
-		}
-		return fmt.Errorf("proxy_url: %s", msg)
+		return fmt.Errorf("proxy_url: %s", err.Error())
 	}
 	return nil
-}
-
-// proxyUser is the user named in a proxy URL, or "" (also for a bad URL).
-func proxyUser(raw string) string {
-	if raw == "" {
-		return ""
-	}
-	u, err := url.Parse(raw)
-	if err != nil || u.User == nil {
-		return ""
-	}
-	return u.User.Username()
-}
-
-// ApplyProxyCredentials keeps the proxy password out of the stored URL: one
-// typed into the URL (socks5://user:pass@host) moves to sec, password (the
-// write-only form field) wins over it, an empty field keeps the stored one,
-// and a URL with no user (or no proxy) drops a stored password.
-func ApplyProxyCredentials(ssh *SSHAuth, sec *Secret, password string) {
-	ssh.ProxyURL = strings.TrimSpace(ssh.ProxyURL)
-	if u, err := url.Parse(ssh.ProxyURL); err == nil && u.User != nil {
-		if inURL, ok := u.User.Password(); ok {
-			u.User = url.User(u.User.Username())
-			ssh.ProxyURL = u.String()
-			if password == "" {
-				password = inURL
-			}
-		}
-	}
-	if password != "" {
-		sec.ProxyPassword = password
-	}
-	if proxyUser(ssh.ProxyURL) == "" {
-		sec.ProxyPassword = ""
-	}
 }

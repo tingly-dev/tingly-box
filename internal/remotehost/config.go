@@ -140,10 +140,10 @@ type SSHAuth struct {
 	SSHConfigHost string `json:"ssh_config_host,omitempty"`
 	// SSHConfigFile overrides the client config path (default ~/.ssh/config).
 	SSHConfigFile string `json:"ssh_config_file,omitempty"`
-	// ProxyURL reaches sshd through a SOCKS5 proxy: socks5://[user@]host[:port]
-	// (port 1080 by default). It carries the first hop: the jump host when the
-	// alias has a ProxyJump. The SSH host name is resolved by the proxy. The
-	// password is never here: it lives in the secrets file (Secret.ProxyPassword).
+	// ProxyURL reaches sshd through a SOCKS5 proxy: socks5://host[:port]
+	// (a bare host:port means the same; port 1080 by default). Only the first
+	// hop from this machine goes through it: the jump host when the alias has
+	// a ProxyJump. The proxy resolves the SSH host name. No proxy auth.
 	ProxyURL string `json:"proxy_url,omitempty"`
 }
 
@@ -165,7 +165,7 @@ func (h *HostConfig) Normalize() {
 	h.Name = strings.TrimSpace(h.Name)
 	h.SSH.SSHConfigHost = strings.TrimSpace(h.SSH.SSHConfigHost)
 	h.SSH.SSHConfigFile = strings.TrimSpace(h.SSH.SSHConfigFile)
-	h.SSH.ProxyURL = strings.TrimSpace(h.SSH.ProxyURL)
+	h.SSH.ProxyURL = normalizeProxyURL(h.SSH.ProxyURL)
 	if h.Name == "" {
 		h.Name = h.SSH.Host
 		if h.Name == "" {
