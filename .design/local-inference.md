@@ -3,12 +3,12 @@
 > Status: **P1 chat implemented on a local branch** (TEP-3393, issue
 > [#3393](https://github.com/tingly-dev/tingly-box/issues/3393); branch
 > `tp/file-tep-issue-for-infer-integra-dfc37d`, no PR; tingly-infer is the
-> published module; pinned at main `260a3df` until `v0.3.0`). This document is the ADR for the TEP; the issue
+> published module; pinned at main `05a2774` until `v0.3.0`). This document is the ADR for the TEP; the issue
 > carries the short version. See §14 for what the P1 branch does and does not
 > cover. The full product plan (extension, install/setup flow, frontend
 > package, phases) is [infer-extension.md](./infer-extension.md).
 > Counterpart: `github.com/tingly-dev/tingly-infer` (public, root package
-> `infer`; pinned at main `260a3df` until `v0.3.0`, earlier `v0.2.0`). Its design notes
+> `infer`; pinned at main `05a2774` until `v0.3.0`, earlier `v0.2.0`). Its design notes
 > are `NATIVE.md` and `.design/{packages,gateway-usage,prefix,lifecycle,setup}.md`.
 > Related here: [dual-provider.md](./dual-provider.md),
 > [protocol-stage-pipeline.md](./protocol-stage-pipeline.md),
@@ -268,7 +268,7 @@ requests).
 ## 9. Build, distribution and the symlink spike
 
 **Wiring (since 2026-12-25).** tingly-infer is public and tagged; the root
-`go.mod` requires tingly-infer main `260a3df` until `v0.3.0` is tagged
+`go.mod` requires tingly-infer main `05a2774` until `v0.3.0` is tagged
 (before: `v0.2.0`, first `v0.1.0`, commit `df239fd`) and `gui/wails3/go.mod` carries it as an indirect requirement. There
 is no `replace`, symlink or `/infer` ignore entry any more; a fresh checkout
 builds from the module proxy. Upgrading is a normal `go get

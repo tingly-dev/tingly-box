@@ -163,8 +163,8 @@ Custom Model dialog shows the accepted forms for Infer providers.
 ### 0.7 MLX (tingly-infer #184, 2026-12-25)
 
 MLX was validated on the user's Mac with tingly-infer `v0.2.0`. Since
-2026-12-28 TB pins infer main `260a3df` (pseudo-version
-`v0.2.1-0.20261228054719-260a3df4c4f9`, its own commit) until `v0.3.0` is
+2026-12-28 TB pins infer main `05a2774` (pseudo-version
+`v0.2.1-0.20261228065024-05a2774e2f6d`, its own commit) until `v0.3.0` is
 tagged: GoInfer/aikit are gone, infer is back on Go 1.26 and so are TB's root
 module, `go.work` and `gui/wails3`. The only API change TB needed is the
 `CPUOptions` rename (`GPULayers`/`GPUDevice`/`GPUSplit`/`GPUSplitMode` →
