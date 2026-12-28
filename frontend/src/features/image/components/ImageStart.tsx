@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Box, Button, ButtonBase, Stack, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { IconArrowUpRight, IconAdjustmentsHorizontal, IconPhotoPlus } from '@tabler/icons-react';
+import { IconArrowUpRight, IconPhotoPlus } from '@tabler/icons-react';
 import { ContentPaste, FileUpload, tablerMui } from '@/components/icons';
 import { radius } from '@tingly/ui/theme/radius';
 import { elevation } from '@tingly/ui/theme/elevation';
@@ -9,7 +9,6 @@ import { overlay } from '@tingly/ui/theme/overlay';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import inspiration from './inspiration.webp';
 
-const Adjust = tablerMui(IconAdjustmentsHorizontal);
 const Reference = tablerMui(IconPhotoPlus);
 const Arrow = tablerMui(IconArrowUpRight);
 
@@ -51,7 +50,6 @@ interface Props {
 export function ImageStart(props: Props) {
     const { i18n, t } = useTranslation();
     const zh = i18n.language.startsWith('zh');
-    const [showSettings, setShowSettings] = useState(false);
     const [showReferences, setShowReferences] = useState(false);
     const fileInput = useRef<HTMLInputElement>(null);
     const referencesOpen = showReferences || props.hasReferences;
@@ -66,17 +64,13 @@ export function ImageStart(props: Props) {
                 {props.tabs}
                 {props.prompt}
                 <Box hidden={!referencesOpen}>{props.references}</Box>
-                {showSettings && props.settings}
+                {props.settings}
                 <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, alignItems: 'center', borderTop: 1, borderColor: 'divider', pt: 2 }}>
                     <Box sx={{ width: { xs: '100%', sm: 212 }, minWidth: 0 }}>{props.model}</Box>
                     <Button color={referencesOpen ? 'primary' : 'inherit'} startIcon={<Reference />}
                         aria-expanded={referencesOpen} disabled={props.hasReferences}
                         onClick={() => setShowReferences(!showReferences)}>
                         {t('playground.referenceImages', { defaultValue: 'Reference images' })}
-                    </Button>
-                    <Button color={showSettings ? 'primary' : 'inherit'} startIcon={<Adjust />}
-                        aria-expanded={showSettings} onClick={() => setShowSettings(!showSettings)}>
-                        {zh ? '生成设置' : 'Settings'}
                     </Button>
                     <Box sx={{ ml: 'auto', width: { xs: '100%', sm: 'auto' }, minWidth: 140 }}>{props.generate}</Box>
                 </Stack>
