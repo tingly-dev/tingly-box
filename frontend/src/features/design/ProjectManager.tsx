@@ -46,7 +46,6 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
     const { t, i18n } = useTranslation();
     const theme = useTheme();
     const notify = useNotify();
-    const [creation, setCreation] = useState<{ kind: Kind }>();
     const [trash, setTrash] = useState<Deleted[] | null>(null);
     const [newAnchor, setNewAnchor] = useState<HTMLElement | null>(null);
     const [busy, setBusy] = useState(false);
@@ -63,6 +62,11 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
         }
     }, [focusSearch, location.key]);
     const [params, setParams] = useSearchParams();
+    // `/design/new/blank?kind=` (the Image start page's design cards) opens that kind's dialog at once.
+    const [creation, setCreation] = useState<{ kind: Kind } | undefined>(() => {
+        const kind = params.get('kind');
+        return view === 'new' && (kinds as readonly string[]).includes(kind ?? '') ? { kind: kind as Kind } : undefined;
+    });
     const tab = (kinds as readonly string[]).includes(params.get('tab') ?? '') ? params.get('tab') as Kind : 'all';
     const query = params.get('q') ?? '';
     const sort = parseProjectSort(params.get('sort') ?? 'modified');

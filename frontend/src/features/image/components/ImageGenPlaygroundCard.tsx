@@ -23,6 +23,7 @@ import {
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useFeatureFlags } from '@/contexts/FeatureFlagsContext';
 import type { Rule } from '@/features/routing/RoutingGraphTypes';
 import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
@@ -33,7 +34,7 @@ import { useCopyFeedback } from '@tingly/ui/hooks/useCopyFeedback';
 import { api } from '@/services/api';
 import { downloadImage, slugify } from '@/utils/download';
 import { isPromptFile, partitionDroppedFiles, readPromptFile } from '../utils/promptFile';
-import { ImageStart } from './ImageStart';
+import { ImageHome } from './ImageHome';
 import ImageGenGalleryDialog from './ImageGenGalleryDialog';
 import ImageGenLightbox from './ImageGenLightbox';
 import ImageGenResultsPanel from './ImageGenResultsPanel';
@@ -47,7 +48,7 @@ import { outputError } from './outputSettings';
 import { ImageOutputControls } from './ImageOutputControls';
 import { imageModelOptions } from './imageModelRules';
 import { createImageProfile, removeImageProfile, updateImageProfile } from '../imageProfileStore';
-import { DEFAULT_DRAWING_ID, type ImageProfile, type ProfilePrompt } from '../imageProfileTypes';
+import { DEFAULT_DRAWING_ID, newPromptId, type ImageProfile, type ProfilePrompt } from '../imageProfileTypes';
 import { PromptEditorCopyButton, PromptEditorField, PromptPanelField } from './PromptFields';
 import { ImageSizePicker } from './ImageSizePicker';
 import { usePromptGroups } from './usePromptGroups';
@@ -139,6 +140,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     const { t, i18n } = useTranslation();
     const phone = usePhoneShell();
     const navigate = useNavigate();
+    const { enableDesign } = useFeatureFlags();
     // The picker's order, so the default is the first pair it shows.
     const models = useMemo(() => imageModelOptions(rules).map((option) => option.requestModel), [rules]);
 
@@ -388,6 +390,18 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
         navigate(`/image/profile/${created.id}`);
         return created.id;
     }, [activePromptId, count, output, getPrompt, model, navigate, quality, reasoningEffort, referenceImages, size, syncedPrompts, t]);
+
+    // The home's cards: a new drawing, with a prompt when the card carries one,
+    // opened as the workspace.
+    const startFrom = useCallback((name: string, text: string) => {
+        const id = newPromptId();
+        const created = createImageProfile({
+            name: name || t('imageProfile.untitled', { defaultValue: 'Untitled profile' }),
+            refs: [], prompts: [{ id, name: '', text }], activePromptId: id,
+            model: '', size: 'auto', quality: 'auto', reasoningEffort: 'auto', count: 1,
+        });
+        navigate(`/image/profile/${created.id}`, { state: { rename: !name } });
+    }, [navigate, t]);
 
     const handleImportImages = useCallback((files: FileList | File[]) => {
         if (!Array.from(files).some(file => file.type.startsWith('image/'))) return;
@@ -655,10 +669,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
         />
     );
     const tabs = (
-        <Stack spacing={0.75} sx={starting ? {
-            flexDirection: 'row-reverse', alignItems: 'center', flexWrap: 'wrap-reverse',
-            justifyContent: 'space-between', '& [role="tablist"]': { m: 0 },
-        } : undefined}>
+        <Stack spacing={0.75}>
             <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 <Button size="small" startIcon={<Writing />} onClick={() => setAssistant({})}>{t('imageProfile.assistant')}</Button>
                 <Button size="small" disabled={!hasPrompt} onClick={() => tabActions.add(getPrompt())}>{t('imageProfile.duplicate')}</Button>
@@ -692,7 +703,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                             ? (i18n.language.startsWith('zh') ? '描述矢量图的形状、配色和线条…' : 'Describe the shapes, colors and lines of your vector graphic…')
                             : t('playground.promptPlaceholder', { defaultValue: 'Describe the image you want to generate…' })}
             ariaLabel={t('playground.prompt', { defaultValue: 'Prompt' })}
-            disabled={!starting && noModels}
+            disabled={noModels}
             onKeyDown={handlePromptKeyDown}
             onDrop={(event) => {
                 event.preventDefault();
@@ -702,11 +713,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
             }}
             copyLabel={copyPromptLabel}
             copiedLabel={promptCopiedLabel}
-            sx={starting ? {
-                '& fieldset': { border: 0 },
-                '& .MuiInputBase-root': { px: 1, py: 1, fontSize: fontSizes.title },
-                '& textarea': { maxHeight: 220, overflowY: 'auto !important' },
-            } : PROMPT_FIELD_SX}
+            sx={PROMPT_FIELD_SX}
             actions={(
                 <>
                     <Tooltip title={t('imageLibrary.insertSnippet', { defaultValue: 'Insert a snippet' })}>
@@ -741,7 +748,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
             )}
         />
     );
-    const modes = <ImageOutputControls output={output} onChange={setOutput} error={settingsError} compact={!starting} />;
+    const modes = <ImageOutputControls output={output} onChange={setOutput} error={settingsError} compact />;
     const settings = (
         <Stack spacing={2}>
             <Box
@@ -821,7 +828,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                         }
                         handleSubmit();
                     }}
-                    disabled={noModels || Boolean(settingsError) || (!starting && !hasPrompt)}
+                    disabled={noModels || Boolean(settingsError) || !hasPrompt}
                     startIcon={pendingCount > 0
                         ? <CircularProgress size={18} color="inherit" />
                         : <AutoAwesome />}
@@ -888,7 +895,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                     <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                         <AutoAwesome color="primary" sx={{ fontSize: 30 }} />
                         <Typography component="span" sx={{ fontWeight: 600, fontSize: fontSizes.display }}>
-                            {i18n.language.startsWith('zh') ? '今天想画什么？' : 'What would you like to create?'}
+                            {i18n.language.startsWith('zh') ? '选一个起点' : 'Pick a starting point'}
                         </Typography>
                     </Stack>
                 ) : t('imageProfile.new')}
@@ -926,30 +933,14 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                             {t('imageProfile.introDismiss', { defaultValue: 'Got it' })}
                         </Button>
                     </Stack>
-                ) : !profile ? t('imageProfile.newHint') : undefined}
+                ) : undefined}
             >
                 {starting ? (
-                    <Box onPaste={handlePaste} data-testid="imagegen-controls-panel">
-                        <ImageStart
-                            modes={modes}
-                            tabs={tabs}
-                            prompt={promptField}
-                            references={references}
-                            hasReferences={referenceImages.length > 0}
-                            model={modelPicker}
-                            settings={settings}
-                            generate={generateButton}
-                            onExample={text => {
-                                if (getPrompt().trim()) tabActions.add(text);
-                                else setPrompt(text);
-                                promptInputRef.current?.focus();
-                                promptInputRef.current?.scrollIntoView({ block: 'nearest' });
-                            }}
-                            onDropFiles={handleDroppedFiles}
-                            onImport={handleImportImages}
-                            onPasteImage={handleImportFromClipboard}
-                        />
-                    </Box>
+                    <ImageHome
+                        onStart={startFrom}
+                        onBlank={() => startFrom('', '')}
+                        onDesign={enableDesign ? (kind => navigate(`/design/new/blank?kind=${kind}`)) : undefined}
+                    />
                 ) : (
                     <Box
                         onPaste={handlePaste}

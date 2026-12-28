@@ -319,3 +319,17 @@ it('filters the overview by kind and search, and sorts it', () => {
     expect(titles().join('|')).not.toMatch(/Beta/);
     expect(titles().join('|')).toMatch(/Gamma/);
 });
+
+it('opens the create dialog at once for /design/new/blank?kind=, the Image start page\'s design cards', async () => {
+    render(<MemoryRouter initialEntries={['/design/new/blank?kind=slides']}>
+        <ProjectManager api={setupApi()} projects={[]} view="new" capabilities={grants} open={vi.fn()} refresh={vi.fn()} />
+    </MemoryRouter>);
+    expect(await screen.findByRole('dialog')).toHaveTextContent('slides:');
+});
+
+it('ignores an unknown ?kind= and a ?kind= outside the new view', () => {
+    render(<MemoryRouter initialEntries={['/design?kind=slides']}>
+        <ProjectManager api={setupApi()} projects={[]} capabilities={grants} open={vi.fn()} refresh={vi.fn()} />
+    </MemoryRouter>);
+    expect(screen.queryByRole('dialog')).toBeNull();
+});

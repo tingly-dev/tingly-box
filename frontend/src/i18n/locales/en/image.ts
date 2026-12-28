@@ -19,7 +19,6 @@ export default {
     "total": "Generate {{total}} images",
     "batchHint": "Select up to 4 prompts. Each sends a separate request with the current references and settings.",
     "draft": "Save draft",
-    "newHint": "Generate from a prompt to save this drawing in this browser.",
     "replace": "Replace current prompt",
     "untitled": "Untitled drawing",
     "new": "New drawing",
