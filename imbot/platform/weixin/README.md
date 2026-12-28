@@ -61,7 +61,8 @@ HTTP transport drops stale keep-alive connections after a transport error.
 
 - Three failed polls in a row (`reconnecting` events) set the status error
   (`cannot reach Weixin: …`) and emit one error event; `reconnected` clears
-  it.
+  it (`core.BaseBot.ReportReconnecting`/`ReportReconnected`, shared with
+  WeCom).
 - Errcode -14 (`session_paused`) marks the bot paused until the retry time,
   set with `sessionPauseSeconds`; `session_resumed` clears that.
 - A panic in the message path is recovered per message and does not end

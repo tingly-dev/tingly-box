@@ -52,7 +52,13 @@ func NewBot(config *core.Config) (*Bot, error) {
 		return nil, fmt.Errorf("wecom: clientSecret (bot secret) is required")
 	}
 
-	sdk := wecom.NewWecomBot(&wecom.WecomConfig{})
+	// "wsUrl" and the reconnect delays are for tests against a local server;
+	// zero keeps the SDK defaults.
+	sdk := wecom.NewWecomBot(&wecom.WecomConfig{
+		WsURL:              config.GetOptionString("wsUrl", ""),
+		ReconnectBaseDelay: time.Duration(config.GetOptionInt("reconnectBaseDelayMs", 0)) * time.Millisecond,
+		ReconnectMaxDelay:  time.Duration(config.GetOptionInt("reconnectMaxDelayMs", 0)) * time.Millisecond,
+	})
 
 	bot := &Bot{
 		BaseBot: core.NewBaseBot(config),
@@ -68,6 +74,12 @@ func NewBot(config *core.Config) (*Bot, error) {
 
 // Connect establishes a WebSocket connection to WeCom.
 func (b *Bot) Connect(ctx context.Context) error {
+	// A second Connect (the imbot manager's fallback after the SDK gave up)
+	// ends the previous run first, so Disconnect doesn't wait on it forever.
+	if b.cancel != nil {
+		b.cancel()
+		b.wg.Wait()
+	}
 	b.ctx, b.cancel = context.WithCancel(ctx)
 
 	// Register SDK event handler before connecting.
@@ -206,14 +218,41 @@ func (h *sdkEventHandler) OnEvent(ctx context.Context, event *types.Event) {
 	if event == nil {
 		return
 	}
+	b := h.bot
 	switch event.EventType {
 	case "disconnected":
-		h.bot.Logger().Error("WeCom WebSocket disconnected")
-		h.bot.UpdateConnected(false)
-		h.bot.UpdateReady(false)
-		h.bot.EmitDisconnected()
+		// The SDK reconnects on its own. The bot is not ready meanwhile, but
+		// it does not report Disconnected: that would make the imbot
+		// manager call Connect while the SDK is reconnecting.
+		reason, _ := event.Payload["reason"].(string)
+		b.Logger().Warn("WeCom WebSocket disconnected, SDK reconnecting: %s", reason)
+		b.UpdateReady(false)
+		b.UpdateConnected(false)
+	case "reconnecting":
+		attempt, _ := event.Payload["attempt"].(int)
+		delayMs, _ := event.Payload["delay_ms"].(int64)
+		cause, _ := event.Payload["error"].(string)
+		b.ReportReconnecting(attempt, time.Duration(delayMs)*time.Millisecond, cause)
+	case "reconnected":
+		attempts, _ := event.Payload["attempts"].(int)
+		b.UpdateConnected(true)
+		b.UpdateReady(true)
+		b.ReportReconnected(attempts)
+	case "reconnect_failed":
+		// Only auth rejections run out (network drops retry until
+		// Disconnect). Hand over to the manager's reconnect.
+		cause, _ := event.Payload["error"].(string)
+		msg := fmt.Sprintf("WeCom stopped reconnecting: %s", cause)
+		b.Logger().Error("%s", msg)
+		b.SetError(fmt.Errorf("%s", msg))
+		if authFailure, _ := event.Payload["auth_failure"].(bool); authFailure {
+			b.EmitError(core.NewAuthFailedError(core.PlatformWecom, msg, nil))
+		} else {
+			b.EmitError(core.NewBotError(core.ErrConnectionFailed, msg, false))
+		}
+		b.EmitDisconnected()
 	default:
-		h.bot.Logger().Info("WeCom event: type=%s", event.EventType)
+		b.Logger().Info("WeCom event: type=%s", event.EventType)
 	}
 }
 

@@ -5,12 +5,13 @@ go 1.26.0
 require (
 	github.com/bwmarrin/discordgo v0.29.0
 	github.com/go-telegram/bot v1.31.1
+	github.com/gorilla/websocket v1.5.3
 	github.com/larksuite/oapi-sdk-go/v3 v3.14.0
 	github.com/open-dingtalk/dingtalk-stream-sdk-go v0.9.2-beta.1
 	github.com/sirupsen/logrus v1.10.2
 	github.com/slack-go/slack v0.36.0
 	github.com/stretchr/testify v1.12.1
-	github.com/tingly-dev/weixin/v2 v2.4.16-0.20261228062846-018d20df4583
+	github.com/tingly-dev/weixin/v2 v2.4.16-0.20261228085114-f07f4afe83cd
 	github.com/yuin/goldmark v1.8.7
 	golang.org/x/net v0.65.0
 	golang.org/x/sync v0.25.0
@@ -19,7 +20,6 @@ require (
 require (
 	github.com/gogo/protobuf v1.3.2 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/gorilla/websocket v1.5.3 // indirect
 	github.com/mdp/qrterminal/v3 v3.2.1 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/crypto v0.61.0 // indirect

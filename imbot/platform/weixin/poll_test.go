@@ -252,7 +252,7 @@ func TestPollRetriesAfterResetsAndReportsPersistentFailure(t *testing.T) {
 
 	select {
 	case err := <-errs:
-		if !strings.Contains(err.Error(), "cannot reach Weixin: 3 failed polls") {
+		if !strings.Contains(err.Error(), "cannot reach Weixin: 3 failed attempts") {
 			t.Fatalf("error event = %q", err)
 		}
 	case <-time.After(5 * time.Second):
@@ -303,17 +303,17 @@ func TestPollRecoveryKeepsAnotherPathsError(t *testing.T) {
 	h := &sdkEventHandler{bot: b}
 	ctx := context.Background()
 	since := time.Now()
-	for attempt := 1; attempt <= pollFailureThreshold; attempt++ {
+	for attempt := 1; attempt <= core.ReconnectFailureThreshold; attempt++ {
 		h.OnEvent(ctx, &types.Event{EventType: wechat.EventReconnecting, Payload: map[string]interface{}{
 			"attempt": attempt, "delay_ms": int64(10), "error": "read: connection reset by peer", "since": since,
 		}})
 	}
-	if st := b.Status(); !strings.HasPrefix(st.Error, pollErrorPrefix) {
+	if st := b.Status(); !strings.HasPrefix(st.Error, "cannot reach Weixin:") {
 		t.Fatalf("status error = %q", st.Error)
 	}
 	b.SetError(errors.New("send failed"))
 	h.OnEvent(ctx, &types.Event{EventType: wechat.EventReconnected, Payload: map[string]interface{}{
-		"attempts": pollFailureThreshold, "downtime_ms": int64(30),
+		"attempts": core.ReconnectFailureThreshold, "downtime_ms": int64(30),
 	}})
 	if st := b.Status(); st.Error != "send failed" {
 		t.Fatalf("recovery cleared another path's error: %q", st.Error)
