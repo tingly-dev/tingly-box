@@ -100,6 +100,7 @@ func TestClaudeCodePrefs_ToEnv_FullForm(t *testing.T) {
 		McpToolTimeout:                       "7",
 		MaxMcpOutputTokens:                   "8",
 		ClaudeCodeMaxConcurrentSubagents:     "9",
+		ClaudeCodeAutoModeModel:              "cc",
 		ClaudeCodeAutoBackgroundTimeoutMs:    "10",
 		ClaudeAutoBackgroundTasks:            "1",
 		ClaudeAsyncAgentStallTimeoutMs:       "11",
@@ -146,6 +147,7 @@ func TestClaudeCodePrefs_ToEnv_FullForm(t *testing.T) {
 		"ANTHROPIC_BASE_URL",
 		"ANTHROPIC_AUTH_TOKEN",
 		"CLAUDE_CODE_AUTO_MODE_SERVER", // server-injected default
+		"CLAUDE_CODE_AUTO_MODE_MODEL",  // server-injected default
 	}
 	for _, k := range wantKeys {
 		if _, ok := env[k]; !ok {
@@ -323,6 +325,7 @@ func TestDefaultClaudeCodePrefs(t *testing.T) {
 		"ANTHROPIC_AUTH_TOKEN":                     "test-token",
 		"NO_PROXY":                                 "localhost,127.0.0.1,::1",
 		"CLAUDE_CODE_AUTO_MODE_SERVER":             "0",
+		"CLAUDE_CODE_AUTO_MODE_MODEL":              "cc",
 	}
 	assertEnvMapsEqual(t, want, env)
 }

@@ -8,8 +8,10 @@ import (
 )
 
 // CCSlots are the Claude Code model slots that can get a rule of their own.
-// The default slot (ANTHROPIC_MODEL) is the main rule itself. See .design/claude-code-slots.md.
-var CCSlots = []string{"haiku", "sonnet", "opus", "fable", "subagent"}
+// The default slot (ANTHROPIC_MODEL) is the main rule itself. "classifier" is
+// not a model tier: it is the model of auto mode's local classifier
+// (CLAUDE_CODE_AUTO_MODE_MODEL); while its rule is off it follows the default rule. See .design/claude-code-slots.md.
+var CCSlots = []string{"haiku", "sonnet", "opus", "fable", "subagent", "classifier"}
 
 // ClaudeCodeSlots returns the slots that have a rule of their own in the given
 // Claude Code scenario (main or profile), in CCSlots order: the slots whose

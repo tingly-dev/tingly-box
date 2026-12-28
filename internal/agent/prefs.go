@@ -64,7 +64,15 @@ func NormalizeClaudeCodeCoAuthoredBy(v *bool) bool {
 // classifier calls then go through the gateway like any other request and the
 // "session isn't eligible" notice stays away. The user's choice (the
 // ClaudeCodePrefs field, Extra, a profile) wins; "1" turns the review back on.
+//
+// EXPIRY: the local classifier stops working on 2027-02-16 18:00 UTC, when
+// Claude Code ignores CLAUDE_CODE_AUTO_MODE_SERVER=0 and always asks the
+// server. CLAUDE_CODE_AUTO_MODE_MODEL (Claude Code >= 2.1.302) picks the
+// model of that local classifier; tb sets it by default to the request model
+// of the "classifier" slot, which follows the default rule unless the user
+// gave it routing of its own. Both become dead after that date.
 const (
+	EnvClaudeCodeAutoModeModel      = "CLAUDE_CODE_AUTO_MODE_MODEL"
 	EnvClaudeCodeAutoModeServer     = "CLAUDE_CODE_AUTO_MODE_SERVER"
 	DefaultClaudeCodeAutoModeServer = "0"
 )
@@ -90,6 +98,8 @@ type ClaudeCodePrefs struct {
 	AnthropicDefaultOpusModel   string `json:"ANTHROPIC_DEFAULT_OPUS_MODEL,omitempty"`
 	AnthropicDefaultFableModel  string `json:"ANTHROPIC_DEFAULT_FABLE_MODEL,omitempty"`
 	ClaudeCodeSubagentModel     string `json:"CLAUDE_CODE_SUBAGENT_MODEL,omitempty"`
+	// The model auto mode's local classifier calls (see EnvClaudeCodeAutoModeModel).
+	ClaudeCodeAutoModeModel string `json:"CLAUDE_CODE_AUTO_MODE_MODEL,omitempty"`
 
 	// Limits — kept as strings so empty = omit (avoids the "0 means unset"
 	// ambiguity that a *int would force callers to deal with).
@@ -252,6 +262,7 @@ func DefaultClaudeCodePrefs() ClaudeCodePrefs {
 	p.AnthropicDefaultOpusModel = "cc"
 	p.AnthropicDefaultFableModel = "cc"
 	p.ClaudeCodeSubagentModel = "cc"
+	p.ClaudeCodeAutoModeModel = "cc"
 	p.ClaudeCodeAutoModeServer = DefaultClaudeCodeAutoModeServer
 	return p
 }

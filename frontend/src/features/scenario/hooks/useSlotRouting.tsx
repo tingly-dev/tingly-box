@@ -14,6 +14,7 @@ export const CLAUDE_CODE_SLOTS = [
     { slot: 'opus', env: 'ANTHROPIC_DEFAULT_OPUS_MODEL' },
     { slot: 'fable', env: 'ANTHROPIC_DEFAULT_FABLE_MODEL' },
     { slot: 'subagent', env: 'CLAUDE_CODE_SUBAGENT_MODEL' },
+    { slot: 'classifier', env: 'CLAUDE_CODE_AUTO_MODE_MODEL' },
 ] as const;
 
 /** A slot's own rule (`builtin:<scenario>:<slot>`). */

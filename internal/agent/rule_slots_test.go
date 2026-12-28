@@ -35,7 +35,7 @@ func TestApplyClaudeCodeRules_PreservesSplitSubagent(t *testing.T) {
 
 	_, updated, err := NewAgentApply(cfg, cfg.LocalBaseURL()).createOrUpdateClaudeCodeRules(provider, "big")
 	require.NoError(t, err)
-	assert.Equal(t, 5, updated, "the main rule and every slot rule but the split subagent")
+	assert.Equal(t, 6, updated, "the main rule and every slot rule (incl. classifier) but the split subagent")
 
 	main := cfg.GetRuleByUUID(serverconfig.RuleUUIDCC)
 	assert.Equal(t, "big", main.Services[0].Model)

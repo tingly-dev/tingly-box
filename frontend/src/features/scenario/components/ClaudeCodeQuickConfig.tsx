@@ -40,6 +40,7 @@ export interface ClaudeCodePrefs {
     ANTHROPIC_DEFAULT_OPUS_MODEL?: string;
     ANTHROPIC_DEFAULT_FABLE_MODEL?: string;
     CLAUDE_CODE_SUBAGENT_MODEL?: string;
+    CLAUDE_CODE_AUTO_MODE_MODEL?: string;
 
     API_TIMEOUT_MS?: string;
     CLAUDE_CODE_MAX_OUTPUT_TOKENS?: string;
@@ -124,6 +125,7 @@ export const CLAUDE_CODE_FIELD_STRUCT: FieldStruct[] = [
     { envName: 'ANTHROPIC_DEFAULT_OPUS_MODEL', group: 'model', kind: 'model', advanced: false },
     { envName: 'ANTHROPIC_DEFAULT_FABLE_MODEL', group: 'model', kind: 'model', advanced: false },
     { envName: 'CLAUDE_CODE_SUBAGENT_MODEL', group: 'model', kind: 'model', advanced: false },
+    { envName: 'CLAUDE_CODE_AUTO_MODE_MODEL', group: 'model', kind: 'model', advanced: false },
     { envName: 'CLAUDE_CODE_MAX_OUTPUT_TOKENS', group: 'model', kind: 'int', unit: 'tokens', advanced: false },
     // Limits (advanced - rarely changed)
     { envName: 'API_TIMEOUT_MS', group: 'limits', kind: 'int', unit: 'ms', advanced: true },
@@ -204,6 +206,12 @@ const FIELDS_TEXT_ZH: FieldTextMap = {
         purpose: '通过 Task 工具派生的子 Agent 使用的模型',
         tooltip: '子 Agent 用于并发研究、独立子任务。可以单独指定一个更便宜或更强的模型。',
         placeholder: 'subagent',
+    },
+    CLAUDE_CODE_AUTO_MODE_MODEL: {
+        label: 'Auto mode 分类器模型',
+        purpose: 'auto mode 本地分类器使用的模型',
+        tooltip: '默认跟随主模型 (cc)。注意：本地分类器将于 2027-02-16 18:00 UTC 失效（届时 CLAUDE_CODE_AUTO_MODE_SERVER=0 不再生效）。',
+        placeholder: 'classifier',
     },
     API_TIMEOUT_MS: {
         label: 'API 请求超时',
@@ -374,6 +382,12 @@ const FIELDS_TEXT_EN: FieldTextMap = {
         tooltip: 'Sub-agents handle parallel research and independent subtasks. You can give them a cheaper or stronger model.',
         placeholder: 'subagent',
     },
+    CLAUDE_CODE_AUTO_MODE_MODEL: {
+        label: 'Auto mode classifier model',
+        purpose: 'Model the local auto-mode classifier uses',
+        tooltip: 'Follows the default model (cc) unless given its own route. The local classifier stops working on 2027-02-16 18:00 UTC, when CLAUDE_CODE_AUTO_MODE_SERVER=0 is ignored.',
+        placeholder: 'classifier',
+    },
     API_TIMEOUT_MS: {
         label: 'API request timeout',
         purpose: 'Maximum time to wait for a single API response',
@@ -542,6 +556,12 @@ const FIELDS_TEXT_RU: FieldTextMap = {
         purpose: 'Модель для субагентов, запускаемых инструментом Task',
         tooltip: 'Субагенты ведут параллельные исследования и независимые подзадачи. Им можно назначить более дешёвую или более сильную модель.',
         placeholder: 'subagent',
+    },
+    CLAUDE_CODE_AUTO_MODE_MODEL: {
+        label: 'Модель классификатора auto mode',
+        purpose: 'Модель локального классификатора auto mode',
+        tooltip: 'По умолчанию следует основной модели (cc). Локальный классификатор перестанет работать 2027-02-16 18:00 UTC, когда CLAUDE_CODE_AUTO_MODE_SERVER=0 будет игнорироваться.',
+        placeholder: 'classifier',
     },
     API_TIMEOUT_MS: {
         label: 'Таймаут API-запроса',

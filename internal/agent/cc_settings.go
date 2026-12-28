@@ -60,6 +60,9 @@ var ccSlotEnvKeys = map[string]string{
 	"opus":     "ANTHROPIC_DEFAULT_OPUS_MODEL",
 	"fable":    "ANTHROPIC_DEFAULT_FABLE_MODEL",
 	"subagent": "CLAUDE_CODE_SUBAGENT_MODEL",
+	// Auto mode's local classifier. Claude Code >= 2.1.302. Expires with the
+	// local classifier on 2027-02-16 18:00 UTC, see EnvClaudeCodeAutoModeServer.
+	"classifier": EnvClaudeCodeAutoModeModel,
 }
 
 // ClaudeCodeSlotModels resolves the model id Claude Code sends for each model
@@ -308,6 +311,7 @@ var ccProfileRuleOwnedEnvKeys = []string{
 	"ANTHROPIC_DEFAULT_OPUS_MODEL",
 	"ANTHROPIC_DEFAULT_FABLE_MODEL",
 	"CLAUDE_CODE_SUBAGENT_MODEL",
+	EnvClaudeCodeAutoModeModel,
 }
 
 func isCCProfileRuleOwnedEnvKey(key string) bool {
