@@ -58,6 +58,10 @@ type AnthropicMessageResponse struct {
 	Content    []AnthropicContent `json:"content"`
 	StopReason string             `json:"stop_reason"`
 	Usage      AnthropicUsage     `json:"usage"`
+	// SafeguardResults is auto mode's server-side review verdict, set only for
+	// requests that carry `safeguards` and models that review (see
+	// anthropic.SafeguardReviewer).
+	SafeguardResults json.RawMessage `json:"safeguard_results,omitempty"`
 }
 
 // AnthropicContent is a content block in an Anthropic response.

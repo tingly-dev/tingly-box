@@ -288,3 +288,9 @@ func (w *sgWriter) finish() {
 	_, _ = w.ResponseWriter.Write(body)
 	w.ResponseWriter.Flush()
 }
+
+// UnsupportedResultsJSON is what the API answers when it does not run the
+// review for the session; the client then falls back to its local classifier.
+func UnsupportedResultsJSON() []byte {
+	return []byte(`[{"type":"dangerous_tool_use","status":{"type":"unsupported"}}]`)
+}
