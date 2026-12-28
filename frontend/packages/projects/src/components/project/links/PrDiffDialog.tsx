@@ -6,6 +6,8 @@ import { api, unwrap, type Diff, type Thread, type ThreadLink } from '../../../c
 import { DiffIcon, Merge } from '../../icons';
 import { MergeDialog } from './MergeDialog';
 import { DiffView } from '../diff/DiffView';
+import { useLinkRef } from './linkView';
+import { useReferences } from '../../../transcript/ReferenceLink';
 
 const mono = { fontFamily: fontMono } as const;
 
@@ -22,21 +24,24 @@ export function PrDiffDialog({ thread, link, open, onClose }: { thread: Thread; 
     const [diff, setDiff] = useState<Diff | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [merging, setMerging] = useState(false);
-    const canMerge = link.head === thread.branch && !thread.merged_at;
+    const ref = useLinkRef(thread?.links)(link);
+    // The thread's own branch's PR, in the thread's repository: a PR of another repository may have a branch of the same name.
+    const home = useReferences().index.repo;
+    const canMerge = link.head === thread.branch && !thread.merged_at && (!home || home.toLowerCase() === link.repo.toLowerCase());
 
     useEffect(() => {
         if (!open) return;
         setDiff(null);
         setError(null);
         setMerging(false);
-        unwrap(api.GET('/api/v1/projects/threads/{id}/prs/{number}/diff', { params: { path: { id: thread.id, number: link.number } } })).then(setDiff).catch((e: Error) => setError(e.message));
-    }, [open, thread.id, link.number]);
+        unwrap(api.GET('/api/v1/projects/threads/{id}/prs/{number}/diff', { params: { path: { id: thread.id, number: link.number }, query: { repo: link.repo } } })).then(setDiff).catch((e: Error) => setError(e.message));
+    }, [open, thread.id, link.number, link.repo]);
 
     return (
         <Dialog open={open} onClose={onClose} maxWidth="xl" fullWidth>
             <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <DiffIcon />
-                <Box component="span" sx={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>#{link.number} {link.title}</Box>
+                <Box component="span" sx={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ref} {link.title}</Box>
                 <Typography component="span" sx={{ ...mono, fontSize: fontSizes.base, color: 'text.secondary', flexShrink: 0 }}>{link.base}…{link.head}</Typography>
             </DialogTitle>
             <DialogContent dividers>
@@ -47,7 +52,7 @@ export function PrDiffDialog({ thread, link, open, onClose }: { thread: Thread; 
                         {diff.source === 'github' && <Alert severity="info" sx={{ mb: 1.5 }}>{t('thread.prDiff.fromGitHub')}</Alert>}
                         {!!diff.unpushed && <Alert severity="info" sx={{ mb: 1.5 }}>{t('thread.prDiff.unpushed', { count: diff.unpushed })}</Alert>}
                         {diff.base_stale && diff.source === 'local' && <Alert severity="warning" sx={{ mb: 1.5 }}>{t('thread.prDiff.baseStale', { base: diff.base })}</Alert>}
-                        <DiffView threadId={thread.id} number={link.number} diff={diff} />
+                        <DiffView threadId={thread.id} number={link.number} repo={link.repo} diff={diff} />
                     </>
                 )}
             </DialogContent>

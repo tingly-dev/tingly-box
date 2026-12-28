@@ -45,7 +45,7 @@ describe('DecisionCard', () => {
         render(<DecisionCard {...base} message={message({ number: 12, link_kind: 'pr', closed: 'resolved', resolved_by: 'pr_merged' })} />);
         const card = screen.getByTestId('decision-card');
         expect(within(card).getByTestId('decision-closed')).toHaveTextContent('conversation.decisionClosedLabel');
-        expect(within(card).getByTestId('decision-closed')).toHaveTextContent('conversation.decisionClosed.merged {"number":12}');
+        expect(within(card).getByTestId('decision-closed')).toHaveTextContent('conversation.decisionClosed.merged {"ref":"#12"}');
         expect(within(card).queryByRole('button', { name: 'conversation.choose' })).not.toBeInTheDocument();
         expect(within(card).queryByRole('button', { name: 'conversation.customOption' })).not.toBeInTheDocument();
         expect(within(card).queryByRole('button', { name: 'conversation.decisionCloseMenu' })).not.toBeInTheDocument();

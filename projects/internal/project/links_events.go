@@ -40,21 +40,24 @@ type prFacts struct {
 
 // openPR is a PR of the thread that is still open, and what it is based on.
 type openPR struct {
-	Number int
-	Base   string
+	// Ref names it: "#12", or "owner/name#12" among several repositories.
+	Ref  string
+	Base string
 }
 
 // factsOf reads the facts of thread t (as stored now) for a change of its PR k.
 func factsOf(t *db.Thread, k db.ThreadLink, running bool) prFacts {
 	f := prFacts{Status: t.Status, Running: running, Uncommitted: t.Uncommitted}
 	for _, o := range t.Links {
-		if o.Kind != db.LinkPR || o.State != db.LinkStateOpen || o.Number == k.Number {
+		if o.Kind != db.LinkPR || o.State != db.LinkStateOpen || o.Is(k.Repo, k.Kind, k.Number) {
 			continue
 		}
-		f.Others = append(f.Others, openPR{o.Number, o.Base})
+		f.Others = append(f.Others, openPR{links.Ref(o, t.Links), o.Base})
 	}
-	if t.RepoPath != "" && k.Head != "" {
-		ctx := context.Background()
+	// The branch is counted in the thread's checkout only when that is the
+	// PR's repository: another one may have a branch of the same name.
+	ctx := context.Background()
+	if t.RepoPath != "" && k.Head != "" && checkoutOf(ctx, t.RepoPath, k.Repo) {
 		if n, err := gitcli.Run(ctx, t.RepoPath, "rev-list", "--count", "refs/remotes/origin/"+k.Head+"..refs/heads/"+k.Head); err == nil {
 			_, err = fmt.Sscan(n, &f.Commits)
 			f.CommitsKnown = err == nil
@@ -128,7 +131,7 @@ func (f prFacts) since(kind string) string {
 		}
 	}
 	for _, o := range f.Others {
-		s := fmt.Sprintf("PR #%d still open", o.Number)
+		s := "PR " + o.Ref + " still open"
 		if o.Base != "" {
 			s += " (base " + o.Base + ")"
 		}
@@ -157,7 +160,7 @@ func (f prFacts) state(kind string) string {
 	}
 	var open []string
 	for _, o := range f.Others {
-		s := fmt.Sprintf("#%d", o.Number)
+		s := o.Ref
 		if o.Base != "" {
 			s += "(base=" + o.Base + ")"
 		}
@@ -199,6 +202,7 @@ func (c *Coordinator) onPRChanges(changes []links.PRChange) {
 		// A card about a PR that settled itself (merged, closed, its
 		// conflicts gone) no longer waits, whether or not the coordinator
 		// hears of the change.
+		ch.Ref = links.Ref(ch.Link, t.Links)
 		c.closeCardsForPR(t, ch)
 		running := c.threads != nil && c.threads.Running(t.ID)
 		f := factsOf(t, ch.Link, running)

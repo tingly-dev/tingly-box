@@ -5,6 +5,8 @@ import { ThreadLinkPills } from './ThreadLinkPills';
 import { linkTrouble } from './linkView';
 import { ThreadBadges } from '../threads/threadStatus';
 import { ThreadCard } from '../threads/StatusColumns';
+import { ReferenceProvider } from '../../../transcript/ReferenceLink';
+import { buildIndex } from '../../../transcript/references';
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../../../client', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../client')>()), api: { GET: get, POST: vi.fn(() => new Promise(() => undefined)) } }));
@@ -42,6 +44,29 @@ describe('ThreadLinkPills', () => {
         expect(screen.getByText('+2')).toBeTruthy();
     });
 
+    it('names the repository of a PR in another repository, and links to it', async () => {
+        const th = thread({ links: [
+            link({ repo: 'tingly-dev/tingly-ssh', number: 13, url: 'https://github.com/tingly-dev/tingly-ssh/pull/13', created_at: '2026-11-22T10:00:00Z' }),
+            link({ repo: 'tingly-dev/tingly-box', number: 3439, url: 'https://github.com/tingly-dev/tingly-box/pull/3439' }),
+        ] });
+        const index = buildIndex({ threads: [], repos: ['tingly-dev/tingly-box'], focusRepo: 'tingly-dev/tingly-box' });
+        render(<ReferenceProvider value={{ index }}><ThreadLinkPills thread={th} /></ReferenceProvider>);
+        const pill = document.querySelector('[data-link-pill]')!;
+        expect(pill.textContent).toBe('tingly-ssh#13');
+        expect(pill.getAttribute('href')).toBe('https://github.com/tingly-dev/tingly-ssh/pull/13');
+        fireEvent.click(document.querySelector('[data-link-more]')!);
+        expect(await screen.findByText('#3439 Fix login')).toBeTruthy();
+        expect(screen.getByText('tingly-ssh#13 Fix login')).toBeTruthy();
+    });
+
+    it('names the repositories when a thread\'s links are in several and none is in focus', () => {
+        render(<ThreadLinkPills thread={thread({ links: [
+            link({ repo: 'acme/ssh', number: 13, url: 'https://github.com/acme/ssh/pull/13', created_at: '2026-11-22T10:00:00Z' }),
+            link({ number: 12 }),
+        ] })} />);
+        expect(document.querySelector('[data-link-pill]')!.textContent).toBe('ssh#13');
+    });
+
     it('lists every item from the +N pill', async () => {
         render(<ThreadLinkPills thread={thread({ links: [link({ number: 12 }), link({ kind: 'issue', number: 3, title: 'Login broken' })] })} />);
         fireEvent.click(document.querySelector('[data-link-more]')!);
@@ -57,7 +82,7 @@ describe('ThreadLinkPills', () => {
         const card = await screen.findByRole('dialog', { name: 'Fix login' }, { timeout: 2000 });
         for (const name of ['links.files', 'links.refresh', 'links.openOnGitHub', 'links.copyLink']) expect(within(card).getByRole(/openOnGitHub/.test(name) ? 'link' : 'button', { name })).toBeTruthy();
         fireEvent.click(within(card).getByRole('button', { name: 'links.files' }));
-        expect(get).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/prs/{number}/diff', { params: { path: { id: 't1', number: 12 } } });
+        expect(get).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/prs/{number}/diff', { params: { path: { id: 't1', number: 12 }, query: { repo: 'acme/app' } } });
         expect(onRow).not.toHaveBeenCalled();
     });
 

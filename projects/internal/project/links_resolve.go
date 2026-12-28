@@ -20,14 +20,15 @@ import (
 var ErrNoConflict = errors.New("this PR has no merge conflict to resolve now")
 
 // resolveLead opens the message a Resolve sends.
-func resolveLead(number int) string {
-	return fmt.Sprintf("Resolve the merge conflicts on PR #%d ", number)
+func resolveLead(ref string) string {
+	return "Resolve the merge conflicts on PR " + ref + " "
 }
 
 // resolveMessage is what the thread is told when the user presses Resolve on
 // PR k: merge the base in (a thread cannot force-push, so no rebase), check,
-// and push plainly; a judgement call goes back to the user.
-func resolveMessage(k db.ThreadLink) string {
+// and push plainly; a judgement call goes back to the user. all is the
+// thread's links, which say whether the PR needs its repository named.
+func resolveMessage(k db.ThreadLink, all []db.ThreadLink) string {
 	base, head := k.Base, k.Head
 	if base == "" {
 		base = "the base branch"
@@ -37,7 +38,7 @@ func resolveMessage(k db.ThreadLink) string {
 		branches = fmt.Sprintf("(%s → %s)", head, base)
 		merge = fmt.Sprintf("merge origin/%s into %s", base, head)
 	}
-	return resolveLead(k.Number) + branches + ": " + merge +
+	return resolveLead(links.Ref(k, all)) + branches + ": " + merge +
 		" (no rebase), resolve the conflicts, re-run the local checks, commit and push with a plain push (no force-push)," +
 		" then read the PR with view to see that GitHub no longer reports conflicts." +
 		" If a conflict needs a judgement call, ask me before choosing.\n(Sent from the Resolve button on the thread card.)"
@@ -63,5 +64,5 @@ func (s *Service) ResolveConflicts(ctx context.Context, threadID, repo string, n
 	}
 	// The web is the source: the thread reads it as the user's own words,
 	// which is what the click is.
-	return s.Threads.SendWith(ctx, threadID, resolveMessage(*k), nil, Source{}, SendInsert)
+	return s.Threads.SendWith(ctx, threadID, resolveMessage(*k, t.Links), nil, Source{}, SendInsert)
 }
