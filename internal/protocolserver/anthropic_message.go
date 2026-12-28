@@ -62,6 +62,11 @@ func (ph *ProtocolHandler) HandleAnthropicMessages(c *gin.Context) {
 	// only the <severity>/<category> tags; third-party models add text.
 	if st := autoclassify.Detect(bodyBytes); st != autoclassify.NotClassifier {
 		defer autoclassify.Wrap(c, st)()
+	} else if ph.deps.Config != nil && ph.deps.Config.GetScenarioFlag(scenarioType, autoclassify.FlagKey) {
+		// Opt-in (off by default): answer Claude Code's server-side review.
+		if cc, ok := autoclassify.HasSafeguards(bodyBytes); ok {
+			defer autoclassify.WrapSafeguards(c, ph.safeguardJudge(), cc)()
+		}
 	}
 
 	// Determine provider & requestModel
@@ -352,4 +357,11 @@ func (ph *ProtocolHandler) runAnthropicBetaAttempt(c *gin.Context, req *protocol
 	reqCtx.ResponseModel = responseModel
 
 	ph.DispatchChainResult(c, reqCtx, rule, plan.Provider, isStreaming)
+}
+
+// safeguardJudge is the judge behind the opt-in `safeguard_results` injection.
+// No judge model is wired yet, so every tool_use gets "unavailable" and Claude
+// Code asks the person or denies; it never reads as an allow.
+func (ph *ProtocolHandler) safeguardJudge() autoclassify.Judge {
+	return autoclassify.UnavailableJudge{}
 }

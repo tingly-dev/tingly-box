@@ -77,13 +77,18 @@ gives the fail-safe `75` (above Claude Code's 50 boundary, so never an allow).
 Non-2xx replies pass through unchanged. Streams are re-emitted as a short
 well-formed SSE stream, so classifier replies are not incrementally streamed.
 
-`safeguard_results` (server review) is deliberately not implemented: its entry
-schema is not public and guessed shapes were rejected by 2.1.358 (the client
-bytecode keeps only the field name). `autoclassify/safeguards.go` holds the
-interfaces (`ClassifierContextSource`, `Judge`) and a stub that returns
-"unsupported". It needs a capture of a real api.anthropic.com auto-mode session
-through a logging proxy (needs real credentials) before it can be built; ship
-it behind an off-by-default flag.
+`safeguard_results` (server review) is opt-in and off by default: set the
+`anthropic` scenario extension `safeguard_results` to true. The shape is public
+(gateway docs from LiteLLM and others) and was checked against 2.1.358 with a
+mock server: `[{"type":"dangerous_tool_use","status":{"type":"available",
+"tool_uses":{"<id>":{"type":"evaluated","outcome":"not_flagged"}}}}]`, at the
+top level of a non-streaming message or in `delta` of the final `message_delta`
+(not beside `delta`). `flagged` (+ `explanation`) made the client deny the call;
+`unavailable` (+ `reason`) makes it ask or deny. A stream passes through live;
+only the final `message_delta` is held while the judge runs. No judge model is
+wired yet (`ProtocolHandler.safeguardJudge`), so every tool_use is `unavailable`
+and never reads as an allow. `autoclassify.ClassifierContextSource` is the seam for
+the stripped `classifier_context`; today the handler reads it from the raw body.
 
 Claude Code calls the variable temporary and may remove it; revisit when it
 does.

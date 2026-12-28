@@ -1,6 +1,6 @@
 # Capturing a real auto-mode session (`safeguards` / `safeguard_results`)
 
-Goal: record what Claude Code 2.1.358 sends in `safeguards` and what api.anthropic.com
+Goal (the shape is now public, see .design/claude-code.md; this tool is only for re-checking a future change): record what Claude Code 2.1.358 sends in `safeguards` and what api.anthropic.com
 answers in `safeguard_results`, so tingly-box can implement the server-side review
 (see `.design/claude-code.md`). Needs a real Anthropic credential; use a throwaway key
 with a low spend limit.
