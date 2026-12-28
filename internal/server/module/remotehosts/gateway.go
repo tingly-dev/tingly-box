@@ -16,7 +16,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -34,14 +33,6 @@ type Origin struct {
 	HostName string `json:"host_name"`
 	State    string `json:"state"`
 }
-
-// routePattern turns gin's matched route (`/threads/:id`) into the route
-// table's form (`/threads/{id}`).
-func routePattern(full string) string {
-	return paramSeg.ReplaceAllString(full, "{$1}")
-}
-
-var paramSeg = regexp.MustCompile(`:([A-Za-z0-9_]+)`)
 
 // Gateway is the middleware Projects' routes run after user auth.
 func (h *Handler) Gateway(c *gin.Context) {

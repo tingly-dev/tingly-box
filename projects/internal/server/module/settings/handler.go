@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tingly-dev/tingly-box/projects/internal/llm"
 	"github.com/tingly-dev/tingly-box/projects/internal/project"
+	"github.com/tingly-dev/tingly-box/projects/internal/remoteclass"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module/apierr"
 	"github.com/tingly-dev/tingly-box/swagger"
@@ -82,26 +83,31 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 	api.GET("/settings", h.get,
 		swagger.WithTags("settings"),
 		swagger.WithDescription("Get the model connection settings"),
-		swagger.WithResponseModel(SettingsResponse{}))
+		swagger.WithResponseModel(SettingsResponse{}),
+		remoteclass.With(remoteclass.Local))
 	api.PUT("/settings", h.put,
 		swagger.WithTags("settings"),
 		swagger.WithDescription("Save the model connection settings"),
 		swagger.WithRequestModel(ConnectionDraft{}),
-		swagger.WithResponseModel(SettingsResponse{}))
+		swagger.WithResponseModel(SettingsResponse{}),
+		remoteclass.With(remoteclass.Local))
 	api.POST("/settings/test", h.test,
 		swagger.WithTags("settings"),
 		swagger.WithDescription("Send a real chat request through a draft connection"),
 		swagger.WithRequestModel(TestRequest{}),
-		swagger.WithResponseModel(TestResponse{}))
+		swagger.WithResponseModel(TestResponse{}),
+		remoteclass.With(remoteclass.Local))
 	api.POST("/settings/models", h.draftModels,
 		swagger.WithTags("settings"),
 		swagger.WithDescription("List models offered by a draft connection"),
 		swagger.WithRequestModel(ConnectionDraft{}),
-		swagger.WithResponseModel(ModelsResponse{}))
+		swagger.WithResponseModel(ModelsResponse{}),
+		remoteclass.With(remoteclass.Local))
 	api.GET("/models", h.models,
 		swagger.WithTags("settings"),
 		swagger.WithDescription("List models offered by the saved connection"),
-		swagger.WithResponseModel(ModelsResponse{}))
+		swagger.WithResponseModel(ModelsResponse{}),
+		remoteclass.With(remoteclass.Local))
 }
 
 func toResponse(conn Connection) SettingsResponse {

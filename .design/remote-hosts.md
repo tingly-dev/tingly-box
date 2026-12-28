@@ -549,14 +549,13 @@ and Projects' gate, before Projects' handlers. With the `remote_hosts` flag
 off it does nothing. Projects itself is unchanged and knows nothing of hosts.
 
 **Route-table control.** The gateway sits on Projects' own route group, so
-only Projects' routes reach it; it then looks the matched route up in
-`projectsRoutes` (method + pattern, e.g. `POST /api/v1/projects/threads/{id}/messages`).
-Each route is `routeRewrite` (forwarded, ids rewritten), `routePlain`
-(forwarded, answer as is) or `routeLocal` (this box's only: IM bindings,
-Chats, settings, health; `403` for a remote host). An unlisted route is
-refused for remote hosts. `TestRouteTableMatchesProjects` fails when the table
-and `projects/openapi.json` differ in either direction, so a new Projects route
-cannot reach a remote host unclassified.
+only Projects' routes reach it; it then looks up the class the matched route
+declares where it is registered (D16).
+Each route is `rewrite` (forwarded, ids rewritten), `plain`
+(forwarded, answer as is) or `local` (this box's only: IM bindings,
+Chats, settings, health; `403` for a remote host). A route that declares no
+class is refused for remote hosts, and codegen fails on one, so a new
+Projects route cannot reach a remote host unclassified.
 
 **Dispatch rules.**
 1. A path segment `<host>~<id>` sends the request to that host, with every
@@ -644,8 +643,8 @@ gateway may forward lives under `/api/v1/projects`:
   nested under their project: nesting would make every caller (notifications,
   IM bridge, links, the MCP tools) carry the project id too.
 - Chats, connection settings, `/api/v1/models` and `/api/v1/health` are the
-  standalone app's and `routeLocal`; they keep their paths in that PR.
-- The gateway's forwardable set is then exactly `routeRewrite`/`routePlain`
+  standalone app's and `local`; they keep their paths in that PR.
+- The gateway's forwardable set is then exactly `rewrite`/`plain`
   routes, all under `/api/v1/projects`.
 - **No alias inside one machine, one for crossing versions.** The frontend,
   MCP tools and IM bridge ship in the same binary, so they move together (a
@@ -707,20 +706,80 @@ gateway like every other Projects route.
   it. `projectsApiBoundary.test.tsx` fails if a Projects UI file names a
   profile/model route outside `/api/v1/projects` or imports Tingly Box's
   profile services.
-- **Gateway: `routePlain`.** Profile ids are names on that machine, not
+- **Gateway: `plain`.** Profile ids are names on that machine, not
   entities, so the answer is not prefixed. Routes Tingly Box itself adds to
-  Projects' group (only `POST /projects/download-links`, `routeLocal`) are in
-  `hostProjectsRoutes`, checked against the root spec minus Projects'
-  (`TestHostRouteTableMatchesRootSpec`).
+  Projects' group (only `POST /projects/download-links`, `local`) declare
+  their class the same way (D16).
 - **Older remotes.** A remote from before D15 answers `404`, and the picker
   shows "Models unavailable" until it is upgraded. No legacy mapping: the
   gateway forwards Projects routes only.
+
+### D16 — Each route declares its remote class where it is registered (decided)
+
+**Problem.** D14's classes lived in hand-written Go tables in
+`remotehosts` (`projectsRoutes`, `hostProjectsRoutes`, `teamRoutes`; ~210
+entries), kept in step with the APIs only by tests that read the committed
+specs. Every Projects or Team route change needed a second edit in another
+package (another Go module, for Projects), and `script/ci/run changed` did
+not select those tests for a Projects-only change, so a missed entry passed
+locally and failed later.
+
+**Decision.** The class is declared on the route itself, as a route option:
+`remoteclass.With(remoteclass.Rewrite | Plain | Local)` inside Projects,
+`projects.WithRemoteClass(projects.RemoteRewrite | …)` in Tingly Box (the
+host's `download-links`, Team's `/api/v2/teams`). The option is an ordinary
+`func(*swagger.RouteConfig)`: it notes the route's method and group-relative
+path (`GET /projects/:id`) in `projects/internal/remoteclass`'s record and
+leaves the route and its OpenAPI operation untouched. `swagger` is not
+changed and the specs carry nothing new.
+
+- **One list.** The registered routes are the only list: the gateway looks
+  up the matched route (`c.FullPath()` minus its group's base) when a request
+  arrives. A deleted route takes its class with it. A route that declared
+  nothing is refused for remote hosts (`403`), as an unlisted route was.
+- **Required at codegen.** Projects' `OpenAPI` and Tingly Box's
+  `GenerateOpenAPI` fail naming every operation without a class (all of
+  Projects' standalone spec; `/api/v1/projects…` and `/api/v2/teams…` in the
+  root spec). The runtime `/api/openapi.json` endpoint does not check.
+  `TestGatewayRoutesDeclareAClass` (remotehosts) registers the real Projects
+  and Team routes and checks the committed specs as well.
+- **Where it lives.** Projects cannot import Tingly Box; Tingly Box reaches
+  Projects only through its facade. So the vocabulary is
+  `projects/internal/remoteclass`, re-exported by the facade
+  (`projects/remote_class.go`), and the Team routes use the facade.
+- **Process-wide record.** A class is a fact of the code, not of one server,
+  so the record is package state: every server built in a process registers
+  the same routes with the same classes. Two different classes for one
+  method and group-relative path panic at registration. (Projects' and
+  Team's groups do not share relative paths: `/projects…` vs `/teams…`.)
+
+**Alternatives.**
+- *An OpenAPI extension (`x-remote`) added to `swagger`* (this PR's first
+  version). Rejected by the user: `swagger` is a standalone public package,
+  and a Tingly Box gateway concept does not belong in it. The route option
+  needs nothing from it beyond the existing `RouteConfig` options. Cost: the
+  class is not visible in `openapi.json`.
+- *Go tables next to each registration* (a map per module). Rejected: still
+  a second list per module that can drift and needs its own alignment test.
+- *Infer the class from the path* (an entity id means rewrite) plus an
+  exception table. Rejected: `plain` vs `local` is a judgement (settings,
+  IM bindings), so the exception table stays and drifts.
+- *Keep the old tables as golden test data.* Rejected: it brings back the
+  manual edit this removes. The migration was checked once, route for route,
+  against the old tables (all 196 matched).
+
+**Not moved.** `idFields` (which answer fields carry entity ids) and Team's
+`teamObjectRoutes` stay as they are: they classify response *fields*, not
+routes, and the tests that guard them already walk the spec's schemas.
+Revisit if they churn.
 
 ### Decided
 
 - **One Projects API** (D14): a remote entity is `<host>~<id>`; the server
   gateway dispatches by id, merges lists and the event stream; the UI sees
   only Projects.
+- **Remote classes are declared at registration** (D16): a route option on
+  each Projects/Team route; codegen fails on a missing one; `swagger` unchanged.
 - **Profiles and model tiers are Projects API** (D15), served by the host
   (`ProfileSource`): one surface standalone and embedded, and a remote
   project's picker reads that host's profiles.

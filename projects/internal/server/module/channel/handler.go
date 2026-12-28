@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	rt "github.com/tingly-dev/tingly-box/projects/internal/project"
+	"github.com/tingly-dev/tingly-box/projects/internal/remoteclass"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module/apierr"
 	"github.com/tingly-dev/tingly-box/swagger"
@@ -56,14 +57,17 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("List IM chats bound to threads, projects, or folders"),
 		swagger.WithQuery("project_id", "string", "Only chats bound to this project or folder"),
 		swagger.WithQuery("thread_id", "string", "Only chats bound to this thread"),
-		swagger.WithResponseModel(BindingsResponse{}))
+		swagger.WithResponseModel(BindingsResponse{}),
+		remoteclass.With(remoteclass.Local))
 	api.PUT("/projects/channel-bindings", h.bind, tag,
 		swagger.WithDescription("Bind an IM chat to a thread, project's main thread, or folder for a new session; binding again moves it"),
 		swagger.WithRequestModel(BindChannelRequest{}),
-		swagger.WithResponseModel(db.ChannelBinding{}))
+		swagger.WithResponseModel(db.ChannelBinding{}),
+		remoteclass.With(remoteclass.Local))
 	api.DELETE("/projects/channel-bindings/:id", h.unbind, tag,
 		swagger.WithDescription("Unbind an IM chat"),
-		swagger.WithResponseModel(OKResponse{}))
+		swagger.WithResponseModel(OKResponse{}),
+		remoteclass.With(remoteclass.Local))
 }
 
 func (h *Handler) list(c *gin.Context) {
