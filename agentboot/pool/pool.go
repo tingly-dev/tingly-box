@@ -89,6 +89,11 @@ func normalizeConfig(cfg Config) Config {
 type entry struct {
 	session      agentboot.PersistentSession
 	lastActivity time.Time
+	// held records that the idle sweep last saw Hold keep this entry. The
+	// sweep then asks Hold on every pass, not only once the entry has
+	// expired, so it sees the hold end within one SweepInterval and restarts
+	// the idle clock from there.
+	held bool
 }
 
 // Pool holds at most one [agentboot.PersistentSession] per caller-defined
@@ -259,6 +264,8 @@ func (p *Pool) takenLocked(key string) bool {
 type candidate struct {
 	key string
 	e   *entry
+	// wasHeld is e.held read under p.mu, for use after the lock is dropped.
+	wasHeld bool
 }
 
 // idleByAgeLocked lists the Idle entries other than excludeKey, least
@@ -267,7 +274,7 @@ func (p *Pool) idleByAgeLocked(excludeKey string) []candidate {
 	var out []candidate
 	for k, e := range p.entries {
 		if k != excludeKey && e.session.Status() == agentboot.SessionStateIdle {
-			out = append(out, candidate{k, e})
+			out = append(out, candidate{key: k, e: e})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].e.lastActivity.Before(out[j].e.lastActivity) })
@@ -349,29 +356,41 @@ func (p *Pool) sweepIdle() {
 	cutoff := time.Now().Add(-p.cfg.IdleTimeout)
 
 	p.mu.Lock()
-	var expired []candidate
+	// Expired entries, plus entries a previous sweep saw held: those are
+	// asked again every pass so the end of a hold is noticed promptly.
+	var due []candidate
 	for k, e := range p.entries {
-		if e.session.Status() == agentboot.SessionStateIdle && e.lastActivity.Before(cutoff) {
-			expired = append(expired, candidate{k, e})
+		if e.session.Status() == agentboot.SessionStateIdle && (e.held || e.lastActivity.Before(cutoff)) {
+			due = append(due, candidate{key: k, e: e, wasHeld: e.held})
 		}
 	}
 	p.mu.Unlock()
 
 	// Hold runs outside the lock; the entry is checked again before it goes.
-	var held, victims []candidate
-	for _, c := range expired {
-		if p.cfg.Hold != nil && p.cfg.Hold(c.key) {
+	var held, released, victims []candidate
+	for _, c := range due {
+		switch {
+		case p.cfg.Hold != nil && p.cfg.Hold(c.key):
 			held = append(held, c)
-		} else {
+		case c.wasHeld:
+			released = append(released, c)
+		default:
 			victims = append(victims, c)
 		}
 	}
 
 	p.mu.Lock()
+	// A held session counts as active, and the end of a hold starts a whole
+	// idle window: both restart the clock, timed after Hold answered.
 	now := time.Now()
 	for _, c := range held {
 		if p.entries[c.key] == c.e {
-			c.e.lastActivity = now
+			c.e.lastActivity, c.e.held = now, true
+		}
+	}
+	for _, c := range released {
+		if p.entries[c.key] == c.e {
+			c.e.lastActivity, c.e.held = now, false
 		}
 	}
 	var closing []candidate
