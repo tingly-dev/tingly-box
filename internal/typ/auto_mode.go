@@ -24,30 +24,28 @@ const (
 // AutoModeSafeguardsKey is the context key for the inbound safeguards.
 const AutoModeSafeguardsKey contextKey = "auto_mode_safeguards"
 
-// ParseAutoModeSafeguards decodes a raw `safeguards` value, keeping only
-// recognised entries. It returns nil when the value is empty or malformed.
+// ParseAutoModeSafeguards decodes a raw `safeguards` value. Entries of an
+// unrecognised type are kept (a newer client may send one), so this view matches
+// what a first-party upstream receives. It returns nil when the value is empty
+// or malformed.
 func ParseAutoModeSafeguards(raw json.RawMessage) []AutoModeSafeguard {
 	var all []AutoModeSafeguard
-	if len(raw) == 0 || json.Unmarshal(raw, &all) != nil {
+	if len(raw) == 0 || json.Unmarshal(raw, &all) != nil || len(all) == 0 {
 		return nil
 	}
-	var out []AutoModeSafeguard
-	for _, s := range all {
-		if s.Type == SafeguardDangerousToolUse || s.Type == SafeguardAutoMode {
-			out = append(out, s)
-		}
-	}
-	return out
+	return all
 }
 
-// WithAutoModeSafeguards attaches the inbound safeguards; empty is not attached.
-// They stay in the context whether or not the upstream receives the field, so
-// the gateway can run its own review from classifier_context.
-func WithAutoModeSafeguards(ctx context.Context, s []AutoModeSafeguard) context.Context {
-	if len(s) == 0 {
+// WithAutoModeSafeguards attaches the raw inbound `safeguards` value; empty is
+// not attached. It is kept raw and decoded only in GetAutoModeSafeguards, so
+// requests nobody inspects pay no decode (the value can be tens of KB). It stays
+// in the context whether or not the upstream receives the field, so the gateway
+// can run its own review from classifier_context.
+func WithAutoModeSafeguards(ctx context.Context, raw json.RawMessage) context.Context {
+	if len(raw) == 0 {
 		return ctx
 	}
-	return context.WithValue(ctx, AutoModeSafeguardsKey, s)
+	return context.WithValue(ctx, AutoModeSafeguardsKey, raw)
 }
 
 // GetAutoModeSafeguards returns the inbound auto-mode safeguards, or nil.
@@ -55,6 +53,6 @@ func GetAutoModeSafeguards(ctx context.Context) []AutoModeSafeguard {
 	if ctx == nil {
 		return nil
 	}
-	s, _ := ctx.Value(AutoModeSafeguardsKey).([]AutoModeSafeguard)
-	return s
+	raw, _ := ctx.Value(AutoModeSafeguardsKey).(json.RawMessage)
+	return ParseAutoModeSafeguards(raw)
 }

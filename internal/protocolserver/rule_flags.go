@@ -319,10 +319,7 @@ func applyClaudeCodeClientHints(c *gin.Context) {
 	}
 	// Keep the auto-mode safeguards (and classifier_context) readable whatever
 	// the upstream receives; the client layer strips them for third parties.
-	safeguards := typ.ParseAutoModeSafeguards(hints.BodyExtras["safeguards"])
-	if len(safeguards) > 0 {
-		c.Request = c.Request.WithContext(typ.WithAutoModeSafeguards(c.Request.Context(), safeguards))
-	}
+	c.Request = c.Request.WithContext(typ.WithAutoModeSafeguards(c.Request.Context(), hints.BodyExtras["safeguards"]))
 	if hints.IsZero() {
 		return
 	}

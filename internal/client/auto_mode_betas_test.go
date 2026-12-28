@@ -147,8 +147,10 @@ func TestAutoModeSafeguards_ContextExposure(t *testing.T) {
 	assert.Equal(t, typ.SafeguardAutoMode, old[0].Type)
 	assert.Empty(t, old[0].ClassifierContext)
 
-	assert.Nil(t, typ.ParseAutoModeSafeguards(json.RawMessage(`[{"type":"other"}]`)))
+	other := typ.ParseAutoModeSafeguards(json.RawMessage(`[{"type":"future_type"}]`))
+	require.Len(t, other, 1, "unknown types are kept")
+	assert.Equal(t, "future_type", other[0].Type)
 	assert.Nil(t, typ.ParseAutoModeSafeguards(nil))
-	ctx := typ.WithAutoModeSafeguards(context.Background(), got)
+	ctx := typ.WithAutoModeSafeguards(context.Background(), json.RawMessage(newSafeguards))
 	assert.Equal(t, got, typ.GetAutoModeSafeguards(ctx))
 }
