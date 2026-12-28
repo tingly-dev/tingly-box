@@ -105,8 +105,8 @@ func TestClaudeClient_PassThroughWithoutBetaDropsField(t *testing.T) {
 }
 
 func TestClaudeClient_GatewayOnlyFieldsDroppedWithoutBodyExtras(t *testing.T) {
-	// tags/safeguards alone leave BodyExtras empty; the v2 SDK keeps them as
-	// extra fields, so they must be stripped even when there is nothing to replay.
+	// Members set directly on the params (no BodyExtras to replay from) are
+	// stripped too: tags always, safeguards without its beta.
 	const body = `{"model":"claude-opus-4-8","max_tokens":64,
 "metadata":{"user_id":"{\"device_id\":\"d\",\"account_uuid\":\"a\",\"session_id\":\"11111111-2222-3333-4444-555555555555\"}"},
 "messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],

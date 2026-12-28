@@ -79,13 +79,12 @@ func providerTransportChain(base http.RoundTripper, provider *typ.Provider) http
 }
 
 // anthropicProviderTransportChain is providerTransportChain for the generic
-// Anthropic client: its rule-flag layer also replays inbound x-app and
-// allowlisted anthropic-beta values on api_key providers.
+// Anthropic client: its rule-flag layer also replays inbound x-app and the
+// anthropic-beta values forwardableBetas allows on api_key providers.
 func anthropicProviderTransportChain(base http.RoundTripper, provider *typ.Provider) http.RoundTripper {
 	rf := wrapWithRuleFlags(base, provider, true)
 	if t, ok := rf.(*ruleFlagTransport); ok {
-		t.forwardAnthropicHeaders = t.applyExtraHeaders
-		t.firstParty = isOfficialAnthropicHost(provider.APIBase)
+		t.forwardBetas = forwardableBetas(provider)
 	}
 	return wrapWithLogging(rf, provider)
 }

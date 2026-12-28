@@ -176,8 +176,8 @@ var claudeCodeBodyExtraBetas = map[string]string{
 	"resumption":          betaResumption,
 	"program_use_case_id": betaProgramUseCaseIDs,
 	"thread":              betaMessageThreads,
-	// safeguards asks the server to run the auto-mode review; the field is
-	// valid only with its beta, which only first-party upstreams receive.
+	// auto-mode server review; the generic chain forwards its beta only to
+	// Anthropic's own host (officialAnthropicBetas).
 	"safeguards": betaDangerousToolUse,
 }
 
@@ -190,9 +190,7 @@ var claudeCacheControlExtraBetas = map[string]string{
 
 // claudeCodeGatewayOnlyFields are members addressed to the gateway itself
 // (request routing tags), never to an API upstream: they and their betas must
-// be stripped before any upstream. safeguards is not here: it follows its beta
-// (claudeCodeBodyExtraBetas); a stripped copy stays readable through
-// typ.GetAutoModeSafeguards.
+// be stripped before any upstream.
 var claudeCodeGatewayOnlyFields = map[string]struct{}{
 	"tags": {},
 }

@@ -212,6 +212,8 @@ For Anthropic-protocol inbound requests only, the generic api_key `AnthropicClie
 chain (`ruleFlagTransport.forwardAnthropicHeaders`) replays the inbound `x-app` and an
 allowlisted subset of `anthropic-beta` values, merged with betas the SDK already set
 (e.g. context-1m). Rule `extra_headers` are applied afterwards and win. Allowlist and
-rationale live on `forwardedAnthropicBetas` in `internal/client/rule_flag_transport.go`.
+rationale live on `forwardedAnthropicBetas` in `internal/client/rule_flag_transport.go`;
+`officialAnthropicBetas` are added only when the provider's host is Anthropic's own API
+(`forwardableBetas`).
 OpenAI/Google chains, other inbound protocols and the Claude OAuth chain are unchanged.
 (Fixes the 403 from relays enforcing claude_code_only, #3113.)

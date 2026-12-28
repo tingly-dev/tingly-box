@@ -312,8 +312,8 @@ const ClaudeOrgIDAuto = "auto"
 
 // ClaudeCodeBodyExtraFields are the top-level request members Claude Code
 // sends that the SDK's typed params drop (they hold a fixed field list). Each
-// is replayed to a Claude OAuth upstream only together with the beta that
-// enables it (client.claudeCodeBodyExtraBetas).
+// is replayed upstream only together with the beta that enables it
+// (client.claudeCodeBodyExtraBetas).
 var ClaudeCodeBodyExtraFields = []string{"resumption", "program_use_case_id", "thread", "cache_control", "safeguards"}
 
 // ExtractClaudeCodeBodyExtras picks the ClaudeCodeBodyExtraFields present in

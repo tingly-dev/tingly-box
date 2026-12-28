@@ -57,10 +57,10 @@ type AnthropicClient struct {
 	// request (the Claude Code fixed header). The send path gates the
 	// Claude-Code-only body extras on them; generic clients leave it empty.
 	pinnedBetas []string
-	// forwardsInboundBetas marks a client whose transport replays inbound
-	// anthropic-beta values (the generic api_key chain), so the send methods
-	// tell the body gate about them (withForwardedBetas).
-	forwardsInboundBetas bool
+	// forwardBetas is the inbound anthropic-beta allowlist this client's
+	// transport replays (forwardableBetas; nil when it replays none), so the
+	// send methods tell the body gate about them (withForwardedBetas).
+	forwardBetas map[string]struct{}
 }
 
 // NewAnthropicClient creates a new Anthropic client wrapper over the standard
@@ -95,7 +95,7 @@ func NewAnthropicClient(provider *typ.Provider, model string, sessionID typ.Sess
 	if err != nil {
 		return nil, err
 	}
-	c.forwardsInboundBetas = provider.IsAPIKey() // same gate as anthropicProviderTransportChain
+	c.forwardBetas = forwardableBetas(provider) // same policy as anthropicProviderTransportChain
 	return c, nil
 }
 
@@ -123,7 +123,7 @@ func NewAnthropicClientV2(provider *typ.Provider, model string, sessionID typ.Se
 	if err != nil {
 		return nil, err
 	}
-	c.forwardsInboundBetas = provider.IsAPIKey() // same gate as anthropicProviderTransportChain
+	c.forwardBetas = forwardableBetas(provider) // same policy as anthropicProviderTransportChain
 	return c, nil
 }
 
@@ -336,7 +336,7 @@ func (c *AnthropicClient) BetaMessagesNewStreaming(ctx context.Context, req *ant
 // when a rule's extra_headers replaces anthropic-beta (the inbound values never
 // reach the wire then).
 func (c *AnthropicClient) withForwardedBetas(ctx context.Context) context.Context {
-	if !c.forwardsInboundBetas {
+	if c.forwardBetas == nil {
 		return ctx
 	}
 	for name := range typ.GetRuleFlags(ctx).ExtraHeaders {
@@ -344,7 +344,7 @@ func (c *AnthropicClient) withForwardedBetas(ctx context.Context) context.Contex
 			return ctx
 		}
 	}
-	return typ.WithForwardedAnthropicBetas(ctx, allowlistedBetas(typ.GetAnthropicInboundHeaders(ctx).Betas, isOfficialAnthropicHost(c.provider.APIBase)))
+	return typ.WithForwardedAnthropicBetas(ctx, allowlistedBetas(typ.GetAnthropicInboundHeaders(ctx).Betas, c.forwardBetas))
 }
 
 // gateClaudeCodeBodyExtras strips the gateway-only and beta-gated body members
