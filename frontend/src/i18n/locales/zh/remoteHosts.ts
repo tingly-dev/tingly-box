@@ -99,6 +99,7 @@ export default {
             knownHosts: 'known_hosts 文件',
             proxy: 'SOCKS5 代理（可选）',
             proxyInvalid: '请填写 SOCKS5 代理地址：host:port 或 socks5://host:port（不含用户名和密码）。',
+            proxyVia: '代理 {{proxy}}',
             token: '远程用户 token',
             tokenHint: '来自该机器的 config.json（user_token）或访问控制页。只保存在本机服务器（0600），不会发送给浏览器。',
             keepSecret: '留空表示保留已保存的值',

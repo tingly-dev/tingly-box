@@ -99,6 +99,7 @@ export default {
             knownHosts: 'Файл known_hosts',
             proxy: 'Прокси SOCKS5 (необязательно)',
             proxyInvalid: 'Укажите адрес прокси SOCKS5: host:port или socks5://host:port (без имени пользователя и пароля).',
+            proxyVia: 'прокси {{proxy}}',
             token: 'Токен пользователя',
             tokenHint: 'Из config.json этой машины (user_token) или со страницы контроля доступа. Хранится на этом сервере с правами 0600 и не передаётся в браузер.',
             keepSecret: 'Оставьте пустым, чтобы сохранить значение',

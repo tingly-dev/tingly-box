@@ -26,7 +26,8 @@ func validateProxyURL(raw string) error {
 	if raw == "" {
 		return nil
 	}
-	if u, err := url.Parse(raw); err == nil && u.User != nil {
+	// Any '@' means credentials, even when the URL does not parse.
+	if u, err := url.Parse(raw); strings.Contains(raw, "@") || (err == nil && u.User != nil) {
 		return fmt.Errorf("proxy_url: proxy authentication is not supported; enter socks5://host:port")
 	}
 	probe := &sshclient.Config{

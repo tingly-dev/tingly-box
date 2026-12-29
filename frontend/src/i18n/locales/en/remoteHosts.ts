@@ -99,6 +99,7 @@ export default {
             knownHosts: 'Known hosts file',
             proxy: 'SOCKS5 proxy (optional)',
             proxyInvalid: 'Enter a SOCKS5 proxy address: host:port or socks5://host:port (no user or password).',
+            proxyVia: 'proxy {{proxy}}',
             token: 'Remote user token',
             tokenHint: 'From that machine’s config.json (user_token) or Access Control page. Stored on this server at 0600; never sent to the browser.',
             keepSecret: 'Leave blank to keep the stored value',

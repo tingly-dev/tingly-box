@@ -36,6 +36,7 @@ func TestHostConfigValidatesProxyURL(t *testing.T) {
 		{in: "socks5://:1080", wantErr: "host"},
 		{in: "socks5://alice@proxy.corp:1080", wantErr: "authentication"},
 		{in: "socks5://alice:pw@proxy.corp:1080", wantErr: "authentication"},
+		{in: "socks5://bob:p%zz@proxy:1080", wantErr: "authentication"},
 	}
 	for _, tc := range cases {
 		cfg := base
