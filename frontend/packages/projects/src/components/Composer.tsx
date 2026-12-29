@@ -32,6 +32,14 @@ const SLASH_COMMANDS: SlashCommand[] = [
 /** A /btw command: only the whole message counts, and the name is case-insensitive. */
 const BTW_RE = /^\/btw(?:\s+([\s\S]*))?$/i;
 
+/** Readline-style caret offset for Ctrl+A (start) / Ctrl+E (end) of the current line. */
+function lineBoundary(value: string, offset: number, to: 'start' | 'end'): number {
+    const at = Math.max(0, Math.min(offset, value.length));
+    if (to === 'start') return at === 0 ? 0 : value.lastIndexOf('\n', at - 1) + 1;
+    const next = value.indexOf('\n', at);
+    return next === -1 ? value.length : next;
+}
+
 /** What a side question answers. */
 export interface BtwAnswer {
     question_id?: string;
@@ -718,6 +726,15 @@ export function Composer({
                         setSlashClosed(text);
                         return;
                     }
+                }
+                if (!e.nativeEvent.isComposing && e.keyCode !== 229 && e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && (e.key === 'a' || e.key === 'A' || e.key === 'e' || e.key === 'E')) {
+                    const el = inputRef.current;
+                    if (el) {
+                        e.preventDefault();
+                        const pos = lineBoundary(el.value, el.selectionStart ?? 0, e.key.toLowerCase() === 'a' ? 'start' : 'end');
+                        el.setSelectionRange(pos, pos);
+                    }
+                    return;
                 }
                 if (history.onKeyDown(e)) return;
                 if (e.key === 'Escape' && btw.kind !== 'idle') {
