@@ -22,7 +22,7 @@ Team 详情页其实就是 Agent 页的变体（同一个 `TemplatePage`、同�
 ### 2.1 已经 token 化的（保留，不用动）
 
 - 颜色：`palette` + `ThemeTokens`；状态色 `status.ts`；选中 `selection.ts`；色调 `tone.ts`。两页范围内 **0 个 hex / rgba 字面量**（lint 保证）。
-- 字号 / 字重：`fontSizes`、typography 变体；两页范围内只有 3 处裸数字字号（`AgentStatusRow` 的 `fontSize: 11`，`UseTeamPage`/`TeamKeysOverview` 少量），字重只用 400/500/600。
+- 字号 / 字重：`fontSizes`、typography 变体；裸数字 `fontSize` 只剩个位数（如 `AgentStatusRow` 的 `fontSize: 11`；其余多是图标尺寸，见 §2.2；未逐一核对），字重只用 400/500/600。
 - 圆角：`radius.card/row/chip`；范围内 **0 个**裸 `borderRadius: <数字>`。
 - 表格外框：`tableFrameSx`；卡片：`Surface` / `UnifiedCard`，无阴影 + 1px `divider`。
 - 手机外壳：`usePhoneShell()`，不是散落的 `useMediaQuery`。
