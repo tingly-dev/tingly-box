@@ -168,7 +168,7 @@ interface NavItemTokens {
 | rest | 字 `text.secondary`，图标同色 |
 | hover | 底 `action.hover`；字 `text.primary`（见 §6 Q1） |
 | selected | 实心主色 + `primary.contrastText`；副文 `inkSelectedSoft`；`aria-current="page"` |
-| focus-visible | **每一个可聚焦导航元素**同一个 2px 环（rail、侧栏行、固定钮、折叠钮、Help/Star/齿轮）；环不依赖主色，选中态上仍可见（偏移 −2） |
+| focus-visible | **每一个可聚焦导航元素**Material 式状态层：底色 `action.focus`（选中项则主色加深一档 `primary.dark`），**无环、无边框**；只在键盘焦点（`.Mui-focusVisible`）出现，hover 与鼠标点击后不出现（rail、侧栏行、固定钮、折叠钮、Help/Star/齿轮） |
 | disabled / paused | 降到 `inkDisabled`，不用 opacity；暂停行 hover 恢复 |
 | attention | 右上角小圆点（warning），不改变选中/hover |
 
@@ -187,7 +187,7 @@ interface NavItemTokens {
       侧栏:  [ 行        ]  hover → 底灰 + 字变深
       独立:  [ 行        ]  hover → MUI 默认
 
-提案  三处统一：hover → 底灰 + 字变深（选中仍是实心蓝，蓝只表示"我在这里"）
+提案  三处统一：hover → 底灰（状态层，无边框）+ 字变深（选中仍是实心蓝，蓝只表示"我在这里"）
 ```
 
 截图对比等 Q1 定了再补（只放最终态）。
@@ -206,7 +206,7 @@ interface NavItemTokens {
 |---|---|---|
 | Q1 hover | 按推荐：rail 与侧栏统一为"底灰 + 字变深" | `navHoverSx`（`ui/theme/nav.ts`），rail 的 6 处内联写法删除 |
 | Q2 Projects 独立模式 | 按推荐：改用共享行，选中变实心，圆角取共享值，宽度命名 | `navCompactRowSx`、`SIDEBAR_WIDTH_STANDARD`(200) / `SIDEBAR_WIDTH_WIDE`(272) |
-| Q3 焦点环 | 按推荐：所有导航元素同一个环 | `navFocusSx`；rail 全部项（含 Help/Star/齿轮/Quota/Mock）、侧栏行、Projects 宿主行、独立模式行 |
+| Q3 焦点 | 所有导航元素同一个键盘焦点；**用户反馈（2026-12-29）：不要边框/环，hover 只有背景状态层**，改为 Material 式 `action.focus` 状态层 | `navFocusSx`；rail 全部项（含 Help/Star/齿轮/Quota/Mock）、侧栏行、Projects 宿主行、独立模式行 |
 | Q4 折叠 | 保持现状（整体折成 48px）；**过渡动效暂缓**，等 `motion` token（并行线程）落地 | 无改动 |
 | Q5 非标准值 | 未决定（10px 圆角、Gateway 44/50、rail 标签 12px） | 无改动 |
 | Q6 侧栏滚动条 | 按推荐：随主题 | `sidebarListScrollSx` 改用 `divider` / `text.disabled` |

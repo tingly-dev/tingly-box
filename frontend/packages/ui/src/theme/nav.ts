@@ -42,6 +42,7 @@ export const navRowSelectedSx = {
     backgroundColor: 'primary.main',
     color: 'primary.contrastText',
     '&:hover': { backgroundColor: 'primary.main' },
+    '&.Mui-focusVisible': { backgroundColor: 'primary.dark' },
     '& .MuiListItemIcon-root': { color: 'primary.contrastText' },
     '& .MuiListItemText-primary': { color: 'primary.contrastText' },
     '& img': { filter: 'none !important' },
@@ -54,10 +55,11 @@ export const navHoverSx = {
     '&:hover': { backgroundColor: 'action.hover', color: 'text.primary' },
 } as const;
 
-/** Keyboard focus on any navigation item: one 2px ring in the text colour, drawn inside the
- *  item so it also shows on the solid selected fill and is not clipped by a scroll area. */
+/** Keyboard focus on any navigation item, as in Material: a state layer (`action.focus`), no
+ *  ring or border. It shows only on keyboard focus (`.Mui-focusVisible`), never on hover or
+ *  after a click. On the selected item the fill darkens one step instead (navRowSelectedSx). */
 export const navFocusSx = {
-    '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'text.primary', outlineOffset: -2 },
+    '&.Mui-focusVisible': { backgroundColor: 'action.focus' },
 } as const;
 
 /** ListItemText slotProps for a nav row: a 14px name, an 11px subtitle. */
