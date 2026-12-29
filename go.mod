@@ -73,7 +73,7 @@ require (
 	github.com/tingly-dev/puresqlite v0.3.0
 	github.com/tingly-dev/puresqlite/gorm/sqlite v0.3.0
 	github.com/tingly-dev/spii v0.0.0-20261217074100-553e2e395fa6
-	github.com/tingly-dev/tingly-infer v0.2.1-0.20261228065024-05a2774e2f6d
+	github.com/tingly-dev/tingly-infer v0.3.0
 	github.com/tingly-dev/tingly-ssh v0.1.1-0.20261216061619-02e9b5a593ab
 	github.com/tingly-dev/weixin/v2 v2.4.16
 	go.opentelemetry.io/otel v1.44.0

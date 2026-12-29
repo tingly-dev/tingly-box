@@ -162,14 +162,21 @@ Custom Model dialog shows the accepted forms for Infer providers.
 
 ### 0.7 MLX (tingly-infer #184, 2026-12-25)
 
-MLX was validated on the user's Mac with tingly-infer `v0.2.0`. Since
-2026-12-28 TB pins infer main `05a2774` (pseudo-version
-`v0.2.1-0.20261228065024-05a2774e2f6d`, its own commit) until `v0.3.0` is
-tagged: GoInfer/aikit are gone, infer is back on Go 1.26 and so are TB's root
-module, `go.work` and `gui/wails3`. The only API change TB needed is the
+MLX was validated on the user's Mac with tingly-infer `v0.2.0`.
+
+**Dependency (since 2026-12-29): `github.com/tingly-dev/tingly-infer v0.3.0`**
+(`0174588`), root and `gui/wails3`, its own commit so a later tag is one
+`go get`. v0.3.0 removed GoInfer/aikit and is on Go 1.26, so TB's root module,
+`go.work` and `gui/wails3` are `go 1.26.0` too. API changes TB followed: the
 `CPUOptions` rename (`GPULayers`/`GPUDevice`/`GPUSplit`/`GPUSplitMode` →
-`OffloadLayers`/`Devices`/`Split`/`SplitMode`); TB's own config keys
-(`gpu_layers`, `gpu_device`, `gpu_split`, `gpu_split_mode`) are unchanged.
+`OffloadLayers`/`Devices`/`Split`/`SplitMode`; TB's own config keys
+`gpu_layers`, `gpu_device`, `gpu_split`, `gpu_split_mode` are unchanged), and
+`Config.Validate` refuses the removed backends (`cpu`, `cuda`, `metal`, ...):
+only empty/`auto`/`llama` (llama.cpp) and `mlx` load now; CPU is llama with
+`gpu_layers: 0`. Not used yet: exported `infer.ResponseFormat`, `NativeMain`
+(Apple TTS), `plan.Fit`, and the per-install Metal runtime switch on Mac
+(`setup.Host{}` auto-detects the GPU; old Mac installs move from
+`darwin-arm64-cpu` to `darwin-arm64-metal` offline on the next install).
 The new per-plan fit verdict (`setup.ModelPlan.Fit`) is not shown on the cards
 (MVP frozen); they keep the catalog RAM verdict.
 
