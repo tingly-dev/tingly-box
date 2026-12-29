@@ -35,7 +35,7 @@ export function ChoiceList({ items, value, onChange, label }: { items: Choice[];
                             px: 1.25, py: 1, borderRadius: radius.row, border: 1, borderColor: selected ? 'primary.main' : 'divider',
                             bgcolor: selected ? 'action.selected' : 'transparent',
                             '&:hover': { bgcolor: selected ? 'action.selected' : 'action.hover' },
-                            '&.Mui-disabled': { color: 'text.disabled', borderColor: 'action.disabledBackground' },
+                            '&.Mui-disabled': { color: 'text.disabled', ...(!selected && { borderColor: 'action.disabledBackground' }) },
                             '&.Mui-focusVisible': { outline: 2, outlineColor: 'primary.main', outlineStyle: 'solid', outlineOffset: 1 },
                         }}
                     >
