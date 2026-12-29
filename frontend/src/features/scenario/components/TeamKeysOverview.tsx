@@ -1,14 +1,13 @@
-import { Box, ButtonBase, Card, Chip, CircularProgress, Collapse, IconButton, Stack, Switch, Tooltip, Typography } from '@mui/material';
+import { Box, Chip, CircularProgress, IconButton, Stack, Switch, Tooltip, Typography } from '@mui/material';
 import {
     CompareArrows as IconMove,
     ContentCopy as IconCopy,
     DeleteOutline as IconDeleteOutline,
-    ExpandMore as ExpandMoreIcon,
     Speed as IconLimits,
     Visibility as IconEye,
     VisibilityOff as IconEyeOff,
 } from '@/components/icons';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import ConfigRow from '@tingly/ui/components/ConfigRow';
 import CreateSharingKeyButton from './CreateSharingKeyButton';
@@ -20,15 +19,14 @@ import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH } from './ScenarioCardHeader';
 import { radius } from '@tingly/ui/theme/radius';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
+import CollapsibleSectionCard, { useChevronGutter } from '@tingly/ui/components/CollapsibleSectionCard';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { content } from '@tingly/ui/theme/content';
+import { iconActionSx, quietDangerIconSx } from '@tingly/ui/theme/selection';
 import SharingKeysList from '@/features/team/SharingKeysList';
 import AccountPermissionsButton from '@/features/team/AccountPermissionsButton';
 
 const PREF_KEY = 'team-keys-overview-expanded';
-
-// Same right-edge room for the fold chevron as the connection card below
-// (AgentAccessSection), so the two cards' rows and chevrons line up.
-const CHEVRON_GUTTER = 6;
-const PHONE_CHEVRON_GUTTER = 4;
 
 /**
  * Whether the Team page's key card is open. Folded by default; once the
@@ -84,37 +82,8 @@ export const TeamKeysOverview: React.FC<TeamKeysOverviewProps> = ({
     const { t } = useTranslation();
     // Phone shell: the keys are a grouped list (SharingKeysList), not grid rows.
     const phone = usePhoneShell();
-    const gutter = phone ? PHONE_CHEVRON_GUTTER : CHEVRON_GUTTER;
+    const gutter = useChevronGutter();
     const label = t(expanded ? 'sharingKeys.overview.collapse' : 'sharingKeys.overview.expand');
-    const iconButtonSx = { p: 0.25, color: 'text.disabled', '&:hover': { color: 'text.primary' } };
-
-    // Folded and open use two different toggle buttons (open, the line holds
-    // Create, so only the chevron folds it): hand keyboard focus across.
-    const toggleEl = useRef<HTMLElement | null>(null);
-    const toggleRef = useCallback((el: HTMLElement | null) => { toggleEl.current = el; }, []);
-    const refocus = useRef(false);
-    useEffect(() => {
-        if (refocus.current) {
-            refocus.current = false;
-            toggleEl.current?.focus();
-        }
-    }, [expanded]);
-    const handleToggle = () => {
-        refocus.current = true;
-        onToggle();
-    };
-
-    const chevron = (
-        <ExpandMoreIcon
-            sx={{
-                transition: 'transform 0.2s',
-                transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                fontSize: 18,
-                color: 'text.secondary',
-                flexShrink: 0,
-            }}
-        />
-    );
 
     const summaryRow = (
         <Box sx={{ pt: 1, pb: 1, pr: gutter }}>
@@ -144,50 +113,15 @@ export const TeamKeysOverview: React.FC<TeamKeysOverviewProps> = ({
     );
 
     return (
-        <Card
-            sx={{
-                position: 'relative',
-                borderRadius: radius.card,
-                border: '1px solid',
-                borderColor: 'divider',
-                boxShadow: 'none',
-                backgroundColor: 'background.paper',
-                '& .team-keys-toggle:hover svg': { color: 'text.primary' },
-            }}
+        <CollapsibleSectionCard
+            expanded={expanded}
+            onToggle={onToggle}
+            label={label}
+            // Folded, the line's own text is its name; the hover title says what pressing it does.
+            foldedNameAs="title"
+            foldedContent={summaryRow}
+            openHeader={summaryRow}
         >
-            {expanded ? (
-                <>
-                    {summaryRow}
-                    <Tooltip title={label}>
-                        <ButtonBase
-                            ref={toggleRef}
-                            className="team-keys-toggle"
-                            onClick={handleToggle}
-                            aria-expanded
-                            aria-label={label}
-                            sx={{ position: 'absolute', top: 12, right: 22, zIndex: 1, p: 0.25, borderRadius: radius.row }}
-                        >
-                            {chevron}
-                        </ButtonBase>
-                    </Tooltip>
-                </>
-            ) : (
-                // Folded, the whole line is the button; its name is what it
-                // shows, the hover title says what clicking does.
-                <ButtonBase
-                    ref={toggleRef}
-                    component="div"
-                    className="team-keys-toggle"
-                    onClick={handleToggle}
-                    aria-expanded={false}
-                    title={label}
-                    sx={{ display: 'block', width: '100%', textAlign: 'left', '&:hover': { backgroundColor: 'action.hover' } }}
-                >
-                    {summaryRow}
-                    <Box sx={{ position: 'absolute', top: 12, right: 22, p: 0.25, display: 'flex' }}>{chevron}</Box>
-                </ButtonBase>
-            )}
-            <Collapse in={expanded} timeout={0} unmountOnExit>
                 <Box sx={{ pb: 1, pr: gutter }}>
                     <Box sx={{ maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH, px: 2 }}>
                         {!loading && keys.length === 0 ? (
@@ -222,29 +156,29 @@ export const TeamKeysOverview: React.FC<TeamKeysOverviewProps> = ({
                                                 '&:hover': { backgroundColor: 'action.hover' },
                                             }}
                                         >
-                                            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0, px: 1.5, gridColumn: { xs: '1 / -1', sm: '1' }, opacity: key.enabled ? 1 : 0.55 }}>
-                                                <Typography noWrap title={key.display_name} sx={{ fontSize: fontSizes.md, fontWeight: 500, minWidth: 0 }}>
+                                            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0, px: 1.5, gridColumn: { xs: '1 / -1', sm: '1' } }}>
+                                                <Typography noWrap title={key.display_name} sx={{ fontSize: fontSizes.md, fontWeight: 500, minWidth: 0, ...(!key.enabled && { color: 'text.disabled' }) }}>
                                                     {key.display_name}
                                                 </Typography>
                                                 {!key.enabled && (
-                                                    <Chip label={t('sharingKeys.table.inactive')} size="small" variant="outlined" sx={{ height: 18, fontSize: fontSizes.micro }} />
+                                                    <Chip label={t('sharingKeys.table.inactive')} size="small" variant="outlined" sx={{ height: content.chipHeight.sm, fontSize: fontSizes.micro }} />
                                                 )}
                                             </Stack>
-                                            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', minWidth: 0, opacity: key.enabled ? 1 : 0.55 }}>
+                                            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', minWidth: 0 }}>
                                                 <Typography
                                                     variant="subtitle2"
-                                                    sx={{ fontFamily: fontMono, color: 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                                                    sx={{ fontFamily: fontMono, color: key.enabled ? 'text.secondary' : 'text.disabled', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                                                 >
                                                     {visible ?? key.hint}
                                                 </Typography>
                                                 <Tooltip title={visible ? t('sharingKeys.table.hide') : t('sharingKeys.table.show')}>
-                                                    <IconButton size="small" sx={iconButtonSx} onClick={() => actions.onToggleVisibility(key)}>
-                                                        {visible ? <IconEyeOff sx={{ fontSize: 14 }} /> : <IconEye sx={{ fontSize: 14 }} />}
+                                                    <IconButton size="small" sx={iconActionSx} onClick={() => actions.onToggleVisibility(key)}>
+                                                        {visible ? <IconEyeOff sx={{ fontSize: iconSize.xs }} /> : <IconEye sx={{ fontSize: iconSize.xs }} />}
                                                     </IconButton>
                                                 </Tooltip>
                                                 <Tooltip title={t('sharingKeys.table.copy')}>
-                                                    <IconButton size="small" sx={iconButtonSx} onClick={() => actions.onCopy(key)}>
-                                                        <IconCopy sx={{ fontSize: 14 }} />
+                                                    <IconButton size="small" sx={iconActionSx} onClick={() => actions.onCopy(key)}>
+                                                        <IconCopy sx={{ fontSize: iconSize.xs }} />
                                                     </IconButton>
                                                 </Tooltip>
                                             </Stack>
@@ -283,24 +217,23 @@ export const TeamKeysOverview: React.FC<TeamKeysOverviewProps> = ({
                                                             color={actions.limitedUserIds?.has(key.user_id) ? 'primary' : 'default'}
                                                             onClick={() => actions.onLimits?.(key)}
                                                         >
-                                                            <IconLimits sx={{ fontSize: 16 }} />
+                                                            <IconLimits sx={{ fontSize: iconSize.sm }} />
                                                         </IconButton>
                                                     </Tooltip>
                                                 )}
                                                 <Tooltip title={t('sharingKeys.table.moveTooltip')}>
                                                     <IconButton size="small" aria-label={t('sharingKeys.table.moveTooltip')} onClick={() => actions.onMove(key)}>
-                                                        <IconMove sx={{ fontSize: 16 }} />
+                                                        <IconMove sx={{ fontSize: iconSize.sm }} />
                                                     </IconButton>
                                                 </Tooltip>
                                                 <Tooltip title={t('sharingKeys.table.deleteTooltip')}>
                                                     <IconButton
                                                         size="small"
-                                                        color="error"
                                                         aria-label={t('sharingKeys.table.deleteTooltip')}
                                                         onClick={() => actions.onDelete(key)}
-                                                        sx={{ opacity: 0.75, '&:hover': { opacity: 1 } }}
+                                                        sx={quietDangerIconSx}
                                                     >
-                                                        <IconDeleteOutline sx={{ fontSize: 16 }} />
+                                                        <IconDeleteOutline sx={{ fontSize: iconSize.sm }} />
                                                     </IconButton>
                                                 </Tooltip>
                                             </Stack>
@@ -311,8 +244,7 @@ export const TeamKeysOverview: React.FC<TeamKeysOverviewProps> = ({
                         )}
                     </Box>
                 </Box>
-            </Collapse>
-        </Card>
+        </CollapsibleSectionCard>
     );
 };
 

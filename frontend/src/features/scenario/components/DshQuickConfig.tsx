@@ -1,3 +1,4 @@
+import { iconSize } from '@tingly/ui/theme/iconSize';
 import {
     Box,
     Divider,
@@ -201,7 +202,7 @@ const DshQuickConfig: React.FC<DshQuickConfigProps> = ({ prefs, setPrefs }) => {
                         <Box sx={{ flex: '0 0 180px', display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
                             <Typography variant="body2" noWrap sx={{ fontWeight: 500 }}>{protocolText.label}</Typography>
                             <Tooltip placement="top" arrow title={protocolTooltip}>
-                                <InfoOutlinedIcon sx={{ fontSize: 14, color: 'text.disabled', cursor: 'help' }} />
+                                <InfoOutlinedIcon sx={{ fontSize: iconSize.xs, color: 'text.disabled', cursor: 'help' }} />
                             </Tooltip>
                         </Box>
                         <Box sx={{ flex: '0 0 320px', minWidth: 0 }}>
@@ -247,7 +248,7 @@ const DshQuickConfig: React.FC<DshQuickConfigProps> = ({ prefs, setPrefs }) => {
                         <Box sx={{ flex: '0 0 180px', display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
                             <Typography variant="body2" noWrap sx={{ fontWeight: 500 }}>{text.label}</Typography>
                             <Tooltip placement="top" arrow title={richTooltip}>
-                                <InfoOutlinedIcon sx={{ fontSize: 14, color: 'text.disabled', cursor: 'help' }} />
+                                <InfoOutlinedIcon sx={{ fontSize: iconSize.xs, color: 'text.disabled', cursor: 'help' }} />
                             </Tooltip>
                         </Box>
                         <Box sx={{ flex: '0 0 320px', minWidth: 0 }}>

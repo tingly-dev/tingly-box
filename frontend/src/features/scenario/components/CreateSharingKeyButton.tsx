@@ -1,3 +1,4 @@
+import { iconSize } from '@tingly/ui/theme/iconSize';
 import { Add as IconPlus } from '@/components/icons';
 import { Button, Tooltip, type ButtonProps } from '@mui/material';
 import { useTranslation } from 'react-i18next';
@@ -21,7 +22,7 @@ const CreateSharingKeyButton: React.FC<CreateSharingKeyButtonProps> = ({ team, o
         <Button
             variant={variant}
             size={size}
-            startIcon={<IconPlus sx={{ fontSize: 18 }} />}
+            startIcon={<IconPlus sx={{ fontSize: iconSize.md }} />}
             onClick={onClick}
             disabled={!team.enabled}
         >

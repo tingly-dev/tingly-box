@@ -1,3 +1,5 @@
+import { content } from '@tingly/ui/theme/content';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 import { Chip, Stack, Tooltip } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { Check as IconCheck } from '@/components/icons';
@@ -48,12 +50,12 @@ const AccountPermissionChips: React.FC<AccountPermissionChipsProps> = ({
                             label={t(descriptor.labelKey)}
                             color={on ? 'primary' : 'default'}
                             variant={on ? 'filled' : 'outlined'}
-                            icon={on ? <IconCheck sx={{ fontSize: 14 }} /> : undefined}
+                            icon={on ? <IconCheck sx={{ fontSize: iconSize.xs }} /> : undefined}
                             onClick={readOnly ? undefined : () => onToggle(descriptor.key)}
                             disabled={!readOnly && busy}
                             aria-pressed={on}
                             aria-label={`${accountName} ${t(descriptor.labelKey)}`}
-                            sx={{ height: 22, fontSize: fontSizes.micro, cursor: readOnly ? 'default' : 'pointer' }}
+                            sx={{ height: content.chipHeight.md, fontSize: fontSizes.micro, cursor: readOnly ? 'default' : 'pointer' }}
                         />
                     </Tooltip>
                 );
@@ -65,7 +67,7 @@ const AccountPermissionChips: React.FC<AccountPermissionChipsProps> = ({
                         label={key}
                         variant="outlined"
                         aria-label={`${accountName} ${key}`}
-                        sx={{ height: 22, fontSize: fontSizes.micro, opacity: 0.6 }}
+                        sx={{ height: content.chipHeight.md, fontSize: fontSizes.micro, opacity: 0.6 }}
                     />
                 </Tooltip>
             ))}

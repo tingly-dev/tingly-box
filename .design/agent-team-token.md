@@ -1,6 +1,6 @@
 # Agent / Team 页面内容区 token — 盘点与提案
 
-> 状态：**提案，待用户决定（§5），未实现。** 范围只含 Agent 与 Team 页面的**内容区**（页头、卡片、表格、列表、chip、图标、间距、动效、手机端）；rail、外层 layout、左侧两级栏由另一线程「Rail 与布局交互 token」负责，本文不动。
+> 状态：**§5 的决定已做（Q1 保持、Q2 接受、Q3 B、Q4 A、Q5/Q6 如下），第一批实现随同一个 PR 落地（§6）。** 范围只含 Agent 与 Team 页面的**内容区**（页头、卡片、表格、列表、chip、图标、间距、动效、手机端）；rail、外层 layout、左侧两级栏由另一线程「Rail 与布局交互 token」负责，本文不动。
 >
 > 衔接：[`visual-system.md`](./visual-system.md) §2 已经定了颜色 / 字号 / 圆角 / 阴影的规范，并有 lint（`check-style-literals.mjs`）守着。本文的结论是：**那一层已经基本做完，剩下的缺口在「间距、图标尺寸、chip 尺寸、动效」这几个没有 token 的维度，以及「组件级」复用（同一个组件被复制了两份）。** 所以提案不是另起一套，而是在现有体系上补缺口。
 >
@@ -59,11 +59,11 @@ Team 详情页其实就是 Agent 页的变体（同一个 `TemplatePage`、同�
 
 ### 2.5 手机端额外观察
 
-- Team Keys 手机端用表格，横向溢出；Team 详情已有 `SharingKeysList`，Team Keys 页没复用。
+- Team Keys 在手机外壳里用表格，横向溢出（已修，见 §6）；Team 详情已有 `SharingKeysList`，Team Keys 页没复用。注意：窄屏的桌面外壳（宽 < 600 但没开手机外壳）不是手机外壳，评审手机端要用 `?ui=mobile`。
 - Model Rules 头部三个按钮（Test All / Connect AI / +）在 390 宽下换行、「+」被裁（`phone-team.png`）。属共享的 `TemplatePage` 头，Agent 页同样出现。
 - 折叠卡内「Base URL / Plugins」标签的左缩进（45px）与内容（33px）不对齐（`phone-team.png`）；桌面端对齐。（观察到的现象，根因未查。）
 
-### 2.6 截图
+### 2.6 截图（最终态，en / light，mock 数据）
 
 ![Agent 桌面](agent-team-token/desktop-claude-code.png)
 ![Team 桌面](agent-team-token/desktop-team.png)
@@ -128,14 +128,30 @@ L2 组件     rail · sidebar · header · navRow（它的）  ·  collapsibleCa
 
 ## 5. 需要你决定的
 
-**Q1 Team Keys 页头**：A) 保持现状（有底线 + 副标题，它是管理页不是工作页）；B) 对齐 Agent / Team（去底线，副标题移到页头状态位）。*推荐 A：副标题承载「共 3 个 / 4 个 Team」这类信息，Agent 页没有对应物；只统一折行断点和纵向间距。*
+**Q1 Team Keys 页头（已决定：A 保持现状）**：A) 保持现状（有底线 + 副标题，它是管理页不是工作页）；B) 对齐 Agent / Team（去底线，副标题移到页头状态位）。*推荐 A：副标题承载「共 3 个 / 4 个 Team」这类信息，Agent 页没有对应物；只统一折行断点和纵向间距。*
 
-**Q2 图标 4 档收敛**会让个别图标 ±1–2px（如 13→14、15→16、22→20）。A) 接受；B) 保留 13 和 15 的特例。*推荐 A。*
+**Q2 图标 4 档收敛（已决定：A 接受）**会让个别图标 ±1–2px（如 13→14、15→16、22→20）。A) 接受；B) 保留 13 和 15 的特例。*推荐 A。*
 
-**Q3 inactive 行的弱化**：A) 沿用 `opacity .55`；B) 改为文字 `text.disabled` + 保持 chip。*推荐 B，与 disabled 规范一致，但会让 inactive 行略清晰一点。*
+**Q3 inactive 行的弱化（已决定：B 文字变 `text.disabled`）**：A) 沿用 `opacity .55`；B) 改为文字 `text.disabled` + 保持 chip。*推荐 B，与 disabled 规范一致，但会让 inactive 行略清晰一点。*
 
-**Q4 Team Keys 手机端**：A) 改用 `SharingKeysList`（推荐，消除裁切）；B) 保持表格，加横向滚动。
+**Q4 Team Keys 手机端（已决定：A 用 `SharingKeysList`）**：A) 改用 `SharingKeysList`（推荐，消除裁切）；B) 保持表格，加横向滚动。
 
 **Q5 token 落点**：已与 Rail/Layout 提案对齐为「TS 常量 + 颜色走现有 theme」，内容区新增值不扩 `ThemeTokens`。除非你反对，这一项视为已定。
 
-**Q6 `iconSize` 键名**（3.1 表）：A) 尺寸中性的 `xs/sm/md/lg = 14/16/18/20`，两个线程一起用（推荐）；B) 沿用 Rail 线程的 `caret/row/action/nav`，内容区按用途映射。另：L0 常量由 Rail/Layout 线程先合并，本线程 PR 1 基于它，是否同意？
+**Q6 `iconSize` 键名（已决定：A 中性 `xs/sm/md/lg`，两边共用）**（3.1 表）：A) 尺寸中性的 `xs/sm/md/lg = 14/16/18/20`，两个线程一起用（推荐）；B) 沿用 Rail 线程的 `caret/row/action/nav`，内容区按用途映射。另：L0 常量由 Rail/Layout 线程先合并，本线程 PR 1 基于它，是否同意？
+
+## 6. 已实现（第一批）
+
+新增（`@tingly/ui`）：`theme/iconSize.ts`（14/16/18/20）、`theme/motion.ts`（`motion`、`transition()`）、`theme/content.ts`（`chipHeight`、`space`、`maxWidth`）、`components/cards/CollapsibleSectionCard.tsx`（含 `useChevronGutter`）、`selection.ts` 的 `iconActionSx`。因 Rail/Layout 线程还没有代码，`iconSize` / `motion` 先放在这里的独立文件里，Rail/Layout 实现时应直接复用（或从自己的 `layout.ts` re-export），不要另建同名对象。
+
+迁移：
+- `AgentAccessSection`、`TeamKeysOverview` 改用 `CollapsibleSectionCard`（外壳、chevron、焦点交接、gutter 只剩一份）。
+- Agent / Team 范围内的图标尺寸裸数字改为 `iconSize.*`（13/14→14，15/16/17→16，18，20）；chip 高度取 `content.chipHeight`；展开箭头与拖拽把手的 transition 取 `motion`；Team Keys 页间距取 `content.space`。
+- 行内图标按钮用 `iconActionSx`；删除图标改为 `quietDangerIconSx`（静态中性、hover 才红，visual-system §2.4-4；原为静态红 + opacity .75）。
+- inactive 的 key：不再整行 `opacity .55`，改为文字 `text.disabled`，操作图标保持可读（表格与手机列表一致；Team 卡里原有的 inactive chip 保留）。
+- Team Keys 页在手机外壳里用 `SharingKeysList`。
+- lint：`check-style-literals` 新增 `iconSize` 规则（非严格，基线冻结），裸写 `<Icon sx={{ fontSize: N }}>` 的数量只能下降。
+
+可察觉的观感变化：删除图标不再预先标红；inactive 行文字变灰而不是整行变淡；图标个别 ±1px（13→14、15→16、17→16）；手机外壳里 Team Keys 页由表格变列表。
+
+未做（后续）：`space` 的其余用法与行内 gap 的收敛；Model Rules 头部在手机上按钮换行；折叠卡内 Base URL / Plugins 标签的左缩进（手机外壳里仍可见，Team Keys 标签 45px / 内容 33px，根因未查）；`motion` 在其余页面的迁移（只迁了本范围内两处）。
