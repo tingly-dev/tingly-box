@@ -6,7 +6,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import { api, unwrap, type Thread, type ThreadLink } from '../../../client';
 import { useNotify } from '../../../hooks/useNotify';
 import { PullRequest, Warning } from '../../icons';
-import { colorOf } from './linkView';
+import { colorOf, useLinkRef } from './linkView';
 
 /** A PR of the thread's own that GitHub last said conflicts: what the card shows a mark for, for as long as GitHub says it. */
 export const conflicted = (l: ThreadLink) => l.kind === 'pr' && l.role === 'opened' && l.state === 'open' && l.merge_state === 'conflicts';
@@ -39,6 +39,7 @@ export function useResolveConflicts(thread: Thread | undefined, link: ThreadLink
     const notify = useNotify();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [sending, setSending] = useState(false);
+    const ref = useLinkRef(thread?.links)(link);
     const base = link.base || 'base';
     const title = t('links.conflict.title', { number: link.number, base });
     const start = (el: HTMLElement) => {
@@ -68,7 +69,7 @@ export function useResolveConflicts(thread: Thread | undefined, link: ThreadLink
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, fontSize: fontSizes.sm }}>
                 <PullRequest sx={{ fontSize: 16, flexShrink: 0, color: (th) => colorOf(th, 'success') }} />
                 <Link href={link.url} target="_blank" rel="noopener noreferrer" underline="hover" color="text.primary" noWrap title={`${link.repo}#${link.number} ${link.title}`} sx={{ fontWeight: 600 }}>
-                    #{link.number} {link.title}
+                    {ref} {link.title}
                 </Link>
             </Box>
             <Box sx={{ mt: 0.75, display: 'flex', alignItems: 'center', gap: 0.5, fontSize: fontSizes.sm, color: 'text.primary', '& svg': { fontSize: 14, color: (th) => colorOf(th, 'error') } }}>

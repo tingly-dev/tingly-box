@@ -8,7 +8,7 @@
 
 ## 设计
 
-1. **卡片声明它关于什么**。`request_decision` 新增两个可选参数：`thread_id`（线程编号 `#3` 或 id 前缀，与其它线程工具一致，经 `findThread`）和 `number`（PR 或 issue 编号）。两者都不填时卡片照常可用。系统负责解析和补全（`Coordinator.resolveSource`）：
+1. **卡片声明它关于什么**。`request_decision` 新增两个可选参数：`thread_id`（线程编号 `#3` 或 id 前缀，与其它线程工具一致，经 `findThread`）和 `number`（PR 或 issue 编号），以及 `repo`（`owner/name`，只在线程在多个仓库里有同一编号时需要：一个线程可能在另一个仓库用 gh 开了 PR，见 github-tools.md “Opened with gh”）。两者都不填时卡片照常可用。系统把编号所在仓库写进 `repo`，线程的链接分属多个仓库（或不在线程自己的仓库）时再写 `ref`（`owner/name#13`），卡片、IM 和关闭原因都用它称呼这个 PR；PR 合并/关闭只关闭同一仓库的卡，取代也只取代同一仓库（旧卡没有 `repo` 时按编号匹配）。系统负责解析和补全（`Coordinator.resolveSource`）：
    - `thread_id` 必须是本项目的工作线程（不能是协调者自己的主线程），否则报错 `no thread "…" in this project`。
    - 同时给了线程和编号：编号必须是该线程 links 里的 PR / issue，否则报错（卡片把它当作系统确认的事实展示，不能把线程和别人的 PR 配在一起）。
    - 只给了线程：如果它**恰好有一个** open 的 PR，补上该编号。

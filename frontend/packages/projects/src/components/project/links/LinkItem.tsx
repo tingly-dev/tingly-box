@@ -6,7 +6,7 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { timeAgo } from '../../../utils/format';
 import { DiffIcon } from '../../icons';
 import { ListRow } from '../../ListRow';
-import { colorOf, keyParts, LinkIcon, linkKey, linkParts, linkTrouble, rowParts, stop, subRowSx, type Part } from './linkView';
+import { colorOf, keyParts, LinkIcon, linkKey, linkParts, linkTrouble, rowParts, stop, subRowSx, useLinkRef, type Part } from './linkView';
 import { peekRowSx, useLinkPeek } from './useLinkPeek';
 import { canShowFiles, PrDiffDialog } from './PrDiffDialog';
 import { canResolveConflicts, useResolveConflicts } from './ConflictBadge';
@@ -83,10 +83,11 @@ export function FilesButton({ link, onClick }: { link: ThreadLink; onClick: () =
  * recorded it (Files changed and the diff need it); `threadId` alone is enough
  * for refresh. `trail` goes under a `list` row (the threads it belongs to).
  */
-export function LinkItem({ link, surface, thread, threadId, trail }: { link: ThreadLink; surface: LinkSurfaceName; thread?: Thread; threadId?: string; trail?: ReactNode }) {
+export function LinkItem({ link, surface, thread, threadId, trail, siblings }: { link: ThreadLink; surface: LinkSurfaceName; thread?: Thread; threadId?: string; trail?: ReactNode; /** The thread's links, when `thread` is not given: they say whether the item needs its repository named. */ siblings?: ThreadLink[] }) {
     const cfg: LinkSurface = LINK_SURFACES[surface];
     const { t, i18n } = useTranslation('projects');
     const [files, setFiles] = useState(false);
+    const ref = useLinkRef(siblings ?? thread?.links)(link);
     const id = thread?.id ?? threadId;
     const live = cfg.actions.length > 0;
     const showFiles = cfg.actions.includes('files') && !!thread && canShowFiles(link);
@@ -120,7 +121,7 @@ export function LinkItem({ link, surface, thread, threadId, trail }: { link: Thr
         : null;
     const title = (sx: object, color = 'text.primary') => (
         <Link href={href(link)} target="_blank" rel="noopener noreferrer" underline="hover" color={color} title={`${link.repo}#${link.number} ${link.title}`} sx={sx}>
-            #{link.number} {link.title}
+            {ref} {link.title}
         </Link>
     );
 
@@ -227,6 +228,7 @@ const describe = (l: ThreadLink, t: (key: string) => string) => [`${l.repo}#${l.
 export function LinkPill({ link, thread, above = false }: { link: ThreadLink; thread?: Thread; above?: boolean }) {
     const { t } = useTranslation('projects');
     const [files, setFiles] = useState(false);
+    const ref = useLinkRef(thread?.links)(link);
     const words = describe(link, t);
     const resolve = useResolveConflicts(thread, link);
     const peek = useLinkPeek(link, thread?.id, above, {
@@ -236,7 +238,7 @@ export function LinkPill({ link, thread, above = false }: { link: ThreadLink; th
     const el = (
         <Box component="a" {...(thread ? peek.row : {})} href={href(link)} target="_blank" rel="noopener noreferrer" title={thread ? undefined : words} aria-label={words}
             data-link-pill={`${link.kind}-${link.number}`} onClick={stop} onKeyDown={stop} sx={pill}>
-            <LinkIcon link={link} />#{link.number}
+            <LinkIcon link={link} />{ref}
             {linkTrouble(link) && <Box component="span" aria-hidden sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: (th) => colorOf(th, 'error') }} />}
         </Box>
     );

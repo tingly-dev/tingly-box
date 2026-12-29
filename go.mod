@@ -27,17 +27,33 @@ replace github.com/tingly-dev/tingly-box/remote => ./remote
 replace github.com/tingly-dev/tingly-box/agentskills => ./agentskills
 
 require (
+	github.com/coder/websocket v1.8.15
+	github.com/tingly-dev/tingly-box/agentboot v0.0.0-00010101000000-000000000000
+	github.com/tingly-dev/tingly-box/ai v0.0.0-00010101000000-000000000000
+	github.com/tingly-dev/tingly-box/imbot v0.0.0-00010101000000-000000000000
+	github.com/tingly-dev/tingly-box/projects v0.0.0-00010101000000-000000000000
+	github.com/tingly-dev/tingly-box/remote v0.0.0-00010101000000-000000000000
+	github.com/tingly-dev/tingly-box/sandbox v0.0.0-00010101000000-000000000000 // indirect
+	github.com/tingly-dev/tingly-box/swagger v0.0.0-00010101000000-000000000000
+	github.com/tingly-dev/tingly-design/go v0.8.0
+)
+
+require (
+	github.com/anthropics/anthropic-sdk-go/v2 v2.24.0
+	github.com/openai/openai-go/v4 v4.13.0
+	google.golang.org/genai v1.84.0
+)
+
+require (
 	cloud.google.com/go/auth v0.18.2
 	cloud.google.com/go/auth/oauth2adapt v0.2.8
 	github.com/alecthomas/kong v1.15.0
-	github.com/anthropics/anthropic-sdk-go/v2 v2.24.0
 	github.com/aws/aws-sdk-go-v2 v1.48.2
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.5
 	github.com/bmatcuk/doublestar/v4 v4.10.0
 	github.com/charmbracelet/bubbles v1.0.0
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/lipgloss v1.1.1-0.20250404203927-76690c660834
-	github.com/coder/websocket v1.8.15
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/gen2brain/beeep v0.11.2
 	github.com/gin-gonic/gin v1.12.0
@@ -46,7 +62,6 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/mark3labs/mcp-go v1.9.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
-	github.com/openai/openai-go/v4 v4.13.0
 	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c
 	github.com/sirupsen/logrus v1.10.2
@@ -58,16 +73,9 @@ require (
 	github.com/tingly-dev/puresqlite v0.3.0
 	github.com/tingly-dev/puresqlite/gorm/sqlite v0.3.0
 	github.com/tingly-dev/spii v0.0.0-20261217074100-553e2e395fa6
-	github.com/tingly-dev/tingly-box/agentboot v0.0.0-00010101000000-000000000000
-	github.com/tingly-dev/tingly-box/ai v0.0.0-00010101000000-000000000000
-	github.com/tingly-dev/tingly-box/imbot v0.0.0-00010101000000-000000000000
-	github.com/tingly-dev/tingly-box/projects v0.0.0-00010101000000-000000000000
-	github.com/tingly-dev/tingly-box/remote v0.0.0-00010101000000-000000000000
-	github.com/tingly-dev/tingly-box/swagger v0.0.0-00010101000000-000000000000
-	github.com/tingly-dev/tingly-design/go v0.6.0
 	github.com/tingly-dev/tingly-infer v0.2.1-0.20261228065024-05a2774e2f6d
 	github.com/tingly-dev/tingly-ssh v0.1.1-0.20261216061619-02e9b5a593ab
-	github.com/tingly-dev/weixin/v2 v2.4.14
+	github.com/tingly-dev/weixin/v2 v2.4.16
 	go.opentelemetry.io/otel v1.44.0
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc v1.44.0
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp v1.44.0
@@ -84,7 +92,6 @@ require (
 	golang.org/x/sync v0.25.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/time v0.15.0
-	google.golang.org/genai v1.84.0
 	google.golang.org/protobuf v1.36.11
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1
 	gopkg.in/yaml.v3 v3.0.1
@@ -203,7 +210,6 @@ require (
 	github.com/tidwall/match v1.2.0 // indirect
 	github.com/tidwall/pretty v1.3.0 // indirect
 	github.com/tingly-dev/tingly-box/agentskills v0.0.0-00010101000000-000000000000 // indirect
-	github.com/tingly-dev/tingly-box/sandbox v0.0.0-00010101000000-000000000000 // indirect
 	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
 	github.com/ugorji/go/codec v1.3.1 // indirect
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect

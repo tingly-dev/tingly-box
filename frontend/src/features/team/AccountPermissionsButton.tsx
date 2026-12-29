@@ -1,3 +1,4 @@
+import { iconSize } from '@tingly/ui/theme/iconSize';
 import { Box, IconButton, Popover, Tooltip, Typography } from '@mui/material';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -43,7 +44,7 @@ const AccountPermissionsButton: React.FC<AccountPermissionsButtonProps> = ({
                     color={grantedCount > 0 ? 'primary' : 'default'}
                     onClick={(event) => setAnchor(event.currentTarget)}
                 >
-                    <IconShield sx={{ fontSize: 18 }} />
+                    <IconShield sx={{ fontSize: iconSize.md }} />
                 </IconButton>
             </Tooltip>
             <Popover

@@ -19,7 +19,6 @@ export default {
     "total": "生成 {{total}} 张",
     "batchHint": "一次最多选 4 组，共用当前参考图和参数。每组单独发起请求。",
     "draft": "保存草稿",
-    "newHint": "输入提示词直接生成，绘画会自动保存在此浏览器。",
     "replace": "替换当前组",
     "untitled": "未命名绘画",
     "new": "新建绘画",

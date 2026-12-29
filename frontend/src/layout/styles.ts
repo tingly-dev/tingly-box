@@ -18,7 +18,9 @@ import {
 } from './constants';
 import type { SxProps } from '@mui/material';
 import { alpha, type Theme } from '@mui/material/styles';
+import { navFocusSx, navHoverSx } from '@tingly/ui/theme/nav';
 import { radius } from '@tingly/ui/theme/radius';
+import { transition } from '@tingly/ui/theme/motion';
 
 // ---------------------------------------------------------------------------
 // Layout — main content area
@@ -95,10 +97,8 @@ export const activityItemSx = (extra?: Record<string, unknown>) => ({
     '& .MuiListItemIcon-root .MuiSvgIcon-root': { fontSize: navIconSize },
     ...extra,
 });
-/** Keyboard focus on a rail entry: a ring in the text colour, not an accent. */
-export const railFocusSx = {
-    '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'text.primary', outlineOffset: -2 },
-} as const;
+/** Hover and keyboard focus on a rail entry: the one navigation look (nav.ts). */
+export const railInteractionSx = { ...navHoverSx, ...navFocusSx } as const;
 
 /** Shared sizing for the ActivityBar's icon-only bottom buttons
  *  (feedback / language / theme / user / collapse toggle). Every bottom
@@ -195,7 +195,7 @@ export const activityLogoButtonSx: SxProps<Theme> = {
     justifyContent: 'center',
     textDecoration: 'none',
     cursor: 'pointer',
-    transition: 'opacity 0.18s ease-out',
+    transition: transition('opacity', 'base'),
     '&:hover': { opacity: 0.82 },
 };
 
@@ -205,7 +205,7 @@ export const activityLogoButtonSx: SxProps<Theme> = {
 
 // Nav rows (sizing, selected look, text) live in @tingly/ui so the Projects
 // sidebar draws the same rows.
-export { NAV_ROW_SX, navRowSelectedSx, navRowTextSlotProps } from '@tingly/ui/theme/nav';
+export { NAV_ROW_HEIGHT, NAV_ROW_SX, navFocusSx, navHoverSx, navRowSelectedSx, navRowTextSlotProps } from '@tingly/ui/theme/nav';
 
 export const sidebarContainerSx: SxProps<Theme> = {
     height: '100%',
@@ -235,8 +235,8 @@ export const sidebarListScrollSx: SxProps<Theme> = {
     '&::-webkit-scrollbar': { width: 6 },
     '&::-webkit-scrollbar-track': { backgroundColor: 'transparent' },
     '&::-webkit-scrollbar-thumb': {
-        backgroundColor: 'grey.300',
+        backgroundColor: 'divider',
         borderRadius: radius.pill,
-        '&:hover': { backgroundColor: 'grey.400' },
+        '&:hover': { backgroundColor: 'text.disabled' },
     },
 };

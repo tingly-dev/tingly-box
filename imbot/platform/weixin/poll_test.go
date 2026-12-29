@@ -2,7 +2,9 @@ package weixin
 
 import (
 	"context"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,6 +14,8 @@ import (
 
 	"github.com/tingly-dev/tingly-box/imbot/core"
 	"github.com/tingly-dev/weixin/v2/message"
+	"github.com/tingly-dev/weixin/v2/types"
+	"github.com/tingly-dev/weixin/v2/wechat"
 )
 
 // mockILink serves ilink/bot/getupdates from a script: the n-th poll gets
@@ -199,4 +203,150 @@ func TestServerLongPollTimeoutBoundsTheNextPoll(t *testing.T) {
 	if gap := afterAt.Sub(hungAt); gap < 250*time.Millisecond || gap > 3*time.Second {
 		t.Fatalf("hung poll lasted %v, want about 300ms", gap)
 	}
+}
+
+// reset answers the poll with a TCP RST, the way the user's log shows iLink
+// (or a middlebox on the path) dropping a long-poll: "read: connection reset
+// by peer".
+func reset(w http.ResponseWriter, _ *http.Request) {
+	hj, ok := w.(http.Hijacker)
+	if !ok {
+		http.Error(w, "cannot hijack", http.StatusInternalServerError)
+		return
+	}
+	conn, _, err := hj.Hijack()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if tc, ok := conn.(*net.TCPConn); ok {
+		_ = tc.SetLinger(0)
+	}
+	_ = conn.Close()
+}
+
+func TestPollRetriesAfterResetsAndReportsPersistentFailure(t *testing.T) {
+	mock, url := newMockILink(t, reset, reset, reset, reset, reply(inboundHello))
+	b := newPollingBot(t, "reset-bot", url, nil)
+	b.pollRetryBase = 40 * time.Millisecond
+	b.pollRetryMax = 200 * time.Millisecond
+
+	msgs := make(chan core.Message, 4)
+	b.OnMessage(func(m core.Message) { msgs <- m })
+	errs := make(chan error, 8)
+	b.OnError(func(err error) { errs <- err })
+	if err := b.Connect(context.Background()); err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(func() { _ = b.Disconnect(context.Background()) })
+
+	start := mock.nextPoll(5 * time.Second)
+	for i := 0; i < 4; i++ {
+		mock.nextPoll(5 * time.Second)
+	}
+	// Four failures with 40ms doubling up to 200ms, jittered: well under a
+	// second in total, where the old fixed 5s wait took 20s.
+	if took := time.Since(start); took > 2*time.Second {
+		t.Fatalf("five polls took %v, want the short backoff", took)
+	}
+
+	select {
+	case err := <-errs:
+		if !strings.Contains(err.Error(), "cannot reach Weixin: 3 failed attempts") {
+			t.Fatalf("error event = %q", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no error event after 3 failed polls in a row")
+	}
+	select {
+	case err := <-errs:
+		t.Fatalf("want one error event per outage, got another: %v", err)
+	default:
+	}
+
+	select {
+	case m := <-msgs:
+		if m.GetText() != "hello again" {
+			t.Fatalf("message text = %q", m.GetText())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no message delivered after the resets")
+	}
+	if st := b.Status(); st.Error != "" || !st.Connected || !st.Ready {
+		t.Fatalf("status after recovery = %+v, want connected with the error cleared", st)
+	}
+}
+
+func TestPollStatusShowsFailureWhileItLasts(t *testing.T) {
+	apiErr := reply(`{"ret":-1,"errcode":-1,"errmsg":"busy"}`)
+	mock, url := newMockILink(t, apiErr, apiErr, apiErr, apiErr, apiErr, apiErr)
+	b := newPollingBot(t, "down-bot", url, nil)
+	b.pollRetryBase = 20 * time.Millisecond
+	b.pollRetryMax = 20 * time.Millisecond
+
+	if err := b.Connect(context.Background()); err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(func() { _ = b.Disconnect(context.Background()) })
+	for i := 0; i < 5; i++ {
+		mock.nextPoll(5 * time.Second)
+	}
+	st := b.Status()
+	if !st.Connected || !strings.Contains(st.Error, "cannot reach Weixin") || !strings.Contains(st.Error, "errcode=-1") {
+		t.Fatalf("status during the outage = %+v", st)
+	}
+}
+
+func TestPollRecoveryKeepsAnotherPathsError(t *testing.T) {
+	_, url := newMockILink(t)
+	b := newPollingBot(t, "clear-bot", url, nil)
+	h := &sdkEventHandler{bot: b}
+	ctx := context.Background()
+	since := time.Now()
+	for attempt := 1; attempt <= core.ReconnectFailureThreshold; attempt++ {
+		h.OnEvent(ctx, &types.Event{EventType: wechat.EventReconnecting, Payload: map[string]interface{}{
+			"attempt": attempt, "delay_ms": int64(10), "error": "read: connection reset by peer", "since": since,
+		}})
+	}
+	if st := b.Status(); !strings.HasPrefix(st.Error, "cannot reach Weixin:") {
+		t.Fatalf("status error = %q", st.Error)
+	}
+	b.SetError(errors.New("send failed"))
+	h.OnEvent(ctx, &types.Event{EventType: wechat.EventReconnected, Payload: map[string]interface{}{
+		"attempts": core.ReconnectFailureThreshold, "downtime_ms": int64(30),
+	}})
+	if st := b.Status(); st.Error != "send failed" {
+		t.Fatalf("recovery cleared another path's error: %q", st.Error)
+	}
+}
+
+// A panic in the message path must not end polling (Run does not recover).
+func TestPollSurvivesAPanickingMessage(t *testing.T) {
+	mock, url := newMockILink(t, reply(inboundHello), reply(inboundHello))
+	b := newPollingBot(t, "panic-bot", url, nil)
+	var n int
+	var mu sync.Mutex
+	got := make(chan struct{}, 4)
+	b.OnMessage(func(core.Message) {
+		mu.Lock()
+		n++
+		first := n == 1
+		mu.Unlock()
+		got <- struct{}{}
+		if first {
+			panic("handler bug")
+		}
+	})
+	if err := b.Connect(context.Background()); err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(func() { _ = b.Disconnect(context.Background()) })
+	for i := 0; i < 2; i++ {
+		select {
+		case <-got:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("message %d not delivered", i+1)
+		}
+	}
+	mock.nextPoll(5 * time.Second)
 }

@@ -19,7 +19,7 @@ import (
 func TestPRDiffOfAThreadsOpenPRIsReadLocally(t *testing.T) {
 	f, th, gh, _ := mergeFixture(t)
 	addOpenPR(t, f, th, 12)
-	d, err := f.threads.PRDiff(context.Background(), th.ID, 12)
+	d, err := f.threads.PRDiff(context.Background(), th.ID, "", 12)
 	require.NoError(t, err)
 	assert.Equal(t, "local", d.Source)
 	assert.Equal(t, 12, d.Number)
@@ -32,13 +32,13 @@ func TestPRDiffOfAThreadsOpenPRIsReadLocally(t *testing.T) {
 func TestPRDiffOfAFinishedOrUnknownPRIsRefused(t *testing.T) {
 	f, th, _, _ := mergeFixture(t)
 	addOpenPR(t, f, th, 12)
-	_, err := f.threads.PRDiff(context.Background(), th.ID, 99)
+	_, err := f.threads.PRDiff(context.Background(), th.ID, "", 99)
 	assert.ErrorContains(t, err, "not one of this thread's PRs")
 	for _, state := range []string{db.LinkStateMerged, db.LinkStateClosed} {
 		require.NoError(t, f.store.UpdateThreadLinks(th.ID, func(l []db.ThreadLink) []db.ThreadLink { l[0].State = state; return l }))
-		_, err = f.threads.PRDiff(context.Background(), th.ID, 12)
+		_, err = f.threads.PRDiff(context.Background(), th.ID, "", 12)
 		assert.ErrorContains(t, err, "only an open PR's changes are shown", state)
-		_, err = f.threads.PRDiffFile(context.Background(), th.ID, 12, "feature.txt", "")
+		_, err = f.threads.PRDiffFile(context.Background(), th.ID, "", 12, "feature.txt", "")
 		assert.Error(t, err, state)
 	}
 }
@@ -50,9 +50,9 @@ func TestPRDiffOfABranchNotHereIsRefusedWithoutAskingGitHub(t *testing.T) {
 	require.NoError(t, f.store.UpdateThreadLinks(th.ID, func(l []db.ThreadLink) []db.ThreadLink {
 		return append(l, db.ThreadLink{Kind: db.LinkPR, Repo: "acme/widgets", Number: 12, State: db.LinkStateOpen, Head: "someone-elses", Base: "main", Role: db.LinkOpened})
 	}))
-	_, err := f.threads.PRDiff(context.Background(), th.ID, 12)
+	_, err := f.threads.PRDiff(context.Background(), th.ID, "", 12)
 	assert.ErrorIs(t, err, gitcli.ErrNoLocalRefs)
-	_, err = f.threads.PRDiffFile(context.Background(), th.ID, 12, "a.go", "")
+	_, err = f.threads.PRDiffFile(context.Background(), th.ID, "", 12, "a.go", "")
 	assert.ErrorIs(t, err, gitcli.ErrNoLocalRefs)
 	assert.Empty(t, gh.called(), "GitHub is not asked")
 }
@@ -67,14 +67,14 @@ func TestPRDiffOfABranchNotHereComesFromGitHubOnceWhenSwitchedOn(t *testing.T) {
 	require.NoError(t, f.store.UpdateThreadLinks(th.ID, func(l []db.ThreadLink) []db.ThreadLink {
 		return append(l, db.ThreadLink{Kind: db.LinkPR, Repo: "acme/widgets", Number: 12, State: db.LinkStateOpen, Head: "someone-elses", Base: "main", Role: db.LinkOpened})
 	}))
-	d, err := f.threads.PRDiff(context.Background(), th.ID, 12)
+	d, err := f.threads.PRDiff(context.Background(), th.ID, "", 12)
 	require.NoError(t, err)
 	assert.Equal(t, "github", d.Source)
 	require.Len(t, d.Files, 2)
-	fd, err := f.threads.PRDiffFile(context.Background(), th.ID, 12, "a.go", "")
+	fd, err := f.threads.PRDiffFile(context.Background(), th.ID, "", 12, "a.go", "")
 	require.NoError(t, err)
 	assert.Contains(t, fd.Patch, "+b")
-	_, err = f.threads.PRDiffFile(context.Background(), th.ID, 12, "b.go", "")
+	_, err = f.threads.PRDiffFile(context.Background(), th.ID, "", 12, "b.go", "")
 	require.NoError(t, err)
 	n := 0
 	for _, c := range gh.called() {
@@ -151,4 +151,25 @@ func TestRemotePRDiffFromGitHubsFiles(t *testing.T) {
 	b, err := json.Marshal(empty)
 	require.NoError(t, err)
 	assert.Contains(t, string(b), `"files":[]`)
+}
+
+// Two PRs of one thread with the same number in two repositories: each is
+// addressed by its repository, and only the checkout's own repository's PR is
+// read from the checkout, even when the other's branches have the same names.
+func TestPRDiffIsAddressedByRepository(t *testing.T) {
+	f, th, gh, _ := mergeFixture(t)
+	addOpenPR(t, f, th, 12)
+	require.NoError(t, f.store.UpdateThreadLinks(th.ID, func(l []db.ThreadLink) []db.ThreadLink {
+		return append(l, db.ThreadLink{Kind: db.LinkPR, Repo: "acme/other", Number: 12, State: db.LinkStateOpen, Head: th.Branch, Base: th.BaseBranch, Role: db.LinkOpened})
+	}))
+	_, err := f.threads.PRDiff(context.Background(), th.ID, "", 12)
+	assert.ErrorContains(t, err, "acme/other", "a number in two repositories needs its repository")
+
+	d, err := f.threads.PRDiff(context.Background(), th.ID, "acme/widgets", 12)
+	require.NoError(t, err)
+	assert.Equal(t, "local", d.Source)
+
+	_, err = f.threads.PRDiff(context.Background(), th.ID, "acme/other", 12)
+	assert.ErrorIs(t, err, gitcli.ErrNoLocalRefs, "another repository's PR is never read from this checkout")
+	assert.Empty(t, gh.called())
 }

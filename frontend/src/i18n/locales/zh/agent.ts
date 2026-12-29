@@ -226,12 +226,12 @@ export default {
     },
     "defaultLaunchHint": "在终端用这套配置（不选 Profile）启动 Claude Code。",
     "useProfile": {
-      "label": "使用方案",
-      "chipHint": "把默认配置换成此方案的副本；此方案本身不会改动",
-      "dialogTitle": "使用方案“{{name}}”",
+      "label": "切换配置",
+      "optionHint": "用此方案的副本覆盖默认配置；方案本身不会改动",
+      "dialogTitle": "切换配置",
       "dialogBody": "默认配置将被方案“{{name}}”的副本覆盖；“{{name}}”本身不会改动。",
       "dialogWarning": "当前默认配置不会被保存；如需保留，请先把它复制为方案。",
-      "confirm": "使用方案",
+      "confirm": "切换配置",
       "done": "默认配置已改用方案“{{name}}”",
       "failed": "使用方案失败"
     },

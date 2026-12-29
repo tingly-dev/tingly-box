@@ -2,6 +2,7 @@ import type { ElementType, ReactNode } from 'react';
 import { Box, IconButton, Tooltip, Typography } from '@mui/material';
 import { Add, ChevronRight, ExpandMore, Settings } from '../../icons';
 import { fontSizes } from '../../theme/fonts';
+import { iconSize } from '../../theme/iconSize';
 
 /** The header's buttons (gear, "+"): quiet until hovered. */
 const HEADER_BUTTON_SX = { color: 'text.secondary', '&:hover': { color: 'primary.main' } } as const;
@@ -44,7 +45,7 @@ export function SidebarGroupHeader({ title, hint, to, linkComponent, selected, s
             onClick={fold.toggle}
             sx={{ p: fold.atEnd ? 0.5 : 0, mr: fold.atEnd ? 0 : 0.5, color: 'text.disabled', '&:hover': { color: 'text.primary' } }}
         >
-            {fold.folded ? <ChevronRight sx={{ fontSize: 14 }} /> : <ExpandMore sx={{ fontSize: 14 }} />}
+            {fold.folded ? <ChevronRight sx={{ fontSize: iconSize.xs }} /> : <ExpandMore sx={{ fontSize: iconSize.xs }} />}
         </IconButton>
     );
     const titleNode = (
@@ -79,14 +80,14 @@ export function SidebarGroupHeader({ title, hint, to, linkComponent, selected, s
             {settings && (
                 <Tooltip title={settings.label}>
                     <IconButton size="small" aria-label={settings.label} onClick={settings.onClick} sx={HEADER_BUTTON_SX}>
-                        <Settings sx={{ fontSize: 18 }} />
+                        <Settings sx={{ fontSize: iconSize.md }} />
                     </IconButton>
                 </Tooltip>
             )}
             {action && (
                 <Tooltip title={action.label}>
                     <IconButton size="small" aria-label={action.label} onClick={action.onClick} sx={HEADER_BUTTON_SX}>
-                        <Add sx={{ fontSize: 18 }} />
+                        <Add sx={{ fontSize: iconSize.md }} />
                     </IconButton>
                 </Tooltip>
             )}

@@ -13,6 +13,8 @@ import { useSharingKeyActions } from './hooks/useSharingKeyActions';
 import { api } from '@/services/api';
 import { groupByTeam, teamPath } from '@/utils/team';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { content } from '@tingly/ui/theme/content';
+import SharingKeysList from '@/features/team/SharingKeysList';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 
 /**
@@ -51,7 +53,7 @@ const TeamKeysPage = () => {
 
     return (
         <PageLayout loading={teamsLoading || keysLoading}>
-            <Stack spacing={2.5}>
+            <Stack spacing={content.space.stack}>
                 <PageHeader
                     title={t('sharingKeys.teamKeysTitle')}
                     subtitle={t('sharingKeys.allSubtitle', { keys: totalKeys, teams: teams.length })}
@@ -65,8 +67,8 @@ const TeamKeysPage = () => {
                     <Typography variant="body2">{t('teams.allKeysScopeSummary')}</Typography>
                 </Alert>
 
-                <Surface padding={{ xs: 2, sm: 2.5 }}>
-                    <Stack spacing={3}>
+                <Surface padding={content.space.card}>
+                    <Stack spacing={content.space.group}>
                         {groups.map(({ team, items: teamKeys }, index) => (
                             <Fragment key={team.id}>
                                 {index > 0 && <Divider />}
@@ -83,9 +85,9 @@ const TeamKeysPage = () => {
                                         <Typography variant="caption" sx={{ fontFamily: fontMono, color: 'text.secondary' }}>
                                             {team.origin ? `${team.origin.host_name} · ${team.slug}` : team.slug}
                                         </Typography>
-                                        <Chip label={teamKeys.length} size="small" color="primary" variant="outlined" sx={{ height: 20, minWidth: 20, fontSize: fontSizes.micro }} />
+                                        <Chip label={teamKeys.length} size="small" color="primary" variant="outlined" sx={{ height: content.chipHeight.md, minWidth: content.chipHeight.md, fontSize: fontSizes.micro }} />
                                         {!team.enabled && (
-                                            <Chip label={t('teams.inactive')} size="small" color="warning" variant="outlined" sx={{ height: 20, fontSize: fontSizes.micro }} />
+                                            <Chip label={t('teams.inactive')} size="small" color="warning" variant="outlined" sx={{ height: content.chipHeight.md, fontSize: fontSizes.micro }} />
                                         )}
                                         {/* Phone shell: the Team's actions get their own line, the same in every group. */}
                                         <Box sx={phone ? { flexBasis: '100%', height: 0 } : { flex: 1 }} />
@@ -100,7 +102,9 @@ const TeamKeysPage = () => {
                                         </Typography>
                                     )}
                                     {teamKeys.length > 0 ? (
-                                        <SharingKeysTable tokens={teamKeys} {...tableProps} />
+                                        phone
+                                            ? <SharingKeysList tokens={teamKeys} {...tableProps} />
+                                            : <SharingKeysTable tokens={teamKeys} {...tableProps} />
                                     ) : (
                                         // One quiet line instead of a full empty-state card per
                                         // Team: the Create button is already on the header row.

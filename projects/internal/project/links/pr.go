@@ -22,20 +22,22 @@ type prFilesEntry struct {
 	files []github.File
 }
 
-// PRFiles lists a PR's files from GitHub, kept for prFilesCacheFor.
-func (l *Service) PRFiles(ctx context.Context, t *db.Thread, number int) ([]github.File, error) {
-	lc, err := l.resolve(ctx, t)
+// PRFiles lists the files of a thread's PR k from GitHub, in the PR's own
+// repository, kept for prFilesCacheFor.
+func (l *Service) PRFiles(ctx context.Context, k *db.ThreadLink) ([]github.File, error) {
+	repo, err := RepoOfLink(k)
 	if err != nil {
 		return nil, err
 	}
-	key := lc.repo.Slug() + "#" + fmt.Sprint(number)
+	number := k.Number
+	key := repo.Slug() + "#" + fmt.Sprint(number)
 	l.filesMu.Lock()
 	e, ok := l.files[key]
 	l.filesMu.Unlock()
 	if ok && l.Now().Sub(e.at) < prFilesCacheFor {
 		return e.files, nil
 	}
-	files, err := l.gh.PRFiles(ctx, lc.repo, number)
+	files, err := l.gh.PRFiles(ctx, repo, number)
 	if err != nil {
 		return nil, err
 	}

@@ -17,6 +17,10 @@ export interface DecisionPayload {
     thread_seq?: number;
     thread_title?: string;
     number?: number;
+    /** The repository the number is in, owner/name. */
+    repo?: string;
+    /** How the card names its PR or issue when "#N" alone could mean another ("owner/name#13"); unset when "#N" is enough. */
+    ref?: string;
     link_kind?: 'pr' | 'issue';
     /** The recommended option was applied by the coordinator's auto-answer. */
     auto?: boolean;
@@ -47,9 +51,9 @@ export function decisionClosedText(d: DecisionPayload, t: TFunction): string | u
     if (!d.closed) return undefined;
     switch (d.closed) {
         case 'resolved':
-            if (d.resolved_by === 'pr_merged') return t('conversation.decisionClosed.merged', { number: d.number });
-            if (d.resolved_by === 'pr_closed') return t('conversation.decisionClosed.prClosed', { number: d.number });
-            if (d.resolved_by === 'pr_conflicts_gone') return t('conversation.decisionClosed.conflictsGone', { number: d.number });
+            if (d.resolved_by === 'pr_merged') return t('conversation.decisionClosed.merged', { ref: d.ref || `#${d.number}` });
+            if (d.resolved_by === 'pr_closed') return t('conversation.decisionClosed.prClosed', { ref: d.ref || `#${d.number}` });
+            if (d.resolved_by === 'pr_conflicts_gone') return t('conversation.decisionClosed.conflictsGone', { ref: d.ref || `#${d.number}` });
             return t('conversation.decisionClosed.resolved');
         case 'withdrawn':
             return d.closed_note ? t('conversation.decisionClosed.withdrawnWhy', { reason: d.closed_note }) : t('conversation.decisionClosed.withdrawn');
@@ -64,7 +68,7 @@ export function decisionClosedText(d: DecisionPayload, t: TFunction): string | u
 }
 
 /** What a decision card is about, as the system resolved it (the card's payload, or an answer's copy of it). */
-export type DecisionSourceFields = Pick<DecisionPayload, 'thread_id' | 'thread_seq' | 'thread_title' | 'number' | 'link_kind'>;
+export type DecisionSourceFields = Pick<DecisionPayload, 'thread_id' | 'thread_seq' | 'thread_title' | 'number' | 'ref' | 'link_kind'>;
 
 /** A card's thread, named "#12 Fix login" as chats name it (current number and title, the card's copy as fallback), and its PR or issue. */
 export function decisionSource(d: DecisionSourceFields, threads: Map<string, Thread>, t: TFunction) {
@@ -73,7 +77,7 @@ export function decisionSource(d: DecisionSourceFields, threads: Map<string, Thr
     const seq = th?.seq || d.thread_seq;
     const thread = title ? (seq ? `#${seq} ${title}` : title) : undefined;
     const item = d.number
-        ? t(d.link_kind === 'pr' ? 'conversation.decisionPR' : d.link_kind === 'issue' ? 'conversation.decisionIssue' : 'conversation.decisionNumber', { number: d.number })
+        ? t(d.link_kind === 'pr' ? 'conversation.decisionPR' : d.link_kind === 'issue' ? 'conversation.decisionIssue' : 'conversation.decisionNumber', { ref: d.ref || `#${d.number}` })
         : undefined;
     return { thread, item };
 }

@@ -58,6 +58,7 @@ func (c *Coordinator) coordinatorTools() []Tool {
 				"reason":      strProp("Why you recommend it, one sentence."),
 				"thread_id":   strProp("The thread (#3 or id)."),
 				"number":      map[string]any{"type": "integer", "description": "The PR or issue number."},
+				"repo":        strProp("The repository of number, owner/name; needed only when the thread has that number in more than one repository."),
 			},
 			Required: []string{"question", "options", "recommended"}, Handle: textTool(c.requestDecision)},
 		{Name: "close_decision", CoordinatorOnly: true, Description: "Withdraw a decision card of yours that no longer needs an answer: the user answered in the chat, the thread already acted, or the question settled. The card stays, closed with your reason; it is not an answer.",

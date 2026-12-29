@@ -524,6 +524,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithQuery("path", "string", "Path returned by the upload"))
 	th.GET("/threads/:id/prs/:number/diff", h.prDiff, tag,
 		swagger.WithDescription("The changes of one of the thread's open PRs, head against its base: read from this checkout's refs, or from GitHub when they are not here (`source` says which)"),
+		swagger.WithQuery("repo", "string", "The PR's repository, owner/name; needed when the thread has that number in more than one repository"),
 		swagger.WithResponseModel(gitcli.Diff{}))
 	th.GET("/threads/:id/merge/draft", h.mergeDraft, tag,
 		swagger.WithDescription("The title and description a merge starts from: the open PR's own, or the branch's commits as `gh pr create --fill` takes them"),
@@ -541,6 +542,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("One file of a PR's changes: its patch, left out when it is binary or too large"),
 		swagger.WithQuery("path", "string", "File path as listed by the diff"),
 		swagger.WithQuery("old_path", "string", "Where a renamed file came from"),
+		swagger.WithQuery("repo", "string", "The PR's repository, owner/name; needed when the thread has that number in more than one repository"),
 		swagger.WithResponseModel(gitcli.FileDiff{}))
 	th.POST("/threads/:id/merge", h.merge, tag,
 		swagger.WithDescription("Merge the thread's branch on GitHub: push it and open its PR (or find the open one), then squash-merge that PR, or leave it open as a merge request. The PR is recorded among the thread's links. Nothing changes in the local checkout."),
@@ -1343,7 +1345,7 @@ func (h *Handler) prDiff(c *gin.Context) {
 	if !ok {
 		return
 	}
-	d, err := h.svc.Threads.PRDiff(c.Request.Context(), cur.ID, n)
+	d, err := h.svc.Threads.PRDiff(c.Request.Context(), cur.ID, c.Query("repo"), n)
 	if err != nil {
 		fail(c, err)
 		return
@@ -1360,7 +1362,7 @@ func (h *Handler) prDiffFile(c *gin.Context) {
 	if !ok {
 		return
 	}
-	d, err := h.svc.Threads.PRDiffFile(c.Request.Context(), cur.ID, n, c.Query("path"), c.Query("old_path"))
+	d, err := h.svc.Threads.PRDiffFile(c.Request.Context(), cur.ID, c.Query("repo"), n, c.Query("path"), c.Query("old_path"))
 	if err != nil {
 		fail(c, err)
 		return

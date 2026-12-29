@@ -13,10 +13,11 @@ import (
 
 // linksNote is the short form of a thread's links for a line in a list:
 // ` prs=#12(open checks=failing) issues=#3(open)`; empty when there are none.
-func linksNote(links []db.ThreadLink) string {
+// Links in several repositories are named with theirs (acme/app#12).
+func linksNote(ls []db.ThreadLink) string {
 	var prs, issues []string
-	for _, k := range links {
-		s := fmt.Sprintf("#%d(%s", k.Number, k.State)
+	for _, k := range ls {
+		s := fmt.Sprintf("%s(%s", links.Ref(k, ls), k.State)
 		if k.Draft {
 			s += " draft"
 		}
@@ -50,7 +51,7 @@ func linksNote(links []db.ThreadLink) string {
 func linksDetail(ls []db.ThreadLink, now time.Time) string {
 	var b strings.Builder
 	for _, k := range ls {
-		fmt.Fprintf(&b, "- %s #%d %q %s state=%s role=%s", k.Kind, k.Number, utils.Clip(k.Title, 120), k.URL, k.State, k.Role)
+		fmt.Fprintf(&b, "- %s %s %q %s state=%s role=%s", k.Kind, links.Ref(k, ls), utils.Clip(k.Title, 120), k.URL, k.State, k.Role)
 		if k.Head != "" {
 			fmt.Fprintf(&b, " branch=%s→%s", k.Head, k.Base)
 		}

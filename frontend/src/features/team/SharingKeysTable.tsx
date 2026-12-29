@@ -1,3 +1,5 @@
+import { iconActionSx, quietDangerIconSx } from '@tingly/ui/theme/selection';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 import { Key as IconKey, DeleteOutline as IconDeleteOutline, ContentCopy as IconCopy, AccessTime as IconClock, Person as IconUser, Visibility as IconEye, VisibilityOff as IconEyeOff, CompareArrows as IconMove, Speed as IconLimits } from '@/components/icons';
 import {
     Box,
@@ -158,7 +160,7 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                                             color: 'text.disabled',
                                         }}
                                     >
-                                        <IconKey sx={{ fontSize: 20 }} />
+                                        <IconKey sx={{ fontSize: iconSize.lg }} />
                                     </Box>
                                     <Typography variant="body2" sx={{
                                         color: "text.secondary"
@@ -174,7 +176,8 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                                 key={keyRef(key)}
                                 sx={{
                                     '&:last-child td': { border: 0 },
-                                    opacity: !key.enabled ? 0.55 : 1,
+                                    // Inactive: the text goes quiet (not the whole row), actions stay legible.
+                                    ...(!key.enabled && { '& .MuiTypography-root': { color: 'text.disabled' } }),
                                     '&:hover': { bgcolor: 'action.hover' },
                                     '& td': { py: 1.5 },
                                 }}
@@ -184,7 +187,7 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                                         alignItems: "center"
                                     }}>
                                         <Box sx={{ color: key.enabled ? 'primary.main' : 'text.disabled', display: 'flex', flexShrink: 0 }}>
-                                            <IconKey sx={{ fontSize: 15 }} />
+                                            <IconKey sx={{ fontSize: iconSize.sm }} />
                                         </Box>
                                         <Typography variant="body2" noWrap title={key.display_name} sx={{
                                             fontWeight: 600,
@@ -204,7 +207,7 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                                                 width: 'fit-content',
                                                 cursor: 'default'
                                             }}>
-                                            <IconUser sx={{ fontSize: 13, opacity: 0.4, flexShrink: 0 }} />
+                                            <IconUser sx={{ fontSize: iconSize.xs, opacity: 0.4, flexShrink: 0 }} />
                                             <Typography variant="caption" noWrap sx={{ fontFamily: fontMono, color: 'text.secondary' }}>
                                                 {key.user_id.slice(0, 8)}…
                                             </Typography>
@@ -240,19 +243,19 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                                         <Tooltip title={visibleTokens[keyRef(key)] ? t('sharingKeys.table.hide') : t('sharingKeys.table.show')}>
                                             <IconButton
                                                 size="small"
-                                                sx={{ p: 0.25, color: 'text.disabled', '&:hover': { color: 'text.primary' } }}
+                                                sx={iconActionSx}
                                                 onClick={() => onToggleVisibility(key)}
                                             >
-                                                {visibleTokens[keyRef(key)] ? <IconEyeOff sx={{ fontSize: 13 }} /> : <IconEye sx={{ fontSize: 13 }} />}
+                                                {visibleTokens[keyRef(key)] ? <IconEyeOff sx={{ fontSize: iconSize.xs }} /> : <IconEye sx={{ fontSize: iconSize.xs }} />}
                                             </IconButton>
                                         </Tooltip>
                                         <Tooltip title={t('sharingKeys.table.copy')}>
                                             <IconButton
                                                 size="small"
-                                                sx={{ p: 0.25, color: 'text.disabled', '&:hover': { color: 'text.primary' } }}
+                                                sx={iconActionSx}
                                                 onClick={() => onCopy(key)}
                                             >
-                                                <IconCopy sx={{ fontSize: 13 }} />
+                                                <IconCopy sx={{ fontSize: iconSize.xs }} />
                                             </IconButton>
                                         </Tooltip>
                                     </Box>
@@ -269,7 +272,7 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                                     <Stack direction="row" spacing={0.5} sx={{
                                         alignItems: "center"
                                     }}>
-                                        <IconClock sx={{ fontSize: 13, opacity: 0.4, flexShrink: 0 }} />
+                                        <IconClock sx={{ fontSize: iconSize.xs, opacity: 0.4, flexShrink: 0 }} />
                                         <Typography variant="caption" sx={{
                                             color: "text.secondary"
                                         }}>
@@ -310,23 +313,22 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                                                     color={limitedUserIds?.has(key.user_id) ? 'primary' : 'default'}
                                                     onClick={() => onLimits(key)}
                                                 >
-                                                    <IconLimits sx={{ fontSize: 16 }} />
+                                                    <IconLimits sx={{ fontSize: iconSize.sm }} />
                                                 </IconButton>
                                             </Tooltip>
                                         )}
                                         <Tooltip title={t('sharingKeys.table.moveTooltip')}>
                                             <IconButton size="small" onClick={() => onMove(key)}>
-                                                <IconMove sx={{ fontSize: 16 }} />
+                                                <IconMove sx={{ fontSize: iconSize.sm }} />
                                             </IconButton>
                                         </Tooltip>
                                         <Tooltip title={t('sharingKeys.table.deleteTooltip')}>
                                             <IconButton
                                                 size="small"
-                                                color="error"
                                                 onClick={() => onDelete(key)}
-                                                sx={{ opacity: 0.75, '&:hover': { opacity: 1 } }}
+                                                sx={quietDangerIconSx}
                                             >
-                                                <IconDeleteOutline sx={{ fontSize: 16 }} />
+                                                <IconDeleteOutline sx={{ fontSize: iconSize.sm }} />
                                             </IconButton>
                                         </Tooltip>
                                     </Stack>

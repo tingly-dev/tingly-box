@@ -281,3 +281,44 @@ func TestCustomAnswerSettlesTheCardInTheUsersWords(t *testing.T) {
 	_, err = c.ChooseCustom(t.Context(), p.MainThreadID, card.ID, "again", Source{})
 	assert.ErrorIs(t, err, ErrDecided)
 }
+
+// A thread with PRs in two repositories: a card about the other repository's
+// PR is accepted, keeps its repository and names it; a number that is in
+// both needs the repository, and a repository the thread has no such PR in is
+// refused.
+func TestADecisionAboutAPRInAnotherRepository(t *testing.T) {
+	c, p := citeFixture(t)
+	th := &db.Thread{ProjectID: p.ID, Title: "SOCKS5 proxy", Status: db.ThreadIdle, Origin: "coordinator"}
+	require.NoError(t, c.store.CreateThread(th))
+	require.NoError(t, c.store.UpdateThreadLinks(th.ID, func(l []db.ThreadLink) []db.ThreadLink {
+		return append(l,
+			db.ThreadLink{Kind: db.LinkPR, Repo: "tingly-dev/tingly-box", Number: 3439, State: db.LinkStateOpen, Role: db.LinkOpened},
+			db.ThreadLink{Kind: db.LinkPR, Repo: "tingly-dev/tingly-ssh", Number: 13, State: db.LinkStateOpen, Role: db.LinkOpened})
+	}))
+	tid := th.ID[:8]
+
+	card := askAbout(t, c, p, `{"question":"Merge PR #13?",`+conflictOptions+`,"thread_id":"`+tid+`","number":13}`)
+	var d Decision
+	require.NoError(t, json.Unmarshal([]byte(card.Payload), &d))
+	assert.Equal(t, "tingly-dev/tingly-ssh", d.Repo)
+	assert.Equal(t, db.LinkPR, d.LinkKind)
+	assert.Equal(t, "tingly-dev/tingly-ssh#13", d.Ref, "a thread with PRs in two repositories names the repository")
+	assert.Contains(t, card.Content, "PR tingly-dev/tingly-ssh#13")
+
+	byRepo := askAbout(t, c, p, `{"question":"Merge it?",`+conflictOptions+`,"thread_id":"`+tid+`","repo":"tingly-dev/tingly-box","number":3439}`)
+	require.NoError(t, json.Unmarshal([]byte(byRepo.Payload), &d))
+	assert.Equal(t, "tingly-dev/tingly-box", d.Repo)
+
+	var bad Decision
+	require.NoError(t, json.Unmarshal([]byte(`{"question":"Q?","options":[{"label":"A"},{"label":"B"}],"recommended":0,"repo":"tingly-dev/tingly-box","number":13,"thread_id":"`+tid+`"}`), &bad))
+	_, err := c.requestDecision(t.Context(), p, bad)
+	assert.ErrorContains(t, err, "tingly-dev/tingly-box#13")
+
+	require.NoError(t, c.store.UpdateThreadLinks(th.ID, func(l []db.ThreadLink) []db.ThreadLink {
+		return append(l, db.ThreadLink{Kind: db.LinkPR, Repo: "tingly-dev/tingly-box", Number: 13, State: db.LinkStateMerged, Role: db.LinkOpened})
+	}))
+	var both Decision
+	require.NoError(t, json.Unmarshal([]byte(`{"question":"Q?","options":[{"label":"A"},{"label":"B"}],"recommended":0,"number":13,"thread_id":"`+tid+`"}`), &both))
+	_, err = c.requestDecision(t.Context(), p, both)
+	assert.ErrorContains(t, err, "repo", "#13 is in two repositories: the card must say which")
+}

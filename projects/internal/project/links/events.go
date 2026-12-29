@@ -34,11 +34,18 @@ type PRChange struct {
 	Kind     string
 	Link     db.ThreadLink
 	Quiet    bool
+	// Ref is how the PR is named, "owner/name#12" when the thread's links are
+	// in several repositories (see Ref); empty for "#12".
+	Ref string
 }
 
 // Sentence is what happened to the PR; withTitle adds its title.
 func (c PRChange) Sentence(withTitle bool) string {
-	name := fmt.Sprintf("PR #%d", c.Link.Number)
+	ref := c.Ref
+	if ref == "" {
+		ref = fmt.Sprintf("#%d", c.Link.Number)
+	}
+	name := "PR " + ref
 	if withTitle && strings.TrimSpace(c.Link.Title) != "" {
 		name += fmt.Sprintf(" %q", utils.Clip(c.Link.Title, 120))
 	}
@@ -54,7 +61,7 @@ func (c PRChange) Sentence(withTitle bool) string {
 		}
 		return name + " has merge conflicts."
 	case EventPRConflictsGone:
-		return fmt.Sprintf("Conflicts on PR #%d are resolved.", c.Link.Number)
+		return "Conflicts on PR " + ref + " are resolved."
 	}
 	return name + " was closed without merging."
 }

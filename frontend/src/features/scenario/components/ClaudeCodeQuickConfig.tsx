@@ -1,3 +1,5 @@
+import { transition } from '@tingly/ui/theme/motion';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 import {
     Box,
     Collapse,
@@ -927,7 +929,7 @@ const FieldRow: React.FC<FieldRowProps> = ({ field, text, oneMTooltip, modelFrom
                     color: 'text.primary',
                 }}>{text.label}</Typography>
                 <Tooltip placement="top" arrow title={richTooltip}>
-                    <InfoOutlinedIcon sx={{ fontSize: 14, color: 'text.disabled', cursor: 'help' }} />
+                    <InfoOutlinedIcon sx={{ fontSize: iconSize.xs, color: 'text.disabled', cursor: 'help' }} />
                 </Tooltip>
             </Box>
             {/* Col 2 — env name as a subtle code badge */}
@@ -1064,7 +1066,7 @@ const Section: React.FC<SectionProps> = ({ group, lang, prefs, setPrefs, compact
                         }}
                         aria-label={expanded ? `Collapse ${meta.title}` : `Expand ${meta.title}`}
                         sx={{
-                            transition: 'transform 0.2s',
+                            transition: transition('transform', 'base'),
                             transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)',
                             p: 0.5,
                         }}
@@ -1126,7 +1128,7 @@ const SettingsRowSection: React.FC<{
                     color: 'text.primary',
                 }}>{label}</Typography>
                 <Tooltip placement="top" arrow title={tooltip}>
-                    <InfoOutlinedIcon sx={{ fontSize: 14, color: 'text.disabled', cursor: 'help' }} />
+                    <InfoOutlinedIcon sx={{ fontSize: iconSize.xs, color: 'text.disabled', cursor: 'help' }} />
                 </Tooltip>
             </Box>
             <Box sx={{ minWidth: 0 }}>

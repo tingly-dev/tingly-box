@@ -6321,7 +6321,10 @@ export interface operations {
     };
     apiV1ProjectsThreadsIdPrsNumberDiffGet: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The PR's repository, owner/name; needed when the thread has that number in more than one repository */
+                repo?: string;
+            };
             header?: never;
             path: {
                 /** @description Resource ID */
@@ -6351,6 +6354,8 @@ export interface operations {
                 path?: string;
                 /** @description Where a renamed file came from */
                 old_path?: string;
+                /** @description The PR's repository, owner/name; needed when the thread has that number in more than one repository */
+                repo?: string;
             };
             header?: never;
             path: {

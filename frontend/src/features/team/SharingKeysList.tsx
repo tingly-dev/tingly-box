@@ -1,3 +1,4 @@
+import { content } from '@tingly/ui/theme/content';
 import { Box, Chip, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Switch, Typography } from '@mui/material';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -66,11 +67,11 @@ function KeyRow({ sharingKey: key, actions }: { sharingKey: SharingKey; actions:
     return (
         <Box component="li" sx={{ px: 1.5, py: 0.5, minHeight: mobile.rowMin, bgcolor: 'background.paper' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <Box sx={{ flex: 1, minWidth: 0, opacity: key.enabled ? 1 : 0.55 }}>
+                <Box sx={{ flex: 1, minWidth: 0, ...(!key.enabled && { '& .MuiTypography-root': { color: 'text.disabled' } }) }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
                         <Typography noWrap sx={{ fontWeight: 500, minWidth: 0 }}>{key.display_name}</Typography>
                         {!key.enabled && (
-                            <Chip label={t('sharingKeys.table.inactive')} size="small" variant="outlined" sx={{ height: 18, fontSize: fontSizes.micro }} />
+                            <Chip label={t('sharingKeys.table.inactive')} size="small" variant="outlined" sx={{ height: content.chipHeight.sm, fontSize: fontSizes.micro }} />
                         )}
                     </Box>
                     <Typography variant="caption" noWrap component="p" sx={{ color: 'text.secondary', fontFamily: fontMono }}>
@@ -95,7 +96,7 @@ function KeyRow({ sharingKey: key, actions }: { sharingKey: SharingKey; actions:
                     <MoreHoriz />
                 </IconButton>
             </Box>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, opacity: key.enabled ? 1 : 0.55 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, ...(!key.enabled && { '& .MuiTypography-root': { color: 'text.disabled' } }) }}>
                 <Typography
                     variant="body2"
                     sx={{ flex: 1, minWidth: 0, fontFamily: fontMono, color: 'text.secondary', overflowWrap: 'anywhere' }}

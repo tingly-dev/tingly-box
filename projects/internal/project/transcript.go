@@ -111,10 +111,12 @@ func (s threadStore) Append(sid string, e engine.Entry) {
 	case e.Kind == engine.KindToolUse:
 		ev = entryEvent(e, nil)
 		s.watchGrantedRun(t, e)
+		s.watchGhCreate(t, e)
 	case e.Kind == engine.KindToolResult:
 		ev = entryEvent(e, s.m.layout.imagesOf(t.ProjectID))
 		// After the result, so the note reads under it.
 		defer s.noteGrantedRun(t, e)
+		defer s.recordGhCreate(t, e)
 	case e.Kind == engine.KindUsage:
 		if u, main, ok := usageOf(e); ok {
 			s.tally(id, func(t *turnTally) { t.addUsage(u, main) })

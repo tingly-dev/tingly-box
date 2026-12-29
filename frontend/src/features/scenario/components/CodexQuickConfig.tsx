@@ -1,3 +1,4 @@
+import { iconSize } from '@tingly/ui/theme/iconSize';
 import {
     Alert,
     Box,
@@ -314,7 +315,7 @@ const FieldRow: React.FC<FieldRowProps> = ({ field, text, unsetLabel, prefs, set
                     fontWeight: 500
                 }}>{text.label}</Typography>
                 <Tooltip placement="top" arrow title={richTooltip}>
-                    <InfoOutlinedIcon sx={{ fontSize: 14, color: 'text.disabled', cursor: 'help' }} />
+                    <InfoOutlinedIcon sx={{ fontSize: iconSize.xs, color: 'text.disabled', cursor: 'help' }} />
                 </Tooltip>
             </Box>
             {/* Col 2 — config.toml key as a subtle code badge */}
@@ -433,7 +434,7 @@ export const CodexSwitchRow: React.FC<CodexSwitchRowProps> = ({ label, purpose, 
                     <Typography variant="caption" sx={{ display: 'block', opacity: 0.85 }}>{tooltip}</Typography>
                 </Box>
             }>
-                <InfoOutlinedIcon sx={{ fontSize: 14, color: 'text.disabled', cursor: 'help' }} />
+                <InfoOutlinedIcon sx={{ fontSize: iconSize.xs, color: 'text.disabled', cursor: 'help' }} />
             </Tooltip>
         </Box>
         <Box sx={{ flex: '0 0 320px', minWidth: 0 }}>

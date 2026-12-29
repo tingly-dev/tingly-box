@@ -19,6 +19,7 @@ import { Z_INDEX } from '@tingly/ui/theme/zIndex';
 import { PowerUpsMenu } from './PowerUpsMenu';
 import { FEEDBACK_URL } from './links';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface PreferencesMenuProps {
     anchorEl: HTMLElement | null;
@@ -143,22 +144,22 @@ export const PreferencesMenu: React.FC<PreferencesMenuProps> = ({ anchorEl, onCl
                     aria-expanded={Boolean(powerUpsAnchorEl)}
                     sx={{ gap: 1.5 }}
                 >
-                    <IconApps sx={{ fontSize: 18 }} />
+                    <IconApps sx={{ fontSize: iconSize.md }} />
                     <Typography variant="body2" sx={{ flex: 1 }}>{t('layout.powerUps')}</Typography>
-                    <IconChevronRight sx={{ fontSize: 16, color: 'text.disabled' }} />
+                    <IconChevronRight sx={{ fontSize: iconSize.sm, color: 'text.disabled' }} />
                 </MenuItem>
                 <MenuItem component={RouterLink} to="/system" onClick={onClose} sx={{ gap: 1.5 }}>
-                    <IconSettings sx={{ fontSize: 18 }} />
+                    <IconSettings sx={{ fontSize: iconSize.md }} />
                     <Typography variant="body2">{t('layout.activityBar.allSettings')}</Typography>
                 </MenuItem>
                 <MenuItem component={RouterLink} to={SHELL_ROUTES.logs} onClick={onClose} sx={{ gap: 1.5 }}>
-                    <IconFileText sx={{ fontSize: 18 }} />
+                    <IconFileText sx={{ fontSize: iconSize.md }} />
                     <Typography variant="body2">{t('layout.logs')}</Typography>
                 </MenuItem>
                 <MenuItem component="a" href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer" onClick={onClose} sx={{ gap: 1.5 }}>
-                    <IconMessageReport sx={{ fontSize: 18 }} />
+                    <IconMessageReport sx={{ fontSize: iconSize.md }} />
                     <Typography variant="body2" sx={{ flex: 1 }}>{t('layout.activityBar.feedback')}</Typography>
-                    <IconOpenInNew sx={{ fontSize: 14, color: 'text.disabled' }} />
+                    <IconOpenInNew sx={{ fontSize: iconSize.xs, color: 'text.disabled' }} />
                 </MenuItem>
             </MenuList>
             <PowerUpsMenu

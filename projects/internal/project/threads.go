@@ -386,6 +386,10 @@ type turnTally struct {
 	granted map[string]db.ThreadGrant
 	// calledGrants is the ids of the grants a call of the turn ran.
 	calledGrants map[string]bool
+	// ghCreates is the Bash calls of the turn that run `gh pr create` or
+	// `gh issue create`, their command by tool use id, until their results
+	// come (links_gh_cli.go).
+	ghCreates map[string]string
 }
 
 // addUsage folds a "usage" entry in; main is false for a subagent's.
