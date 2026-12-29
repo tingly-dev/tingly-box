@@ -27,7 +27,7 @@ import { formatNumber } from '@/utils/formatNumber';
 import { scopedUsage } from './usageScope';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { getStatusColor } from '@tingly/ui/theme/status';
-import { radius } from '@tingly/ui/theme/radius';
+import { tableCardSx, tableEmptySx, tableHeaderBarSx, tableTitleSx } from '@tingly/ui/theme/table';
 import { formatLatency } from '@/utils/formatLatency';
 import { identityQuery } from './identityScope';
 
@@ -109,10 +109,10 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
     const showCacheWrite = hasCacheWrites(records);
 
     return (
-        <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: radius.card, overflow: 'hidden', backgroundColor: 'background.paper', boxShadow: 'none', width: '100%', minWidth: 0 }}>
+        <Paper elevation={0} sx={{ ...tableCardSx, width: '100%', minWidth: 0 }}>
             {/* Header */}
-            <Box sx={{ px: 2.5, py: 1.5, borderBottom: '1px solid', borderColor: 'divider', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1.5 }}>
-                <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base }}>
+            <Box sx={tableHeaderBarSx}>
+                <Typography sx={tableTitleSx}>
                     {t('dashboard.requestsView.title', { defaultValue: 'Requests' })}
                     <Typography component="span" variant="caption" sx={{ ml: 1, color: 'text.secondary' }}>
                         {!loading && t('dashboard.requestsView.total', { total: total.toLocaleString() })}
@@ -157,7 +157,7 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
                     <TableBody>
                         {records.length === 0 && !loading ? (
                             <TableRow>
-                                <TableCell colSpan={12 + (showCacheWrite ? 1 : 0) + (accountLabel ? 1 : 0)} align="center" sx={{ py: 5 }}>
+                                <TableCell colSpan={12 + (showCacheWrite ? 1 : 0) + (accountLabel ? 1 : 0)} align="center" sx={tableEmptySx}>
                                     <Typography variant="body2" sx={{
                                         color: "text.secondary"
                                     }}>{t('dashboard.requestsView.empty', { defaultValue: 'No requests found' })}</Typography>
@@ -167,7 +167,7 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
                                 </TableCell>
                             </TableRow>
                         ) : records.map(r => (
-                            <TableRow key={r.id} hover sx={{ '& .MuiTableCell-root': { py: 0.625, borderBottom: '1px solid', borderColor: 'divider' } }}>
+                            <TableRow key={r.id} hover sx={{ '& .MuiTableCell-root': { borderBottom: '1px solid', borderColor: 'divider' } }}>
                                 {/* Time */}
                                 <TableCell>
                                     <Tooltip title={new Date(r.timestamp).toLocaleString()} placement="right">

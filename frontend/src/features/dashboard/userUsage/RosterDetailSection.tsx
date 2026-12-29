@@ -14,7 +14,7 @@ import type { AggregatedStat } from '../ServiceStatsTable';
 import type { MetricRow, RosterAxis as RosterAxisState } from '../RosterAxis';
 import type { UsageMetricLabels } from '../usageMetricColumns';
 import RosterDetailHeader from './RosterDetailHeader';
-import { usageTableCardSx } from './RosterTable';
+import { tableCardSx } from '@tingly/ui/theme/table';
 import type { UserUsageRow, ViewMode } from './userUsageModel';
 import { fontMono } from '@tingly/ui/theme/fonts';
 
@@ -69,7 +69,7 @@ export default function RosterDetailSection({
         >
             {detailSubject ? (<>
                 <Grid size={{ xs: 12 }} sx={{ display: 'flex', minWidth: 0 }}>
-                    <Paper elevation={0} sx={{ ...usageTableCardSx, display: 'flex', flexDirection: 'column' }}>
+                    <Paper elevation={0} sx={{ ...tableCardSx, width: '100%', display: 'flex', flexDirection: 'column' }}>
                         <Box
                             sx={{
                                 minHeight: 72,
@@ -155,7 +155,7 @@ export default function RosterDetailSection({
                 </Grid>
             </>) : (
                 <Grid size={{ xs: 12 }} sx={{ display: 'flex' }}>
-                    <Paper elevation={0} sx={{ ...usageTableCardSx, display: 'flex' }}>
+                    <Paper elevation={0} sx={{ ...tableCardSx, width: '100%', display: 'flex' }}>
                         <Box sx={{ width: '100%', py: 6, display: 'grid', placeItems: 'center', textAlign: 'center' }}>
                             <Box>
                                 {viewMode === 'account'

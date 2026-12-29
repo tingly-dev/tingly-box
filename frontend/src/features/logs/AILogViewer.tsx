@@ -32,6 +32,7 @@ import { useTableSort } from '@tingly/ui/hooks/useTableSort';
 import { formatLogTime } from '@/utils/datetime';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { tableEmptySx } from '@tingly/ui/theme/table';
 
 export interface ModelRequestSummary {
     request_id: string;
@@ -467,7 +468,7 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario, active
                                 <TableBody>
                                     {sortedRequests.length === 0 ? (
                                         <TableRow>
-                                            <TableCell colSpan={columnCount} align="center" sx={{ py: 4 }}>
+                                            <TableCell colSpan={columnCount} align="center" sx={tableEmptySx}>
                                                 <Typography sx={{
                                                     color: "text.secondary"
                                                 }}>

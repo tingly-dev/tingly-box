@@ -152,13 +152,7 @@ const BotTable: React.FC<BotTableProps> = ({
                             const restarting = isRestarting?.(bot.uuid!) ?? false;
 
                             return (
-                                <TableRow
-                                    key={bot.uuid}
-                                    hover
-                                    sx={{
-                                        '& > .MuiTableCell-root': {py: 1.25},
-                                    }}
-                                >
+                                <TableRow key={bot.uuid} hover>
                                     {/* Status */}
                                     <TableCell>
                                         <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
