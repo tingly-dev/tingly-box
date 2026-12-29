@@ -315,7 +315,7 @@ export default function CredentialsKindPage({ kind }: { kind: CredentialKind }) 
                         <Stack spacing={3} divider={<Divider />}>
                             {groups.map(g => (
                                 <Box key={g.group}>
-                                    <SectionTitle label={k(`groups.${g.group}`)} count={g.rows.length} />
+                                    <SectionTitle label={k(`groups.${g.group}`)} count={g.rows.length} sx={{ mb: 1.5 }} />
                                     <TableContainer sx={{ ...tableFrameSx, overflowX: 'auto' }}>
                                         <Table sx={{ tableLayout: 'fixed', width: '100%', minWidth: COLUMNS.reduce((s, c) => s + c.width, 0) }}>
                                             <TableHead>
