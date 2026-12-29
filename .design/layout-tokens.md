@@ -1,6 +1,6 @@
 # Rail 与布局 token（盘点 + 提案）
 
-状态：**提案，待讨论**（第 1–2 阶段）。还没有改任何代码；第 4 阶段（实现）要等 §6 的问题有了答案再开始。
+状态：Q1–Q4、Q6 已决定并在 PR 1 中实现（见 §6）；Q5（非标准值）和 `iconSize` / `motion`（与「Agent 与 Team 页面 token」线程共用）暂缓，其余为提案。
 
 范围（第一期）：左侧两级栏——一级 rail（`ActivityBar`）、二级侧栏（`Sidebar` / `GroupedNav`）——以及整体 layout 外壳（折叠、抽屉、手机壳）。涵盖主站、Projects 宿主模式（`ProjectsSidebar`，装在主站的二级栏里）、Projects 独立模式（`packages/projects/src/layout/Sidebar.tsx`），以及手机壳（`usePhoneShell` + phone CSS 层，见 `mobile-ui.md`）。
 
@@ -200,13 +200,16 @@ interface NavItemTokens {
 4. **PR 4 — 手机壳**：tab 与 rail 共用状态 token。
 每个 PR 同步更新本文档；截图单语言单主题，推到 `pr-assets`。
 
-## 6. 需要你决定的问题
+## 6. 决定
 
-见对话中的摘要；每项都带推荐，决定后这里会改成"已决定"。
+| # | 决定（2026-12-29） | 实现 |
+|---|---|---|
+| Q1 hover | 按推荐：rail 与侧栏统一为"底灰 + 字变深" | `navHoverSx`（`ui/theme/nav.ts`），rail 的 6 处内联写法删除 |
+| Q2 Projects 独立模式 | 按推荐：改用共享行，选中变实心，圆角取共享值，宽度命名 | `navCompactRowSx`、`SIDEBAR_WIDTH_STANDARD`(200) / `SIDEBAR_WIDTH_WIDE`(272) |
+| Q3 焦点环 | 按推荐：所有导航元素同一个环 | `navFocusSx`；rail 全部项（含 Help/Star/齿轮/Quota/Mock）、侧栏行、Projects 宿主行、独立模式行 |
+| Q4 折叠 | 保持现状（整体折成 48px）；**过渡动效暂缓**，等 `motion` token（并行线程）落地 | 无改动 |
+| Q5 非标准值 | 未决定（10px 圆角、Gateway 44/50、rail 标签 12px） | 无改动 |
+| Q6 侧栏滚动条 | 按推荐：随主题 | `sidebarListScrollSx` 改用 `divider` / `text.disabled` |
+| 图标 | 暂缓：线程 98 也在改 `iconSize` | 无改动 |
 
-1. **hover 写法**：A（推荐）rail 与侧栏统一为"底灰 + 字变深"；B 全部"字变主色"；C 保持现状。
-2. **Projects 独立模式的侧栏**：A（推荐）改用共享行（选中变实心、圆角取 `radius.row`），宽度保留 272 但命名为 `sidebar.wideWidth`；B 保持独立风格，只命名常量。
-3. **键盘焦点环**：A（推荐）所有导航元素同一个环（补上 Help/Star/齿轮/离线钮与侧栏行）；B 只补 rail。
-4. **折叠**：A（推荐）保持现状（整体折成 48px 菜单钮），只加过渡；B 改为只折二级栏、rail 常驻（VS Code 式，改变行为）。
-5. **非标准值**：10px 圆角、Gateway 行 44/50、`'10px'` 内边距、rail 标签 12px——A（推荐）圆角并入 `radius.row` 8px 或新增 `radius.nav` 10px（二选一待你定），其余保留视觉但命名；B 全部并入标准档。
-6. **侧栏滚动条**：改为随主题（与内容区一致）——无争议的修正，除非你反对。
+仍保留的特例：Quota / Mock 切换钮的"菜单已打开"态（主色字 + `action.selected`），属于"弹层打开"状态，不是导航选中；离线钮保持错误色 hover。`SidebarGroupHeader` 的小按钮 hover 仍是主色，不属导航项，留待下一期。

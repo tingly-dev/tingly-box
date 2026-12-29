@@ -2,6 +2,14 @@
 // sidebar shows (Tingly Box's own, the Projects sidebar), so rows are the same
 // height and weight wherever they come from.
 
+/** The second-level sidebar beside the rail, and the wide one an app uses when it has no rail
+ *  (the standalone Projects app). */
+export const SIDEBAR_WIDTH_STANDARD = 200;
+export const SIDEBAR_WIDTH_WIDE = 272;
+
+/** The icon slot of a compact single-level row: the 16px icon, text-coloured. */
+export const NAV_ROW_ICON_SX = { minWidth: 28, color: 'inherit', '& svg': { fontSize: 16 } } as const;
+
 /** Row sizing. minHeight fits two text lines (primary 14px + secondary 11px)
  *  with room above and below, so rows with and without a subtitle line up.
  *  `mx` is part of the geometry (the inset from the sidebar's edge). */
@@ -40,6 +48,18 @@ export const navRowSelectedSx = {
     '& .MuiListItemIcon-root > div': { bgcolor: 'white', borderRadius: 0.5, p: 0.25 },
 } as const;
 
+/** Hover on any navigation item (rail entry, sidebar row): a tint under the item and the
+ *  text one step darker. The blue is kept for the selected item alone ("where am I"). */
+export const navHoverSx = {
+    '&:hover': { backgroundColor: 'action.hover', color: 'text.primary' },
+} as const;
+
+/** Keyboard focus on any navigation item: one 2px ring in the text colour, drawn inside the
+ *  item so it also shows on the solid selected fill and is not clipped by a scroll area. */
+export const navFocusSx = {
+    '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'text.primary', outlineOffset: -2 },
+} as const;
+
 /** ListItemText slotProps for a nav row: a 14px name, an 11px subtitle. */
 export const navRowTextSlotProps = (active: boolean) => ({
     primary: { noWrap: true, variant: 'body2' as const, sx: { fontWeight: 500, lineHeight: 1.3, fontSize: '0.875rem' } },
@@ -70,7 +90,18 @@ export const sidebarRowSx = (selected: boolean) => ({
     mx: 0,
     pl: SIDEBAR_ROW_PAD_LEFT,
     color: 'text.secondary',
-    '&:hover': { backgroundColor: 'action.hover', color: 'text.primary' },
+    ...navHoverSx,
+    ...navFocusSx,
+    ...(selected && navRowSelectedSx),
+});
+
+/** A standalone (single-level) compact nav row: the Projects app's own sidebar draws the same
+ *  rows as the grouped sidebar, with the `mx` inset on the row itself. */
+export const navCompactRowSx = (selected: boolean) => ({
+    ...NAV_ROW_COMPACT_SX,
+    color: 'text.secondary',
+    ...navHoverSx,
+    ...navFocusSx,
     ...(selected && navRowSelectedSx),
 });
 

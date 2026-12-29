@@ -29,6 +29,8 @@ import { navIconSize, sidebarWidth } from './constants';
 import {
     NAV_ROW_SX,
     navRowSelectedSx,
+    navHoverSx,
+    navFocusSx,
     navRowTextSlotProps,
     sidebarContainerSx,
     sidebarHeaderSx,
@@ -262,7 +264,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, footer, ac
                                     ...(gatewayRow && { minHeight: item.subtitle ? 50 : 44, pl: 2.5, pr: 1.25, py: 0.5 }),
                                     color: 'text.secondary',
                                     position: 'relative',
-                                    '&:hover': { backgroundColor: 'action.hover', color: 'text.primary' },
+                                    ...navHoverSx,
+                                    ...navFocusSx,
                                     ...(active && navRowSelectedSx),
                                 }}
                             >

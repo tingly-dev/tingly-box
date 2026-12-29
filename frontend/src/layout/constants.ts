@@ -1,8 +1,10 @@
 // Pure numeric sizing for the layout chrome. Style *objects* live in
 // `./styles.ts`; this file only holds numbers so the two concerns stay split.
+import { SIDEBAR_WIDTH_STANDARD } from '@tingly/ui/theme/nav';
+
 export const activityBarWidth = 88;
 export const collapsedNavSize = 48;
-export const sidebarWidth = 200;
+export const sidebarWidth = SIDEBAR_WIDTH_STANDARD;
 export const headerHeight = 60;
 export const footerHeight = 60;
 export const navIconSize = 20; // Primary rail and standard sidebar rows.
