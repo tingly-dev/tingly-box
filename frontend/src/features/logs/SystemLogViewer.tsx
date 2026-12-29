@@ -30,8 +30,7 @@ import { formatLogTime } from '@/utils/datetime';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { alpha, useTheme } from '@mui/material/styles';
 import { getStatusColor, logLevelTone, httpStatusTone } from '@tingly/ui/theme/status';
-import { radius } from '@tingly/ui/theme/radius';
-import { tableEmptySx } from '@tingly/ui/theme/table';
+import { tableEmptySx, tableToolbarSx } from '@tingly/ui/theme/table';
 
 export interface SystemLogEntry {
     time: string;
@@ -177,9 +176,9 @@ const SystemLogViewer = ({ getLogs, active }: SystemLogViewerProps) => {
     const selected = selectedKey && sortedLogs.find(log => JSON.stringify(log) === selectedKey);
 
     return (
-        <Stack spacing={1.5} sx={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <Stack sx={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
             {/* Filters on the left, liveness on the right: the same toolbar as the requests log. */}
-            <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
+            <Stack direction="row" spacing={1} useFlexGap sx={{ ...tableToolbarSx, alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
                 <TextField
                     size="small"
                     placeholder={t('logViewer.searchLogs', { defaultValue: 'Search logs' })}
@@ -269,7 +268,7 @@ const SystemLogViewer = ({ getLogs, active }: SystemLogViewerProps) => {
                 </Tooltip>
             </Stack>
             {/* Logs Table — fills remaining space */}
-            {error && <Alert severity="error">{error}</Alert>}
+            {error && <Alert severity="error" sx={{ mx: 2.5, my: 1.5 }}>{error}</Alert>}
             <LogSplitView
                 active={active}
                 selection={selectedKey}
@@ -282,10 +281,6 @@ const SystemLogViewer = ({ getLogs, active }: SystemLogViewerProps) => {
                         flex: 1,
                         overflow: 'auto',
                         minHeight: 0,
-                        backgroundColor: 'background.paper',
-                        borderRadius: radius.row,
-                        border: 1,
-                        borderColor: 'divider',
                     }}
                 >
                     <TableContainer sx={{ maxHeight: 'none' }}>

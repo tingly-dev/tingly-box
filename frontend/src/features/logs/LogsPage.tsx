@@ -1,8 +1,8 @@
-import { Stack, Switch, Typography } from '@mui/material';
+import { Box, Paper, Stack, Switch, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import LogExplorer from './LogExplorer';
-import UnifiedCard from '@tingly/ui/components/UnifiedCard';
+import { tableCardSx, tableHeaderBarSx, tableTitleSx } from '@tingly/ui/theme/table';
 import { controlApi } from '@/services/openapi';
 
 const LogsPage = () => {
@@ -44,12 +44,14 @@ const LogsPage = () => {
     };
 
     return (
-        <UnifiedCard
-            title={t('layout.logs')}
-            size="full"
-            height="calc(100vh - 48px)"
-            titleMarginBottom={0.75}
-            rightAction={
+        <Paper
+            elevation={0}
+            sx={{ ...tableCardSx, height: 'calc(100vh - 48px)', display: 'flex', flexDirection: 'column' }}
+        >
+            {/* The card is the log workspace's frame: tabs, toolbar and table run edge to
+                edge inside it (`.design/table-flattening.md`, option C). */}
+            <Box sx={{ ...tableHeaderBarSx, flexShrink: 0 }}>
+                <Typography variant="h6" sx={tableTitleSx}>{t('layout.logs')}</Typography>
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                     <Typography variant="body2" color="text.secondary">
                         {t('logViewer.debugMode')}
@@ -62,10 +64,9 @@ const LogsPage = () => {
                         slotProps={{ input: { 'aria-label': t('logViewer.debugMode') } }}
                     />
                 </Stack>
-            }
-        >
+            </Box>
             <LogExplorer />
-        </UnifiedCard>
+        </Paper>
     );
 };
 

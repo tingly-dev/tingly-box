@@ -14,7 +14,6 @@ import {
     Typography,
 } from '@mui/material';
 import type { Provider } from '@/types/provider';
-import { tableFrameSx } from '@tingly/ui/theme/table';
 
 // Fixed chip width so rows form an aligned grid instead of ragged
 // flex-wrap lines whose chip widths vary with label length.
@@ -32,7 +31,8 @@ interface VirtualModelsTableProps {
 // CRUD layer. Only Enabled is user-controllable.
 const VirtualModelsTable = ({ providers, onToggle }: VirtualModelsTableProps) => {
     return (
-        <TableContainer sx={tableFrameSx}>
+        // The page's table card around this is the frame (`.design/table-flattening.md`).
+        <TableContainer sx={{ overflowX: 'auto' }}>
             <Table size="small">
                 <TableHead>
                     <TableRow>

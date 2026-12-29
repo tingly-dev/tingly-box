@@ -83,7 +83,7 @@ const LogExplorer = ({ scenario }: LogExplorerProps) => {
     );
 
     return (
-        <Stack sx={{ height: '100%', minHeight: 0 }} spacing={0}>
+        <Stack sx={{ flex: 1, height: '100%', minHeight: 0 }} spacing={0}>
             <Tabs
                 value={tab}
                 onChange={(_, v) => setTab(v)}
@@ -108,7 +108,7 @@ const LogExplorer = ({ scenario }: LogExplorerProps) => {
             </Tabs>
 
             {/* Panes stay mounted (filters and expanded rows survive a tab switch). */}
-            <Box sx={{ flex: 1, minHeight: 0, pt: 1.5, display: tab === 'requests' ? 'flex' : 'none', flexDirection: 'column' }}>
+            <Box sx={{ flex: 1, minHeight: 0, display: tab === 'requests' ? 'flex' : 'none', flexDirection: 'column' }}>
                 <AILogViewer
                     active={tab === 'requests'}
                     getRequests={getRequests}
@@ -118,12 +118,12 @@ const LogExplorer = ({ scenario }: LogExplorerProps) => {
                 />
             </Box>
             {scenario && tab === 'usage' && (
-                <Box sx={{ flex: 1, minHeight: 0, pt: 2, overflow: 'auto' }}>
+                <Box sx={{ flex: 1, minHeight: 0, pt: 2, px: 2.5, overflow: 'auto' }}>
                     <AgentUsagePanel scenario={scenario} />
                 </Box>
             )}
             {(scope.instanceWide || scope.getTeamHTTPLogs) && (
-                <Box sx={{ flex: 1, minHeight: 0, pt: 1.5, display: tab === 'system' ? 'flex' : 'none', flexDirection: 'column' }}>
+                <Box sx={{ flex: 1, minHeight: 0, display: tab === 'system' ? 'flex' : 'none', flexDirection: 'column' }}>
                     <SystemLogViewer active={tab === 'system'} getLogs={getSystemLogs} />
                 </Box>
             )}

@@ -40,7 +40,7 @@ export interface SharingKeyActions {
  * the masked key with reveal and copy — and its "⋯" holds limits, move and
  * delete (which asks first, as on the desktop).
  */
-export function SharingKeysList({ tokens, ...actions }: { tokens: SharingKey[] } & SharingKeyActions) {
+export function SharingKeysList({ tokens, plain = false, ...actions }: { tokens: SharingKey[]; /** The card around the list is already the frame (Team keys page). */ plain?: boolean } & SharingKeyActions) {
     const { t } = useTranslation();
     return (
         <Box
@@ -48,7 +48,7 @@ export function SharingKeysList({ tokens, ...actions }: { tokens: SharingKey[] }
             aria-label={t('sharingKeys.title')}
             sx={{
                 listStyle: 'none', m: 0, p: 0,
-                border: 1, borderColor: 'divider', borderRadius: radius.row, overflow: 'hidden',
+                ...(plain ? {} : { border: 1, borderColor: 'divider', borderRadius: radius.row, overflow: 'hidden' }),
                 '& > li:not(:last-child)': { borderBottom: 1, borderColor: 'divider' },
             }}
         >
@@ -74,7 +74,7 @@ function KeyRow({ sharingKey: key, actions }: { sharingKey: SharingKey; actions:
                             <Chip label={t('sharingKeys.table.inactive')} size="small" variant="outlined" sx={{ height: content.chipHeight.sm, fontSize: fontSizes.micro }} />
                         )}
                     </Box>
-                    <Typography variant="caption" noWrap component="p" sx={{ color: 'text.secondary', fontFamily: fontMono }}>
+                    <Typography variant="caption" component="p" sx={{ color: 'text.secondary', fontFamily: fontMono, overflowWrap: 'anywhere' }}>
                         {key.user_id}
                     </Typography>
                 </Box>

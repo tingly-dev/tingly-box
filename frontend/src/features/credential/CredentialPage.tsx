@@ -9,6 +9,7 @@ import OAuthTable from './OAuthTable';
 import PageHeader from '@tingly/ui/components/PageHeader';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
 import Surface from '@tingly/ui/components/Surface';
+import { tableCardSx, tableHeaderBarSx } from '@tingly/ui/theme/table';
 import { MenuChoiceItem } from '@tingly/ui';
 import { SectionTitle } from './SectionTitle';
 import { useProviderQuota } from './useProviderQuota';
@@ -26,11 +27,11 @@ import {
     DialogActions,
     DialogContent,
     DialogTitle,
-    Divider,
     Stack,
     IconButton,
     Link,
     Menu,
+    Paper,
     Typography,
     ToggleButton,
     ToggleButtonGroup,
@@ -208,43 +209,46 @@ const CredentialPage = () => {
                     )}
                 />
 
-                {/* Both credential kinds share one card so the page reads as a
-                    single "Credentials" surface, not two unrelated panels — but
-                    each keeps its own table, since OAuth and API key credentials
-                    show different columns (issuer/expiry vs. base URL/key) that
-                    don't collapse into shared columns without losing detail.
+                {/* Each credential kind is its own table card (`tableCardSx`, header bar
+                    with the section title and count) — the card is the table's frame, so
+                    the table runs edge to edge and nothing is nested card-in-card
+                    (`.design/table-flattening.md`, option B).
 
-                    Only kinds that exist get a section. An empty kind used to
-                    render its own "No … Configured" block with its own Connect
-                    AI button, so a new user met the page split in two with three
-                    identical buttons, and a user with only API keys kept an
-                    empty OAuth block on top. The header's Connect AI adds either
-                    kind; with nothing at all, one landing replaces both. */}
-                <Surface padding={{ xs: 2, sm: 2.5 }}>
-                    {credentialCounts.total === 0 ? (
+                    Only kinds that exist get a card. An empty kind used to render its
+                    own "No … Configured" block with its own Connect AI button, so a new
+                    user met the page split in two with three identical buttons, and a
+                    user with only API keys kept an empty OAuth block on top. The
+                    header's Connect AI adds either kind; with nothing at all, one
+                    landing replaces both. */}
+                {credentialCounts.total === 0 ? (
+                    <Surface padding={{ xs: 2, sm: 2.5 }}>
                         <EmptyState
                             icon={<VpnKey />}
                             title={t('credentialPage.emptyTitle')}
                             description={t('credentialPage.emptyDescription')}
                             primaryAction={{ label: t('templateActions.connectAI'), icon: <Add />, onClick: handleConnectAIClick }}
                         />
-                    ) : (
-                        <Stack spacing={3} divider={<Divider />}>
-                            {credentialCounts.oauth > 0 && (
-                                <Box id="oauth-credentials" tabIndex={-1} sx={{scrollMarginTop: {xs: 72, md: 16}}}>
-                                    <SectionTitle label={t('credentialPage.sectionOAuth')} count={credentialCounts.oauth}/>
-                                    <OAuthTable view={view} providers={oauthProviders} onEdit={handleEditProvider} onToggle={handleToggleProvider} proxy={proxyControl} onDelete={handleDeleteProvider} onRefreshToken={handleRefreshToken} onReauthorize={handleReauthorize} onNotification={showNotification} providerQuotas={quotaData} refreshingQuotas={refreshing} onQuotaRefresh={refreshQuota} onQuotaRedeem={redeemReward}/>
+                    </Surface>
+                ) : (
+                    <Stack spacing={2}>
+                        {credentialCounts.oauth > 0 && (
+                            <Paper elevation={0} id="oauth-credentials" tabIndex={-1} sx={{ ...tableCardSx, scrollMarginTop: { xs: 72, md: 16 } }}>
+                                <Box sx={tableHeaderBarSx}>
+                                    <SectionTitle label={t('credentialPage.sectionOAuth')} count={credentialCounts.oauth} />
                                 </Box>
-                            )}
-                            {credentialCounts.apiKeys > 0 && (
-                                <Box id="api-key-credentials" tabIndex={-1} sx={{scrollMarginTop: {xs: 72, md: 16}}}>
-                                    <SectionTitle label={t('credentialPage.sectionApiKeys')} count={credentialCounts.apiKeys}/>
-                                    <ApiKeyTable view={view} providers={apiKeyProviders} onEdit={handleEditProvider} onToggle={handleToggleProvider} proxy={proxyControl} onDelete={handleDeleteProvider} onNotification={showNotification} providerQuotas={quotaData} refreshingQuotas={refreshing} onQuotaRefresh={refreshQuota} onQuotaRedeem={redeemReward}/>
+                                <OAuthTable view={view} providers={oauthProviders} onEdit={handleEditProvider} onToggle={handleToggleProvider} proxy={proxyControl} onDelete={handleDeleteProvider} onRefreshToken={handleRefreshToken} onReauthorize={handleReauthorize} onNotification={showNotification} providerQuotas={quotaData} refreshingQuotas={refreshing} onQuotaRefresh={refreshQuota} onQuotaRedeem={redeemReward}/>
+                            </Paper>
+                        )}
+                        {credentialCounts.apiKeys > 0 && (
+                            <Paper elevation={0} id="api-key-credentials" tabIndex={-1} sx={{ ...tableCardSx, scrollMarginTop: { xs: 72, md: 16 } }}>
+                                <Box sx={tableHeaderBarSx}>
+                                    <SectionTitle label={t('credentialPage.sectionApiKeys')} count={credentialCounts.apiKeys} />
                                 </Box>
-                            )}
-                        </Stack>
-                    )}
-                </Surface>
+                                <ApiKeyTable view={view} providers={apiKeyProviders} onEdit={handleEditProvider} onToggle={handleToggleProvider} proxy={proxyControl} onDelete={handleDeleteProvider} onNotification={showNotification} providerQuotas={quotaData} refreshingQuotas={refreshing} onQuotaRefresh={refreshQuota} onQuotaRedeem={redeemReward}/>
+                            </Paper>
+                        )}
+                    </Stack>
+                )}
             </Stack>
             {/* Unified Connect AI add flow: picker + form/OAuth/paste/import dialogs
                 (edit goes through useProviderEditDialog) */}

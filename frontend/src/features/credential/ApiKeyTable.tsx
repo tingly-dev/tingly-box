@@ -33,7 +33,6 @@ import {useRowOverflowMenu} from "@tingly/ui/hooks/useRowOverflowMenu";
 import api from '@/services/api';
 import type {Provider} from '@/types/provider';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import { tableFrameSx } from '@tingly/ui/theme/table';
 
 interface ApiKeyTableProps {
     providers: Provider[];
@@ -170,7 +169,9 @@ const ApiKeyTable = ({
     return (
         <TableContainer
             sx={{
-                ...(view === "table" && {...tableFrameSx, containerType: "inline-size"}),
+                // The table card around this (`.design/table-flattening.md`) is the frame; the
+                // container query still measures this box.
+                ...(view === "table" && { containerType: "inline-size" }),
                 overflowX: "auto",
             }}
         >

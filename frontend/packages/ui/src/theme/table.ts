@@ -28,6 +28,8 @@ export const tableCardSx = {
     backgroundColor: 'background.paper',
     boxShadow: 'none',
     overflow: 'hidden',
+    // The card is the frame: the last row drops its rule so it doesn't double the bottom edge.
+    '& .MuiTableBody-root > .MuiTableRow-root:last-of-type > .MuiTableCell-root': { borderBottom: 0 },
 } as const;
 
 /** The strip above a tableCardSx's table: a title, a count, a toolbar. Same height on
@@ -42,6 +44,24 @@ export const tableHeaderBarSx = {
     flexWrap: 'wrap',
     gap: 1.5,
     borderBottom: '1px solid',
+    borderColor: 'divider',
+} as const;
+
+/** A toolbar row inside a table card, under the header bar: filters, search, segmented
+ *  controls. Padded like the header bar, separated from the table by the divider. */
+export const tableToolbarSx = {
+    px: 2.5,
+    py: 1.5,
+    borderBottom: '1px solid',
+    borderColor: 'divider',
+} as const;
+
+/** A footer row inside a table card: a note under the table. Padded like the header
+ *  bar, separated from the table by the divider. */
+export const tableFooterSx = {
+    px: 2.5,
+    py: 1.5,
+    borderTop: '1px solid',
     borderColor: 'divider',
 } as const;
 
