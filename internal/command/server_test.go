@@ -3,6 +3,7 @@ package command
 import (
 	"net"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -12,16 +13,15 @@ import (
 
 // TestServerManagerStopWithoutStart tests stopping a server that was never started
 func TestServerManagerStopWithoutStart(t *testing.T) {
-	tempDir, err := os.MkdirTemp("", "tingly-test-no-start-*")
-	if err != nil {
-		t.Fatalf("Failed to create temp dir: %v", err)
-	}
-	defer os.RemoveAll(tempDir)
+	// A subdirectory: the server keeps embedded Projects' data beside the
+	// config dir ("<config dir>-project"), and both must go with the test.
+	tempDir := filepath.Join(t.TempDir(), "config")
 
 	appManager, err := app.NewAppManager(tempDir)
 	if err != nil {
 		t.Fatalf("Failed to create app manager: %v", err)
 	}
+	t.Cleanup(func() { _ = appManager.GetGlobalConfig().CloseStores() })
 
 	serverManager := app.NewServerManager(appManager.AppConfig())
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
@@ -74,19 +75,37 @@ func remotePRFileDiff(files []github.File, path string) (gitcli.FileDiff, error)
 
 // prOf is the PR a thread holds a link to, and only an open one: its diff is
 // what is being reviewed; a merged or closed PR has nothing left to review.
-func prOf(t *db.Thread, number int) (db.ThreadLink, error) {
-	for _, k := range t.Links {
-		if k.Kind == db.LinkPR && k.Number == number {
-			if k.State != db.LinkStateOpen {
-				return k, fmt.Errorf("PR #%d is %s: only an open PR's changes are shown", number, k.State)
-			}
-			if k.Head == "" || k.Base == "" {
-				return k, fmt.Errorf("PR #%d has not been read from GitHub yet: refresh it and try again", number)
-			}
-			return k, nil
+// repo picks the repository; it may be left out when the thread has the
+// number in one repository only.
+func prOf(t *db.Thread, repo string, number int) (db.ThreadLink, error) {
+	var prs []db.ThreadLink
+	for _, k := range links.WithNumber(t.Links, repo, number) {
+		if k.Kind == db.LinkPR {
+			prs = append(prs, k)
 		}
 	}
-	return db.ThreadLink{}, fmt.Errorf("#%d is not one of this thread's PRs", number)
+	switch {
+	case len(prs) == 0:
+		return db.ThreadLink{}, fmt.Errorf("%s is not one of this thread's PRs", wantedRef(repo, number))
+	case len(prs) > 1:
+		return db.ThreadLink{}, fmt.Errorf("this thread has PR #%d in several repositories (%s): pass repo", number, strings.Join(links.Repos(prs), ", "))
+	}
+	k := prs[0]
+	if k.State != db.LinkStateOpen {
+		return k, fmt.Errorf("PR %s is %s: only an open PR's changes are shown", links.Ref(k, t.Links), k.State)
+	}
+	if k.Head == "" || k.Base == "" {
+		return k, fmt.Errorf("PR %s has not been read from GitHub yet: refresh it and try again", links.Ref(k, t.Links))
+	}
+	return k, nil
+}
+
+// wantedRef names a PR as it was asked for: "owner/name#12" or "#12".
+func wantedRef(repo string, number int) string {
+	if repo != "" {
+		return repo + "#" + strconv.Itoa(number)
+	}
+	return "#" + strconv.Itoa(number)
 }
 
 func (m *Threads) linksOrNil() *links.Service {
@@ -97,16 +116,18 @@ func (m *Threads) linksOrNil() *links.Service {
 }
 
 // prDiffSource finds one of a thread's open PRs and where its diff is read:
-// the checkout when it holds both branches (dir), else GitHub when that read
-// is switched on (links), else errNoLocalRefs.
-func (m *Threads) prDiffSource(ctx context.Context, threadID string, number int) (t *db.Thread, k db.ThreadLink, links *links.Service, err error) {
+// the checkout when it is a checkout of the PR's repository and holds both
+// branches (a PR of another repository may have branches of the same names
+// here), else GitHub when that read is switched on (links), else
+// errNoLocalRefs.
+func (m *Threads) prDiffSource(ctx context.Context, threadID, repo string, number int) (t *db.Thread, k db.ThreadLink, links *links.Service, err error) {
 	if t, err = m.store.GetThread(threadID); err != nil {
 		return nil, k, nil, err
 	}
-	if k, err = prOf(t, number); err != nil {
+	if k, err = prOf(t, repo, number); err != nil {
 		return nil, k, nil, err
 	}
-	if t.Cwd != "" {
+	if t.Cwd != "" && checkoutOf(ctx, t.Cwd, k.Repo) {
 		if _, err = gitcli.LocalPRRange(ctx, t.Cwd, k.Base, k.Head); err == nil {
 			return t, k, nil, nil
 		}
@@ -117,32 +138,42 @@ func (m *Threads) prDiffSource(ctx context.Context, threadID string, number int)
 	return t, k, links, nil
 }
 
-// PRDiff returns the changes of one of a thread's open PRs.
-func (m *Threads) PRDiff(ctx context.Context, threadID string, number int) (gitcli.Diff, error) {
-	t, k, links, err := m.prDiffSource(ctx, threadID, number)
+// checkoutOf says whether dir may be a checkout of repo (owner/name): its
+// origin is that repository on GitHub, or not a GitHub repository it can name
+// (no origin, another host). Only an origin that names another repository
+// rules it out.
+func checkoutOf(ctx context.Context, dir, repo string) bool {
+	origin, err := github.OriginRepo(ctx, dir)
+	return err != nil || links.SameRepo(origin.Slug(), repo)
+}
+
+// PRDiff returns the changes of one of a thread's open PRs: number in repo,
+// or in the one repository the thread has it in when repo is empty.
+func (m *Threads) PRDiff(ctx context.Context, threadID, repo string, number int) (gitcli.Diff, error) {
+	t, k, links, err := m.prDiffSource(ctx, threadID, repo, number)
 	if err != nil {
 		return gitcli.Diff{}, err
 	}
 	if links == nil {
 		return gitcli.LocalPRDiff(ctx, t.Cwd, number, k.Base, k.Head)
 	}
-	files, err := links.PRFiles(ctx, t, number)
+	files, err := links.PRFiles(ctx, &k)
 	if err != nil {
 		return gitcli.Diff{}, err
 	}
 	return remotePRDiff(number, k.Base, k.Head, files), nil
 }
 
-// PRDiffFile returns one file of one of a thread's open PRs.
-func (m *Threads) PRDiffFile(ctx context.Context, threadID string, number int, path, oldPath string) (gitcli.FileDiff, error) {
-	t, k, links, err := m.prDiffSource(ctx, threadID, number)
+// PRDiffFile returns one file of one of a thread's open PRs (see PRDiff).
+func (m *Threads) PRDiffFile(ctx context.Context, threadID, repo string, number int, path, oldPath string) (gitcli.FileDiff, error) {
+	t, k, links, err := m.prDiffSource(ctx, threadID, repo, number)
 	if err != nil {
 		return gitcli.FileDiff{}, err
 	}
 	if links == nil {
 		return gitcli.LocalPRFileDiff(ctx, t.Cwd, k.Base, k.Head, path, oldPath)
 	}
-	files, err := links.PRFiles(ctx, t, number)
+	files, err := links.PRFiles(ctx, &k)
 	if err != nil {
 		return gitcli.FileDiff{}, err
 	}

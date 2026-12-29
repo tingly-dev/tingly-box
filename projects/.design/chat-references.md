@@ -15,16 +15,18 @@ All of them live in one module, `frontend/packages/projects/src/transcript/refer
 | `https://…`, `[text](https://…)`, `mailto:` | the URL, new tab, `rel="noopener noreferrer"` | always; other schemes stay as before (`safe`: text only) |
 | bare `https://github.com/o/r/pull/N` or `/issues/N` (optionally `#fragment`) | the URL, shown as `PR #N` / `issue #N` in the repository in focus, else `o/r#N` | the link text is the URL itself; explicit link text is kept |
 | `owner/repo#N` | `github.com/owner/repo/issues/N` (GitHub redirects to the PR), or the recorded URL | always |
-| `PR #N`, `PR#N`, `pr #N`, `pull request #N`, `issue #N` | that item in the repository in focus | there is one (see below), else the one repository a thread recorded #N in |
+| `PR #N`, `PR#N`, `pr #N`, `pull request #N`, `issue #N` | the item #N the same message links to by URL; else the recorded #N (in the repository in focus first, else in the one repository it was recorded in); else #N of the repository in focus | one of these is known |
 | `thread #N`, `线程 #N` | thread N | it exists in this project |
 | `#N <its exact title>` (also `[#N Title]`, the IM tag) | thread N, the title included | the title after `#N` is thread N's title, whole word |
 | `#N <id prefix>` (the coordinator's `#3 a1b2c3d4`) | thread N | thread N's id starts with that prefix (4+ hex) |
-| bare `#N` | GitHub, the recorded item | a thread of the project recorded an issue or PR #N, in one repository only |
+| bare `#N` | GitHub, that item | the message links to #N by URL, or a thread of the project recorded #N (in the repository in focus, or in one repository only) |
 | bare `#N` otherwise | nothing (text) | |
 
 Never linked: inside code spans and fenced blocks, inside a link's text, raw HTML (escaped), in the middle of a word or path (`abc#1`, `a/b/c#1`), after `&`, `#`, `/`, `.` (`&#123;`, `##1`), before an ASCII word character (`#12ab`, so hex colours). CJK text and full-width punctuation around a reference are fine (`见PR #12，然后`). A qualified reference that resolves to nothing stays text as a whole: `thread #9` never falls back to PR #9.
 
 **Why a bare `#N` is not a thread.** This follows thread-numbering.md: a bare number is GitHub's in most text that reaches a chat, so taking it for a thread links commit titles to the wrong place. A thread is linked only when the text says so (`thread #N`) or carries proof (its title or id prefix, as the coordinator and IM write it). The one bare `#N` we can resolve is one a thread recorded, because then we know.
+
+**Why a recorded or linked item beats the repository in focus.** A thread on one repository may open a PR in another (github-tools.md, "Opened with gh"): its report says "opened PR #13: https://github.com/o/ssh/pull/13", and taking that "PR #13" for #13 of the thread's own repository opened a wrong page. The message's own URLs (`withMentions`, collected from the message's link tokens by `referenceTokens.ts`) and the items the project recorded are facts; the repository in focus is only a default.
 
 ### The repository in focus
 

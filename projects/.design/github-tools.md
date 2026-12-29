@@ -168,6 +168,15 @@ An item is (repo, kind, number) within its thread; a number always means the ite
 
 **If the write to the database fails** after GitHub accepted the call, the tool still reports success with the URL and says the record could not be saved; it never retries the create (that would make a duplicate).
 
+### Opened with gh in another repository
+
+The tools only reach the thread's own origin, so a PR in another repository (a library the change needs first, such as tingly-ssh for a tingly-box thread) is opened with `gh pr create -R owner/name` by hand, on the user's approval. Before this the system never knew of it: the thread's card had no pill for it, the coordinator's decision card refused "PR #13" for that thread, and a "PR #13" in its messages linked to the thread's own repository's #13.
+
+- **What is recorded.** A Bash call whose command's first line runs `gh pr create` or `gh issue create` is watched; when its result is not an error, the one GitHub URL of that kind it printed is the item (output naming several, such as a create chained with a `gh pr view` of another, records nothing). It is read from GitHub (`Links.Read`, in the URL's repository) and recorded as `opened`, with the repository of the URL. A URL a command only prints (`echo`, `gh pr view`) is never recorded, and nothing is parsed out of reports: unlike a report, gh's own output says the call opened the item (`links_gh_cli.go`).
+- **Everything else follows the record.** Readings, merge/close/conflict events and the merge state use the record's repository (`RepoOfLink`); a PR's files come from its own repository, and its diff is read from the checkout only when the checkout's origin is that repository (`checkoutOf`), since another repository may have branches of the same names.
+- **How it is named.** Wherever the system writes a thread's link for a reader (the coordinator's thread table and `get_thread`, the GitHub events, decision cards, the Resolve message), it is `#N` while the thread's links are in one repository and `owner/name#N` once they are in several (`links.Ref`). The page names an item `#N` in the repository the page is about (the thread's, else the project's only one) and `name#N` (or `owner/name#N` under another owner) otherwise (`linkRef`).
+- **Addressed by repository.** `GET …/prs/:number/diff` and `…/diff/file` take an optional `repo` query, needed only when the thread has the number in two repositories (else the one it has); `resolve-conflicts` and `links/refresh` already took one.
+
 ### Threads that existed before
 
 Not imported in batch 1. Options weighed:

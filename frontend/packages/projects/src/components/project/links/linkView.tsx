@@ -2,6 +2,7 @@ import { keyframes, type Theme } from '@mui/material/styles';
 import { getReadableAccent, type StatusTone } from '@tingly/ui/theme/status';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import type { ThreadLink } from '../../../client';
+import { useReferences } from '../../../transcript/ReferenceLink';
 import { IssueOpened, Merge, PullRequest } from '../../icons';
 
 export type Tone = Extract<StatusTone, 'success' | 'info' | 'warning' | 'error' | 'muted'>;
@@ -83,3 +84,30 @@ export const stop = (e: { stopPropagation(): void }) => e.stopPropagation();
 export const subRowsSx = { mt: 0.5, ml: 0.5, pl: 1, borderLeft: 1, borderColor: 'divider', fontSize: fontSizes.sm, lineHeight: 1.4 } as const;
 /** One line of that block: a 14px mark, the name that clips, then where it stands. */
 export const subRowSx = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 0.75, minWidth: 0, minHeight: 24, '& svg': { mt: 0, fontSize: 14 } } as const;
+
+const sameRepo = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const ownerOf = (repo: string) => repo.split('/')[0] ?? '';
+
+/**
+ * How an item is named beside its title: "#12" in the repository the reader is
+ * in (`home`: the thread's, else the project's only one), "repo#12" in another
+ * (or "owner/repo#12" under another owner), so a thread on one repository that
+ * opened a PR in another never shows a bare "#13" for it. Without a home, the
+ * name is qualified when `siblings` (the thread's links) are in several
+ * repositories.
+ */
+export function linkRef(link: ThreadLink, home: string | undefined, siblings: readonly ThreadLink[] = []): string {
+    const num = `#${link.number}`;
+    if (!link.repo) return num;
+    const qualify = home ? !sameRepo(home, link.repo) : siblings.some((l) => !sameRepo(l.repo, link.repo));
+    if (!qualify) return num;
+    const owner = ownerOf(link.repo).toLowerCase();
+    const sameOwner = home ? ownerOf(home).toLowerCase() === owner : siblings.every((l) => ownerOf(l.repo).toLowerCase() === owner);
+    return `${sameOwner ? link.repo.slice(link.repo.indexOf('/') + 1) : link.repo}${num}`;
+}
+
+/** linkRef among `siblings` (a thread's links), against the repository the page is in (the reference index's). */
+export function useLinkRef(siblings?: readonly ThreadLink[]): (link: ThreadLink) => string {
+    const { index } = useReferences();
+    return (link) => linkRef(link, index.repo, siblings ?? []);
+}

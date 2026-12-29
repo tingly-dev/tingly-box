@@ -14,6 +14,13 @@ describe('decision helpers', () => {
         expect(decisionAbout({ number: 9 }, threads, t)).toBe('conversation.decisionNumber');
     });
 
+    it('names the repository of a PR in another repository', () => {
+        const tt = ((key: string, o?: Record<string, unknown>) => (o ? `${key} ${JSON.stringify(o)}` : key)) as unknown as TFunction;
+        expect(decisionAbout({ thread_id: 't1', number: 13, link_kind: 'pr', ref: 'tingly-dev/tingly-ssh#13' }, threads, tt)).toBe('#12 Fix login · conversation.decisionPR {"ref":"tingly-dev/tingly-ssh#13"}');
+        expect(decisionAbout({ number: 13, link_kind: 'pr' }, threads, tt)).toBe('conversation.decisionPR {"ref":"#13"}');
+        expect(decisionClosedText({ question: 'q', options, recommended: 0, number: 13, ref: 'acme/ssh#13', closed: 'resolved', resolved_by: 'pr_merged' }, tt)).toBe('conversation.decisionClosed.merged {"ref":"acme/ssh#13"}');
+    });
+
     it('answers empty for a card about no single thread', () => {
         expect(decisionAbout({}, threads, t)).toBe('');
     });
@@ -64,8 +71,8 @@ describe('decision helpers', () => {
         const base = { question: 'q', options, recommended: 0, number: 12 };
         const tt = ((key: string, o?: Record<string, unknown>) => (o ? `${key} ${JSON.stringify(o)}` : key)) as unknown as TFunction;
         expect(decisionClosedText(base, tt)).toBeUndefined();
-        expect(decisionClosedText({ ...base, closed: 'resolved', resolved_by: 'pr_merged' }, tt)).toBe('conversation.decisionClosed.merged {"number":12}');
-        expect(decisionClosedText({ ...base, closed: 'resolved', resolved_by: 'pr_conflicts_gone' }, tt)).toBe('conversation.decisionClosed.conflictsGone {"number":12}');
+        expect(decisionClosedText({ ...base, closed: 'resolved', resolved_by: 'pr_merged' }, tt)).toBe('conversation.decisionClosed.merged {"ref":"#12"}');
+        expect(decisionClosedText({ ...base, closed: 'resolved', resolved_by: 'pr_conflicts_gone' }, tt)).toBe('conversation.decisionClosed.conflictsGone {"ref":"#12"}');
         expect(decisionClosedText({ ...base, closed: 'superseded' }, tt)).toBe('conversation.decisionClosed.superseded');
         expect(decisionClosedText({ ...base, closed: 'withdrawn', closed_note: 'answered in chat' }, tt)).toBe('conversation.decisionClosed.withdrawnWhy {"reason":"answered in chat"}');
         expect(decisionClosedText({ ...base, closed: 'handled' }, tt)).toBe('conversation.decisionClosed.handled');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildIndex, emptyIndex, githubItem, githubLabel, linkify, type ReferenceIndex, type Segment } from './references';
+import { buildIndex, emptyIndex, githubItem, githubLabel, linkify, withMentions, type ReferenceIndex, type Segment } from './references';
 
 // A reference shows as [text → target]: T13 for thread 13, owner/repo#N (and
 // the kind, from the URL) for GitHub.
@@ -26,6 +26,17 @@ const one = buildIndex({ threads, repos: ['acme/app'], links });
 const two = buildIndex({ threads, repos: ['acme/app', 'acme/docs'], links });
 // The same project, read from a thread on acme/docs.
 const focused = buildIndex({ threads, repos: ['acme/app', 'acme/docs'], focusRepo: 'acme/docs', links });
+
+// A thread on tingly-box that opened tingly-ssh#13 too.
+const cross = buildIndex({
+    threads,
+    repos: ['tingly-dev/tingly-box'],
+    focusRepo: 'tingly-dev/tingly-box',
+    links: [
+        { repo: 'tingly-dev/tingly-box', number: 3439, kind: 'pr', url: 'https://github.com/tingly-dev/tingly-box/pull/3439' },
+        { repo: 'tingly-dev/tingly-ssh', number: 13, kind: 'pr', url: 'https://github.com/tingly-dev/tingly-ssh/pull/13' },
+    ],
+});
 
 type Case = [name: string, index: ReferenceIndex, text: string, want: string];
 const cases: Case[] = [
@@ -80,6 +91,15 @@ const cases: Case[] = [
     ['bare recorded #N in CJK text', one, '已合并#2994。', '已合并[#2994 → acme/app#2994 pr]。'],
     ['trailing punctuation', one, 'PR #12! PR #13? (PR #14)', '[PR #12 → acme/app#12 pr]! [PR #13 → acme/app#13 pr]? ([PR #14 → acme/app#14 pr])'],
     ['nothing to link', one, 'plain text', 'plain text'],
+    // A thread on one repository that also opened a PR in another
+    ['PR #N recorded only in another repository', cross, 'PR #13 is open', '[PR #13 → tingly-dev/tingly-ssh#13 pr] is open'],
+    ['PR #N recorded in the repository in focus', cross, 'PR #3439', '[PR #3439 → tingly-dev/tingly-box#3439 pr]'],
+    ['PR #N recorded nowhere is in the repository in focus', cross, 'PR #12', '[PR #12 → tingly-dev/tingly-box#12 pr]'],
+    ['bare #N recorded in another repository', cross, '(#13)', '([#13 → tingly-dev/tingly-ssh#13 pr])'],
+    // The message names the item by its URL: its "PR #N" is that one
+    ['PR #N the message links to', withMentions(focused, ['https://github.com/acme/ssh/pull/12']), 'opened PR #12: https://github.com/acme/ssh/pull/12', 'opened [PR #12 → acme/ssh#12 pr]: https://github.com/acme/ssh/pull/12'],
+    ['bare #N the message links to', withMentions(focused, ['https://github.com/acme/ssh/pull/12']), '**#12**', '**[#12 → acme/ssh#12 pr]**'],
+    ['an issue URL is not a PR #N', withMentions(focused, ['https://github.com/acme/ssh/issues/12']), 'PR #12', '[PR #12 → acme/docs#12 pr]'],
 ];
 
 describe('linkify', () => {

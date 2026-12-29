@@ -19,9 +19,12 @@ import (
 
 func newModelRequestTestServer(t *testing.T) *WebHandler {
 	t.Helper()
+	// Real paths: an empty one does not disable a lumberjack log, it writes
+	// <binary>-lumberjack.log into os.TempDir.
+	dir := t.TempDir()
 	cfg := &obs.MultiLoggerConfig{
-		TextLogPath: "",
-		JSONLogPath: "",
+		TextLogPath: filepath.Join(dir, "test.log"),
+		JSONLogPath: filepath.Join(dir, "test.jsonl"),
 		MemorySinkConfig: map[obs.LogSource]obs.MemorySinkConfig{
 			obs.LogSourceHTTP:         {MaxEntries: 100},
 			obs.LogSourceModelRequest: {MaxEntries: 100},
@@ -29,7 +32,8 @@ func newModelRequestTestServer(t *testing.T) *WebHandler {
 		},
 	}
 	ml, err := obs.NewMultiLogger(cfg)
-	assert.NoError(t, err)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ml.Close() })
 	return NewWebHandler(WebDeps{MultiLogger: ml})
 }
 

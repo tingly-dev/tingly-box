@@ -39,6 +39,15 @@ describe('references in a message', () => {
         }
     });
 
+    it('reads "PR #N" as the PR the same message links to, in its repository', () => {
+        const { container } = view('Opened PR **#13**: https://github.com/tingly-dev/tingly-ssh/pull/13, and PR #13 is green.');
+        expect(links(container)).toEqual([
+            ['#13', 'https://github.com/tingly-dev/tingly-ssh/pull/13'],
+            ['tingly-dev/tingly-ssh#13', 'https://github.com/tingly-dev/tingly-ssh/pull/13'],
+            ['PR #13', 'https://github.com/tingly-dev/tingly-ssh/pull/13'],
+        ]);
+    });
+
     it('leaves a bare #N that is not a recorded PR as text', () => {
         expect(view('see #3 and #12').container.querySelector('a')).toBeNull();
     });

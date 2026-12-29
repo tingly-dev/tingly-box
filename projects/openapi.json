@@ -2475,6 +2475,15 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "repo",
+            "in": "query",
+            "description": "The PR's repository, owner/name; needed when the thread has that number in more than one repository",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2532,6 +2541,15 @@
             "name": "old_path",
             "in": "query",
             "description": "Where a renamed file came from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "query",
+            "description": "The PR's repository, owner/name; needed when the thread has that number in more than one repository",
             "required": false,
             "schema": {
               "type": "string"

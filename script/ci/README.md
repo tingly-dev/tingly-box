@@ -132,7 +132,7 @@ workflow installs what the check needs.
 | `run` | Entry: `list`, `changed [BASE]`, `all`, or check names |
 | `checks/<name>.sh` | One check. Line 2 is its summary; `# CI:` names the workflow job that runs it; `# paths:` the globs `run changed` matches (`*` crosses `/`, `!glob` excludes, a later glob takes a file back in); optional `# covered-by:` |
 | `setup/frontend.sh` | `pnpm install --frozen-lockfile` + `pnpm gen:api`; the `setup-frontend` action runs it in CI, the frontend checks run it locally when `frontend/node_modules` is missing |
-| `lib.sh` | Shared helpers: `x`/`xin` (print, then run unless `--dry-run`), `die`, `skip`, `note`, `quick` and the quick-mode flags (`go_short`, `vitest_scope`, `tsc_flags`), `workers_flag` / `worker_budget`, `vitest_shard` / `first_shard`, `go_workspace`, `isolate_home`, `frontend_ready`, `tool`. `checks/ci-lib.sh` tests the runner and these helpers |
+| `lib.sh` | Shared helpers: `x`/`xin` (print, then run unless `--dry-run`), `die`, `skip`, `note`, `quick` and the quick-mode flags (`go_short`, `vitest_scope`, `tsc_flags`), `workers_flag` / `worker_budget`, `vitest_shard` / `first_shard`, `go_workspace`, `isolate_home`, `no_tmp_leaks` (go-root fails when tests leave files in TMPDIR), `frontend_ready`, `tool`. `checks/ci-lib.sh` tests the runner and these helpers |
 
 ## Environment
 

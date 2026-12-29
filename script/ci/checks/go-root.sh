@@ -11,4 +11,4 @@ mapfile -t pkgs < <(go_packages .)
 [ "${#pkgs[@]}" -gt 0 ] || exit 0
 x go vet "${pkgs[@]}"
 # shellcheck disable=SC2046 # go_short prints one word or nothing
-x go test -race $(go_short) "${pkgs[@]}"
+no_tmp_leaks go test -race $(go_short) "${pkgs[@]}"

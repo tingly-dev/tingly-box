@@ -5,9 +5,12 @@
 //
 // The rules, in short:
 // - owner/repo#N is that repository's issue or PR.
-// - "PR #N", "PR#N", "pull request #N" and "issue #N" are in the repository
-//   the message is about (the thread's, else the project's only one); without
-//   one, in the one repository a thread of the project recorded #N in.
+// - "PR #N", "PR#N", "pull request #N" and "issue #N" are the item #N the
+//   message itself links to (by URL), else the one a thread of the project
+//   recorded (in the repository in focus first, else in the one repository it
+//   was recorded in: a thread on one repository may open a PR in another),
+//   else #N of the repository the message is about (the thread's, else the
+//   project's only one).
 // - "thread #N" / "线程 #N", "#N <its title>" and "#N <its id prefix>" are
 //   thread N of this project, when it exists.
 // - A bare "#N" is plain text, unless a thread of the project recorded an issue
@@ -39,6 +42,8 @@ export interface ReferenceIndex {
     /** The repository an unqualified "PR #N" is in, when there is one. */
     repo?: string;
     links: ReadonlyMap<number, readonly RecordedLink[]>;
+    /** Issues and PRs the message itself links to by URL (withMentions); they come first. */
+    mentioned?: ReadonlyMap<number, readonly RecordedLink[]>;
     /** The project whose library paths link (libraryPaths.ts), when there is one. */
     library?: string;
 }
@@ -103,15 +108,45 @@ const ID_PREFIX = /^[ \t]+([0-9a-f]{4,})(?![A-Za-z0-9_])/;
 const githubUrl = (repo: string, number: number, kind?: string) =>
     `https://github.com/${repo}/${kind === 'pr' ? 'pull' : 'issues'}/${number}`;
 
-/** The one recorded link with this number (of this kind, if given), or none. */
+/** The one link of the list with this number (of this kind, if given) by repository, or none. */
+function only(list: readonly RecordedLink[] | undefined, kind?: string): RecordedLink | undefined {
+    const of = (list ?? []).filter((l) => !kind || l.kind === kind);
+    const repos = new Set(of.map((l) => l.repo.toLowerCase()));
+    return repos.size === 1 ? of[0] : undefined;
+}
+
+/**
+ * The item #N names, as far as it is known: the one the message links to, else
+ * the one recorded in the repository in focus, else the one repository a
+ * thread recorded #N in.
+ */
 function recorded(index: ReferenceIndex, number: number, kind?: string): RecordedLink | undefined {
-    const list = (index.links.get(number) ?? []).filter((l) => !kind || l.kind === kind);
-    const repos = new Set(list.map((l) => l.repo.toLowerCase()));
-    return repos.size === 1 ? list[0] : undefined;
+    const mentioned = only(index.mentioned?.get(number), kind);
+    if (mentioned) return mentioned;
+    const list = index.links.get(number);
+    const inFocus = index.repo && list?.find((l) => sameRepo(l.repo, index.repo!) && (!kind || l.kind === kind));
+    return inFocus || only(list, kind);
+}
+
+/**
+ * The index for one message: what it links to by URL (`hrefs`) names its
+ * "PR #N" and "#N" first. "Opened PR #13: https://github.com/o/ssh/pull/13"
+ * is that PR, whatever repository the conversation is about.
+ */
+export function withMentions(index: ReferenceIndex, hrefs: readonly string[]): ReferenceIndex {
+    const mentioned = new Map<number, RecordedLink[]>();
+    for (const href of hrefs) {
+        const item = githubItem(href);
+        if (!item) continue;
+        const list = mentioned.get(item.number) ?? [];
+        if (!list.some((l) => sameRepo(l.repo, item.repo) && l.kind === item.kind)) list.push({ ...item, url: href });
+        mentioned.set(item.number, list);
+    }
+    return mentioned.size ? { ...index, mentioned } : index;
 }
 
 function github(index: ReferenceIndex, repo: string, number: number, kind?: string): Ref {
-    const known = (index.links.get(number) ?? []).find((l) => sameRepo(l.repo, repo) && (!kind || l.kind === kind));
+    const known = [...(index.mentioned?.get(number) ?? []), ...(index.links.get(number) ?? [])].find((l) => sameRepo(l.repo, repo) && (!kind || l.kind === kind));
     return { type: 'github', repo, number, url: known?.url.startsWith('https://') ? known.url : githubUrl(repo, number, kind) };
 }
 
@@ -169,7 +204,7 @@ export function linkify(text: string, index: ReferenceIndex, before = ''): Segme
                 if (t) ref = { type: 'thread', id: t.id, seq: n };
             } else {
                 const kind = kw === 'issue' ? 'issue' : 'pr';
-                const repo = index.repo ?? recorded(index, n, kind)?.repo;
+                const repo = recorded(index, n, kind)?.repo ?? index.repo;
                 if (repo) ref = github(index, repo, n, kind);
             }
         } else if (ok && g.hn) {
