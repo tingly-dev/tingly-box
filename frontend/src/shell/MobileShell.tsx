@@ -16,6 +16,7 @@ import { hasSubPages, subPageGroups } from './mobileSubPages';
 import { activeTab, buildTabs } from './mobileTabs';
 import { SubPageSwitcher } from './SubPageSwitcher';
 import { usePhoneShellBody } from './usePhoneShellBody';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // Workspace pages lay themselves out edge to edge; every other page is a
 // padded, scrolling column. (Same split as the desktop Layout.)
@@ -31,7 +32,7 @@ export default function MobileShell({ children }: LayoutProps) {
     usePhoneShellBody();
 
     const tabs = useMemo(
-        () => buildTabs(items, { label: t('mobile.more.tab'), icon: <MoreHoriz sx={{ fontSize: 22 }} /> }),
+        () => buildTabs(items, { label: t('mobile.more.tab'), icon: <MoreHoriz sx={{ fontSize: iconSize.lg }} /> }),
         [items, t],
     );
     const saved = menuMemory.activity();

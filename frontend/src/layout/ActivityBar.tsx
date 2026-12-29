@@ -15,7 +15,7 @@ import {
     activityBottomItemSx,
     activityIconsScrollSx,
     activityItemSx,
-    railFocusSx,
+    railInteractionSx,
     navRowSelectedSx,
     activityLogoButtonSx,
     activityLogoCellSx,
@@ -30,6 +30,8 @@ import { CoachMark } from '@tingly/ui';
 import { useOneTimeTip } from '@/hooks/useOneTimeTip';
 import { POWER_UPS_TIP_KEY, PROJECTS_TIP_KEY } from '@/utils/onboardingFlags';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { navFocusSx } from '@tingly/ui/theme/nav';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // Mock data profile switch: on the dev server in mock mode only. Loaded
 // lazily so a production build has neither the switch nor the mock config.
@@ -38,6 +40,7 @@ const MockProfileSwitch = import.meta.env.DEV && import.meta.env.VITE_USE_MOCK =
     : null;
 
 const railLabelSx = (active: boolean) => ({
+    fontSize: fontSizes.sm,
     fontWeight: active ? 600 : 400,
     color: 'inherit',
     textAlign: 'center',
@@ -131,8 +134,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                 aria-current={isActiveItem ? 'page' : undefined}
                 onClick={() => { if (item.key === 'projects') dismissProjectsTip(); onActivityClick(item); }}
                 sx={activityItemSx({
-                    ...railFocusSx,
-                    '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
+                    ...railInteractionSx,
                     ...(isActiveItem && navRowSelectedSx),
                 })}
             >
@@ -208,8 +210,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                                     aria-current={active ? 'page' : undefined}
                                     onClick={() => onSectionClick?.(item, section)}
                                     sx={activityItemSx({
-                                        ...railFocusSx,
-                                        '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
+                                        ...railInteractionSx,
                                         ...(active && navRowSelectedSx),
                                     })}
                                 >
@@ -247,12 +248,12 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                             to="/help"
                             onClick={onStandaloneNavigate}
                             sx={activityItemSx({
-                                '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
+                                ...railInteractionSx,
                                 ...(isHelpActive && navRowSelectedSx),
                             })}
                         >
                             <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
-                                <IconLightbulb sx={{ fontSize: 22 }} />
+                                <IconLightbulb sx={{ fontSize: iconSize.lg }} />
                             </ListItemIcon>
                             <Typography
                                 variant="caption"
@@ -279,12 +280,10 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label={t('layout.githubStar.cta')}
-                        sx={activityItemSx({
-                            '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
-                        })}
+                        sx={activityItemSx({ ...railInteractionSx })}
                     >
                         <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
-                            <IconStar sx={{ fontSize: 22 }} />
+                            <IconStar sx={{ fontSize: iconSize.lg }} />
                         </ListItemIcon>
                         <Typography
                             variant="caption"
@@ -312,12 +311,12 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                         <ListItemButton
                             onClick={showDisconnectDialog}
                             aria-label={t('layout.activityBar.disconnected')}
-                            sx={activityBottomItemSx({ color: 'error.main', '&:hover': { bgcolor: 'action.hover', color: 'error.dark' } })}
+                            sx={activityBottomItemSx({ color: 'error.main', ...navFocusSx, '&:hover': { bgcolor: 'action.hover', color: 'error.dark' } })}
                         >
                             <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
-                                <IconAlertCircle sx={{ fontSize: 22 }} />
+                                <IconAlertCircle sx={{ fontSize: iconSize.lg }} />
                             </ListItemIcon>
-                            <Typography variant="caption" sx={{ color: 'inherit', textAlign: 'center', lineHeight: 1.1, fontSize: fontSizes.micro }}>
+                            <Typography variant="caption" sx={{ color: 'inherit', textAlign: 'center', lineHeight: 1.1, fontSize: fontSizes.sm }}>
                                 {t('layout.activityBar.offline')}
                             </Typography>
                         </ListItemButton>
@@ -351,7 +350,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                         sx={activityItemSx({
                             alignSelf: 'stretch',
                             flex: 'none',
-                            '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
+                            ...railInteractionSx,
                             // On a System page the gear is the lit rail item.
                             ...(activeActivity === 'system' && navRowSelectedSx),
                         })}

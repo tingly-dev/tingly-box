@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { ProviderQuotaPanel } from '@/features/credential/ProviderQuotaPanel';
 import { QuotaRing } from '@/features/credential/QuotaRing';
-import { activityItemSx } from './styles';
+import { activityItemSx, railInteractionSx } from './styles';
 import { radius } from '@tingly/ui/theme/radius';
 
 export function QuotaMenu({ onNavigate }: { onNavigate?: () => void }) {
@@ -29,7 +29,7 @@ export function QuotaMenu({ onNavigate }: { onNavigate?: () => void }) {
                     aria-controls={open ? id : undefined}
                     onClick={event => setAnchorEl(open ? null : event.currentTarget)}
                     sx={activityItemSx({
-                        '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
+                        ...railInteractionSx,
                         ...(open && { color: 'primary.main', bgcolor: 'action.selected' }),
                     })}
                 >

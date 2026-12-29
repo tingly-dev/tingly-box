@@ -10,6 +10,7 @@ import { StatusDots } from '@tingly/ui/components/StatusDots';
 import { navRowTextSlotProps, SIDEBAR_DIVIDER_SX, SIDEBAR_ICON_SLOT_SX, SIDEBAR_ROW_BOX_SX, sidebarRowSx } from '@tingly/ui/theme/nav';
 import { EnableDesign } from '@/features/design/EnableDesign';
 import type { NavItem, NavItemBase } from './types';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /** One block of the list: a group under its header, or a line outside any group. */
 type Block =
@@ -104,7 +105,7 @@ function Group({ header, items, current, onClose }: { header: NavItemBase; items
                                 navigate({ pathname: sectionTo, search: here ? search : '' }, { replace: here, state: { focusSearch: true } });
                                 onClose();
                             }}>
-                            <Search sx={{ fontSize: 18 }} />
+                            <Search sx={{ fontSize: iconSize.md }} />
                         </IconButton>
                     </Tooltip>
                 )}

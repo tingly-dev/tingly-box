@@ -18,6 +18,8 @@ import { NavTree } from './NavTree';
 import { ICON_SLOT_SX, StatusDots, statusWords, VISUALLY_HIDDEN } from './StatusDots';
 import { endProjectDrag, startProjectDrag, type DraggedProject } from './project/projectDrag';
 import { splitIds } from '../utils/splitView';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 /** One row of a sidebar section: a place the user can open. */
 export interface ProjectsSidebarRow {
@@ -262,10 +264,10 @@ function SidebarRow({ row, onNavigate }: { row: ProjectsSidebarRow; onNavigate?:
                         onClick={row.pin.onToggle}
                         sx={{
                             opacity: 0,
-                            transition: 'opacity 120ms',
+                            transition: transition('opacity'),
                             color: row.selected ? 'inherit' : row.pin.pinned ? 'primary.main' : 'text.secondary',
                             '&:focus-visible': { opacity: 1 },
-                            '& svg': { fontSize: 16 },
+                            '& svg': { fontSize: iconSize.sm },
                         }}
                     >
                         {row.pin.pinned ? <Star /> : <StarBorder />}
@@ -330,7 +332,7 @@ function GroupView({ group, onNavigate }: { group: ProjectsSidebarGroup; onNavig
                                 justifyContent: 'flex-start',
                                 color: 'text.secondary',
                                 '&:hover': { backgroundColor: 'action.hover', color: 'text.primary' },
-                                '& svg': { fontSize: 16 },
+                                '& svg': { fontSize: iconSize.sm },
                             }}
                         >
                             {group.emptyAction.icon ?? <Add />}

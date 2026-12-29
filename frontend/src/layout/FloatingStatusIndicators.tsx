@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useHealth } from '@/contexts/HealthContext';
 import { useVersion as useAppVersion } from '@/contexts/VersionContext';
 import { Z_INDEX } from '@tingly/ui/theme/zIndex';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 export const FloatingStatusIndicators = () => {
     const { t } = useTranslation();
@@ -53,7 +54,7 @@ export const FloatingStatusIndicators = () => {
                             },
                         }}
                     >
-                        <IconAlertCircle sx={{ fontSize: 20 }} />
+                        <IconAlertCircle sx={{ fontSize: iconSize.lg }} />
                     </IconButton>
                 </Tooltip>
             )}

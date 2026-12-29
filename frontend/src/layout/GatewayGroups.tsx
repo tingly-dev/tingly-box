@@ -4,9 +4,10 @@ import { ChevronRight, ExpandMore } from '@/components/icons';
 import { setSyncedItem } from '@/services/uiPrefs';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { mobile } from '@tingly/ui/theme/mobile';
-import { NAV_ROW_SX } from '@tingly/ui/theme/nav';
+import { NAV_ROW_HEIGHT, NAV_ROW_SX } from '@tingly/ui/theme/nav';
 import { useTranslation } from 'react-i18next';
 import type { NavGroup } from './types';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 const key = 'scenario.gatewayGroups';
 const dashboardKeys = {
@@ -84,14 +85,14 @@ export function GatewayHeading({ group, state, phone = false }: {
                 onClick={() => state.toggle(group)}
                 sx={{
                     ...NAV_ROW_SX,
-                    minHeight: phone ? mobile.rowMin : 44,
+                    minHeight: phone ? mobile.rowMin : NAV_ROW_HEIGHT.regular,
                     pl: 1.5, pr: 1.25, py: 0.5,
                     justifyContent: 'space-between',
                     color: !open && group === state.current ? 'primary.main' : 'text.secondary',
                 }}
             >
                 <Typography component="span" sx={{ fontSize: fontSizes.sm, fontWeight: 600, color: 'inherit' }}>{label}</Typography>
-                <Arrow sx={{ fontSize: 16 }} />
+                <Arrow sx={{ fontSize: iconSize.sm }} />
             </ListItemButton>
         </ListItem>
     );

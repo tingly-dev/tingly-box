@@ -6,6 +6,7 @@ import { PowerUpsList } from '@/features/powerUps/PowerUpsList';
 import { Z_INDEX } from '@tingly/ui/theme/zIndex';
 import { announceFeatureDisabled } from './featureNotice';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface PowerUpsMenuProps {
     /** The user-menu row it opens beside; null = closed. */
@@ -73,7 +74,7 @@ export const PowerUpsMenu: React.FC<PowerUpsMenuProps> = ({ anchorEl, onClose, o
                     <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
                         {t('scenarioOverview.powerUps.openSettings')}
                     </Typography>
-                    <IconChevronRight sx={{ fontSize: 16, color: 'text.disabled' }} />
+                    <IconChevronRight sx={{ fontSize: iconSize.sm, color: 'text.disabled' }} />
                 </ListItemButton>
             </Paper>
         </Popper>

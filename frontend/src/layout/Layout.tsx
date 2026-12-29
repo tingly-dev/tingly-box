@@ -29,6 +29,7 @@ import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
 import { announceFeatureDisabled, FEATURE_DISABLED_EVENT } from './featureNotice';
 import { useUiShell } from '@/shell/uiShell';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // Outside edit mode hidden rows go, and so does any divider they leave
 // leading, trailing or doubled.
@@ -169,7 +170,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                     '&:hover': { color: 'primary.main' },
                 }}
             >
-                <IconCollapseSidebar sx={{ fontSize: 18 }} />
+                <IconCollapseSidebar sx={{ fontSize: iconSize.md }} />
             </IconButton>
         </Tooltip>
     );
@@ -220,7 +221,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                             '&:hover': { color: 'primary.main' },
                         }}
                     >
-                        {editingAgents ? <IconCheck sx={{ fontSize: 16 }} /> : <IconVisibility sx={{ fontSize: 16 }} />}
+                        {editingAgents ? <IconCheck sx={{ fontSize: iconSize.sm }} /> : <IconVisibility sx={{ fontSize: iconSize.sm }} />}
                     </IconButton>
                 </Tooltip>
             )}
@@ -276,7 +277,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
             onClick={mobile ? () => setMobileOpen(true) : toggleSidebar}
             sx={menuButtonSx}
         >
-            <IconMenu sx={{ fontSize: 22 }} />
+            <IconMenu sx={{ fontSize: iconSize.lg }} />
         </IconButton>
     );
 

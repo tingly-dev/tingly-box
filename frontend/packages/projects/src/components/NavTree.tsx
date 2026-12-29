@@ -13,6 +13,7 @@ import { needsUser, ThreadStateMark } from './project/threads/threadStatus';
 import { ICON_SLOT_SX, ROW_PAD_LEFT, StatusDots, statusWords, VISUALLY_HIDDEN } from './StatusDots';
 import { NAV_ROW_COMPACT_SX, navRowSelectedSx } from '@tingly/ui/theme/nav';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /** Sessions shown per open folder before "Show older"; running and waiting ones always show. */
 const VISIBLE = 5;
@@ -63,7 +64,7 @@ function SessionRow({ thread, to, selected, onNavigate }: { thread: Thread; to: 
             {tasks.map((task) => (
                 <Box key={task.task_id} title={task.description} sx={{ ...ROW_SX, pl: SESSION_INDENT, minHeight: 24, color: 'text.secondary' }}>
                     <Typography noWrap sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.sm, color: 'inherit' }}>{task.description}</Typography>
-                    <Box sx={{ width: 14, flexShrink: 0, display: 'flex', justifyContent: 'center' }}><Terminal sx={{ fontSize: 14 }} /></Box>
+                    <Box sx={{ width: 14, flexShrink: 0, display: 'flex', justifyContent: 'center' }}><Terminal sx={{ fontSize: iconSize.xs }} /></Box>
                 </Box>
             ))}
         </>
@@ -141,7 +142,7 @@ function TreeNode({ folder, active, openSession, to, sessionTo, onNavigate }: {
                 </Box>
                 {status && <Box component="span" id={statusId} aria-hidden sx={VISUALLY_HIDDEN}>{status}</Box>}
                 <IconButton className="fold-caret" size="small" aria-label={t(folded ? 'sidebar.unfold' : 'sidebar.fold', { name: label })} aria-expanded={open} onClick={toggle} sx={{ p: 0, ml: 0.5, color: 'text.disabled', '&:hover': { color: 'text.primary' } }}>
-                    {folded ? <ChevronRight sx={{ fontSize: 14 }} /> : <ExpandMore sx={{ fontSize: 14 }} />}
+                    {folded ? <ChevronRight sx={{ fontSize: iconSize.xs }} /> : <ExpandMore sx={{ fontSize: iconSize.xs }} />}
                 </IconButton>
             </Box>
             {/* An opened folder with nothing in it says so, rather than look like it is still loading. */}

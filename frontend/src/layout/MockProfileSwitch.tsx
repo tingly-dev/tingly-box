@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Box, ListItemButton, ListItemIcon, ListItemText, Menu, MenuItem, Tooltip, Typography } from '@mui/material';
 import { Check, Person, Users } from '@/components/icons';
 import { resolveMockDataProfile, switchMockDataProfile, type MockDataProfile } from '@/mocks/mockConfig';
-import { activityItemSx } from './styles';
+import { activityItemSx, railInteractionSx } from './styles';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // Dev-only (`pnpm dev:mock`): which data the mock backend has, a new user's
 // fresh install or a general user's full set (mocks/mockConfig.ts). ActivityBar
@@ -34,12 +35,12 @@ export function MockProfileSwitch() {
                     // Looks like the rail items around it; the tooltip and the
                     // menu say it is a dev control.
                     sx={activityItemSx({
-                        '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
+                        ...railInteractionSx,
                         ...(anchorEl && { color: 'primary.main', bgcolor: 'action.selected' }),
                     })}
                 >
                     <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
-                        <Icon sx={{ fontSize: 20 }} />
+                        <Icon sx={{ fontSize: iconSize.lg }} />
                     </ListItemIcon>
                     <Typography variant="caption" sx={{ color: 'inherit', textAlign: 'center', lineHeight: 1.2 }}>
                         {short}
