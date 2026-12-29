@@ -7,6 +7,7 @@ import { mobile } from '@tingly/ui/theme/mobile';
 import { NAV_ROW_SX } from '@tingly/ui/theme/nav';
 import { useTranslation } from 'react-i18next';
 import type { NavGroup } from './types';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 const key = 'scenario.gatewayGroups';
 const dashboardKeys = {
@@ -91,7 +92,7 @@ export function GatewayHeading({ group, state, phone = false }: {
                 }}
             >
                 <Typography component="span" sx={{ fontSize: fontSizes.sm, fontWeight: 600, color: 'inherit' }}>{label}</Typography>
-                <Arrow sx={{ fontSize: 16 }} />
+                <Arrow sx={{ fontSize: iconSize.sm }} />
             </ListItemButton>
         </ListItem>
     );

@@ -20,6 +20,7 @@ import type { SxProps } from '@mui/material';
 import { alpha, type Theme } from '@mui/material/styles';
 import { navFocusSx, navHoverSx } from '@tingly/ui/theme/nav';
 import { radius } from '@tingly/ui/theme/radius';
+import { transition } from '@tingly/ui/theme/motion';
 
 // ---------------------------------------------------------------------------
 // Layout — main content area
@@ -194,7 +195,7 @@ export const activityLogoButtonSx: SxProps<Theme> = {
     justifyContent: 'center',
     textDecoration: 'none',
     cursor: 'pointer',
-    transition: 'opacity 0.18s ease-out',
+    transition: transition('opacity', 'base'),
     '&:hover': { opacity: 0.82 },
 };
 

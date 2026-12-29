@@ -10,6 +10,7 @@ import { useHiddenScenarios } from '@/features/scenario/scenarioRegistry';
 import { ExperimentalLabel } from '@/layout/ExperimentalLabel';
 import { GatewayHeading, useGatewayGroups } from '@/layout/GatewayGroups';
 import type { SubPage } from './mobileSubPages';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /**
  * The phone's stand-in for the desktop secondary sidebar: a bar naming the
@@ -41,10 +42,10 @@ export function SubPageSwitcher({ title, groups, editGroups }: { title: string; 
                     borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper', textAlign: 'left',
                 }}
             >
-                <Box sx={{ display: 'flex', color: 'text.secondary', '& svg': { fontSize: 20 } }}>{current?.icon}</Box>
+                <Box sx={{ display: 'flex', color: 'text.secondary', '& svg': { fontSize: iconSize.lg } }}>{current?.icon}</Box>
                 <Typography noWrap sx={{ flex: 1, minWidth: 0, fontWeight: 600 }}>{current?.label ?? title}</Typography>
                 <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>{title}</Typography>
-                <ExpandMore sx={{ color: 'text.secondary', fontSize: 20 }} />
+                <ExpandMore sx={{ color: 'text.secondary', fontSize: iconSize.lg }} />
             </ButtonBase>
             <Drawer
                 anchor="bottom"
@@ -79,7 +80,7 @@ export function SubPageSwitcher({ title, groups, editGroups }: { title: string; 
                                             aria-current={page.active ? 'page' : undefined}
                                             sx={{ minHeight: mobile.rowMin, gap: 1.5, px: 2.5, ...(editGroups && { pl: 3.5 }) }}
                                         >
-                                            {page.icon && <ListItemIcon aria-hidden sx={{ minWidth: 0, color: 'text.secondary', '& svg': { fontSize: 22 } }}>{page.icon}</ListItemIcon>}
+                                            {page.icon && <ListItemIcon aria-hidden sx={{ minWidth: 0, color: 'text.secondary', '& svg': { fontSize: iconSize.lg } }}>{page.icon}</ListItemIcon>}
                                             <ListItemText
                                                 primary={page.experimental ? <ExperimentalLabel label={page.label} /> : page.label}
                                                 secondary={page.subtitle}

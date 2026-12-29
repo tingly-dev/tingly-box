@@ -46,6 +46,8 @@ const UpdatePanelDialog = lazy(() => import('@/components/UpdatePanelDialog'));
 import { overlay } from '@tingly/ui/theme/overlay';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 
 // Shared sizing for the sidebar's nav-style rows now lives in ./styles
@@ -204,7 +206,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, footer, ac
                                     ...(toggleable && { '&& > .MuiListItemButton-root': { pr: 4.25 } }),
                                 }),
                                 // The pin shows only on hover / keyboard focus; pinned rows already sit in their own group up top.
-                                '& .pin-btn': { opacity: 0, transition: 'opacity 0.12s' },
+                                '& .pin-btn': { opacity: 0, transition: transition('opacity') },
                                 '&:hover .pin-btn, & .pin-btn:focus-visible': { opacity: 1 },
                                 // Room for the pin only while it is showing, so names keep their width.
                                 ...(pinnable && {
@@ -222,7 +224,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, footer, ac
                                         aria-label={t('layout.sidebar.profileHowTooltip')}
                                         sx={{ color: 'text.secondary', mr: 0.5 }}
                                     >
-                                        <IconInfoCircle sx={{ fontSize: 16 }} />
+                                        <IconInfoCircle sx={{ fontSize: iconSize.sm }} />
                                     </IconButton>
                                 </Tooltip>
                             ) : pinnable ? (
@@ -236,7 +238,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, footer, ac
                                         aria-pressed={!!item.pinned}
                                         sx={{ color: active ? 'primary.contrastText' : 'text.secondary', mr: 0.5 }}
                                     >
-                                        {item.pinned ? <IconPinFilled sx={{ fontSize: 16 }} /> : <IconPin sx={{ fontSize: 16 }} />}
+                                        {item.pinned ? <IconPinFilled sx={{ fontSize: iconSize.sm }} /> : <IconPin sx={{ fontSize: iconSize.sm }} />}
                                     </IconButton>
                                 </Tooltip>
                             ) : toggleable ? (
@@ -248,7 +250,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, footer, ac
                                         aria-label={item.hidden ? t('scenarioOverview.showInSidebar') : t('scenarioOverview.hideFromSidebar')}
                                         sx={{ color: active ? 'primary.contrastText' : 'text.secondary', mr: 0.5 }}
                                     >
-                                        {item.hidden ? <IconVisibilityOff sx={{ fontSize: 18 }} /> : <IconVisibility sx={{ fontSize: 18 }} />}
+                                        {item.hidden ? <IconVisibilityOff sx={{ fontSize: iconSize.md }} /> : <IconVisibility sx={{ fontSize: iconSize.md }} />}
                                     </IconButton>
                                 </Tooltip>
                             ) : undefined}
@@ -299,7 +301,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, footer, ac
                                 {item.tooltip && (
                                     <IconInfoCircle
                                         sx={{
-                                            fontSize: 13,
+                                            fontSize: iconSize.xs,
                                             flexShrink: 0,
                                             ml: '4px',
                                             opacity: active ? 0.6 : 0.35,

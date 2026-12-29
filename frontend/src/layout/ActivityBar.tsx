@@ -31,6 +31,7 @@ import { useOneTimeTip } from '@/hooks/useOneTimeTip';
 import { POWER_UPS_TIP_KEY, PROJECTS_TIP_KEY } from '@/utils/onboardingFlags';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { navFocusSx } from '@tingly/ui/theme/nav';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // Mock data profile switch: on the dev server in mock mode only. Loaded
 // lazily so a production build has neither the switch nor the mock config.
@@ -251,7 +252,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                             })}
                         >
                             <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
-                                <IconLightbulb sx={{ fontSize: 22 }} />
+                                <IconLightbulb sx={{ fontSize: iconSize.lg }} />
                             </ListItemIcon>
                             <Typography
                                 variant="caption"
@@ -281,7 +282,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                         sx={activityItemSx({ ...railInteractionSx })}
                     >
                         <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
-                            <IconStar sx={{ fontSize: 22 }} />
+                            <IconStar sx={{ fontSize: iconSize.lg }} />
                         </ListItemIcon>
                         <Typography
                             variant="caption"
@@ -312,7 +313,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                             sx={activityBottomItemSx({ color: 'error.main', ...navFocusSx, '&:hover': { bgcolor: 'action.hover', color: 'error.dark' } })}
                         >
                             <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
-                                <IconAlertCircle sx={{ fontSize: 22 }} />
+                                <IconAlertCircle sx={{ fontSize: iconSize.lg }} />
                             </ListItemIcon>
                             <Typography variant="caption" sx={{ color: 'inherit', textAlign: 'center', lineHeight: 1.1, fontSize: fontSizes.micro }}>
                                 {t('layout.activityBar.offline')}

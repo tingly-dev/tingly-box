@@ -3,6 +3,7 @@ import { Box, ListItemButton, ListItemIcon, ListItemText, Menu, MenuItem, Toolti
 import { Check, Person, Users } from '@/components/icons';
 import { resolveMockDataProfile, switchMockDataProfile, type MockDataProfile } from '@/mocks/mockConfig';
 import { activityItemSx, railInteractionSx } from './styles';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // Dev-only (`pnpm dev:mock`): which data the mock backend has, a new user's
 // fresh install or a general user's full set (mocks/mockConfig.ts). ActivityBar
@@ -39,7 +40,7 @@ export function MockProfileSwitch() {
                     })}
                 >
                     <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
-                        <Icon sx={{ fontSize: 20 }} />
+                        <Icon sx={{ fontSize: iconSize.lg }} />
                     </ListItemIcon>
                     <Typography variant="caption" sx={{ color: 'inherit', textAlign: 'center', lineHeight: 1.2 }}>
                         {short}

@@ -35,9 +35,6 @@
   "packages/projects/src/components/MessageBookmarks.tsx": {
     "iconSize": 2
   },
-  "packages/projects/src/components/NavTree.tsx": {
-    "iconSize": 3
-  },
   "packages/projects/src/components/panes/FloatingWindow.tsx": {
     "iconSize": 1
   },
@@ -113,9 +110,6 @@
   "packages/projects/src/components/workdir/SubagentsPanel.tsx": {
     "iconSize": 4
   },
-  "packages/projects/src/layout/Sidebar.tsx": {
-    "iconSize": 2
-  },
   "packages/projects/src/notifications/NotificationControl.tsx": {
     "iconSize": 4
   },
@@ -148,9 +142,6 @@
   },
   "packages/ui/src/components/inputs/TimeRangeControl.tsx": {
     "iconSize": 1
-  },
-  "packages/ui/src/components/navigation/SidebarGroupHeader.tsx": {
-    "iconSize": 4
   },
   "src/components/UpdatePanelDialog.tsx": {
     "iconSize": 4
@@ -380,43 +371,7 @@
   "src/features/webtool/WebToolRows.tsx": {
     "iconSize": 1
   },
-  "src/layout/ActivityBar.tsx": {
-    "iconSize": 3
-  },
-  "src/layout/FloatingStatusIndicators.tsx": {
-    "iconSize": 1
-  },
-  "src/layout/GatewayGroups.tsx": {
-    "iconSize": 1
-  },
-  "src/layout/GroupedNav.tsx": {
-    "iconSize": 1
-  },
-  "src/layout/Layout.tsx": {
-    "iconSize": 4
-  },
-  "src/layout/MockProfileSwitch.tsx": {
-    "iconSize": 1
-  },
-  "src/layout/PowerUpsMenu.tsx": {
-    "iconSize": 1
-  },
-  "src/layout/PreferencesMenu.tsx": {
-    "iconSize": 6
-  },
-  "src/layout/Sidebar.tsx": {
-    "iconSize": 5
-  },
-  "src/layout/useActivityItems.tsx": {
-    "iconSize": 43
-  },
   "src/layout/VersionDisplay.tsx": {
-    "iconSize": 3
-  },
-  "src/shell/MobileShell.tsx": {
-    "iconSize": 1
-  },
-  "src/shell/SubPageSwitcher.tsx": {
     "iconSize": 3
   }
 }

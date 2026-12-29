@@ -2,13 +2,15 @@
 // sidebar shows (Tingly Box's own, the Projects sidebar), so rows are the same
 // height and weight wherever they come from.
 
+import { iconSize } from './iconSize';
+
 /** The second-level sidebar beside the rail, and the wide one an app uses when it has no rail
  *  (the standalone Projects app). */
 export const SIDEBAR_WIDTH_STANDARD = 200;
 export const SIDEBAR_WIDTH_WIDE = 272;
 
 /** The icon slot of a compact single-level row: the 16px icon, text-coloured. */
-export const NAV_ROW_ICON_SX = { minWidth: 28, color: 'inherit', '& svg': { fontSize: 16 } } as const;
+export const NAV_ROW_ICON_SX = { minWidth: 28, color: 'inherit', '& svg': { fontSize: iconSize.sm } } as const;
 
 /** Row sizing. minHeight fits two text lines (primary 14px + secondary 11px)
  *  with room above and below, so rows with and without a subtitle line up.
@@ -84,7 +86,7 @@ export const SIDEBAR_ROW_PAD_LEFT = '10px';
 
 /** A grouped row's icon slot: the dots (two wide) and the 16px icon, so icons
  *  and names line up in one column whether or not a row shows dots. */
-export const SIDEBAR_ICON_SLOT_SX = { minWidth: 36, flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 0.5, '& svg': { fontSize: 16 } } as const;
+export const SIDEBAR_ICON_SLOT_SX = { minWidth: 36, flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 0.5, '& svg': { fontSize: iconSize.sm } } as const;
 
 /** A grouped row's button (its box carries the `mx: 1` inset). */
 export const sidebarRowSx = (selected: boolean) => ({
