@@ -72,32 +72,37 @@ Team 详情页其实就是 Agent 页的变体（同一个 `TemplatePage`、同�
 
 ## 3. 提案
 
-### 3.1 分层与命名（**与 Rail/Layout 线程待对齐**）
+### 3.1 分层与命名（已与 Rail/Layout 线程的 `layout-tokens.md` 对照）
 
-我这边的假设（若那边已有提案则以那边为准）：
+对照对象：分支 `tp/rail-token-9ddfc8`（366a3735d）的 `.design/layout-tokens.md`（未进 main）。结论：**分层、落点一致，采用它的方案；有 3 处差异需要两边定一个写法（见下表）。**
 
 ```
-基础值 (primitive)   →  语义 token (semantic)       →  组件 token (component)
-radius / fontSizes       space.* / icon.* / motion.*     collapsibleCard.* / chip.* / keyRow.*
-status / tone            surface.* / border.*            iconAction.*
+L0 基础值   radius · fontSizes · elevation · 【共用】iconSize · motion · breakpoint   ← 它新增，本线程复用
+L1 语义     导航项状态色（ThemeTokens.nav，它的）  ·  内容区沿用 palette / status / tone / selection（现有）
+L2 组件     rail · sidebar · header · navRow（它的）  ·  collapsibleCard · chip · keyRow（本线程）
 ```
 
-`main` 与各 `tp/*` 分支上目前**没有**那边的提案，因此下面三项列为**待对齐**，实现前要先和那边统一：
+| 项 | 它的提案 | 本线程原稿 | 处理 |
+|---|---|---|---|
+| 落点 | TS 常量 + `ThemeTokens` 的 `nav` 槽，不用 CSS 变量 | TS 常量模块 | **一致**。内容区的新增值（图标、chip 高、动效、间距）都不随主题变，所以只进 TS 常量，**不扩 `ThemeTokens`**；颜色仍走现有 palette / `status.ts` / `tone.ts` |
+| 图标 | `iconSize = { caret 14, row 16, action 18, nav 20 }`（按导航用途命名） | `icon.xs/sm/md/lg = 14/16/18/20` | **数值完全相同，只是键名不同。** 采用同一个 `iconSize` 对象与数值，不另起 `icon`。差异：它的键名带导航语义（`nav` = 20），内容区用的是「行内操作 16 / 折叠箭头 18 / 标题旁 20 / 数据附注 14」。**待定：** 保留它的键名并让内容区按用途映射（`row` 16、`action` 18、`nav` 20 用于标题 / 空状态略别扭），还是改成尺寸中性的 `xs/sm/md/lg`，两边一起改（推荐后者；两个线程各自实现前先定） |
+| 动效 | `motion.duration = { fast 120, base 180 }`，`easing.standard` | `fast 120 / base 200` | 采用它的 **120 / 180**，内容区展开箭头的 0.2s → 180ms（不可察觉）；折叠 `Collapse timeout={0}` 保持不动画 |
+| 断点 | `breakpoint = { drawer 900, autoCollapse 1200 }` | `agentPageHeaderSx` 传 `'md'|'lg'` | 页头折行 md(900) / lg(1200) 与它的 `drawer`/`autoCollapse` 数值相同，可引用同一常量；不另加 |
+| 文件 | 新增 `@tingly/ui/theme/layout.ts`（L0 的 motion/icon + L2 的布局尺寸） | 新增 `icon/chip/motion/space` | `iconSize`、`motion`、`breakpoint` 放它的文件（谁先合谁建）；本线程只新增内容区文件 `theme/content.ts`（`chip`、`space`、`layout.contentMax`），**不重复定义**共用项 |
+| 状态规范 | hover = 底灰 + 字变深（`text.primary`）；focus = 2px 环；disabled 不用 opacity、改 `inkDisabled`；偏好选中实心 | 内容区行内图标按钮 hover → `text.primary`、disabled 用 `text.disabled` 不降 opacity | **方向一致**；内容区的 hover / disabled 规则沿用同一句话，焦点环内容区仍用 MUI 默认（它的提案只管导航元素） |
 
-1. 语义层的命名前缀（`space` / `icon` / `motion` 还是 `size.*`）。
-2. token 落点：MUI theme 扩展（`theme.tokens.*`，类型在 `types.ts`）还是纯 TS 常量模块（像现有 `radius.ts`、`controls.ts`）。
-3. 间距是否用命名常量，还是继续用 MUI `sx` 的 4px 乘数。
+仍需两边共同确认的只剩两点：`iconSize` 键名（上表）；谁先合并 L0 的 `iconSize / motion / breakpoint`（建议 Rail/Layout 先合，本线程 PR 1 基于它）。
 
-### 3.2 内容区 token（新增，数值取现有最常见值，不改观感）
+### 3.2 内容区新增 token（数值取现有最常见值，不改观感）
 
 | token | 值 | 取代 |
 |---|---|---|
-| `icon.xs / sm / md / lg` | 14 / 16 / 18 / 20 | 13/14/15/16/18/20/22 → 4 档；行内操作 `sm`，chevron / 折叠 `md`，标题旁 / 空状态 `lg`，数据附注 `xs` |
-| `chip.height.sm / md` | 18 / 20 | 18/20/22/24 → 2 档（`sm` = 行内状态，`md` = 标题计数） |
-| `motion.fast / base` | 120ms / 200ms（ease） | 8 种 transition 写法；`base` 给展开箭头，`fast` 给 hover |
-| `space.card` | `{xs:2, sm:2.5}`（= 现 `Surface` 默认） | 折叠卡 / Team Keys 各自的内边距 |
-| `space.section` | 页内区块间距 2（卡片之间）；分区 3 | Agent 2 / Team Keys 2.5 / 内部 3 |
-| `layout.contentMax` | 960（= `SCENARIO_HEADER_CONTENT_MAX_WIDTH`） | 已有，改名 / 上移 |
+| `iconSize`（共用，见 3.1） | 14 / 16 / 18 / 20 | 范围内 13/14/15/16/18/20（全站还有 22）→ 4 档；行内操作 16，折叠箭头 18（与 `RuleCard` 头一致），标题旁 / 空状态 20，数据附注（眼睛、复制、时钟）14 |
+| `motion`（共用） | 120 / 180ms | 展开箭头 4 份 `0.2s`、hover `opacity 120ms/.15s` 等 |
+| `content.chip.height` | `sm 18 / md 20` | 范围内 18/20，全站 16–24 五档 |
+| `content.space.card` | `{xs:2, sm:2.5}`（= `Surface` 默认） | 折叠卡 / Team Keys 各自的内边距 |
+| `content.space.stack` | 页内卡片之间 2；分区 3 | Agent 2 / Team Keys 2.5 / 内部 3 |
+| `content.maxWidth` | 960（= `SCENARIO_HEADER_CONTENT_MAX_WIDTH`） | 已有，改名上移 |
 
 ### 3.3 组件 token + 抽取
 
@@ -116,7 +121,7 @@ status / tone            surface.* / border.*            iconAction.*
 
 ## 4. 实现拆分（确认后，每步可单独合并；不改观感，除非 §5 有选「改」）
 
-1. 新增 `icon` / `chip` / `motion` / `space` 常量并把 Agent+Team 范围内的裸值替换；lint 增加「范围内图标尺寸不得裸写」的规则（先只守这两页，其余冻结基线）。
+1. （基于 Rail/Layout 线程先合并的 `iconSize` / `motion` / `breakpoint`）新增 `content.chip` / `content.space` 并把 Agent+Team 范围内的裸值替换；lint 增加「范围内图标尺寸不得裸写」的规则（先只守这两页，其余冻结基线）。
 2. 抽 `CollapsibleSectionCard`，改 `AgentAccessSection` / `TeamKeysOverview`；`iconActionSx`、chip 收敛。
 3. Team Keys 页对齐（页头、间距、手机端复用 `SharingKeysList`），Model Rules 头手机端换行修复。
 4. 更新本文与 `visual-system.md` / `ux-principles.md`，截图（最终态，单语言单主题）随 PR 描述。
@@ -131,6 +136,6 @@ status / tone            surface.* / border.*            iconAction.*
 
 **Q4 Team Keys 手机端**：A) 改用 `SharingKeysList`（推荐，消除裁切）；B) 保持表格，加横向滚动。
 
-**Q5 token 落点**：MUI theme 扩展 vs TS 常量模块（§3.1 待对齐项 2）。*推荐 TS 常量模块，与 `radius.ts`、`controls.ts`、`fonts.ts` 同构；仅需随主题变化的值才进 `ThemeTokens`。图标 / chip / 间距 / 动效都不随主题变，所以不进。*
+**Q5 token 落点**：已与 Rail/Layout 提案对齐为「TS 常量 + 颜色走现有 theme」，内容区新增值不扩 `ThemeTokens`。除非你反对，这一项视为已定。
 
-**Q6** 与 Rail/Layout 线程的命名、分层对齐（§3.1 三项）：我是等那边的提案出来再改，还是由你在两边之间拍板？
+**Q6 `iconSize` 键名**（3.1 表）：A) 尺寸中性的 `xs/sm/md/lg = 14/16/18/20`，两个线程一起用（推荐）；B) 沿用 Rail 线程的 `caret/row/action/nav`，内容区按用途映射。另：L0 常量由 Rail/Layout 线程先合并，本线程 PR 1 基于它，是否同意？
