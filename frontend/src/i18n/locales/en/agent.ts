@@ -251,12 +251,12 @@ export default {
     },
     "defaultLaunchHint": "Launches Claude Code in a terminal with these settings (no profile).",
     "useProfile": {
-      "label": "Switch config",
+      "label": "Switch profile",
       "optionHint": "Copy of this profile replaces the default; the profile is unchanged",
-      "dialogTitle": "Switch config",
+      "dialogTitle": "Switch profile",
       "dialogBody": "The default config will be overwritten with a copy of profile \"{{name}}\". \"{{name}}\" itself is not changed.",
       "dialogWarning": "The current default config is not saved — to keep it, copy it as a profile first.",
-      "confirm": "Switch config",
+      "confirm": "Switch profile",
       "done": "Default now uses profile \"{{name}}\"",
       "failed": "Failed to use the profile"
     },
