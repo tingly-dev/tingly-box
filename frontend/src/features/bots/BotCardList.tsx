@@ -52,17 +52,18 @@ const BotCardList = ({ bots, onSettings, onRename, onDelete, onBotToggle, onRest
                     <Box key={uuid} component="section" aria-label={entities.botText(bot)}>
                     <Surface padding={0} sx={{ overflow: 'hidden' }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: {xs: 0.75, sm: 1.5}, rowGap: 1, px: {xs: 1, sm: 2}, py: 1.5 }}>
+                            {/* Below `md` the name takes a line of its own; the switch and the actions share the next one. */}
                             <Tooltip title={isActive
                                 ? t('remoteControl.card.disableBot', { defaultValue: 'Disable Bot' })
                                 : t('remoteControl.card.enableBot', { defaultValue: 'Enable Bot' })}>
-                                <Switch checked={isActive} onChange={() => onBotToggle(uuid, !isActive)} size="small" color="success" disabled={toggling} />
+                                <Switch checked={isActive} onChange={() => onBotToggle(uuid, !isActive)} size="small" color="success" disabled={toggling} sx={{ order: { xs: 1, md: 0 } }} />
                             </Tooltip>
                             {/* 平台 · alias · id; the full uuid is the copy value (the notify/interact API takes it as :bot). */}
-                            <Box sx={{ flex: { xs: '1 1 calc(100% - 60px)', md: '1 1 260px' }, minWidth: 0 }}>
+                            <Box sx={{ flex: { xs: '1 1 100%', md: '1 1 260px' }, minWidth: 0 }}>
                                 <InlineAlias label={entities.bot(bot)} value={bot.name ?? ''} onRename={name => onRename(uuid, name)} disabled={toggling || restarting} />
                                 <PausedNotice bot={bot} />
                             </Box>
-                            <Stack direction="row" spacing={0.5} sx={{ ml: 'auto', alignItems: 'center' }}>
+                            <Stack direction="row" spacing={0.5} sx={{ ml: 'auto', alignItems: 'center', order: { xs: 2, md: 0 } }}>
                                 <Tooltip title={isActive
                                     ? t('remoteControl.card.restartBot', { defaultValue: 'Restart Bot' })
                                     : t('remoteControl.card.enableToRestart', { defaultValue: 'Enable bot to restart' })}>

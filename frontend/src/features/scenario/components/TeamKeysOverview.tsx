@@ -18,7 +18,7 @@ import type { Team } from '@/types/team';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH } from './ScenarioCardHeader';
 import { radius } from '@tingly/ui/theme/radius';
-import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
+import { useNarrow } from '@tingly/ui/hooks/useNarrow';
 import CollapsibleSectionCard, { useChevronGutter } from '@tingly/ui/components/CollapsibleSectionCard';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { content } from '@tingly/ui/theme/content';
@@ -81,7 +81,7 @@ export const TeamKeysOverview: React.FC<TeamKeysOverviewProps> = ({
 }) => {
     const { t } = useTranslation();
     // Phone shell: the keys are a grouped list (SharingKeysList), not grid rows.
-    const phone = usePhoneShell();
+    const narrow = useNarrow();
     const gutter = useChevronGutter();
     const label = t(expanded ? 'sharingKeys.overview.collapse' : 'sharingKeys.overview.expand');
 
@@ -128,7 +128,7 @@ export const TeamKeysOverview: React.FC<TeamKeysOverviewProps> = ({
                             <Typography variant="body2" sx={{ color: 'text.secondary', px: 1.5, pb: 0.5 }}>
                                 {t('sharingKeys.overview.empty')}
                             </Typography>
-                        ) : phone ? (
+                        ) : narrow ? (
                             <SharingKeysList tokens={keys} {...actions} />
                         ) : (
                             // Capped so a Team with many keys scrolls inside the card

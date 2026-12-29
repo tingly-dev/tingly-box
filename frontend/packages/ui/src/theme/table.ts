@@ -47,6 +47,14 @@ export const tableHeaderBarSx = {
     borderColor: 'divider',
 } as const;
 
+/** A line break inside a header bar below `sm`: put it before the bar's actions and they
+ *  take a line of their own under the title; from `sm` up it is the flexible gap that
+ *  pushes them to the right. One rule for every table header bar. */
+export const tableHeaderBreakSx = {
+    flex: { xs: '1 1 100%', sm: 1 },
+    height: { xs: 0, sm: 'auto' },
+} as const;
+
 /** A toolbar row inside a table card, under the header bar: filters, search, segmented
  *  controls. Padded like the header bar, separated from the table by the divider. */
 export const tableToolbarSx = {

@@ -100,79 +100,50 @@ export const ConfigRow: React.FC<ConfigRowProps> = (props) => {
         </Box>
     );
 
-    // Responsive width: use maxWidth if provided as number, otherwise use 100% with breakpoints
-    const widthStyle = maxWidth === 'responsive'
-        ? {
-            width: '100%',
-            maxWidth: { xs: '100%', sm: '100%', md: '100%', lg: '100%', xl: 1200 }
-          }
-        : { maxWidth };
-
-    // Phone shell: the label, copy and switches share the first line; the
-    // value gets the full width below, wrapped instead of cut to "http://l…".
-    if (phone) {
-        return (
-            <Box className="config-row" sx={{display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center', columnGap: 1, width: '100%'}}>
-                {/* TabButton pads its label 12px; pull it back so the text lines up with the value below. */}
-                <Box sx={{minWidth: 0, ml: -1.5}}>{leftContent}</Box>
-                {currentTab?.actions ? (
-                    <Stack direction="row" spacing={0.5} sx={{justifySelf: 'end', alignItems: 'center'}}>
-                        {currentTab.actions}
-                    </Stack>
-                ) : <span />}
-                <Box
-                    sx={{
-                        gridColumn: '1 / -1',
-                        minWidth: 0,
-                        '& .MuiTypography-root': {whiteSpace: 'normal', overflowWrap: 'anywhere', overflow: 'visible', textOverflow: 'clip'},
-                    }}
-                >
-                    {currentTab?.content}
-                </Box>
-            </Box>
-        );
-    }
-
+    // Narrow (below `sm`, and always in the phone shell): the label and its
+    // actions share the first line; the value gets the full width below, wrapped
+    // instead of cut to "http://l…". From `sm` up: label | value | actions.
     return (
         <Box
             className="config-row"
-            sx={{
+            sx={(theme) => ({
                 display: 'grid',
                 alignItems: 'center',
-                columnGap: {xs: 1, sm: 3},
-                rowGap: {xs: 0.5, sm: 0},
-                gridTemplateColumns: {
-                    xs: 'minmax(0, 1fr) auto',
-                    sm: '168px minmax(0, 1fr) auto',
+                columnGap: 1,
+                rowGap: 0.5,
+                gridTemplateColumns: 'auto minmax(0, 1fr)',
+                width: '100%',
+                // TabButton pads its label 12px; pull it back so the text lines up with the value below.
+                '& > .config-row-label': { gridColumn: 1, gridRow: 1, minWidth: 0, ml: -1.5, whiteSpace: 'nowrap' },
+                '& > .config-row-actions': { gridColumn: 2, gridRow: 1, justifySelf: 'end' },
+                '& > .config-row-content': { gridColumn: '1 / -1', gridRow: 2, minWidth: 0 },
+                [phone ? '&' : theme.breakpoints.down('sm')]: {
+                    '& > .config-row-content .MuiTypography-root': { whiteSpace: 'normal', overflowWrap: 'anywhere', overflow: 'visible', textOverflow: 'clip' },
                 },
-                ...widthStyle,
-            }}
+                ...(!phone && {
+                    [theme.breakpoints.up('sm')]: {
+                        columnGap: 3,
+                        rowGap: 0,
+                        gridTemplateColumns: '168px minmax(0, 1fr) auto',
+                        '& > .config-row-label': { gridColumn: 1, gridRow: 1, ml: 0, whiteSpace: 'normal' },
+                        '& > .config-row-content': {
+                            gridColumn: 2,
+                            gridRow: 1,
+                            overflow: 'hidden',
+                        },
+                        '& > .config-row-actions': { gridColumn: 3 },
+                    },
+                    ...(maxWidth === 'responsive' ? { [theme.breakpoints.up('xl')]: { maxWidth: 1200 } } : { maxWidth }),
+                }),
+            })}
         >
-            {/* Left: Tabs (with | separator if multiple) */}
-            {/* On the stacked (narrow) layout the label pulls back 12px so its text lines up with the value below. */}
-            <Box sx={{gridColumn: {xs: '1 / -1', sm: '1'}, minWidth: 0, ml: {xs: -1.5, sm: 0}}}>
-                {leftContent}
-            </Box>
-
-            {/* Center: Content */}
-            <Box sx={{gridColumn: {xs: '1', sm: '2'}, minWidth: 0, overflow: 'hidden'}}>
-                {currentTab?.content}
-            </Box>
-
-            {/* Right: Actions */}
+            <Box className="config-row-label">{leftContent}</Box>
             {currentTab?.actions && (
-                <Stack
-                    direction="row"
-                    spacing={0.5}
-                    sx={{
-                        gridColumn: {xs: '2', sm: '3'},
-                        justifySelf: 'end',
-                        alignItems: 'center',
-                    }}
-                >
+                <Stack direction="row" spacing={0.5} className="config-row-actions" sx={{ alignItems: 'center' }}>
                     {currentTab.actions}
                 </Stack>
             )}
+            <Box className="config-row-content">{currentTab?.content}</Box>
         </Box>
     );
 };

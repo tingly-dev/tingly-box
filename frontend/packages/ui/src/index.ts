@@ -47,6 +47,7 @@ export { useCopyFeedback, type CopyFeedbackState } from './hooks/useCopyFeedback
 export { useInputHistory, mergeHistory, type HistoryItem, type InputHistory, type UseInputHistoryOptions } from './hooks/useInputHistory';
 export { useIsPhone } from './hooks/useIsPhone';
 export { PhoneShellContext, usePhoneShell } from './hooks/usePhoneShell';
+export { useNarrow } from './hooks/useNarrow';
 
 // Utilities
 export { writeToClipboard } from './utils/clipboard';
