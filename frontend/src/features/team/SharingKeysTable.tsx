@@ -82,8 +82,9 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                 columns up; minWidth lets narrow screens scroll the table, not the page. */}
             <Table sx={{ tableLayout: 'fixed', minWidth: 850 }}>
                 <colgroup>
-                    <col style={{ width: '15%' }} />
-                    <col style={{ width: '7%' }} />
+                    <col style={{ width: '13%' }} />
+                    {/* Wide enough for a full user id on desktop; a longer one wraps. */}
+                    <col style={{ width: '14%' }} />
                     <col style={{ width: '16%' }} />
                     <col style={{ width: 160 }} />
                     <col style={{ width: '12%' }} />
@@ -117,11 +118,9 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                                     </Stack>
                                 </TableCell>
                                 <TableCell>
-                                    <Tooltip title={key.user_id} placement="top">
-                                        <Typography variant="caption" component="span" noWrap sx={{ fontFamily: fontMono, color: 'text.secondary', cursor: 'default' }}>
-                                            {key.user_id.slice(0, 8)}…
-                                        </Typography>
-                                    </Tooltip>
+                                    <Typography variant="caption" component="span" sx={{ fontFamily: fontMono, color: 'text.secondary', overflowWrap: 'anywhere' }}>
+                                        {key.user_id}
+                                    </Typography>
                                 </TableCell>
                                 <TableCell sx={{ maxWidth: 240 }}>
                                     {/* The masked key reads like the AI keys table's: plain mono text,

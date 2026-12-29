@@ -74,7 +74,7 @@ function KeyRow({ sharingKey: key, actions }: { sharingKey: SharingKey; actions:
                             <Chip label={t('sharingKeys.table.inactive')} size="small" variant="outlined" sx={{ height: content.chipHeight.sm, fontSize: fontSizes.micro }} />
                         )}
                     </Box>
-                    <Typography variant="caption" noWrap component="p" sx={{ color: 'text.secondary', fontFamily: fontMono }}>
+                    <Typography variant="caption" component="p" sx={{ color: 'text.secondary', fontFamily: fontMono, overflowWrap: 'anywhere' }}>
                         {key.user_id}
                     </Typography>
                 </Box>
