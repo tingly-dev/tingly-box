@@ -98,7 +98,7 @@ const TeamKeysPage = () => {
                             )}
                             {teamKeys.length > 0 ? (
                                 phone
-                                    ? <SharingKeysList tokens={teamKeys} {...tableProps} />
+                                    ? <SharingKeysList tokens={teamKeys} {...tableProps} plain />
                                     : <SharingKeysTable tokens={teamKeys} {...tableProps} />
                             ) : (
                                 // One quiet line instead of a full empty-state card per

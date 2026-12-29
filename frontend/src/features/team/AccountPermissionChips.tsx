@@ -11,8 +11,8 @@ interface AccountPermissionChipsProps {
     accountName: string;
     /** Granted permission keys for this account; absent on older responses. */
     permissions?: string[];
-    /** Grant / revoke one key. Unknown keys are never passed here. */
-    onToggle: (permission: string) => void;
+    /** Grant / revoke one key. Unknown keys are never passed here; not needed when readOnly. */
+    onToggle?: (permission: string) => void;
     /** One request in flight for this account: all its chips are disabled. */
     busy?: boolean;
     /** Table summary: show state without offering a second edit path. */
@@ -51,7 +51,7 @@ const AccountPermissionChips: React.FC<AccountPermissionChipsProps> = ({
                             color={on ? 'primary' : 'default'}
                             variant={on ? 'filled' : 'outlined'}
                             icon={on ? <IconCheck sx={{ fontSize: iconSize.xs }} /> : undefined}
-                            onClick={readOnly ? undefined : () => onToggle(descriptor.key)}
+                            onClick={readOnly || !onToggle ? undefined : () => onToggle(descriptor.key)}
                             disabled={!readOnly && busy}
                             aria-pressed={on}
                             aria-label={`${accountName} ${t(descriptor.labelKey)}`}

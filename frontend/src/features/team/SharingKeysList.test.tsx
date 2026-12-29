@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { PhoneShellContext } from '@tingly/ui/hooks/usePhoneShell';
 import SharingKeysTable, { type SharingKey } from './SharingKeysTable';
+import SharingKeysList from './SharingKeysList';
 
 vi.mock('react-i18next', async (importOriginal) => ({
     ...await importOriginal<typeof import('react-i18next')>(),
@@ -23,9 +23,9 @@ const actions = () => ({
     onLimits: vi.fn(),
 });
 
-describe('Team keys in the phone shell', () => {
+describe('Team keys in the phone shell (SharingKeysList)', () => {
     it('lists the keys as rows instead of a table, one person per row', () => {
-        render(<PhoneShellContext.Provider value><SharingKeysTable tokens={keys} {...actions()} /></PhoneShellContext.Provider>);
+        render(<SharingKeysList tokens={keys} {...actions()} />);
         expect(screen.queryByRole('table')).not.toBeInTheDocument();
         const list = screen.getByRole('list', { name: 'sharingKeys.title' });
         expect(within(list).getAllByRole('listitem')).toHaveLength(2);
@@ -37,7 +37,7 @@ describe('Team keys in the phone shell', () => {
 
     it('copies, reveals and toggles a key in place; limits, move and delete are in its menu', () => {
         const a = actions();
-        render(<PhoneShellContext.Provider value><SharingKeysTable tokens={keys} {...a} /></PhoneShellContext.Provider>);
+        render(<SharingKeysList tokens={keys} {...a} />);
         const row = screen.getByText('Design team').closest('li') as HTMLElement;
 
         fireEvent.click(within(row).getByRole('button', { name: 'sharingKeys.table.copy' }));

@@ -2,26 +2,21 @@ import { iconActionSx, quietDangerIconSx } from '@tingly/ui/theme/selection';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { Key as IconKey, DeleteOutline as IconDeleteOutline, ContentCopy as IconCopy, AccessTime as IconClock, Person as IconUser, Visibility as IconEye, VisibilityOff as IconEyeOff, CompareArrows as IconMove, Speed as IconLimits } from '@/components/icons';
 import {
-    Box,
+    IconButton,
     Stack,
+    Switch,
     Table,
     TableBody,
     TableCell,
     TableContainer,
     TableHead,
     TableRow,
-    Typography,
-    IconButton,
     Tooltip,
-    Switch,
-    CircularProgress,
+    Typography,
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontMono } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import { tableEmptySx } from '@tingly/ui/theme/table';
-import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
-import SharingKeysList from './SharingKeysList';
 import { keyRef } from '@/utils/sharingKey';
 import AccountPermissionsButton from './AccountPermissionsButton';
 import AccountPermissionChips from './AccountPermissionChips';
@@ -42,14 +37,11 @@ export interface SharingKey {
     permissions?: string[];
 }
 
-const formatDate = (dateStr?: string) => {
-    if (!dateStr) return '-';
-    return new Date(dateStr).toLocaleString();
-};
+const formatDate = (dateStr?: string) => (dateStr ? new Date(dateStr).toLocaleString() : '-');
 
+/** The handlers a key row offers (built by `useSharingKeyActions`); phones use `SharingKeysList`. */
 interface SharingKeysTableProps {
     tokens: SharingKey[];
-    loading?: boolean;
     /** Revealed key strings by keyRef. */
     visibleTokens: Record<string, string>;
     onToggleVisibility: (token: SharingKey) => void;
@@ -67,9 +59,12 @@ interface SharingKeysTableProps {
     permissionBusy?: ReadonlySet<string>;
 }
 
+/**
+ * One Team's keys as a table, inside that Team's `tableCardSx` card (the card is the
+ * frame). Phones get `SharingKeysList` instead; an empty Team never mounts this.
+ */
 const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
     tokens,
-    loading = false,
     visibleTokens,
     onToggleVisibility,
     onCopy,
@@ -82,34 +77,10 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
     permissionBusy,
 }) => {
     const { t } = useTranslation();
-    const colSpan = 7;
-    // Phone shell: a grouped list instead of a table wider than the screen.
-    const phone = usePhoneShell();
-    if (phone && !loading) {
-        return (
-            <SharingKeysList
-                tokens={tokens}
-                visibleTokens={visibleTokens}
-                onToggleVisibility={onToggleVisibility}
-                onCopy={onCopy}
-                onToggleEnabled={onToggleEnabled}
-                onDelete={onDelete}
-                onMove={onMove}
-                onLimits={onLimits}
-                limitedUserIds={limitedUserIds}
-                onTogglePermission={onTogglePermission}
-                permissionBusy={permissionBusy}
-            />
-        );
-    }
-
     return (
-        // The team's card around this table is its frame (`.design/table-flattening.md`).
         <TableContainer sx={{ overflowX: 'auto' }}>
-            {/* Fixed layout + explicit widths so several tables stacked on one
-                page (one per Team) line their columns up; minWidth keeps the
-                columns readable and lets narrow screens scroll the table
-                instead of the page. */}
+            {/* Fixed layout + explicit widths so the Teams' cards on one page line their
+                columns up; minWidth lets narrow screens scroll the table, not the page. */}
             <Table sx={{ tableLayout: 'fixed', minWidth: 850 }}>
                 <colgroup>
                     <col style={{ width: '15%' }} />
@@ -132,167 +103,61 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                     </TableRow>
                 </TableHead>
                 <TableBody>
-                    {loading ? (
-                        <TableRow>
-                            <TableCell colSpan={colSpan} align="center" sx={{ border: 0 }}>
-                                <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
-                                    <CircularProgress />
-                                </Box>
-                            </TableCell>
-                        </TableRow>
-                    ) : tokens.length === 0 ? (
-                        <TableRow>
-                            <TableCell colSpan={colSpan} align="center" sx={{ border: 0, ...tableEmptySx }}>
-                                <Stack
-                                    spacing={1.5}
-                                    sx={{
-                                        alignItems: "center"
-                                    }}>
-                                    <Box
-                                        sx={{
-                                            width: 40,
-                                            height: 40,
-                                            borderRadius: '50%',
-                                            bgcolor: 'action.hover',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            color: 'text.disabled',
-                                        }}
-                                    >
-                                        <IconKey sx={{ fontSize: iconSize.lg }} />
-                                    </Box>
-                                    <Typography variant="body2" sx={{
-                                        color: "text.secondary"
-                                    }}>
-                                        {t('sharingKeys.table.empty')}
-                                    </Typography>
-                                </Stack>
-                            </TableCell>
-                        </TableRow>
-                    ) : (
-                        tokens.map((key) => (
+                    {tokens.map((key) => {
+                        const visible = visibleTokens[keyRef(key)];
+                        return (
                             <TableRow
                                 key={keyRef(key)}
-                                sx={{
-                                    // Inactive: the text goes quiet (not the whole row), actions stay legible.
-                                    ...(!key.enabled && { '& .MuiTypography-root': { color: 'text.disabled' } }),
-                                }}
+                                // Inactive: the text goes quiet (not the whole row), actions stay legible.
+                                sx={!key.enabled ? { '& .MuiTypography-root': { color: 'text.disabled' } } : undefined}
                             >
                                 <TableCell>
-                                    <Stack direction="row" spacing={1} sx={{
-                                        alignItems: "center"
-                                    }}>
-                                        <Box sx={{ color: key.enabled ? 'primary.main' : 'text.disabled', display: 'flex', flexShrink: 0 }}>
-                                            <IconKey sx={{ fontSize: iconSize.sm }} />
-                                        </Box>
-                                        <Typography variant="body2" noWrap title={key.display_name} sx={{
-                                            fontWeight: 600,
-                                            minWidth: 0,
-                                        }}>
-                                            {key.display_name}
-                                        </Typography>
+                                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
+                                        <IconKey sx={{ fontSize: iconSize.sm, flexShrink: 0, color: key.enabled ? 'primary.main' : 'text.disabled' }} />
+                                        <Typography variant="body2" noWrap title={key.display_name} sx={{ fontWeight: 600 }}>{key.display_name}</Typography>
                                     </Stack>
                                 </TableCell>
                                 <TableCell>
                                     <Tooltip title={key.user_id} placement="top">
-                                        <Stack
-                                            direction="row"
-                                            spacing={0.5}
-                                            sx={{
-                                                alignItems: "center",
-                                                width: 'fit-content',
-                                                cursor: 'default'
-                                            }}>
+                                        <Typography variant="caption" component="span" noWrap sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontFamily: fontMono, color: 'text.secondary', cursor: 'default' }}>
                                             <IconUser sx={{ fontSize: iconSize.xs, opacity: 0.4, flexShrink: 0 }} />
-                                            <Typography variant="caption" noWrap sx={{ fontFamily: fontMono, color: 'text.secondary' }}>
-                                                {key.user_id.slice(0, 8)}…
-                                            </Typography>
-                                        </Stack>
+                                            {key.user_id.slice(0, 8)}…
+                                        </Typography>
                                     </Tooltip>
                                 </TableCell>
                                 <TableCell sx={{ maxWidth: 240 }}>
-                                    <Box
-                                        sx={{
-                                            px: 1, py: 0.5,
-                                            bgcolor: 'action.selected',
-                                            borderRadius: radius.row,
-                                            border: '1px solid',
-                                            borderColor: 'divider',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: 0.5,
-                                        }}
-                                    >
-                                        <Typography
-                                            variant="caption"
-                                            sx={{
-                                                fontFamily: fontMono,
-                                                flex: 1,
-                                                overflow: 'hidden',
-                                                textOverflow: 'ellipsis',
-                                                whiteSpace: 'nowrap',
-                                                color: 'text.secondary',
-                                            }}
-                                        >
-                                            {visibleTokens[keyRef(key)] ?? key.hint}
+                                    <Stack direction="row" spacing={0.5} sx={{ px: 1, py: 0.5, alignItems: 'center', bgcolor: 'action.selected', borderRadius: radius.row, border: 1, borderColor: 'divider' }}>
+                                        <Typography variant="caption" noWrap sx={{ flex: 1, minWidth: 0, fontFamily: fontMono, color: 'text.secondary' }}>
+                                            {visible ?? key.hint}
                                         </Typography>
-                                        <Tooltip title={visibleTokens[keyRef(key)] ? t('sharingKeys.table.hide') : t('sharingKeys.table.show')}>
-                                            <IconButton
-                                                size="small"
-                                                sx={iconActionSx}
-                                                onClick={() => onToggleVisibility(key)}
-                                            >
-                                                {visibleTokens[keyRef(key)] ? <IconEyeOff sx={{ fontSize: iconSize.xs }} /> : <IconEye sx={{ fontSize: iconSize.xs }} />}
+                                        <Tooltip title={visible ? t('sharingKeys.table.hide') : t('sharingKeys.table.show')}>
+                                            <IconButton size="small" sx={iconActionSx} onClick={() => onToggleVisibility(key)}>
+                                                {visible ? <IconEyeOff sx={{ fontSize: iconSize.xs }} /> : <IconEye sx={{ fontSize: iconSize.xs }} />}
                                             </IconButton>
                                         </Tooltip>
                                         <Tooltip title={t('sharingKeys.table.copy')}>
-                                            <IconButton
-                                                size="small"
-                                                sx={iconActionSx}
-                                                onClick={() => onCopy(key)}
-                                            >
+                                            <IconButton size="small" sx={iconActionSx} onClick={() => onCopy(key)}>
                                                 <IconCopy sx={{ fontSize: iconSize.xs }} />
                                             </IconButton>
                                         </Tooltip>
-                                    </Box>
-                                </TableCell>
-                                <TableCell>
-                                    <AccountPermissionChips
-                                        accountName={key.display_name}
-                                        permissions={key.permissions}
-                                        onToggle={() => {}}
-                                        readOnly
-                                    />
-                                </TableCell>
-                                <TableCell>
-                                    <Stack direction="row" spacing={0.5} sx={{
-                                        alignItems: "center"
-                                    }}>
-                                        <IconClock sx={{ fontSize: iconSize.xs, opacity: 0.4, flexShrink: 0 }} />
-                                        <Typography variant="caption" sx={{
-                                            color: "text.secondary"
-                                        }}>
-                                            {formatDate(key.created_at)}
-                                        </Typography>
                                     </Stack>
                                 </TableCell>
                                 <TableCell>
-                                    <Typography variant="caption" sx={{
-                                        color: "text.secondary"
-                                    }}>
-                                        {formatDate(key.last_used_at)}
-                                    </Typography>
+                                    <AccountPermissionChips accountName={key.display_name} permissions={key.permissions} readOnly />
+                                </TableCell>
+                                <TableCell>
+                                    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                                        <IconClock sx={{ fontSize: iconSize.xs, opacity: 0.4, flexShrink: 0 }} />
+                                        <Typography variant="caption" color="text.secondary">{formatDate(key.created_at)}</Typography>
+                                    </Stack>
+                                </TableCell>
+                                <TableCell>
+                                    <Typography variant="caption" color="text.secondary">{formatDate(key.last_used_at)}</Typography>
                                 </TableCell>
                                 <TableCell align="right">
-                                    <Stack direction="row" spacing={0.5} sx={{justifyContent: 'flex-end', alignItems: 'center'}}>
+                                    <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end', alignItems: 'center' }}>
                                         <Tooltip title={key.enabled ? t('sharingKeys.table.active') : t('sharingKeys.table.inactive')}>
-                                            <Switch
-                                                size="small"
-                                                checked={key.enabled}
-                                                onChange={() => onToggleEnabled(key)}
-                                                color="success"
-                                            />
+                                            <Switch size="small" checked={key.enabled} onChange={() => onToggleEnabled(key)} color="success" />
                                         </Tooltip>
                                         {onTogglePermission && (
                                             <AccountPermissionsButton
@@ -320,19 +185,15 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                                             </IconButton>
                                         </Tooltip>
                                         <Tooltip title={t('sharingKeys.table.deleteTooltip')}>
-                                            <IconButton
-                                                size="small"
-                                                onClick={() => onDelete(key)}
-                                                sx={quietDangerIconSx}
-                                            >
+                                            <IconButton size="small" onClick={() => onDelete(key)} sx={quietDangerIconSx}>
                                                 <IconDeleteOutline sx={{ fontSize: iconSize.sm }} />
                                             </IconButton>
                                         </Tooltip>
                                     </Stack>
                                 </TableCell>
                             </TableRow>
-                        ))
-                    )}
+                        );
+                    })}
                 </TableBody>
             </Table>
         </TableContainer>
