@@ -1,6 +1,6 @@
 # Rail 与布局 token（盘点 + 提案）
 
-状态：Q1–Q4、Q6 与图标尺寸已实现（见 §6）；Q5 已按统一方案实现，折叠的宽度过渡未做，其余为提案。
+状态：Q1–Q4、Q6 与图标尺寸已实现（见 §6；全站图标尺寸推广与「24+ 展示图标」特例见 `visual-system.md` §2.5）；Q5 已按统一方案实现，折叠的宽度过渡未做，其余为提案。
 
 范围（第一期）：左侧两级栏——一级 rail（`ActivityBar`）、二级侧栏（`Sidebar` / `GroupedNav`）——以及整体 layout 外壳（折叠、抽屉、手机壳）。涵盖主站、Projects 宿主模式（`ProjectsSidebar`，装在主站的二级栏里）、Projects 独立模式（`packages/projects/src/layout/Sidebar.tsx`），以及手机壳（`usePhoneShell` + phone CSS 层，见 `mobile-ui.md`）。
 

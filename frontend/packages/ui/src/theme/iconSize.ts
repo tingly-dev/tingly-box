@@ -7,6 +7,7 @@
 //   sm 16 - actions inside a row or a table: limits, move, delete
 //   md 18 - the fold chevron of a card (same as the rule card's header)
 //   lg 20 - a title's own icon, an empty state's icon, navigation icons
+//   24+   display icons (empty states, hero marks) stay literal, outside this scale
 export const iconSize = {
   xs: 14,
   sm: 16,
