@@ -22,7 +22,7 @@ func MaskAnthropicV1RequestSensitive(
 	changed := false
 	latestTurnChanged := false
 	for i := range req.System {
-		if next, ok := spii.Anonymize(req.System[i].Text, mapping); ok {
+		if next, ok := anonymizeStable(req.System[i].Text, mapping); ok {
 			req.System[i].Text = next
 			changed = true
 		}
@@ -51,7 +51,7 @@ func maskAnthropicV1BlocksSensitive(
 		block := &blocks[i]
 		blockChanged := false
 		if block.OfText != nil {
-			if next, ok := spii.Anonymize(block.OfText.Text, mapping); ok {
+			if next, ok := anonymizeStable(block.OfText.Text, mapping); ok {
 				block.OfText.Text = next
 				changed = true
 				blockChanged = true
@@ -61,7 +61,7 @@ func maskAnthropicV1BlocksSensitive(
 			for j := range block.OfToolResult.Content {
 				content := &block.OfToolResult.Content[j]
 				if content.OfText != nil {
-					if next, ok := spii.Anonymize(content.OfText.Text, mapping); ok {
+					if next, ok := anonymizeStable(content.OfText.Text, mapping); ok {
 						content.OfText.Text = next
 						changed = true
 						blockChanged = true
@@ -70,7 +70,7 @@ func maskAnthropicV1BlocksSensitive(
 			}
 		}
 		if block.OfToolUse != nil {
-			if next, ok := spii.AnonymizeValue(block.OfToolUse.Input, mapping); ok {
+			if next, ok := anonymizeValueStable(block.OfToolUse.Input, mapping); ok {
 				if args, ok := next.(map[string]interface{}); ok {
 					block.OfToolUse.Input = args
 					changed = true
@@ -98,7 +98,7 @@ func MaskAnthropicBetaRequestSensitive(
 	changed := false
 	latestTurnChanged := false
 	for i := range req.System {
-		if next, ok := spii.Anonymize(req.System[i].Text, mapping); ok {
+		if next, ok := anonymizeStable(req.System[i].Text, mapping); ok {
 			req.System[i].Text = next
 			changed = true
 		}
@@ -125,7 +125,7 @@ func maskAnthropicBetaBlocksSensitive(
 	for i := range blocks {
 		block := &blocks[i]
 		if block.OfText != nil {
-			if next, ok := spii.Anonymize(block.OfText.Text, mapping); ok {
+			if next, ok := anonymizeStable(block.OfText.Text, mapping); ok {
 				block.OfText.Text = next
 				changed = true
 			}
@@ -134,7 +134,7 @@ func maskAnthropicBetaBlocksSensitive(
 			for j := range block.OfToolResult.Content {
 				content := &block.OfToolResult.Content[j]
 				if content.OfText != nil {
-					if next, ok := spii.Anonymize(content.OfText.Text, mapping); ok {
+					if next, ok := anonymizeStable(content.OfText.Text, mapping); ok {
 						content.OfText.Text = next
 						changed = true
 					}
@@ -142,7 +142,7 @@ func maskAnthropicBetaBlocksSensitive(
 			}
 		}
 		if block.OfToolUse != nil {
-			if next, ok := spii.AnonymizeValue(block.OfToolUse.Input, mapping); ok {
+			if next, ok := anonymizeValueStable(block.OfToolUse.Input, mapping); ok {
 				if args, ok := next.(map[string]interface{}); ok {
 					block.OfToolUse.Input = args
 					changed = true

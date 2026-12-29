@@ -1,6 +1,7 @@
 package protocolserver
 
 import (
+	"crypto/sha256"
 	"sync"
 
 	"github.com/sirupsen/logrus"
@@ -8,6 +9,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/guardrails"
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
+	guardrailsmutate "github.com/tingly-dev/tingly-box/internal/guardrails/mutate"
 )
 
 // GuardrailsState is the single source of truth for the guardrails runtime
@@ -31,8 +33,28 @@ type GuardrailsState struct {
 
 // NewGuardrailsState builds the guardrails runtime holder for cfg. The
 // runtime pointer starts nil; call Set (or the host's init path) to activate.
+//
+// It also installs the process-wide PII alias key derived from the persisted
+// config.RandomUUID. Using a per-install value that survives restarts keeps PII
+// alias tokens stable across processes, which is required so re-masking a
+// re-sent conversation is byte-identical and does not invalidate the upstream
+// prompt cache (see internal/guardrails/mutate/alias.go).
 func NewGuardrailsState(cfg *config.Config) *GuardrailsState {
+	guardrailsmutate.SetAliasKey(piiAliasKey(cfg))
 	return &GuardrailsState{cfg: cfg}
+}
+
+// piiAliasKey derives the HMAC key for deterministic PII aliasing from the
+// persisted per-install RandomUUID. Returns nil (legacy random aliasing) when
+// the config or its UUID is unavailable.
+func piiAliasKey(cfg *config.Config) []byte {
+	if cfg == nil || cfg.RandomUUID == "" {
+		return nil
+	}
+	// Domain-separated so the raw RandomUUID is never used directly as a key
+	// and cannot collide with other uses of that value.
+	sum := sha256.Sum256([]byte("tingly-box/pii-alias-key/v1\x00" + cfg.RandomUUID))
+	return sum[:]
 }
 
 // Current returns the active runtime snapshot (nil when guardrails are off).
