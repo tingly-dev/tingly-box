@@ -71,6 +71,16 @@ export const baseComponents: ThemeOptions['components'] = {
       },
     },
   },
+  // Control glyphs are part of the control, not icons: a checkbox / radio keeps
+  // MUI's own 24 (medium) and 20 (small) so the mark still fills its hit area.
+  ...Object.fromEntries(['MuiCheckbox', 'MuiRadio'].map((name) => [name, {
+    styleOverrides: {
+      root: {
+        '& .MuiSvgIcon-root.MuiSvgIcon-fontSizeMedium': { fontSize: 24 },
+        '& .MuiSvgIcon-root.MuiSvgIcon-fontSizeSmall': { fontSize: 20 },
+      },
+    },
+  }])),
   MuiCssBaseline: {
     styleOverrides: {
       '@keyframes spin': {

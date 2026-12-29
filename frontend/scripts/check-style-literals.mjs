@@ -70,7 +70,7 @@ function countIconSizes(path, src) {
     if (st.importClause.name) imported.add(st.importClause.name.text);
   }
   let n = 0;
-  const bare = (e) => ts.isNumericLiteral(e) && +e.text <= ICON_MAX;
+  const bare = (e) => (ts.isNumericLiteral(e) && +e.text <= ICON_MAX) || (ts.isStringLiteral(e) && /^\d+(\.\d+)?px$/.test(e.text) && parseFloat(e.text) <= ICON_MAX);
   const obj = (o, icon) => {
     for (const p of o.properties) {
       if (!ts.isPropertyAssignment(p)) continue;
