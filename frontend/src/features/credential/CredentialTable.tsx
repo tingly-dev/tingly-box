@@ -31,9 +31,6 @@ export function CredentialTable({layout, kind, renderDetail, ...props}: Props) {
     return (
         <Table aria-label={section} sx={{
             tableLayout: 'fixed',
-            '& .MuiTableCell-root': {px: 1, py: 1},
-            '& .MuiTableCell-root:first-of-type': {pl: 2},
-            '& .MuiTableCell-root:last-of-type': {pr: 2},
             [compact]: {
                 display: 'block',
                 '& thead': {display: 'none'},

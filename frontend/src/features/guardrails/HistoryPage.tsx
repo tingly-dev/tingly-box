@@ -32,7 +32,7 @@ import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
 import { formatTimestamp } from '@/utils/datetime';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-import { tableFrameSx } from '@tingly/ui/theme/table';
+import { tableEmptySx, tableFrameSx } from '@tingly/ui/theme/table';
 
 type GuardrailsHistoryEntry = {
     time: string;
@@ -282,7 +282,7 @@ const GuardrailsHistoryPage = () => {
                                 <TableBody>
                                     {filteredEntries.length === 0 ? (
                                         <TableRow>
-                                            <TableCell colSpan={7} align="center" sx={{ py: 6 }}>
+                                            <TableCell colSpan={7} align="center" sx={tableEmptySx}>
                                                 <HistoryIcon sx={{ fontSize: 36, color: 'text.disabled', mb: 1 }} />
                                                 <Typography variant="body2" sx={{
                                                     color: "text.secondary"

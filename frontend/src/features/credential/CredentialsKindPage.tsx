@@ -230,7 +230,7 @@ export default function CredentialsKindPage({ kind }: { kind: CredentialKind }) 
         }
         const hasMenu = row.revealable || Boolean(homeOf(row));
         return (
-            <TableRow key={row.id} hover sx={{ '& > .MuiTableCell-root': { py: 1.25 } }}>
+            <TableRow key={row.id} hover>
                 <TableCell>
                     <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                         <StatusDot tone={st === 'set' ? 'success' : st === 'invalid' ? 'error' : 'muted'} size={8} />

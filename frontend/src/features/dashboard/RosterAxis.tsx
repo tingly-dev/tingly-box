@@ -283,7 +283,6 @@ export function RosterBreakdownTable<D extends MetricRow>({
                             hover
                             sx={{
                                 '& .MuiTableCell-root': {
-                                    py: 1.25,
                                     borderBottom: '1px solid',
                                     borderColor: 'divider',
                                 },

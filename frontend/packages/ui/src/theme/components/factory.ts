@@ -1,6 +1,7 @@
 import type { ThemeOptions } from '@mui/material/styles';
 import type { ThemeTokens } from '../tokens';
 import { softSelectedColors } from '../selection';
+import { tableCell } from '../table';
 
 const solid = (color: string) => `1px solid ${color}`;
 
@@ -247,6 +248,10 @@ export const createComponents = (t: ThemeTokens): ThemeOptions['components'] => 
   MuiTableCell: {
     styleOverrides: {
       ...(t.table?.cellBorder && { root: { borderBottom: solid(t.table.cellBorder) } }),
+      // Cell padding comes from the table tokens (theme/table.ts): regular for a medium
+      // table, compact for a size="small" one. Tables do not set row padding themselves.
+      body: { padding: `${tableCell.regular.y * 8}px ${tableCell.regular.x * 8}px` },
+      sizeSmall: { padding: `${tableCell.compact.y * 8}px ${tableCell.compact.x * 8}px` },
       head: ({ theme }) => ({
         fontSize: '0.75rem',
         fontWeight: 600,
@@ -254,7 +259,9 @@ export const createComponents = (t: ThemeTokens): ThemeOptions['components'] => 
         color: theme.palette.text.secondary,
         whiteSpace: 'nowrap',
         backgroundColor: t.table?.headBg ?? 'transparent',
-        '&.MuiTableCell-sizeMedium': { paddingTop: 10, paddingBottom: 10 },
+        paddingLeft: tableCell.regular.x * 8,
+        paddingRight: tableCell.regular.x * 8,
+        '&.MuiTableCell-sizeMedium': { paddingTop: tableCell.regular.y * 8, paddingBottom: tableCell.regular.y * 8 },
       }),
       stickyHeader: ({ theme }) => ({
         backgroundColor: t.table?.headBg ?? theme.palette.background.paper,

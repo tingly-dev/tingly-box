@@ -25,18 +25,8 @@ import type { AggregatedStat } from '../ServiceStatsTable';
 import type { MetricRow, RosterAxis as RosterAxisState } from '../RosterAxis';
 import { formatDateTime, getModelKey, getProviderKey, accountKey } from './userUsageModel';
 import type { UserUsageRow, TeamUsageRow, ViewMode, PrimaryColumn } from './userUsageModel';
-import { radius } from '@tingly/ui/theme/radius';
+import { tableCardSx, tableEmptySx, tableHeaderBarSx } from '@tingly/ui/theme/table';
 
-// Shared card anatomy for the roster table and the detail card below it.
-export const usageTableCardSx = {
-    width: '100%',
-    borderRadius: radius.card,
-    border: '1px solid',
-    borderColor: 'divider',
-    backgroundColor: 'background.paper',
-    boxShadow: 'none',
-    overflow: 'hidden',
-} as const;
 
 type ActiveAxis =
     | RosterAxisState<UserUsageRow, AggregatedStat>
@@ -80,7 +70,6 @@ export default function RosterTable({
         position: 'relative',
         transition: 'background-color 0.15s ease',
         '& .MuiTableCell-root': {
-            py: 1.25,
             borderBottom: '1px solid',
             borderColor: 'divider',
         },
@@ -117,21 +106,9 @@ export default function RosterTable({
     return (
         <Paper
             elevation={0}
-            sx={{ ...usageTableCardSx, display: 'flex', flexDirection: 'column' }}
+            sx={{ ...tableCardSx, display: 'flex', flexDirection: 'column' }}
         >
-            <Box
-                sx={{
-                    minHeight: 64,
-                    p: 2.5,
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    alignItems: 'center',
-                    justifyContent: 'flex-end',
-                    gap: 1.5,
-                    borderBottom: '1px solid',
-                    borderColor: 'divider',
-                }}
-            >
+            <Box sx={{ ...tableHeaderBarSx, justifyContent: 'flex-end' }}>
                 {/* The axis switcher lives in the page toolbar: it scopes the
                     roster, the Top list and the detail card. */}
                 <SearchField
@@ -278,7 +255,7 @@ export default function RosterTable({
                                 <TableCell
                                     colSpan={primaryColumns.length + 2}
                                     align="center"
-                                    sx={{ py: 8 }}
+                                    sx={tableEmptySx}
                                 >
                                     <Typography variant="body1" sx={{ color: 'text.secondary' }}>
                                         {viewMode === 'team' ? t('dashboard.userUsage.noTeams') : viewMode === 'account'

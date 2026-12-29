@@ -19,7 +19,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { fontMono } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import { tableFrameSx } from '@tingly/ui/theme/table';
+import { tableEmptySx, tableFrameSx } from '@tingly/ui/theme/table';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import SharingKeysList from './SharingKeysList';
 import { keyRef } from '@/utils/sharingKey';
@@ -141,12 +141,11 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                         </TableRow>
                     ) : tokens.length === 0 ? (
                         <TableRow>
-                            <TableCell colSpan={colSpan} align="center" sx={{ border: 0 }}>
+                            <TableCell colSpan={colSpan} align="center" sx={{ border: 0, ...tableEmptySx }}>
                                 <Stack
                                     spacing={1.5}
                                     sx={{
-                                        alignItems: "center",
-                                        py: 4
+                                        alignItems: "center"
                                     }}>
                                     <Box
                                         sx={{
@@ -175,11 +174,8 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                             <TableRow
                                 key={keyRef(key)}
                                 sx={{
-                                    '&:last-child td': { border: 0 },
                                     // Inactive: the text goes quiet (not the whole row), actions stay legible.
                                     ...(!key.enabled && { '& .MuiTypography-root': { color: 'text.disabled' } }),
-                                    '&:hover': { bgcolor: 'action.hover' },
-                                    '& td': { py: 1.5 },
                                 }}
                             >
                                 <TableCell>

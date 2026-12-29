@@ -1,0 +1,52 @@
+# 表格 token
+
+第一期（2026-12-29）：把全站表格的共性收成 token。表格的两种形状（卡片里的带框表 / 表格即卡片）仍按 `visual-system.md` §2.4 规则 8，不变。各表的特性（sticky 表头、固定列宽、`minWidth`、容器查询断点、日志的等宽字体、可展开行、选中行）保留，只是不再各自写行距和卡片外形。
+
+## 现状（收之前）
+
+| 表 | 形状 | 尺寸 | 单元格上下内边距 | 单元格左右 | 空状态 |
+|---|---|---|---|---|---|
+| 凭证 AI keys / System / Tools（`CredentialTable`、`CredentialsKindPage`） | 带框 | medium | 8px（局部 `py: 1`） | 8px，首末列 16px | — |
+| 机器人（`BotTable`） | 带框 | medium | 10px | 16px（MUI 默认） | — |
+| Team 密钥（`SharingKeysTable`） | 带框 | medium | 12px | 16px | 自绘 40px 圆 + py 4 |
+| 虚拟模型（`VirtualModelsTable`） | 带框 | small | 6px | 16px | — |
+| 护栏历史（`HistoryPage`） | 带框 | small | 6px | 16px | py 6 + 36px 图标 |
+| 仪表盘用量（`ServiceStatsTable`） | 卡片 | medium | 10px，左右 10px | | py 8 + 48px 图标 |
+| 仪表盘请求（`RequestsView`） | 卡片 | small | 5px | 16px | py 5 |
+| 用量 roster / 明细（`RosterTable`、`RosterAxis`、`RosterDetailSection`） | 卡片 | medium | 10px | 16px | py 8 |
+| 日志（`AILogViewer`、`SystemLogViewer`） | 圆角框 | small | 6px | 16px | py 4 |
+| Projects 用量（`UsageViews`） | 卡片 | small | 10px | 16px | — |
+| Projects IM 聊天（`BotChats`、`BotChatTable`） | small | 6px | 16px | — |
+
+重复的"卡片即表格"外壳写在 5 处（`RosterTable` 的 `usageTableCardSx`、`RosterDetailSection`、`ServiceStatsTable`、`RequestsView`、`UsageViews`），头部条的高度（48 / 52 / 64 / 72）、标题字号（12 / 14）各不相同；空状态 7 个地方各有各的 py。
+
+## token（`@tingly/ui/theme/table.ts`）
+
+| token | 值 | 用在哪 |
+|---|---|---|
+| `tableFrameSx` | 不变 | 卡片里的带框表 |
+| `tableCardSx` | 边框 `divider`、`radius.card`、纸色底、无阴影、`overflow: hidden` | 表格即卡片的表（仪表盘、用量、Projects 用量） |
+| `tableHeaderBarSx` | 高 ≥ 56，`px 2.5` / `py 1.5`，下边线 `divider`，两端对齐、可换行、gap 1.5 | `tableCardSx` 顶部的标题 / 工具条 |
+| `tableTitleSx` | 600，`fontSizes.base`（14px） | 头部条里的标题 |
+| `tableCell.regular` | 左右 12px，上下 10px | `size` medium 表的默认（主题 `MuiTableCell.body`） |
+| `tableCell.compact` | 左右 12px，上下 6px | `size="small"` 表的默认（主题 `MuiTableCell.sizeSmall`） |
+| `tableEmptySx` | `py: 6`、居中 | 表体里唯一那一行空状态 |
+
+主题级：`MuiTableCell` 的 `head` 也取同一左右 12px，medium 表头上下 10px、small 表头 6px；正文单元格的上下内边距来自上面的两档密度，**表格不再自己写 `py`**。
+
+## 规则
+
+1. 新表先选形状：`tableFrameSx` 或 `tableCardSx`（可加 `tableHeaderBarSx` / `tableTitleSx`）。不出现第三种。
+2. 密度只由 `Table` 的 `size` 决定：默认 medium = regular，`size="small"` = compact。特殊的例外（如 `CompactListEditor` 的内联编辑器）在本地写明并留注释。
+3. 空状态用 `tableEmptySx`；可以自带图标或提示文字。
+4. 特性照旧，不算分叉：sticky 表头与 `maxHeight`、固定最小宽度、容器查询断点（AI keys 表）、`TableSortLabel`、等宽字体列、可展开行、选中行（roster 的 inset 主色条）、行 hover（主题 `t.table.rowHover`）。
+5. 行分隔线：`tableFrameSx` 的表由框架去掉末行线；`tableCardSx` 的表由各表保留 `borderBottom: divider`（主题 `cellBorder` 只给 DS 主题）。
+
+## 已知的观感变化（统一带来的）
+
+- 凭证表行高 8px → 10px（两行名 + 配额的行约 +4px），左右 8px → 12px。
+- Team 密钥行高 12px → 10px。
+- 仪表盘用量 / 请求 / 用量 roster 的头部条统一到 56px（请求表 48→56，用量 roster 64→56，用量表 64→56）。
+- 日志 / 请求 / roster / 用量 / 统计的空状态统一为 `py: 6`。
+- Projects 用量表行距 10px → 6px（小表密度），标题 12px → 14px。
+- 图标尺寸仍走 `iconSize`；颜色仍走 R5 守卫，本文件不新增颜色。

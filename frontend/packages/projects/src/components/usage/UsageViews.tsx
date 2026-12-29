@@ -18,6 +18,7 @@ import type { ReactNode } from 'react';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import type { UsageEntry } from './usageData';
 import { radius } from '@tingly/ui/theme/radius';
+import { tableCardSx, tableHeaderBarSx, tableTitleSx } from '@tingly/ui/theme/table';
 
 const mono = { fontFamily: fontMono, fontSize: fontSizes.sm } as const;
 
@@ -51,10 +52,10 @@ export function UsageCard({ title, count, maxHeight, children }: { title: string
     return (
         <Paper
             elevation={0}
-            sx={{ width: '100%', borderRadius: radius.card, border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper', overflow: 'hidden' }}
+            sx={{ ...tableCardSx, width: '100%' }}
         >
-            <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', px: 2.5, py: 1.75, borderBottom: '1px solid', borderColor: 'divider' }}>
-                <Typography sx={{ fontWeight: 600, fontSize: fontSizes.sm, color: 'text.primary' }}>{title}</Typography>
+            <Stack direction="row" spacing={1.5} sx={{ ...tableHeaderBarSx, justifyContent: 'flex-start' }}>
+                <Typography sx={tableTitleSx}>{title}</Typography>
                 {count > 0 && (
                     <Chip
                         size="small"
@@ -91,7 +92,7 @@ export function UsageNumCell({ value, strong = false, title }: { value: string; 
         <TableCell
             align="right"
             title={title}
-            sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', py: 1.25, ...(strong && { fontWeight: 600 }) }}
+            sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', ...(strong && { fontWeight: 600 }) }}
         >
             {value}
         </TableCell>
@@ -104,7 +105,7 @@ export function UsageNumCell({ value, strong = false, title }: { value: string; 
 export function UsageShareCell({ share }: { share: number }) {
     const theme = useTheme();
     return (
-        <TableCell align="right" sx={{ py: 1.25 }}>
+        <TableCell align="right">
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'flex-end' }}>
                 <Box
                     aria-hidden
@@ -130,7 +131,7 @@ export function UsageShareCell({ share }: { share: number }) {
  * model it ran on under it. */
 export function UsageNameCell({ entry }: { entry: UsageEntry }) {
     return (
-        <TableCell sx={{ py: 1.25 }}>
+        <TableCell>
             {entry.secondary ? (
                 <>
                     <Typography sx={{ fontWeight: 500, color: 'text.primary' }}>{entry.label}</Typography>

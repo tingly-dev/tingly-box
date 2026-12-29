@@ -31,6 +31,7 @@ import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { alpha, useTheme } from '@mui/material/styles';
 import { getStatusColor, logLevelTone, httpStatusTone } from '@tingly/ui/theme/status';
 import { radius } from '@tingly/ui/theme/radius';
+import { tableEmptySx } from '@tingly/ui/theme/table';
 
 export interface SystemLogEntry {
     time: string;
@@ -333,7 +334,7 @@ const SystemLogViewer = ({ getLogs, active }: SystemLogViewerProps) => {
                             <TableBody>
                                 {sortedLogs.length === 0 ? (
                                     <TableRow>
-                                        <TableCell colSpan={5} align="center" sx={{ py: 4 }}>
+                                        <TableCell colSpan={5} align="center" sx={tableEmptySx}>
                                             <Typography sx={{
                                                 color: "text.secondary"
                                             }}>
