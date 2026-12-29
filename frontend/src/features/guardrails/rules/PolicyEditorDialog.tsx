@@ -347,7 +347,7 @@ const PolicyEditorDialog = ({
                                                             p: 1.25,
                                                             cursor: 'pointer',
                                                             transition: 'all 0.15s ease',
-                                                            '&:hover': { borderColor: 'primary.main', bgcolor: 'action.hover' },
+                                                            '&:hover': { bgcolor: 'action.hover' },
                                                         }}
                                                     >
                                                         <Stack
@@ -421,7 +421,7 @@ const PolicyEditorDialog = ({
                                                                 p: 1.5,
                                                                 cursor: 'pointer',
                                                                 transition: 'all 0.15s ease',
-                                                                '&:hover': { borderColor: 'primary.main', bgcolor: 'action.hover' },
+                                                                '&:hover': { bgcolor: 'action.hover' },
                                                             }}
                                                         >
                                                             <Stack spacing={0.75}>
@@ -539,7 +539,7 @@ const PolicyEditorDialog = ({
                                                                 p: 1.5,
                                                                 cursor: 'pointer',
                                                                 transition: 'all 0.15s ease',
-                                                                '&:hover': { borderColor: 'primary.main', bgcolor: 'action.hover' },
+                                                                '&:hover': { bgcolor: 'action.hover' },
                                                             }}
                                                         >
                                                             <Stack spacing={0.75}>
@@ -810,9 +810,9 @@ const PolicyEditorDialog = ({
                                                                             borderRadius: radius.card,
                                                                             p: 1.5,
                                                                             cursor: disabled ? 'not-allowed' : 'pointer',
-                                                                            opacity: disabled ? 0.5 : 1,
+                                                                            ...(disabled && { color: 'text.disabled', borderColor: 'action.disabledBackground', '& .MuiTypography-root': { color: 'text.disabled' } }),
                                                                             transition: 'all 0.15s ease',
-                                                                            '&:hover': disabled ? undefined : { borderColor: 'primary.main', bgcolor: 'action.hover' },
+                                                                            '&:hover': disabled ? undefined : { bgcolor: 'action.hover' },
                                                                         }}
                                                                     >
                                                                         <Stack spacing={0.75}>

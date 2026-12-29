@@ -239,3 +239,8 @@ PR 依次堆叠（每个 PR 以前一个的分支为 base），评审和合并�
 | R4.5 | 表格边框 | 卡片里的表格统一用 `tableFrameSx`（机器人、Team 密钥补上边框；凭证、虚拟模型、护栏换成同一份） |
 | R5 | 颜色 | 颜色字面量 → 主题具名模块（见 §2.4 规则 7）；Image 的 mock 示例数据挪进 `src/mocks/image/`；守门对颜色、圆角、字重改为严格模式（无基线） |
 
+
+
+## Hover 与 Disabled（页面内）
+
+hover 只用背景状态层（`action.hover`），裸图标字深一档到 `text.primary`，不加边框、不变主色；disabled 用 `text.disabled` / `action.disabled*`，不用 opacity。token 在 `ui/theme/states.ts`，决定表见 `layout-tokens.md` §7。

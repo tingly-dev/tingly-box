@@ -123,7 +123,7 @@ const ScenarioScopeSelector = ({
                                 p: 1.5,
                                 cursor: 'pointer',
                                 transition: 'all 0.15s ease',
-                                '&:hover': { borderColor: 'primary.main', bgcolor: 'action.hover' },
+                                '&:hover': { bgcolor: 'action.hover' },
                             }}
                         >
                             <Stack spacing={0.75}>

@@ -11,6 +11,7 @@ import { THUMB_EDGE_BADGE } from '../imageThumbnails';
 import { radius } from '@tingly/ui/theme/radius';
 import { PHONE_COMPACT_CLASS } from '@tingly/ui/theme/phone';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { quietTextButtonSx } from '@tingly/ui/theme/states';
 
 const LibraryPhoto = tablerMui(IconLibraryPhoto);
 
@@ -366,7 +367,7 @@ export const ReferenceImagesRow: React.FC<ReferenceImagesRowProps> = ({
                                 color="inherit"
                                 startIcon={source.icon}
                                 onClick={(event) => { event.stopPropagation(); source.onClick?.(); }}
-                                sx={{ color: 'text.secondary', px: 1.25, '&:hover': { color: 'primary.main' } }}
+                                sx={{ ...quietTextButtonSx, px: 1.25 }}
                             >
                                 {source.label}
                             </Button>
@@ -408,7 +409,7 @@ export const ReferenceImagesRow: React.FC<ReferenceImagesRowProps> = ({
                                         color: 'text.secondary',
                                         border: '1px solid',
                                         borderColor: 'divider',
-                                        '&:hover': { color: 'primary.main', borderColor: 'primary.main' },
+                                        '&:hover': { color: 'text.primary', bgcolor: 'action.hover' },
                                     }}
                                 >
                                     {source.icon}

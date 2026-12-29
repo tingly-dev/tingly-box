@@ -531,7 +531,7 @@ function TooltipAction({ icon, label, disabled, onClick }: {
                 lineHeight: 1.4,
                 color: 'text.secondary',
                 textTransform: 'none',
-                '&:hover': { color: 'primary.main', bgcolor: 'action.hover' },
+                '&:hover': { color: 'text.primary', bgcolor: 'action.hover' },
                 // MUI sizes a small button's start icon to 18px; match the caption text instead.
                 '& .MuiButton-startIcon': { mr: 0.5, '& > *:nth-of-type(1)': { fontSize: iconSize.xs } },
             }}

@@ -328,7 +328,7 @@ export const UpdatePanelDialog: React.FC<UpdatePanelDialogProps> = ({ open, onCl
                                     right: 8,
                                     top: '50%',
                                     transform: 'translateY(-50%)',
-                                    '&:hover': { color: 'primary.main', bgcolor: 'action.hover' },
+                                    '&:hover': { color: 'text.primary', bgcolor: 'action.hover' },
                                 }}
                             />
                         </Paper>

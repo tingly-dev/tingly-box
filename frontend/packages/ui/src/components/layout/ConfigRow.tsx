@@ -112,7 +112,8 @@ export const ConfigRow: React.FC<ConfigRowProps> = (props) => {
     if (phone) {
         return (
             <Box className="config-row" sx={{display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center', columnGap: 1, width: '100%'}}>
-                <Box sx={{minWidth: 0}}>{leftContent}</Box>
+                {/* TabButton pads its label 12px; pull it back so the text lines up with the value below. */}
+                <Box sx={{minWidth: 0, ml: -1.5}}>{leftContent}</Box>
                 {currentTab?.actions ? (
                     <Stack direction="row" spacing={0.5} sx={{justifySelf: 'end', alignItems: 'center'}}>
                         {currentTab.actions}
@@ -147,7 +148,8 @@ export const ConfigRow: React.FC<ConfigRowProps> = (props) => {
             }}
         >
             {/* Left: Tabs (with | separator if multiple) */}
-            <Box sx={{gridColumn: {xs: '1 / -1', sm: '1'}, minWidth: 0}}>
+            {/* On the stacked (narrow) layout the label pulls back 12px so its text lines up with the value below. */}
+            <Box sx={{gridColumn: {xs: '1 / -1', sm: '1'}, minWidth: 0, ml: {xs: -1.5, sm: 0}}}>
                 {leftContent}
             </Box>
 

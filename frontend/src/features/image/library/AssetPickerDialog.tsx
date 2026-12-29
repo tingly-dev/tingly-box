@@ -62,7 +62,7 @@ const AssetPickerDialog: React.FC<Props> = ({ open, remaining, onClose, onPick }
                                     outline: selected ? '3px solid' : 'none',
                                     outlineColor: 'primary.main',
                                     outlineOffset: -3,
-                                    '&.Mui-disabled': { opacity: 0.5 },
+                                    '&.Mui-disabled': { bgcolor: 'action.disabledBackground', '& img': { filter: 'grayscale(1)' } },
                                 }}
                             >
                                 <ThumbImage src={asset.src} alt={asset.name} edge={THUMB_EDGE_TILE} fit="contain" />

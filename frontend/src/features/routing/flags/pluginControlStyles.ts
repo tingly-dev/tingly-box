@@ -9,7 +9,13 @@ export const pluginControlStateStyles = (theme: Theme, selected: boolean) => ({
     border: '1px solid',
     borderColor: selected ? alpha(theme.palette.primary.main, 0.48) : theme.palette.divider,
     '&:hover': {
-        bgcolor: selected ? alpha(theme.palette.primary.main, 0.18) : theme.palette.action.selected,
-        ...(selected && {borderColor: theme.palette.primary.main}),
+        bgcolor: selected ? alpha(theme.palette.primary.main, 0.18) : theme.palette.action.hover,
+    },
+    // Disabled: grey ink and border, no fill, nothing faded (states.ts).
+    // A selected (on) control keeps its tint so "on but locked" still differs from "off".
+    '&.Mui-disabled': {
+        bgcolor: selected ? alpha(theme.palette.primary.main, 0.08) : 'transparent',
+        color: theme.palette.text.disabled,
+        borderColor: selected ? alpha(theme.palette.primary.main, 0.24) : theme.palette.action.disabledBackground,
     },
 });

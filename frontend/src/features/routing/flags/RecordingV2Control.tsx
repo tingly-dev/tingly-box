@@ -87,7 +87,6 @@ const RecordingV2Control: React.FC<RecordingV2ControlProps> = ({ value, disabled
                         textTransform: 'none',
                         whiteSpace: 'nowrap',
                         ...pluginControlStateStyles(theme, isActive),
-                        opacity: disabled ? 0.6 : 1,
                     })}
                 >
                     <IconCircleFilled sx={{ fontSize: iconSize.xs, mr: '4px' }} />

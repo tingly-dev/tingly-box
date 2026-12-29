@@ -1,6 +1,6 @@
 # Rail 与布局 token（盘点 + 提案）
 
-状态：Q1–Q4、Q6 与图标尺寸已实现（见 §6；全站图标尺寸推广与「24+ 展示图标」特例见 `visual-system.md` §2.5）；Q5 已按统一方案实现，折叠的宽度过渡未做，其余为提案。
+状态：Q1–Q4、Q6 与图标尺寸已实现（见 §6；全站图标尺寸推广与「24+ 展示图标」特例见 `visual-system.md` §2.5）；页面内 hover / disabled 与导航特例已实现（§7）；Q5 已按统一方案实现，折叠的宽度过渡未做，其余为提案。
 
 范围（第一期）：左侧两级栏——一级 rail（`ActivityBar`）、二级侧栏（`Sidebar` / `GroupedNav`）——以及整体 layout 外壳（折叠、抽屉、手机壳）。涵盖主站、Projects 宿主模式（`ProjectsSidebar`，装在主站的二级栏里）、Projects 独立模式（`packages/projects/src/layout/Sidebar.tsx`），以及手机壳（`usePhoneShell` + phone CSS 层，见 `mobile-ui.md`）。
 
@@ -213,4 +213,38 @@ interface NavItemTokens {
 | 图标 | 复用并行线程的 `theme/iconSize.ts`（xs/sm/md/lg = 14/16/18/20）：rail、侧栏、折叠条、手机 tab 的图标全部取阶梯，22 并入 lg（rail 内本来就被压成 20，手机底栏 tab 与「更多」图标 22→20） | `iconSize.*`；`navIconSize = iconSize.lg` |
 | 动效 | 复用 `theme/motion.ts`：rail logo、侧栏置顶钮、Projects 行的 hover 淡入取 `transition()`；折叠/展开的宽度过渡仍未做（折叠是条件渲染，需单独设计） | `transition('opacity', 'fast'｜'base')` |
 
-仍保留的特例：Quota / Mock 切换钮的"菜单已打开"态（主色字 + `action.selected`），属于"弹层打开"状态，不是导航选中；离线钮保持错误色 hover。`SidebarGroupHeader` 的小按钮 hover 仍是主色，不属导航项，留待下一期。
+特例已在 §7 处理：Quota / Mock 的"菜单已打开"态命名为 `menuOpenSx`，离线钮改用 `statusHoverSx('error')`，`SidebarGroupHeader` 的小按钮并入 `quietIconSx`。
+
+## 7. 页面内 Hover / Disabled（2026-12-29）
+
+状态：已实现。token 在 `ui/theme/states.ts`（行内小图标另有 `iconActionSx`，在 `selection.ts`）。
+
+**规则**：hover = Material 背景状态层（`action.hover`），裸图标再把字加深到 `text.primary`；**没有边框、轮廓，也不变主色**（主色只表示"选中 / 我在这里"）。disabled = `text.disabled` / `action.disabled*`，**不用 opacity**。键盘焦点只在 `:focus-visible`，沿用 MUI 默认 / `navFocusSx`。
+
+| 类别 | 以前 | 现在 |
+|---|---|---|
+| 页面图标钮（折叠钮、编辑钮、Hub / Team / ProjectCard 角钮、结果面板操作、Sidebar 分组头的 ⚙ / +） | 灰 → hover **主色** | `quietIconSx`：灰 → `text.primary` |
+| 文本钮（Add image、Connect provider 的返回、面板操作） | 灰 → hover 主色 | `quietTextButtonSx` |
+| 带边框的选择卡 / 瓦片（Guardrails 作用域、策略类型、Image 起始卡、姿势 / 视角弹层、问答选项、IM 选项列表） | hover **边框变主色** + 底 | 只加底 `action.hover`，边框不变；选中仍是主色边框 |
+| 插件控件（Thinking / Plugin / Record）hover | 选中态 hover 边框变主色；未选 hover 用 `action.selected` | 只用底层（`action.hover`） |
+| disabled：Thinking / Plugin / Record 按钮、策略卡、策略行（继承禁用）、IM 选项、问答选项、素材选择瓦片、新会话模式切换 | `opacity` 0.5–0.65 | 字 `text.disabled`、边框 `action.disabledBackground`，不降 opacity |
+| Projects 侧栏暂停行 | 整行 `opacity 0.45`，hover 回 1 | 字 `text.disabled`，hover 回 `text.primary`；选中的暂停行保持实心（不再变暗） |
+| 版本号文字链接、模型卡复制钮 | 链接 hover 主色 / 复制钮 hover 主色 | 链接保持主色（链接语义，记为合理特例）；复制钮并入 `text.primary` |
+| Quota / QuotaCell 文本钮 | hover 主色 | `text.primary` |
+
+**导航特例的结论**
+
+| 项 | 结论 |
+|---|---|
+| `SidebarGroupHeader` 小按钮 | 并入 `quietIconSx`（hover = 底层 + `text.primary`），与行的 hover 一致 |
+| 离线钮的错误色 hover | **合理特例，保留并命名** `statusHoverSx('error')`：静止即是错误色，hover 只加底层并深一档（`error.dark`）；若改成 `text.primary`，指针一过"离线"信号就消失 |
+| Quota / Mock "菜单已打开" | **保留为特例，命名** `menuOpenSx`（主色字 + `action.selected`）：它是弹层打开态，不是导航选中（实心），也不是 hover |
+| 页面内文字链接 hover 主色 | 保留（链接语义） |
+
+**不改**：`PayloadPanel` 的加载中半透明（内容刷新中，不是 disabled）；`ModelCard` 的 loading 淡出；ChoiceList 的键盘焦点环（键盘专属，已克制）。
+
+**手机端两处修复**（根因在非手机壳的窄屏，即真实手机默认进入的布局；`?ui=mobile` 壳里本来就好）：
+
+- Model Rules 头部的「+」被裁：`UnifiedCard` 头部与 `TemplatePageActions` 只在手机壳里允许换行；窄屏（< `sm`）非手机壳时按钮挤成一行，「New Model」被卡边裁掉。现在 < `sm` 头部、按钮行都可换行，操作条另起一行。
+- 折叠卡里 Base URL / Plugins 的标签与内容不对齐：`ConfigRow` 的标签是带 `px: 1.5` 的 `TabButton`（为点击态的底），窄屏标签单独占一行、值没有内边距，文字被推进 12px。窄屏与手机壳里标签容器 `ml: -1.5`，文字与值左对齐，hover 底仍可见。桌面（label 列 168px）不变。
+

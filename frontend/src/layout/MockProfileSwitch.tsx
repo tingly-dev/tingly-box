@@ -4,6 +4,7 @@ import { Check, Person, Users } from '@/components/icons';
 import { resolveMockDataProfile, switchMockDataProfile, type MockDataProfile } from '@/mocks/mockConfig';
 import { activityItemSx, railInteractionSx } from './styles';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { menuOpenSx } from '@tingly/ui/theme/states';
 
 // Dev-only (`pnpm dev:mock`): which data the mock backend has, a new user's
 // fresh install or a general user's full set (mocks/mockConfig.ts). ActivityBar
@@ -36,7 +37,7 @@ export function MockProfileSwitch() {
                     // menu say it is a dev control.
                     sx={activityItemSx({
                         ...railInteractionSx,
-                        ...(anchorEl && { color: 'primary.main', bgcolor: 'action.selected' }),
+                        ...(anchorEl && menuOpenSx),
                     })}
                 >
                     <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>

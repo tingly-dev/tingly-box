@@ -93,7 +93,7 @@ const PolicyListSection = ({
                                     py: 1.5,
                                     bgcolor: selectedPolicyId === policy.id ? 'action.selected' : 'transparent',
                                     '&:hover': { bgcolor: 'action.hover' },
-                                    opacity: effectiveState.inheritedDisabled ? 0.65 : 1,
+                                    ...(effectiveState.inheritedDisabled && { color: 'text.disabled', '& .MuiTypography-root': { color: 'text.disabled' } }),
                                 }}
                                 onClick={() => onOpen(policy)}
                             >

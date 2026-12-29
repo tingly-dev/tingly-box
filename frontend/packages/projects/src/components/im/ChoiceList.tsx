@@ -33,8 +33,9 @@ export function ChoiceList({ items, value, onChange, label }: { items: Choice[];
                         sx={{
                             display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: 1.25, width: '100%', textAlign: 'left',
                             px: 1.25, py: 1, borderRadius: radius.row, border: 1, borderColor: selected ? 'primary.main' : 'divider',
-                            bgcolor: selected ? 'action.selected' : 'transparent', opacity: c.disabled ? 0.55 : 1,
-                            '&:hover': { borderColor: selected ? 'primary.main' : 'text.disabled' },
+                            bgcolor: selected ? 'action.selected' : 'transparent',
+                            '&:hover': { bgcolor: selected ? 'action.selected' : 'action.hover' },
+                            '&.Mui-disabled': { color: 'text.disabled', ...(!selected && { borderColor: 'action.disabledBackground' }) },
                             '&.Mui-focusVisible': { outline: 2, outlineColor: 'primary.main', outlineStyle: 'solid', outlineOffset: 1 },
                         }}
                     >

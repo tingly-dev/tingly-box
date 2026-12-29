@@ -41,7 +41,6 @@ const PluginButton = React.forwardRef<HTMLButtonElement, PluginButtonProps>(func
                 whiteSpace: 'nowrap',
                 '& .MuiButton-endIcon': { flexShrink: 0 },
                 ...pluginControlStateStyles(theme, active),
-                opacity: disabled ? 0.6 : 1,
             })}
         >
             <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{children}</Box>

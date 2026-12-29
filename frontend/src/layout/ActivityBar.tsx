@@ -32,6 +32,7 @@ import { POWER_UPS_TIP_KEY, PROJECTS_TIP_KEY } from '@/utils/onboardingFlags';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { navFocusSx } from '@tingly/ui/theme/nav';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { statusHoverSx } from '@tingly/ui/theme/states';
 
 // Mock data profile switch: on the dev server in mock mode only. Loaded
 // lazily so a production build has neither the switch nor the mock config.
@@ -311,7 +312,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                         <ListItemButton
                             onClick={showDisconnectDialog}
                             aria-label={t('layout.activityBar.disconnected')}
-                            sx={activityBottomItemSx({ color: 'error.main', ...navFocusSx, '&:hover': { bgcolor: 'action.hover', color: 'error.dark' } })}
+                            sx={activityBottomItemSx({ ...statusHoverSx('error'), ...navFocusSx })}
                         >
                             <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
                                 <IconAlertCircle sx={{ fontSize: iconSize.lg }} />

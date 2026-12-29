@@ -38,6 +38,7 @@ import {useNotify} from '@/hooks/useNotify';
 import {useTeamContext} from '@/contexts/TeamContext';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import {usePhoneShell} from '@tingly/ui/hooks/usePhoneShell';
+import { quietIconSx } from '@tingly/ui/theme/states';
 
 const UseTeamPageContent: React.FC = () => {
     const {t} = useTranslation();
@@ -189,7 +190,7 @@ const UseTeamPageContent: React.FC = () => {
                                         size="small"
                                         aria-label={t('teams.guide.trigger')}
                                         onClick={() => setTeamGuideOpen(true)}
-                                        sx={{color: 'text.secondary', '&:hover': {color: 'primary.main'}}}
+                                        sx={quietIconSx}
                                     >
                                         <HelpOutline fontSize="small" />
                                     </IconButton>

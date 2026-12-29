@@ -410,8 +410,9 @@ describe('ProjectsSidebar', () => {
         const alpha = within(projects).getByRole('link', { name: /Alpha/ });
         const gamma = within(projects).getByRole('link', { name: /Gamma/ });
         // The paused row reads quieter; the active row does not.
-        expect(gamma).toHaveStyle({ opacity: '0.45' });
-        expect(alpha).not.toHaveStyle({ opacity: '0.45' });
+        // Its ink drops to text.disabled (no opacity).
+        expect(getComputedStyle(gamma).color).not.toBe(getComputedStyle(alpha).color);
+        expect(gamma).not.toHaveStyle({ opacity: '0.45' });
         // Paused wins over the dots: Gamma waits too, yet shows nothing,
         // while the active Alpha keeps its waiting dot.
         expect(gamma.querySelector('.row-status-dot')).toHaveAttribute('data-state', 'idle');

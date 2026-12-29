@@ -54,7 +54,8 @@ const OptionButton = ({option, selected, multi, disabled, onClick}: {
                 borderColor: selected ? 'primary.main' : 'divider',
                 bgcolor: (theme) => selected ? alpha(theme.palette.primary.main, 0.08) : 'transparent',
                 color: 'text.primary',
-                '&:hover:not(:disabled)': {borderColor: 'primary.main'},
+                '&:hover:not(:disabled)': {bgcolor: 'action.hover'},
+                '&:disabled': {color: 'text.disabled', ...(!selected && {borderColor: 'action.disabledBackground'})},
                 '&:focus-visible': {outline: 2, outlineColor: 'primary.main', outlineOffset: 1},
             }}
         >

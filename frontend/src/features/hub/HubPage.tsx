@@ -18,6 +18,7 @@ import { controlFetch } from '@/services/openapi';
 import { SHELL_ROUTES } from '@/routes/shellRoutes';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { quietIconSx } from '@tingly/ui/theme/states';
 
 // HubPage is the tray's compact panel — a dedicated small window (see
 // gui/wails3/systray.go's useSystray) separate from the main app window. It
@@ -108,7 +109,7 @@ export default function HubPage() {
             <Paper elevation={0} sx={{ borderRadius: radius.card, bgcolor: 'background.paper', display: 'flex', justifyContent: 'space-around', py: 0.5 }}>
                 {navItems.map(({ path, label, icon }) => (
                     <Tooltip key={path} title={label} arrow>
-                        <IconButton aria-label={label} onClick={() => openMainWindow(path)} sx={{ color: 'text.secondary', '&:hover': { color: 'primary.main' } }}>
+                        <IconButton aria-label={label} onClick={() => openMainWindow(path)} sx={quietIconSx}>
                             {icon}
                         </IconButton>
                     </Tooltip>

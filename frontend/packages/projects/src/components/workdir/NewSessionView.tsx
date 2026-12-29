@@ -100,10 +100,10 @@ export function NewSessionView({ initialFolder, folders, permissionModes, onCrea
                         <ToggleButtonGroup exclusive size="small" sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', width: 'min(100%, 320px)' }} value={projectId ? 'project' : 'folder'} aria-label={t('session.modeLabel')}
                             onChange={(_, v: 'project' | 'folder' | null) => v && !busy && switchTo(v)}>
                             <Tooltip title={t('session.modeProjectTip')} enterDelay={400} arrow>
-                                <ToggleButton value="project" aria-disabled={busy} sx={{ px: 2, textTransform: 'none', justifyContent: 'center', opacity: busy ? 0.5 : 1 }}><Stack fontSize="small" sx={{ mr: 0.75 }} />{t('session.modeProject')}</ToggleButton>
+                                <ToggleButton value="project" aria-disabled={busy} sx={{ px: 2, textTransform: 'none', justifyContent: 'center', ...(busy && { color: 'text.disabled', '&.Mui-selected': { color: 'text.disabled' } }) }}><Stack fontSize="small" sx={{ mr: 0.75 }} />{t('session.modeProject')}</ToggleButton>
                             </Tooltip>
                             <Tooltip title={t('session.modeWorkdirTip')} enterDelay={400} arrow>
-                                <ToggleButton value="folder" aria-disabled={busy} sx={{ px: 2, textTransform: 'none', justifyContent: 'center', opacity: busy ? 0.5 : 1 }}><FolderOpen fontSize="small" sx={{ mr: 0.75 }} />{t('session.modeWorkdir')}</ToggleButton>
+                                <ToggleButton value="folder" aria-disabled={busy} sx={{ px: 2, textTransform: 'none', justifyContent: 'center', ...(busy && { color: 'text.disabled', '&.Mui-selected': { color: 'text.disabled' } }) }}><FolderOpen fontSize="small" sx={{ mr: 0.75 }} />{t('session.modeWorkdir')}</ToggleButton>
                             </Tooltip>
                         </ToggleButtonGroup>
                         <Typography variant="caption" color="text.secondary" sx={{ maxWidth: 440, textAlign: 'center' }}>{t(projectId ? 'session.modeProjectHint' : 'session.modeWorkdirHint')}</Typography>

@@ -30,6 +30,7 @@ import { useNotify } from '@/hooks/useNotify';
 import { announceFeatureDisabled, FEATURE_DISABLED_EVENT } from './featureNotice';
 import { useUiShell } from '@/shell/uiShell';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { quietIconSx } from '@tingly/ui/theme/states';
 
 // Outside edit mode hidden rows go, and so does any divider they leave
 // leading, trailing or doubled.
@@ -165,10 +166,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                 size="small"
                 onClick={mobile ? () => setMobileOpen(false) : toggleSidebar}
                 aria-label={t('layout.sidebar.collapse')}
-                sx={{
-                    color: 'text.secondary',
-                    '&:hover': { color: 'primary.main' },
-                }}
+                sx={quietIconSx}
             >
                 <IconCollapseSidebar sx={{ fontSize: iconSize.md }} />
             </IconButton>
@@ -218,7 +216,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                         aria-label={editingAgents ? t('layout.sidebar.doneEditing') : t('scenarioOverview.editTooltip')}
                         sx={{
                             color: editingAgents ? 'primary.main' : 'text.secondary',
-                            '&:hover': { color: 'primary.main' },
+                            '&:hover': { color: editingAgents ? 'primary.main' : 'text.primary' },
                         }}
                     >
                         {editingAgents ? <IconCheck sx={{ fontSize: iconSize.sm }} /> : <IconVisibility sx={{ fontSize: iconSize.sm }} />}
