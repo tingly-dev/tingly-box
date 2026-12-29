@@ -1,3 +1,4 @@
+import { transition as motionTransition } from '@tingly/ui/theme/motion';
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -58,7 +59,7 @@ const SortableRuleItem: React.FC<SortableRuleItemProps> = ({ rule, itemRef, chil
                     zIndex: isDragging ? 'modal' : 'auto',
                     opacity: isDragging ? 0.85 : 1,
                     // The handle shows on hover/focus, and always on touch (no hover there).
-                    '& [data-rule-drag-handle]': { opacity: 0, transition: 'opacity 0.15s' },
+                    '& [data-rule-drag-handle]': { opacity: 0, transition: motionTransition('opacity', 'fast') },
                     '&:hover [data-rule-drag-handle], & [data-rule-drag-handle]:focus-visible, &[data-dragging] [data-rule-drag-handle]': { opacity: 1 },
                     '@media (hover: none)': { '& [data-rule-drag-handle]': { opacity: 1 } },
                 }}

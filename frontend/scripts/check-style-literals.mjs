@@ -48,6 +48,9 @@ const RULES = {
   weight: /fontWeight:\s*(?:['"`]bold['"`]|[7-9]00|650)/g,
   // borderRadius: 2 / '8px' — use `radius.*` ('50%' for dots and 0 are fine).
   radius: /borderRadius:\s*(?:[1-9][\d.]*|0\.\d+|['"`]\d+px['"`])/g,
+  // `<Icon sx={{ fontSize: 16 }} />` — use `iconSize` (14 / 16 / 18 / 20). Counted
+  // against a frozen baseline, so the existing literals shrink as pages move over.
+  iconSize: /<[A-Z]\w*[^>\n]*\bfontSize:\s*\d+\b/g,
 };
 
 const stripComments = (src) =>

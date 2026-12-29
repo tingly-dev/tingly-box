@@ -1,3 +1,4 @@
+import { iconSize } from '@tingly/ui/theme/iconSize';
 import { Alert, AlertTitle, Box, Button, Checkbox, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, Link, Stack, Tab, Tabs, Tooltip, Typography } from '@mui/material';
 import { Close as CloseIcon } from '@/components/icons';
 import { InfoOutlined as InfoOutlinedIcon } from '@/components/icons';
@@ -673,7 +674,7 @@ node -e '${nodeCode.replace(/'/g, "'\\''")}'`;
                                 }}>
                                     <Typography variant="body2">Install Tingly-Box Claude Code status line</Typography>
                                     <Tooltip title="Adds a status line script to ~/.claude/settings.json that shows the current Tingly Box connection status in the Claude Code prompt." arrow placement="top">
-                                        <InfoOutlinedIcon sx={{ fontSize: 14, color: 'text.disabled', cursor: 'help' }} />
+                                        <InfoOutlinedIcon sx={{ fontSize: iconSize.xs, color: 'text.disabled', cursor: 'help' }} />
                                     </Tooltip>
                                 </Stack>
                             }

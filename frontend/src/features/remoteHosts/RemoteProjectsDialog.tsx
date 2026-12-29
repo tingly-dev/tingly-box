@@ -1,3 +1,4 @@
+import { iconSize } from '@tingly/ui/theme/iconSize';
 import { useEffect, useRef, useState } from 'react';
 import {
     Alert,
@@ -156,7 +157,7 @@ export default function RemoteProjectsDialog({ host, open, onClose, onSaved, kin
                                 <ListItem disablePadding>
                                     <ListItemButton onClick={() => toggle(project.id)} sx={{ px: 1, py: 0.75, gap: 0.5 }}>
                                         <Checkbox edge="start" tabIndex={-1} disableRipple checked={selected.has(project.id)} sx={{ p: 0.5 }} />
-                                        <ListItemIcon sx={{ minWidth: 30, '& svg': { fontSize: 16 } }}>
+                                        <ListItemIcon sx={{ minWidth: 30, '& svg': { fontSize: iconSize.sm } }}>
                                             {teams ? <Users /> : project.type === 'folder' ? <Folder /> : <FolderOpen />}
                                         </ListItemIcon>
                                         <ListItemText
