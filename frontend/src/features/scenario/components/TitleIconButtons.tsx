@@ -6,6 +6,7 @@ import {
     HelpOutline as HelpOutlineIcon,
 } from '@/components/icons';
 import { IconButton, Stack, Tooltip } from '@mui/material';
+import { quietIconSx } from '@tingly/ui/theme/states';
 
 export interface TitleIconButtonsProps {
     collapsible: boolean;
@@ -45,7 +46,7 @@ export const TitleIconButtons: React.FC<TitleIconButtonsProps> = ({
                         size="small"
                         aria-label={t('templateActions.howRoutingWorks', { defaultValue: 'How routing works' })}
                         onClick={onShowGuide}
-                        sx={{ color: 'text.secondary', '&:hover': { color: 'primary.main' } }}
+                        sx={quietIconSx}
                     >
                         <HelpOutlineIcon fontSize="small" />
                     </IconButton>

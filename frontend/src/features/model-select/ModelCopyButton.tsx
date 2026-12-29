@@ -17,7 +17,7 @@ export function ModelCopyButton({ model }: ModelCopyButtonProps) {
             iconSize={14}
             sx={{
                 p: 0.3,
-                '&:hover': { backgroundColor: 'action.hover', color: 'primary.main' },
+                '&:hover': { backgroundColor: 'action.hover', color: 'text.primary' },
             }}
         />
     );

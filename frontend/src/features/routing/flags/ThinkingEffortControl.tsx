@@ -45,7 +45,6 @@ const ThinkingEffortControl: React.FC<ThinkingEffortControlProps> = ({ value, di
                         textTransform: 'none',
                         whiteSpace: 'nowrap',
                         ...pluginControlStateStyles(theme, isActive),
-                        opacity: disabled ? 0.6 : 1,
                     })}
                 >
                     Thinking: {label}

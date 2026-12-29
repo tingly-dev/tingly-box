@@ -11,9 +11,10 @@ import { useNotify } from '../../hooks/useNotify';
 import { Branch, Pause, Settings, Star, StarBorder } from '../icons';
 import { ThreadStateMark } from './threads/threadStatus';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { quietIconSx } from '@tingly/ui/theme/states';
 
 /** The card's corner buttons: quiet until hovered, like the sidebar's row star. */
-const CORNER_BUTTON_SX = { color: 'text.secondary', '&:hover': { color: 'primary.main' }, '& svg': { fontSize: iconSize.sm } } as const;
+const CORNER_BUTTON_SX = { ...quietIconSx, '& svg': { fontSize: iconSize.sm } } as const;
 
 export function ProjectCard({ p }: { p: ProjectSummary }) {
     const { t, i18n } = useTranslation('projects');

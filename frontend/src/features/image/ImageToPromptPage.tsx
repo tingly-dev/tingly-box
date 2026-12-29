@@ -43,6 +43,7 @@ import { PROMPT_TOOLS_SCENARIO as SCENARIO } from './prompt/promptRunStore';
 import { preparePicture, type Picture } from './prompt/preparePicture';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { quietTextButtonSx } from '@tingly/ui/theme/states';
 
 const PhotoScan = tablerMui(IconPhotoScan);
 const LibraryPhoto = tablerMui(IconLibraryPhoto);
@@ -251,7 +252,7 @@ const ImageToPromptPage: React.FC = () => {
                                                     color="inherit"
                                                     startIcon={source.icon}
                                                     onClick={(event) => { event.stopPropagation(); source.onClick(); }}
-                                                    sx={{ color: 'text.secondary', px: 1.25, '&:hover': { color: 'primary.main' } }}
+                                                    sx={{ ...quietTextButtonSx, px: 1.25 }}
                                                 >
                                                     {source.label}
                                                 </Button>

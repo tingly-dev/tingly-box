@@ -61,7 +61,7 @@ const PolicyKindCards = ({ kind, onSelect }: PolicyKindCardsProps) => (
                         p: 2,
                         cursor: 'pointer',
                         transition: 'all 0.15s ease',
-                        '&:hover': { borderColor: 'primary.main', bgcolor: 'action.hover' },
+                        '&:hover': { bgcolor: 'action.hover' },
                     }}
                 >
                     <Stack spacing={1}>

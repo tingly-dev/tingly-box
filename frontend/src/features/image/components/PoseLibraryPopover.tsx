@@ -93,7 +93,7 @@ const PoseLibraryPopover: React.FC<PoseLibraryPopoverProps> = ({ anchorEl, turn,
                                                 border: '1px solid',
                                                 borderColor: 'divider',
                                                 bgcolor: 'background.paper',
-                                                '&:hover': { borderColor: 'primary.main', bgcolor: 'action.hover' },
+                                                '&:hover': { bgcolor: 'action.hover' },
                                             }}
                                         >
                                             <PoseThumbnail pose={pose} turn={turn} />

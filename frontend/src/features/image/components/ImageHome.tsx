@@ -74,7 +74,7 @@ export function ImageHome({ onStart, onBlank, onDesign }: Props) {
                     <ButtonBase onClick={onBlank} sx={{
                         aspectRatio: '4 / 5', borderRadius: radius.card, border: '1.5px dashed',
                         borderColor: 'divider', flexDirection: 'column', gap: 0.5, color: 'primary.main',
-                        '&:hover': { borderColor: 'primary.main', bgcolor: 'action.hover' }, ...focusRing,
+                        '&:hover': { bgcolor: 'action.hover' }, ...focusRing,
                     }}>
                         <Plus />
                         <Typography component="span" sx={{ fontSize: fontSizes.title, fontWeight: 600 }}>{zh ? '自定义' : 'Custom'}</Typography>
@@ -118,7 +118,7 @@ export function ImageHome({ onStart, onBlank, onDesign }: Props) {
                                 <ButtonBase key={kind} onClick={() => onDesign(kind)} sx={{
                                     borderRadius: radius.card, border: 1, borderColor: 'divider', bgcolor: 'background.paper',
                                     p: 2, gap: 1.5, justifyContent: 'flex-start', alignItems: 'flex-start', textAlign: 'left',
-                                    '&:hover': { borderColor: 'primary.main', bgcolor: 'action.hover' }, ...focusRing,
+                                    '&:hover': { bgcolor: 'action.hover' }, ...focusRing,
                                 }}>
                                     <Box sx={{ color: 'primary.main', display: 'flex', pt: 0.25 }}><ProjectIcon kind={kind} size={24} /></Box>
                                     <Stack sx={{ minWidth: 0, flex: 1 }}>

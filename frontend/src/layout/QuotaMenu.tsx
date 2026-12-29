@@ -6,6 +6,7 @@ import { ProviderQuotaPanel } from '@/features/credential/ProviderQuotaPanel';
 import { QuotaRing } from '@/features/credential/QuotaRing';
 import { activityItemSx, railInteractionSx } from './styles';
 import { radius } from '@tingly/ui/theme/radius';
+import { menuOpenSx } from '@tingly/ui/theme/states';
 
 export function QuotaMenu({ onNavigate }: { onNavigate?: () => void }) {
     const { t } = useTranslation();
@@ -30,7 +31,7 @@ export function QuotaMenu({ onNavigate }: { onNavigate?: () => void }) {
                     onClick={event => setAnchorEl(open ? null : event.currentTarget)}
                     sx={activityItemSx({
                         ...railInteractionSx,
-                        ...(open && { color: 'primary.main', bgcolor: 'action.selected' }),
+                        ...(open && menuOpenSx),
                     })}
                 >
                     <ListItemIcon sx={{ minWidth: 0, width: 22, height: 22, color: 'inherit', alignItems: 'center', justifyContent: 'center' }}>

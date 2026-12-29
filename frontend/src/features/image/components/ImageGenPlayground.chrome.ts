@@ -1,5 +1,6 @@
 import { radius } from '@tingly/ui/theme/radius'
 import { overlay } from '@tingly/ui/theme/overlay'
+import { quietTextButtonSx } from '@tingly/ui/theme/states'
 // The Image Playground's repeated styling, in one place. Every image in this
 // feature — a reference thumbnail, a run's output, an imported file, an
 // overview tile — wears the same two pieces of chrome over the picture: a dark
@@ -62,11 +63,10 @@ export const overlayPlateSx = {
 
 /** A results-panel header action: label beside the icon, icon alone on a phone. */
 export const panelActionSx = {
-    color: 'text.secondary',
+    ...quietTextButtonSx,
     minWidth: 0,
     px: { xs: 0.75, sm: 1 },
     '& .MuiButton-startIcon': { mr: { xs: 0, sm: 0.5 } },
-    '&:hover': { color: 'primary.main' },
 };
 
 export const panelActionLabelSx = { display: { xs: 'none', sm: 'inline' } };

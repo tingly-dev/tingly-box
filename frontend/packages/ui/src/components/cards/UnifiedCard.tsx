@@ -194,7 +194,8 @@ export const UnifiedCard = forwardRef<HTMLDivElement, UnifiedCardProps>(({
           <Box sx={{ mb: titleMarginBottom, flexShrink: 0 }}>
             <Box sx={[
               { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: subtitle ? 1 : 0 },
-              phone && { flexWrap: 'wrap', rowGap: 1 },
+              // Phone-wide screens that aren't in the phone shell wrap too (below `sm`).
+              { flexWrap: phone ? 'wrap' : { xs: 'wrap', sm: 'nowrap' }, rowGap: 1 },
               ...(Array.isArray(headerSx) ? headerSx : [headerSx]),
             ]}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flex: 1 }}>
@@ -221,7 +222,7 @@ export const UnifiedCard = forwardRef<HTMLDivElement, UnifiedCardProps>(({
                 )}
                 {leftAction}
               </Box>
-              <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', ...(phone && { flexBasis: '100%', flexWrap: 'wrap' }) }}>
+              <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', flexBasis: phone ? '100%' : { xs: '100%', sm: 'auto' } }}>
                 {rightAction}
               </Box>
             </Box>

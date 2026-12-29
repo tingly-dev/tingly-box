@@ -11,6 +11,7 @@ import PanelAction from './PanelAction';
 import { buildGalleryTiles } from './imageGenSession';
 import type { GenerationRun, ImportedImage, SelectedImage } from '../ImageGenPlayground.types';
 import { radius } from '@tingly/ui/theme/radius';
+import { quietIconSx } from '@tingly/ui/theme/states';
 
 // One timeline for the results panel: images brought in to work on and
 // images the model produced, in the order they arrived. Two lists would
@@ -186,7 +187,7 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
                             color="inherit"
                             startIcon={<FileUpload fontSize="small" />}
                             onClick={() => importFileInputRef.current?.click()}
-                            sx={{ color: 'text.secondary', '&:hover': { color: 'primary.main' } }}
+                            sx={quietIconSx}
                         >
                             {importLabel}
                         </Button>
@@ -195,7 +196,7 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
                             color="inherit"
                             startIcon={<ContentPaste fontSize="small" />}
                             onClick={onImportFromClipboard}
-                            sx={{ color: 'text.secondary', '&:hover': { color: 'primary.main' } }}
+                            sx={quietIconSx}
                         >
                             {importClipboardLabel}
                         </Button>

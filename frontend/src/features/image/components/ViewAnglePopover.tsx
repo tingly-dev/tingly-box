@@ -87,7 +87,7 @@ const ViewAnglePopover: React.FC<ViewAnglePopoverProps> = ({ anchorEl, figure, o
                                     flexDirection: 'column',
                                     borderColor: selected ? 'primary.main' : 'divider',
                                     bgcolor: selected ? 'action.selected' : 'background.paper',
-                                    '&:hover': { borderColor: 'primary.main', bgcolor: 'action.hover' },
+                                    '&:hover': { bgcolor: 'action.hover' },
                                 }}
                             >
                                 <ViewThumbnail figure={figure} view={view} />

@@ -24,6 +24,7 @@ import ProviderIcon from '@/components/ProviderIcon';
 import {FALLBACK_OAUTH_PROVIDERS, type OAuthProvider} from './oauth/fallbackProviders';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { quietTextButtonSx } from '@tingly/ui/theme/states';
 
 // What the picker emits when a card is chosen. The parent routes each kind to
 // the matching existing dialog (API-key form, OAuth flow, or a blank custom
@@ -596,7 +597,7 @@ const BrowseCatalogButton: React.FC<{onClose: () => void}> = ({onClose}) => {
                 onClose();
                 navigate('/help');
             }}
-            sx={{textTransform: 'none', color: 'text.secondary', '&:hover': {color: 'primary.main'}}}
+            sx={{ textTransform: 'none', ...quietTextButtonSx }}
         >
             Provider catalog
         </Button>
