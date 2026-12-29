@@ -25,9 +25,11 @@
 | token | 值 | 用在哪 |
 |---|---|---|
 | `tableFrameSx` | 不变 | 卡片里的带框表 |
-| `tableCardSx` | 边框 `divider`、`radius.card`、纸色底、无阴影、`overflow: hidden` | 表格即卡片的表（仪表盘、用量、Projects 用量） |
+| `tableCardSx` | 边框 `divider`、`radius.card`、纸色底、无阴影、`overflow: hidden`、末行去下边线 | 表格即卡片的表（仪表盘、用量、Projects 用量、凭证、Team keys、护栏历史、虚拟模型、日志） |
 | `tableHeaderBarSx` | 高 ≥ 56，`px 2.5` / `py 1.5`，下边线 `divider`，两端对齐、可换行、gap 1.5 | `tableCardSx` 顶部的标题 / 工具条 |
 | `tableTitleSx` | 600，`fontSizes.base`（14px） | 头部条里的标题 |
+| `tableToolbarSx` | `px 2.5` / `py 1.5`，下边线 `divider` | 表卡里头部条下的过滤 / 工具栏一行（护栏历史） |
+| `tableFooterSx` | `px 2.5` / `py 1.5`，上边线 `divider` | 表卡里表格下的说明一行（虚拟模型） |
 | `tableCell.regular` | 左右 12px，上下 10px | `size` medium 表的默认（主题 `MuiTableCell.body`） |
 | `tableCell.compact` | 左右 12px，上下 6px | `size="small"` 表的默认（主题 `MuiTableCell.sizeSmall`） |
 | `tableEmptySx` | `py: 6`、居中 | 表体里唯一那一行空状态 |
@@ -36,7 +38,7 @@
 
 ## 规则
 
-1. 新表先选形状：`tableFrameSx` 或 `tableCardSx`（可加 `tableHeaderBarSx` / `tableTitleSx`）。不出现第三种。
+1. 新表用 `tableCardSx`（表即卡片，可加 `tableHeaderBarSx` / `tableTitleSx`、`tableToolbarSx`、`tableFooterSx`），表格铺满卡片，不再在外卡里套 `tableFrameSx`（`.design/table-flattening.md`）。`tableFrameSx` 只留给"表格和别的内容共享一张卡"的情形。
 2. 密度只由 `Table` 的 `size` 决定：默认 medium = regular，`size="small"` = compact。特殊的例外（如 `CompactListEditor` 的内联编辑器）在本地写明并留注释。
 3. 空状态用 `tableEmptySx`；可以自带图标或提示文字。
 4. 特性照旧，不算分叉：sticky 表头与 `maxHeight`、固定最小宽度、容器查询断点（AI keys 表）、`TableSortLabel`、等宽字体列、可展开行、选中行（roster 的 inset 主色条）、行 hover（主题 `t.table.rowHover`）。

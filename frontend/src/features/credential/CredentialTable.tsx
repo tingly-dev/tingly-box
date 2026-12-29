@@ -30,9 +30,6 @@ export function CredentialTable({layout, kind, renderDetail, ...props}: Props) {
     return (
         <Table aria-label={section} sx={{
             tableLayout: 'fixed',
-            // The card around the table is its frame: the last row drops its rule so it
-            // does not double the card's bottom edge.
-            '& .MuiTableBody-root .MuiTableRow-root:last-of-type > .MuiTableCell-root': { borderBottom: 0 },
             [compact]: {
                 display: 'block',
                 '& thead': {display: 'none'},

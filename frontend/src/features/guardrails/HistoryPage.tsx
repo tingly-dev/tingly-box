@@ -10,6 +10,7 @@ import {
     DialogContent,
     DialogTitle,
     IconButton,
+    Paper,
     Stack,
     Table,
     TableBody,
@@ -27,12 +28,11 @@ import {
     Refresh as RefreshIcon,
 } from '@/components/icons';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
-import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
 import { formatTimestamp } from '@/utils/datetime';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-import { tableEmptySx, tableFrameSx } from '@tingly/ui/theme/table';
+import { tableCardSx, tableEmptySx, tableHeaderBarSx, tableTitleSx, tableToolbarSx } from '@tingly/ui/theme/table';
 
 type GuardrailsHistoryEntry = {
     time: string;
@@ -191,9 +191,11 @@ const GuardrailsHistoryPage = () => {
                 </Stack>
             }
         >
-            <Stack spacing={3}>
-                <UnifiedCard title={rowCountLabel} size="full">
-                    <Stack spacing={2}>
+            <Paper elevation={0} sx={tableCardSx}>
+                <Box sx={tableHeaderBarSx}>
+                    <Typography variant="h6" sx={tableTitleSx}>{rowCountLabel}</Typography>
+                </Box>
+                <Box sx={tableToolbarSx}>
                         <Stack
                             direction={{ xs: 'column', lg: 'row' }}
                             spacing={2}
@@ -265,8 +267,9 @@ const GuardrailsHistoryPage = () => {
                                 </Button>
                             )}
                         </Stack>
+                </Box>
 
-                        <TableContainer sx={tableFrameSx}>
+                        <TableContainer sx={{ overflowX: 'auto' }}>
                             <Table size="small">
                                 <TableHead>
                                     <TableRow>
@@ -442,9 +445,7 @@ const GuardrailsHistoryPage = () => {
                                 </TableBody>
                             </Table>
                         </TableContainer>
-                    </Stack>
-                </UnifiedCard>
-            </Stack>
+            </Paper>
             <Dialog open={clearConfirmOpen} onClose={() => setClearConfirmOpen(false)} disableRestoreFocus>
                 <DialogTitle>Clear Event History</DialogTitle>
                 <DialogContent>

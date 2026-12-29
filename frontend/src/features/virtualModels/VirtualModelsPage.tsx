@@ -1,8 +1,8 @@
 import { PageLayout } from '@tingly/ui/components/PageLayout';
-import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import VirtualModelsTable from './VirtualModelsTable';
 import EmptyState from '@tingly/ui/components/EmptyState';
-import { Typography } from '@mui/material';
+import { Box, Paper, Typography } from '@mui/material';
+import { tableCardSx, tableFooterSx, tableHeaderBarSx, tableTitleSx } from '@tingly/ui/theme/table';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotify } from '@/hooks/useNotify';
@@ -30,31 +30,35 @@ const VirtualModelsPage = () => {
                     'Built-in synthetic model providers for onboarding, demos, and dry-runs.',
             })}
         >
-            <UnifiedCard
-                title={`${t('layout.virtualModels', { defaultValue: 'Virtual Models' })} (${vmodelProviders.length})`}
-                size="full"
-            >
+            <Paper elevation={0} sx={tableCardSx}>
+                <Box sx={tableHeaderBarSx}>
+                    <Typography variant="h6" sx={tableTitleSx}>
+                        {`${t('layout.virtualModels', { defaultValue: 'Virtual Models' })} (${vmodelProviders.length})`}
+                    </Typography>
+                </Box>
                 {vmodelProviders.length > 0 ? (
                     <VirtualModelsTable
                         providers={vmodelProviders}
                         onToggle={handleToggleProvider}
                     />
                 ) : (
-                    <EmptyState
-                        title="No Virtual Models Available"
-                        description="Virtual models are seeded at server startup. Restart the server if this page is empty."
-                    />
+                    <Box sx={{ p: 2.5 }}>
+                        <EmptyState
+                            title="No Virtual Models Available"
+                            description="Virtual models are seeded at server startup. Restart the server if this page is empty."
+                        />
+                    </Box>
                 )}
                 <Typography
                     variant="caption"
                     sx={{
+                        ...tableFooterSx,
                         color: "text.secondary",
-                        mt: 2,
                         display: 'block'
                     }}>
                     Builtin providers are seeded on every startup; they cannot be deleted, only enabled or disabled here.
                 </Typography>
-            </UnifiedCard>
+            </Paper>
         </PageLayout>
     );
 };

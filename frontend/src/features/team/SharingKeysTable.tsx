@@ -19,7 +19,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { fontMono } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import { tableEmptySx, tableFrameSx } from '@tingly/ui/theme/table';
+import { tableEmptySx } from '@tingly/ui/theme/table';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import SharingKeysList from './SharingKeysList';
 import { keyRef } from '@/utils/sharingKey';
@@ -104,7 +104,8 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
     }
 
     return (
-        <TableContainer sx={tableFrameSx}>
+        // The team's card around this table is its frame (`.design/table-flattening.md`).
+        <TableContainer sx={{ overflowX: 'auto' }}>
             {/* Fixed layout + explicit widths so several tables stacked on one
                 page (one per Team) line their columns up; minWidth keeps the
                 columns readable and lets narrow screens scroll the table

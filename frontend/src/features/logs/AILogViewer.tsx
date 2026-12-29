@@ -31,8 +31,7 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { useTableSort } from '@tingly/ui/hooks/useTableSort';
 import { formatLogTime } from '@/utils/datetime';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import { radius } from '@tingly/ui/theme/radius';
-import { tableEmptySx } from '@tingly/ui/theme/table';
+import { tableEmptySx, tableToolbarSx } from '@tingly/ui/theme/table';
 
 export interface ModelRequestSummary {
     request_id: string;
@@ -371,9 +370,9 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario, active
     const columnCount = columns.length + 1;
 
     return (
-        <Stack spacing={1.5} sx={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <Stack sx={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
             {/* Filters on the left, liveness on the right: the same toolbar as the system log. */}
-            <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
+            <Stack direction="row" spacing={1} useFlexGap sx={{ ...tableToolbarSx, alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
                 <TextField
                     size="small"
                     placeholder={t('logViewer.search', { defaultValue: 'Search requests' })}
@@ -418,7 +417,7 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario, active
                 </Tooltip>
             </Stack>
             {error && (
-                <Alert severity="error" onClose={() => setError(null)}>
+                <Alert severity="error" onClose={() => setError(null)} sx={{ mx: 2.5, my: 1.5 }}>
                     {error.message || t('logViewer.loadFailed', { defaultValue: 'Failed to load requests' })}
                 </Alert>
             )}
@@ -445,7 +444,7 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario, active
                     <Box
                         ref={tableContainerRef}
                         onScroll={handleScroll}
-                        sx={{ flex: 1, overflow: 'auto', minHeight: 0, backgroundColor: 'background.paper', borderRadius: radius.row, border: 1, borderColor: 'divider' }}
+                        sx={{ flex: 1, overflow: 'auto', minHeight: 0 }}
                     >
                         <TableContainer sx={{ maxHeight: 'none' }}>
                             <Table stickyHeader size="small">

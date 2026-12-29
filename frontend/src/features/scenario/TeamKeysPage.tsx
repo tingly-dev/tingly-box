@@ -1,12 +1,11 @@
-import { Alert, Box, Button, Chip, Divider, Stack, Typography } from '@mui/material';
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, Box, Button, Chip, Paper, Stack, Typography } from '@mui/material';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import CreateSharingKeyButton from './components/CreateSharingKeyButton';
 import PageHeader from '@tingly/ui/components/PageHeader';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
 import SharingKeysTable, { type SharingKey } from '@/features/team/SharingKeysTable';
-import Surface from '@tingly/ui/components/Surface';
 import { useTeamContext } from '@/contexts/TeamContext';
 import { useNotify } from '@/hooks/useNotify';
 import { useSharingKeyActions } from './hooks/useSharingKeyActions';
@@ -14,6 +13,7 @@ import { api } from '@/services/api';
 import { groupByTeam, teamPath } from '@/utils/team';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { content } from '@tingly/ui/theme/content';
+import { tableCardSx, tableHeaderBarSx, tableTitleSx } from '@tingly/ui/theme/table';
 import SharingKeysList from '@/features/team/SharingKeysList';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 
@@ -67,56 +67,49 @@ const TeamKeysPage = () => {
                     <Typography variant="body2">{t('teams.allKeysScopeSummary')}</Typography>
                 </Alert>
 
-                <Surface padding={content.space.card}>
-                    <Stack spacing={content.space.group}>
-                        {groups.map(({ team, items: teamKeys }, index) => (
-                            <Fragment key={team.id}>
-                                {index > 0 && <Divider />}
-                                <Box>
-                                    <Stack
-                                        direction="row"
-                                        spacing={1}
-                                        useFlexGap
-                                        sx={{ alignItems: 'center', flexWrap: 'wrap', mb: 1.5 }}
-                                    >
-                                        <Typography variant="subtitle1" sx={{ fontWeight: 500 }}>
-                                            {team.name}
-                                        </Typography>
-                                        <Typography variant="caption" sx={{ fontFamily: fontMono, color: 'text.secondary' }}>
-                                            {team.origin ? `${team.origin.host_name} · ${team.slug}` : team.slug}
-                                        </Typography>
-                                        <Chip label={teamKeys.length} size="small" color="primary" variant="outlined" sx={{ height: content.chipHeight.md, minWidth: content.chipHeight.md, fontSize: fontSizes.micro }} />
-                                        {!team.enabled && (
-                                            <Chip label={t('teams.inactive')} size="small" color="warning" variant="outlined" sx={{ height: content.chipHeight.md, fontSize: fontSizes.micro }} />
-                                        )}
-                                        {/* Phone shell: the Team's actions get their own line, the same in every group. */}
-                                        <Box sx={phone ? { flexBasis: '100%', height: 0 } : { flex: 1 }} />
-                                        <Button component={Link} to={teamPath(team)} size="small">
-                                            {t('sharingKeys.openTeam')}
-                                        </Button>
-                                        <CreateSharingKeyButton team={team} variant="outlined" size="small" onClick={() => openCreate(team)} />
-                                    </Stack>
-                                    {!team.enabled && teamKeys.length > 0 && (
-                                        <Typography variant="body2" sx={{ color: 'warning.main', mb: 1 }}>
-                                            {t('teams.disabledHint')}
-                                        </Typography>
-                                    )}
-                                    {teamKeys.length > 0 ? (
-                                        phone
-                                            ? <SharingKeysList tokens={teamKeys} {...tableProps} />
-                                            : <SharingKeysTable tokens={teamKeys} {...tableProps} />
-                                    ) : (
-                                        // One quiet line instead of a full empty-state card per
-                                        // Team: the Create button is already on the header row.
-                                        <Typography variant="body2" sx={{ color: 'text.secondary', py: 1 }}>
-                                            {t('sharingKeys.emptyTeam')}
-                                        </Typography>
-                                    )}
-                                </Box>
-                            </Fragment>
-                        ))}
-                    </Stack>
-                </Surface>
+                {/* One table card per Team (`tableCardSx`): the Team's name row is the
+                    card's header bar, its keys the full-width table
+                    (`.design/table-flattening.md`, option B). */}
+                <Stack spacing={2}>
+                    {groups.map(({ team, items: teamKeys }) => (
+                        <Paper key={team.id} elevation={0} sx={tableCardSx}>
+                            <Box sx={{ ...tableHeaderBarSx, gap: 1, rowGap: 1 }}>
+                                <Typography variant="h6" sx={tableTitleSx}>
+                                    {team.name}
+                                </Typography>
+                                <Typography variant="caption" sx={{ fontFamily: fontMono, color: 'text.secondary' }}>
+                                    {team.origin ? `${team.origin.host_name} · ${team.slug}` : team.slug}
+                                </Typography>
+                                <Chip label={teamKeys.length} size="small" color="primary" variant="outlined" sx={{ height: content.chipHeight.md, minWidth: content.chipHeight.md, fontSize: fontSizes.micro }} />
+                                {!team.enabled && (
+                                    <Chip label={t('teams.inactive')} size="small" color="warning" variant="outlined" sx={{ height: content.chipHeight.md, fontSize: fontSizes.micro }} />
+                                )}
+                                {/* Phone shell: the Team's actions get their own line, the same in every group. */}
+                                <Box sx={phone ? { flexBasis: '100%', height: 0 } : { flex: 1 }} />
+                                <Button component={Link} to={teamPath(team)} size="small">
+                                    {t('sharingKeys.openTeam')}
+                                </Button>
+                                <CreateSharingKeyButton team={team} variant="outlined" size="small" onClick={() => openCreate(team)} />
+                            </Box>
+                            {!team.enabled && teamKeys.length > 0 && (
+                                <Typography variant="body2" sx={{ color: 'warning.main', px: 2.5, pt: 1.5 }}>
+                                    {t('teams.disabledHint')}
+                                </Typography>
+                            )}
+                            {teamKeys.length > 0 ? (
+                                phone
+                                    ? <SharingKeysList tokens={teamKeys} {...tableProps} />
+                                    : <SharingKeysTable tokens={teamKeys} {...tableProps} />
+                            ) : (
+                                // One quiet line instead of a full empty-state card per
+                                // Team: the Create button is already on the header row.
+                                <Typography variant="body2" sx={{ color: 'text.secondary', px: 2.5, py: 1.5 }}>
+                                    {t('sharingKeys.emptyTeam')}
+                                </Typography>
+                            )}
+                        </Paper>
+                    ))}
+                </Stack>
             </Stack>
             {dialogs}
         </PageLayout>

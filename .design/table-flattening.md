@@ -1,6 +1,6 @@
 # 表格扁平化：去掉"卡里的卡"（提案，待讨论）
 
-状态：**设计讨论稿，开始实现**（2026-12-29：用户确认先按方案 B 做凭证 AI keys 页看真实效果，其余页面等确认后再做）。依据：#3459 的表格 token（`packages/ui/src/theme/table.ts`）已经把表格的尺寸、头部条、空状态收成 token；这份稿子只讨论**表格外面的卡片层数**。
+状态：**已实现**（2026-12-29：AI keys 页先做；用户看图确认后继续做完全部页面，PR #3461）。依据：#3459 的表格 token（`packages/ui/src/theme/table.ts`）已经把表格的尺寸、头部条、空状态收成 token；这份稿子只讨论**表格外面的卡片层数**。
 
 已定的前提不变：用户喜欢卡片嵌套（`visual-system.md` §5 决定 6），**非表格**的卡片嵌套（页面卡片里的规则卡、路由节点卡、统计卡等）一律保留；颜色走 R5 守卫、字体 Inter、安静统一的风格。这里只针对"表格外面再套一层带边框和 20px 内边距的卡片，里面再套一层 `tableFrameSx` 的边框"这种结构。
 
@@ -119,10 +119,16 @@ Before:
 After:
 ![logs after](table-flattening/logs-after.png)
 
-## 7. 实现进度
+## 7. 实现进度（全部完成，PR #3461）
 
-- **凭证 — AI keys（已完成，等用户看图确认）**：`CredentialPage` 的 `Surface` 换成两张 `tableCardSx`（OAuth / API Keys），分区标题 + 计数放进 `tableHeaderBarSx`（56px），`SectionTitle` 改用 `tableTitleSx`（14px / 600，System / Tools 的分区标题同步）；`OAuthTable` / `ApiKeyTable` 的表格容器去掉 `tableFrameSx`（只保留 `containerType: inline-size` 给容器查询用），`CredentialTable` 去掉末行下边线避免与卡片底边重叠。
-- System / Tools、护栏历史、Team keys、日志、虚拟模型：未开始。
+- **凭证 — AI keys**：`Surface` → 两张 `tableCardSx`（OAuth / API Keys），分区标题 + 计数进 `tableHeaderBarSx`；`OAuthTable` / `ApiKeyTable` 去掉 `tableFrameSx`（保留 `containerType: inline-size`）。
+- **凭证 — System / Tools**：`Surface` → 每组一张 `tableCardSx`，同样的头部条；`CredentialsKindPage` 去掉 `tableFrameSx`。
+- **护栏历史**：`UnifiedCard` → `tableCardSx` + 头部条（`Events (N)`）+ `tableToolbarSx` 过滤行，去掉 `tableFrameSx`。
+- **Team keys**：`Surface` → 每队一张 `tableCardSx`，队名行成为头部条；`SharingKeysTable` 去掉 `tableFrameSx`；空队同一张卡的一行说明（`px 2.5 / py 1.5`）。
+- **日志（选项 C）**：`UnifiedCard` → `tableCardSx`（`height: calc(100vh - 48px)`，纵向 flex），标题进头部条；`LogExplorer` / `AILogViewer` / `SystemLogViewer` 去掉内层圆角框，工具栏改用 `tableToolbarSx`，页签、工具栏、表格都铺到卡边；SplitView 详情面板保留自己的圆角边框。
+- **虚拟模型**：`UnifiedCard` → `tableCardSx` + 头部条，说明改页脚 `tableFooterSx`；`VirtualModelsTable` 去掉 `tableFrameSx`。
+- **token**：`theme/table.ts` 新增 `tableToolbarSx`、`tableFooterSx`；`tableCardSx` 自带"末行去下边线"。
+- 不改：仪表盘三张表、Bots、Projects 用量（已是目标形态）。
 
 ## 6. 需要你决定
 
