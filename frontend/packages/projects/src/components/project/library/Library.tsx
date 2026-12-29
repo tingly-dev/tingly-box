@@ -17,6 +17,7 @@ import { DeleteFolderDialog } from './DeleteFolderDialog';
 import { LibraryPreview, previewKind, throwIfNotOk, type PreviewFile } from './LibraryPreview';
 import { saveFile } from '../../../utils/download';
 import { ancestorsOf, displayName, isHiddenPath, LIBRARY_SORTS, matchesQuery, sortLibraryEntries, type LibrarySort } from './libraryEntries';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 const mono = { fontFamily: fontMono } as const;
 
@@ -49,9 +50,9 @@ interface SearchResponse { entries: Node[]; truncated: boolean; next_cursor?: st
 
 /** A link, special or closed entry's icon; files and folders keep the tree's own. */
 const leafIcon = (n: Node) => n.kind === 'link'
-    ? <Link sx={{ fontSize: 18, color: 'text.secondary' }} />
-    : n.blocked ? <Lock sx={{ fontSize: 18, color: 'text.disabled' }} />
-        : n.kind === 'other' ? <FileUnknown sx={{ fontSize: 18, color: 'text.disabled' }} /> : undefined;
+    ? <Link sx={{ fontSize: iconSize.md, color: 'text.secondary' }} />
+    : n.blocked ? <Lock sx={{ fontSize: iconSize.md, color: 'text.disabled' }} />
+        : n.kind === 'other' ? <FileUnknown sx={{ fontSize: iconSize.md, color: 'text.disabled' }} /> : undefined;
 
 /** The search box looks either across the whole library (server) or in the loaded folders (browser). */
 type SearchScope = 'tree' | 'here';
@@ -494,7 +495,7 @@ export function Library({ projectId, source = 'library', refreshKey: askedKey, f
                                             '& .locate': { opacity: 0 }, '&:hover .locate, &:focus-within .locate': { opacity: 1 },
                                             '@media (hover: none)': { '& .locate': { opacity: 1 } },
                                         }}>
-                                        {isDir ? <Folder sx={{ fontSize: 18, color: 'primary.main' }} /> : (leafIcon(n) ?? <Description sx={{ fontSize: 18, color: 'text.secondary' }} />)}
+                                        {isDir ? <Folder sx={{ fontSize: iconSize.md, color: 'primary.main' }} /> : (leafIcon(n) ?? <Description sx={{ fontSize: iconSize.md, color: 'text.secondary' }} />)}
                                         <Box sx={{ flex: 1, minWidth: 0 }}>
                                             <Typography noWrap title={n.name} sx={{ fontSize: fontSizes.base, color: isHiddenPath(n.path) ? 'text.secondary' : 'text.primary', fontFamily: fontMono }}>{n.name}</Typography>
                                             {parent && <Typography noWrap title={parent} sx={{ fontSize: fontSizes.micro, color: 'text.secondary', fontFamily: fontMono }}>{parent}</Typography>}

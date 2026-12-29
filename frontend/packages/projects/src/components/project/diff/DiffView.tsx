@@ -11,6 +11,7 @@ import { DiffTreeList } from './DiffTreeList';
 import { DiffPatchView } from './DiffPatchView';
 import { buildTree, treeOrder } from './diffTree';
 import { filterFiles, firstReviewable, loadViewed, parsePatch, saveViewed, tooLargeToShow, viewedSignature, type ParsedPatch, type ViewedMap } from './diffModel';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 type Loaded =
     | { state: 'loading' }
@@ -191,7 +192,7 @@ export function DiffView({ threadId, number, repo, diff }: { threadId: string; n
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.5, minHeight: 40, borderBottom: 1, borderColor: 'divider' }}>
                             <Box sx={{ flex: 1, minWidth: 0 }}>
                                 <Typography noWrap title={selected.path} sx={{ fontFamily: fontMono, fontSize: fontSizes.md, fontWeight: 600 }}>
-                                    {selected.old_path && <><Box component="span" sx={{ color: 'text.secondary', fontWeight: 400 }}>{splitPath(selected.old_path).name}</Box> <ArrowForward sx={{ fontSize: 12, verticalAlign: 'middle' }} /> </>}
+                                    {selected.old_path && <><Box component="span" sx={{ color: 'text.secondary', fontWeight: 400 }}>{splitPath(selected.old_path).name}</Box> <ArrowForward sx={{ fontSize: iconSize.xs, verticalAlign: 'middle' }} /> </>}
                                     {selected.path}
                                 </Typography>
                                 {selected.old_path && <Typography noWrap sx={{ fontSize: fontSizes.micro, color: 'text.secondary' }}>{t('thread.diff.renamedFrom', { path: selected.old_path })}</Typography>}

@@ -32,6 +32,7 @@ import { buildPolicySummary } from './rules/policyPresentation';
 import { DEFAULT_GROUP_ID, type GuardrailsPolicy, type PolicyGroup } from './rules/types';
 import { useGuardrailsConfig } from './rules/useGuardrailsConfig';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 type GroupEditorState = {
     id: string;
@@ -306,7 +307,7 @@ const GuardrailsGroupsPage = () => {
                                                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                                     {group.name || group.id}
                                                 </Typography>
-                                                {isDefaultGroup && <LockOutlined sx={{ fontSize: 16, color: 'text.secondary' }} />}
+                                                {isDefaultGroup && <LockOutlined sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} />}
                                                 {selected && <Chip size="small" color="primary" label="Selected" />}
                                             </Stack>
                                         </Box>

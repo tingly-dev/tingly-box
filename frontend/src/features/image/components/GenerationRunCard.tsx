@@ -21,6 +21,7 @@ import ThumbImage from '../ThumbImage';
 import { THUMB_EDGE_CARD } from '../imageThumbnails';
 import type { GenerationRun, SelectedImage } from '../ImageGenPlayground.types';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface GenerationRunCardProps {
     run: GenerationRun;
@@ -97,7 +98,7 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
                     data-testid="imagegen-reuse-run"
                     sx={{ p: 0.5, color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
                 >
-                    <RestartAlt sx={{ fontSize: 16 }} />
+                    <RestartAlt sx={{ fontSize: iconSize.sm }} />
                 </IconButton>
             </Tooltip>
             {/* The moment a setup is worth keeping is when it just worked,
@@ -111,7 +112,7 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
                         data-testid="imagegen-save-run-as-profile"
                         sx={{ p: 0.5, color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
                     >
-                        <Palette sx={{ fontSize: 16 }} />
+                        <Palette sx={{ fontSize: iconSize.sm }} />
                     </IconButton>
                 </Tooltip>
             )}
@@ -127,7 +128,7 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
                         data-testid="imagegen-remove-run"
                         sx={{ p: 0.5, color: 'text.secondary', '&:hover': { color: 'error.main' } }}
                     >
-                        <Close sx={{ fontSize: 16 }} />
+                        <Close sx={{ fontSize: iconSize.sm }} />
                     </IconButton>
                 </Tooltip>
             )}

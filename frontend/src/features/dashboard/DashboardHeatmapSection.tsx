@@ -9,6 +9,7 @@ import { toLocalISOString, getLocalMidnight } from '@/utils/datetime';
 import { type DailyUsage, TokenHeatmap } from './TokenHeatmap';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // The activity heatmap is a fixed, long-window overview: it always shows the
 // last N days regardless of the dashboard's selected range, mirroring the
@@ -147,7 +148,7 @@ export default function DashboardHeatmapSection({ provider, model = 'all', user 
                     })}
                     arrow
                 >
-                    <InfoIcon sx={{ fontSize: 15, color: 'text.disabled', cursor: 'default' }} />
+                    <InfoIcon sx={{ fontSize: iconSize.sm, color: 'text.disabled', cursor: 'default' }} />
                 </Tooltip>
             </Box>
             <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>

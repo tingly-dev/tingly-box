@@ -8,6 +8,7 @@ import { Block, Cancel, CheckCircle, Robot, Terminal } from '../../icons';
 import { timeAgo } from '../../../utils/format';
 import { ListRow } from '../../ListRow';
 import { loadThreadActivity, type ThreadActivity } from './threadActivity';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface Props {
     /** The threads whose running work the list carries (one per thread that has tasks). */
@@ -97,7 +98,7 @@ export function ThreadActivityPopover({ targets, onOpenAgent, onOpenTask, onOpen
                                 {activity.tasks.map((task) => (
                                     <ListRow key={task.task_id} data-activity-task={task.task_id} data-activity-thread={th.id}
                                         onClick={() => { onClose(); onOpenTask(th.id, task.task_id); }}
-                                        mark={task.task_type === 'local_agent' ? <Robot sx={{ fontSize: 16 }} /> : <Terminal sx={{ fontSize: 16 }} />}
+                                        mark={task.task_type === 'local_agent' ? <Robot sx={{ fontSize: iconSize.sm }} /> : <Terminal sx={{ fontSize: iconSize.sm }} />}
                                         title={task.description || task.task_id}
                                         subtitle={t('tasks.statusRunning')} end={<CircularProgress size={14} />} />
                                 ))}
@@ -109,7 +110,7 @@ export function ThreadActivityPopover({ targets, onOpenAgent, onOpenTask, onOpen
                                 {activity.subagents.map((agent) => (
                                     <ListRow key={agent.call} data-activity-agent={agent.call} data-activity-thread={th.id}
                                         onClick={() => { onClose(); onOpenAgent(th.id, agent.call); }}
-                                        mark={<Robot sx={{ fontSize: 16 }} />}
+                                        mark={<Robot sx={{ fontSize: iconSize.sm }} />}
                                         title={<>{agent.description || t('subagents.title')}{agent.subagent_type && <Box component="span" sx={{ ml: 0.75, fontSize: fontSizes.sm, fontWeight: 400, color: 'text.secondary' }}>{agent.subagent_type}</Box>}</>}
                                         subtitle={[t(agentState(agent)), t('subagents.steps', { count: agent.steps }), timeAgo(agent.created_at, i18n.language)].join(' · ')}
                                         end={agentIcon(agent)} />

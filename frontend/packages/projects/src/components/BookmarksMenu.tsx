@@ -10,6 +10,7 @@ import { pickGroup } from '../utils/folderGroups';
 import { originOf } from '../utils/hosts';
 import { Book } from './icons';
 import { BookmarkList } from './BookmarkList';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /** Re-evaluate scope on open, within the heading’s machine and collection. */
 export function BookmarksMenu({ onNavigate, workdirs }: { onNavigate?: () => void; workdirs?: boolean }) {
@@ -34,7 +35,7 @@ export function BookmarksMenu({ onNavigate, workdirs }: { onNavigate?: () => voi
     return <>
         <Tooltip title={title}>
             <IconButton size="small" aria-label={title} aria-haspopup="dialog" onClick={open} sx={{ color: 'text.secondary' }}>
-                <Book sx={{ fontSize: 18 }} />
+                <Book sx={{ fontSize: iconSize.md }} />
             </IconButton>
         </Tooltip>
         {scope !== null && <Dialog open onClose={close} fullScreen={phone} fullWidth maxWidth="sm" aria-labelledby="bookmarks-title">

@@ -20,6 +20,7 @@ import {
     type WebToolDraft,
     type WebToolSetup,
 } from './webToolUtils';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 const STATE_COLOR: Record<RowState, 'success' | 'warning' | 'error'> = { ready: 'success', needs_key: 'warning', invalid: 'error' };
 
@@ -162,7 +163,7 @@ export default function WebToolRows({ setup, draft, onDraftChange, rule, disable
                                                 aria-label={t('webToolRows.remove')}
                                                 onClick={() => onDraftChange({ ...draft, keys: { ...draft.keys, [keyEnv]: '' } })}
                                             >
-                                                <Close sx={{ fontSize: 16 }} />
+                                                <Close sx={{ fontSize: iconSize.sm }} />
                                             </IconButton>
                                         </Tooltip>
                                     ) : undefined,

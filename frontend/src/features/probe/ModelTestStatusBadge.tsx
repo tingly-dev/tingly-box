@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { CheckCircle as CheckIcon, Error as ErrorIcon } from '@/components/icons';
 import type { ProbeResult } from '@/types/probe';
 import { formatLatency } from './runProbe';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface ModelTestStatusBadgeProps {
     result: ProbeResult;
@@ -47,7 +48,7 @@ export const ModelTestStatusBadge: React.FC<ModelTestStatusBadgeProps> = ({ resu
                     zIndex: 5,
                 }}
             >
-                {ok ? <CheckIcon sx={{ fontSize: 12, color }} /> : <ErrorIcon sx={{ fontSize: 12, color }} />}
+                {ok ? <CheckIcon sx={{ fontSize: iconSize.xs, color }} /> : <ErrorIcon sx={{ fontSize: iconSize.xs, color }} />}
             </Box>
         </Tooltip>
     );

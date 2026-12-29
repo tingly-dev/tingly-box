@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import NodeTooltip from '@/components/graph/NodeTooltip';
 import { getRouteGraphBorderColor, graphNodeBaseHoverStyles, graphNodeHoverStyles, nodeSpotlightSx, ROUTE_GRAPH_QUIET_CLASS, SMALL_NODE_STYLES, SMART_NODE_STYLES } from '@/components/graph/styles';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 const { node } = { node: SMALL_NODE_STYLES };
 
@@ -136,7 +137,7 @@ export const ActionAddNode: React.FC<AddProviderNodeProps> = ({
                 {/* Quiet until hovered, so once shown the words need not be dimmed too. */}
                 {label ? (
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'text.primary' }}>
-                        {icon === 'close' ? <CloseIcon sx={{ fontSize: 16 }} /> : <AddIcon sx={{ fontSize: 16 }} />}
+                        {icon === 'close' ? <CloseIcon sx={{ fontSize: iconSize.sm }} /> : <AddIcon sx={{ fontSize: iconSize.sm }} />}
                         <Typography variant="caption" sx={{ color: 'inherit', fontSize: fontSizes.micro, lineHeight: 1 }}>{label}</Typography>
                     </Box>
                 ) : (<>

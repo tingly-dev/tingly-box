@@ -13,6 +13,7 @@ import { getModelCardActiveColor, getModelCardStateStyles, modelCardTransition, 
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface ModelCardProps {
     model: string;
@@ -166,7 +167,7 @@ export default function ModelCard({
                             position: 'absolute',
                             top: 4,
                             right: 4,
-                            fontSize: 16,
+                            fontSize: iconSize.sm,
                             color: (theme) => getModelCardActiveColor(theme),
                             ...(phone && phoneRowCheckSx),
                         }}

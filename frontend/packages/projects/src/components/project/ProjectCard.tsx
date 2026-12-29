@@ -10,9 +10,10 @@ import { setProjectStarred } from '../../hooks/projectListStore';
 import { useNotify } from '../../hooks/useNotify';
 import { Branch, Pause, Settings, Star, StarBorder } from '../icons';
 import { ThreadStateMark } from './threads/threadStatus';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /** The card's corner buttons: quiet until hovered, like the sidebar's row star. */
-const CORNER_BUTTON_SX = { color: 'text.secondary', '&:hover': { color: 'primary.main' }, '& svg': { fontSize: 16 } } as const;
+const CORNER_BUTTON_SX = { color: 'text.secondary', '&:hover': { color: 'primary.main' }, '& svg': { fontSize: iconSize.sm } } as const;
 
 export function ProjectCard({ p }: { p: ProjectSummary }) {
     const { t, i18n } = useTranslation('projects');
@@ -58,13 +59,13 @@ export function ProjectCard({ p }: { p: ProjectSummary }) {
                 </Box>
                 {repos.length > 0 && (
                     <Typography variant="caption" color="text.secondary" noWrap sx={{ mt: 0.75, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                        <Branch sx={{ fontSize: 13 }} />{repos.map((r) => r.path.split('/').pop()).join(' · ')}
+                        <Branch sx={{ fontSize: iconSize.xs }} />{repos.map((r) => r.path.split('/').pop()).join(' · ')}
                     </Typography>
                 )}
                 <Typography variant="caption" color="text.secondary" sx={{ mt: 1 }}>{t('projects.updated', { time: timeAgo(p.updated_at, i18n.language) })}</Typography>
             </CardActionArea>
             <Box sx={{ position: 'absolute', top: 14, right: 12, display: 'flex', alignItems: 'center', gap: 0.25 }}>
-                {p.paused && <Pause sx={{ fontSize: 16, mr: 0.5 }} color="warning" />}
+                {p.paused && <Pause sx={{ fontSize: iconSize.sm, mr: 0.5 }} color="warning" />}
                 <Tooltip title={p.starred ? t('common.unstar') : t('common.star')}>
                     <IconButton
                         className="card-corner-btn"

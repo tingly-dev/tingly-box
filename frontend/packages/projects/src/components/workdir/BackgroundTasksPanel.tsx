@@ -13,6 +13,7 @@ import { serverNow } from '../../utils/serverClock';
 import type { BackgroundTaskRow } from './backgroundTasks';
 import { radius } from '@tingly/ui/theme/radius';
 import { ListRow } from '../ListRow';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 type TaskOutput = components['schemas']['TaskOutputResponse'];
 
@@ -143,15 +144,15 @@ function TaskRow({ sessionId, task, open, onToggle, onChanged, onReveal }: {
     const icon = running
         ? <CircularProgress size={14} />
         : task.status === 'completed'
-            ? <CheckCircle sx={{ fontSize: 16, color: 'text.secondary' }} />
+            ? <CheckCircle sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} />
             : task.status === 'failed'
-                ? <Cancel sx={{ fontSize: 16, color: (theme) => getReadableAccent(theme, 'error') }} />
-                : <Block sx={{ fontSize: 16, color: 'text.secondary' }} />;
+                ? <Cancel sx={{ fontSize: iconSize.sm, color: (theme) => getReadableAccent(theme, 'error') }} />
+                : <Block sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} />;
 
     return (
         <Box>
             <ListRow aria-expanded={open} onClick={onToggle}
-                mark={isAgent ? <Robot sx={{ fontSize: 16 }} /> : <Terminal sx={{ fontSize: 16 }} />}
+                mark={isAgent ? <Robot sx={{ fontSize: iconSize.sm }} /> : <Terminal sx={{ fontSize: iconSize.sm }} />}
                 title={task.description || task.input?.description || task.taskId}
                 subtitle={[state, elapsed !== undefined ? formatDuration(elapsed) : ''].filter(Boolean).join(' · ')}
                 end={<>

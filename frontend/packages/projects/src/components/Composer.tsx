@@ -17,6 +17,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { elevation } from '@tingly/ui/theme/elevation';
 import { useInputHistory, type HistoryItem } from '@tingly/ui/hooks/useInputHistory';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /** The command lists show about eight rows, less when the window is short,
  * and scroll inside; a row's description is one line, the full text on hover. */
@@ -656,7 +657,7 @@ export function Composer({
                                 {f.lines !== undefined ? t('composer.pastedText', { count: f.lines }) : f.name}
                             </Typography>
                             {f.done
-                                ? <IconButton size="small" onClick={() => removeFile(f.key)} aria-label={t('composer.removeAttachment', { name: f.name })} sx={{ p: 0.25 }}><Close sx={{ fontSize: 14 }} /></IconButton>
+                                ? <IconButton size="small" onClick={() => removeFile(f.key)} aria-label={t('composer.removeAttachment', { name: f.name })} sx={{ p: 0.25 }}><Close sx={{ fontSize: iconSize.xs }} /></IconButton>
                                 : <CircularProgress size={14} sx={{ mx: 0.5 }} />}
                         </Box>
                     ))}
@@ -780,7 +781,7 @@ export function Composer({
                 )}
                 {btw.kind === 'answer' && btw.question_id && <BookmarkButton target={btw.question_id} />}
                 <IconButton size="small" onClick={closeBtw} aria-label={t('composer.btwClose')} sx={{ p: 0.25, ml: 'auto' }}>
-                    <Close sx={{ fontSize: 16 }} />
+                    <Close sx={{ fontSize: iconSize.sm }} />
                 </IconButton>
             </Box>
             {btw.kind === 'hint' && (

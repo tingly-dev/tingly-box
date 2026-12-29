@@ -10,6 +10,7 @@ import ThumbImage from '../ThumbImage';
 import { THUMB_EDGE_BADGE } from '../imageThumbnails';
 import { radius } from '@tingly/ui/theme/radius';
 import { PHONE_COMPACT_CLASS } from '@tingly/ui/theme/phone';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 const LibraryPhoto = tablerMui(IconLibraryPhoto);
 
@@ -208,7 +209,7 @@ const ReferenceThumb: React.FC<ReferenceThumbProps> = ({
                                 : {}),
                         }}
                     >
-                        <Brush sx={{ fontSize: 13 }} />
+                        <Brush sx={{ fontSize: iconSize.xs }} />
                     </IconButton>
                 </Tooltip>
             )}
@@ -221,7 +222,7 @@ const ReferenceThumb: React.FC<ReferenceThumbProps> = ({
                         aria-label={t('playground.sketch.editAction', { defaultValue: 'Edit sketch' })}
                         sx={{ ...overlayActionSx(20), position: 'absolute', bottom: 2, right: 2 }}
                     >
-                        <Create sx={{ fontSize: 13 }} />
+                        <Create sx={{ fontSize: iconSize.xs }} />
                     </IconButton>
                 </Tooltip>
             )}
@@ -233,7 +234,7 @@ const ReferenceThumb: React.FC<ReferenceThumbProps> = ({
                 aria-label={t('playground.removeReferenceImage', { defaultValue: 'Remove reference image {{number}}', number: index + 1 })}
                 sx={{ ...overlayActionSx(20), position: 'absolute', top: -6, right: -6 }}
             >
-                <Close sx={{ fontSize: 14 }} />
+                <Close sx={{ fontSize: iconSize.xs }} />
             </IconButton>
         </Box>
     );

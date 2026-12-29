@@ -4,6 +4,7 @@ import {Speed as IconLimits} from '@/components/icons';
 import NodeTooltip from '@/components/graph/NodeTooltip';
 import type {Limits} from './LimitsEditor';
 import {summarizeLimits} from './limitsSummary';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /**
  * Class of a badge that has nothing to show yet: the node's wrapper reveals it
@@ -78,7 +79,7 @@ export default function LimitsBadge({serviceLimits, accountLimits, onClick}: Lim
                         '&:hover': onClick ? {bgcolor: 'action.hover'} : undefined,
                     }}
                 >
-                    <IconLimits sx={{fontSize: 16}}/>
+                    <IconLimits sx={{fontSize: iconSize.sm}}/>
                 </Box>
             </NodeTooltip>
         </Box>

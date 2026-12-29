@@ -25,6 +25,7 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
 import { NOT_CURRENT_OPACITY, isQuotaCurrent } from './quotaFreshness';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // Lines shown in the cell: up to two allowances, plus one line kept for money
 // (a balance, a wallet, a spend) when there is any — a balance is exactly the
@@ -352,14 +353,14 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
                 </Typography>
                 <Box sx={{ display: 'flex', gap: 0.25, mr: -0.75 }}>
                     <TooltipAction
-                        icon={<Refresh sx={{ fontSize: 14 }} />}
+                        icon={<Refresh sx={{ fontSize: iconSize.xs }} />}
                         label={t('providerTable.quota.refresh')}
                         disabled={refreshing}
                         onClick={onRefresh}
                     />
                     {hasRaw && (
                         <TooltipAction
-                            icon={<Code sx={{ fontSize: 14 }} />}
+                            icon={<Code sx={{ fontSize: iconSize.xs }} />}
                             label={t('providerTable.quota.rawResponse')}
                             onClick={() => setRawOpen(true)}
                         />
@@ -532,7 +533,7 @@ function TooltipAction({ icon, label, disabled, onClick }: {
                 textTransform: 'none',
                 '&:hover': { color: 'primary.main', bgcolor: 'action.hover' },
                 // MUI sizes a small button's start icon to 18px; match the caption text instead.
-                '& .MuiButton-startIcon': { mr: 0.5, '& > *:nth-of-type(1)': { fontSize: 14 } },
+                '& .MuiButton-startIcon': { mr: 0.5, '& > *:nth-of-type(1)': { fontSize: iconSize.xs } },
             }}
         >
             {label}

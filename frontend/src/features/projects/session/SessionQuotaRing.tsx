@@ -10,6 +10,7 @@ import {sessionUsage} from '../claudeCode/sessionUsage';
 import {Refresh} from '@/components/icons';
 import {fontSizes} from '@tingly/ui/theme/fonts';
 import {radius} from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 const parse = (payload?: string): unknown => {
     try {
@@ -142,7 +143,7 @@ const SessionQuotaRing = ({session, events}: {session: Thread; events: ThreadEve
                 {/* The old status line, unchanged as content; the ring is its entry point. */}
                 <RouteStatusLine status={status} usage={usage} sx={{mt: 0, px: 0}}/>
                 <Box sx={{display: 'flex', alignItems: 'center', mt: 1, pt: 1, borderTop: 1, borderColor: 'divider'}}>
-                    <Button size="small" color="inherit" startIcon={<Refresh sx={{fontSize: 16}}/>} disabled={refreshing}
+                    <Button size="small" color="inherit" startIcon={<Refresh sx={{fontSize: iconSize.sm}}/>} disabled={refreshing}
                         onClick={() => {
                             setRefreshing(true);
                             setRefreshKey((k) => k + 1);

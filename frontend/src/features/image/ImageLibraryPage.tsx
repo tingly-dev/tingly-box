@@ -32,6 +32,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 type Tab = 'images' | 'snippets';
 
@@ -156,12 +157,12 @@ const ImageLibraryPage: React.FC = () => {
                                 </Box>
                                 <Tooltip title={t('imageLibrary.editSnippet', { defaultValue: 'Edit' })}>
                                     <IconButton size="small" onClick={() => setSnippetDraft(snippet)} aria-label={t('imageLibrary.editSnippet', { defaultValue: 'Edit' })}>
-                                        <Edit sx={{ fontSize: 18 }} />
+                                        <Edit sx={{ fontSize: iconSize.md }} />
                                     </IconButton>
                                 </Tooltip>
                                 <Tooltip title={t('imageLibrary.deleteSnippet', { defaultValue: 'Delete' })}>
                                     <IconButton size="small" onClick={() => (phone ? setSnippetToDelete(snippet) : removeSnippet(snippet.id))} aria-label={t('imageLibrary.deleteSnippet', { defaultValue: 'Delete' })}>
-                                        <DeleteOutline sx={{ fontSize: 18 }} />
+                                        <DeleteOutline sx={{ fontSize: iconSize.md }} />
                                     </IconButton>
                                 </Tooltip>
                             </Stack>
@@ -218,7 +219,7 @@ const ImageLibraryPage: React.FC = () => {
                                             onClick={() => { setNameDraft(openAsset.name); setRenaming(true); }}
                                             aria-label={t('imageLibrary.rename', { defaultValue: 'Rename' })}
                                         >
-                                            <Edit sx={{ fontSize: 18 }} />
+                                            <Edit sx={{ fontSize: iconSize.md }} />
                                         </IconButton>
                                     </Tooltip>
                                 </Stack>

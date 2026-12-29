@@ -23,6 +23,7 @@ import { softSelectedSx } from '@tingly/ui/theme/selection';
 import { SUPPORTED_LANGUAGES, resolveLanguage } from '@/i18n';
 import { setShellPref, shellChoices, shownChoice, useUiShell } from '@/shell/uiShell';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 const IconPaletteMui = tablerMui(IconPalette);
 
@@ -235,9 +236,9 @@ const System = () => {
                         <SettingsRow
                             icon={
                                 serverStatus?.server_running ? (
-                                    <IconCircleCheck sx={{ fontSize: 16, color: 'success.main' }} />
+                                    <IconCircleCheck sx={{ fontSize: iconSize.sm, color: 'success.main' }} />
                                 ) : (
-                                    <IconCircleX sx={{ fontSize: 16, color: isServerStatusAvailable ? 'error.main' : 'text.secondary' }} />
+                                    <IconCircleX sx={{ fontSize: iconSize.sm, color: isServerStatusAvailable ? 'error.main' : 'text.secondary' }} />
                                 )
                             }
                             label={t('system.serverStatus.server')}
@@ -249,7 +250,7 @@ const System = () => {
                                             size="small"
                                             aria-label={t('system.serverStatus.forceLogout')}
                                         >
-                                            <Logout sx={{ fontSize: 16 }} />
+                                            <Logout sx={{ fontSize: iconSize.sm }} />
                                         </IconButton>
                                     </Tooltip>
                                     <Tooltip title={t('system.serverStatus.refreshStatus')} arrow>
@@ -258,7 +259,7 @@ const System = () => {
                                             size="small"
                                             aria-label={t('system.serverStatus.refreshStatus')}
                                         >
-                                            {checking ? <CircularProgress size={16} /> : <RefreshIcon sx={{ fontSize: 16 }} />}
+                                            {checking ? <CircularProgress size={16} /> : <RefreshIcon sx={{ fontSize: iconSize.sm }} />}
                                         </IconButton>
                                     </Tooltip>
                                 </Stack>
@@ -274,14 +275,14 @@ const System = () => {
                             </Typography>
                         </SettingsRow>
                         {serverStatus?.uptime && (
-                            <SettingsRow icon={<IconClock sx={{ fontSize: 16 }} />} label={t('system.status.uptime')}>
+                            <SettingsRow icon={<IconClock sx={{ fontSize: iconSize.sm }} />} label={t('system.status.uptime')}>
                                 <Typography variant="body2" sx={{ color: 'text.primary' }}>
                                     {serverStatus.uptime}
                                 </Typography>
                             </SettingsRow>
                         )}
                         <SettingsRow
-                            icon={<IconInfoCircle sx={{ fontSize: 16, color: 'text.secondary' }} />}
+                            icon={<IconInfoCircle sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} />}
                             label={t('system.about.version')}
                             action={
                                 <CopyIconButton
@@ -338,7 +339,7 @@ const System = () => {
                 {/* Preferences — "How do I want the UI to behave?" */}
                 <UnifiedCard grid={{ xs: 12, md: 12 }} title={t('system.preferences.title')} size="full" contentMaxWidth={CONTENT_MAX_WIDTH}>
                     <Stack spacing={1.5}>
-                        <SettingsRow icon={<IconLanguage sx={{ fontSize: 16 }} />} label={t('system.language.title')}>
+                        <SettingsRow icon={<IconLanguage sx={{ fontSize: iconSize.sm }} />} label={t('system.language.title')}>
                             {SUPPORTED_LANGUAGES.map(({ code, labelKey }) => (
                                 <Chip
                                     key={code}
@@ -350,7 +351,7 @@ const System = () => {
                             ))}
                         </SettingsRow>
 
-                        <SettingsRow icon={<IconBrush sx={{ fontSize: 16 }} />} label={t('common.theme')}>
+                        <SettingsRow icon={<IconBrush sx={{ fontSize: iconSize.sm }} />} label={t('common.theme')}>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                                 {themeOptions.map(({ value, label, renderIcon }) => (
                                     <Chip
@@ -364,7 +365,7 @@ const System = () => {
                                 ))}
                             </Box>
                         </SettingsRow>
-                        <SettingsRow icon={<IconInterface sx={{ fontSize: 16 }} />} label={t('mobile.shell.title')}>
+                        <SettingsRow icon={<IconInterface sx={{ fontSize: iconSize.sm }} />} label={t('mobile.shell.title')}>
                             <Box>
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                                     {shellChoices().map((choice) => (
@@ -394,7 +395,7 @@ const System = () => {
                             The off-state is just "off" (no `common.direct`
                             reuse, which collided with the network "direct"). */}
                         <Box>
-                            <SettingsRow icon={<IconRouter sx={{ fontSize: 16 }} />} label={t('system.proxy.respectEnvProxy.label')}>
+                            <SettingsRow icon={<IconRouter sx={{ fontSize: iconSize.sm }} />} label={t('system.proxy.respectEnvProxy.label')}>
                                 {respectEnvProxy !== null && (
                                     <Box sx={{ display: 'flex', justifyContent: 'flex-end', width: '100%' }}>
                                         <Switch
@@ -415,7 +416,7 @@ const System = () => {
                         {/* Reusable proxy URL preset — description on its own
                             line, then the input + Save below. */}
                         <Box>
-                            <SettingsRow icon={<IconLock sx={{ fontSize: 16 }} />} label={t('system.proxy.globalProxyUrl.label')}>
+                            <SettingsRow icon={<IconLock sx={{ fontSize: iconSize.sm }} />} label={t('system.proxy.globalProxyUrl.label')}>
                                 {null}
                             </SettingsRow>
                             <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>
@@ -433,7 +434,7 @@ const System = () => {
                                             endAdornment: (
                                                 <InputAdornment position="end">
                                                     <Tooltip title={t('common.saved', { defaultValue: 'Saved' })} arrow>
-                                                        <IconCheck sx={{ fontSize: 16, color: 'success.main' }} />
+                                                        <IconCheck sx={{ fontSize: iconSize.sm, color: 'success.main' }} />
                                                     </Tooltip>
                                                 </InputAdornment>
                                             )
@@ -457,13 +458,13 @@ const System = () => {
                 {/* About — "What is this?" */}
                 <UnifiedCard title={t('system.about.title')} size="full" contentMaxWidth={CONTENT_MAX_WIDTH}>
                     <Stack spacing={1.5}>
-                        <SettingsRow icon={<IconLicense sx={{ fontSize: 16, color: 'text.secondary' }} />} label={t('system.about.license')}>
+                        <SettingsRow icon={<IconLicense sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} />} label={t('system.about.license')}>
                             <Typography variant="body2" sx={{ color: 'text.primary' }}>
                                 MPL-2.0 + Commercial
                             </Typography>
                         </SettingsRow>
 
-                        <SettingsRow icon={<IconBrandGithub sx={{ fontSize: 16, color: 'text.secondary' }} />} label={t('system.about.github')}>
+                        <SettingsRow icon={<IconBrandGithub sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} />} label={t('system.about.github')}>
                             <Link
                                 href="https://github.com/tingly-dev/tingly-box"
                                 target="_blank"

@@ -150,7 +150,7 @@ L2 组件     rail · sidebar · header · navRow（它的）  ·  collapsibleCa
 - 行内图标按钮用 `iconActionSx`；删除图标改为 `quietDangerIconSx`（静态中性、hover 才红，visual-system §2.4-4；原为静态红 + opacity .75）。
 - inactive 的 key：不再整行 `opacity .55`，改为文字 `text.disabled`，操作图标保持可读（表格与手机列表一致；Team 卡里原有的 inactive chip 保留）。
 - Team Keys 页在手机外壳里用 `SharingKeysList`。
-- lint：`check-style-literals` 新增 `iconSize` 规则（非严格，基线冻结），裸写 `<Icon sx={{ fontSize: N }}>` 的数量只能下降。
+- lint：`check-style-literals` 新增 `iconSize` 规则（非严格，基线冻结），裸写 `<Icon sx={{ fontSize: N }}>` 的数量只能下降。**后续（已完成）：** 全站推广，规则改为 AST、严格、无基线，见 `visual-system.md` §2.5。
 
 可察觉的观感变化：删除图标不再预先标红；inactive 行文字变灰而不是整行变淡；图标个别 ±1px（13→14、15→16、17→16）；手机外壳里 Team Keys 页由表格变列表。
 

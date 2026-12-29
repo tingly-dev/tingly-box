@@ -1,5 +1,6 @@
 import type { ThemeOptions } from '@mui/material/styles';
 import { fontSans } from './fonts';
+import { iconSize } from './iconSize';
 
 // One type scale, 14px-based, three weights (400 / 500 / 600). See
 // `.design/visual-system.md` §2.1 for which variant each kind of text uses.
@@ -50,6 +51,36 @@ export const baseComponents: ThemeOptions['components'] = {
       },
     },
   },
+  // Icon sizes come from `iconSize` (`.design/visual-system.md` §2.5): MUI's
+  // `small` (20) is the action size md (18) and the unset default (24) is lg
+  // (20), so an icon without an explicit size still lands on the scale.
+  // `large` (35) and explicit 24+ sizes are display icons, outside the scale.
+  MuiSvgIcon: {
+    styleOverrides: {
+      fontSizeSmall: { fontSize: iconSize.md },
+      fontSizeMedium: { fontSize: iconSize.lg },
+    },
+  },
+  // The icon inside a Button follows the scale too (large was 22).
+  MuiButton: {
+    styleOverrides: {
+      sizeLarge: {
+        '& .MuiButton-startIcon > *:nth-of-type(1), & .MuiButton-endIcon > *:nth-of-type(1)': {
+          fontSize: iconSize.lg,
+        },
+      },
+    },
+  },
+  // Control glyphs are part of the control, not icons: a checkbox / radio keeps
+  // MUI's own 24 (medium) and 20 (small) so the mark still fills its hit area.
+  ...Object.fromEntries(['MuiCheckbox', 'MuiRadio'].map((name) => [name, {
+    styleOverrides: {
+      root: {
+        '& .MuiSvgIcon-root.MuiSvgIcon-fontSizeMedium': { fontSize: 24 },
+        '& .MuiSvgIcon-root.MuiSvgIcon-fontSizeSmall': { fontSize: 20 },
+      },
+    },
+  }])),
   MuiCssBaseline: {
     styleOverrides: {
       '@keyframes spin': {

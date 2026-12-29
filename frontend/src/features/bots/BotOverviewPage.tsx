@@ -30,6 +30,7 @@ import type { BotSettings } from '@/types/bot';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // BotOverviewPage is the front door for the Bots section: every connected
 // bot, across every platform, in one list, each with the chats it carries and
@@ -118,8 +119,8 @@ const BotOverview = () => {
         {
             id: 'all',
             label: t('bots.overview.allPlatforms', { defaultValue: 'All' }),
-            icon: <ListAlt sx={{fontSize: 20, color: 'text.disabled'}}/>,
-            activeIcon: <ListAlt sx={{fontSize: 20, color: 'primary.main'}}/>,
+            icon: <ListAlt sx={{fontSize: iconSize.lg, color: 'text.disabled'}}/>,
+            activeIcon: <ListAlt sx={{fontSize: iconSize.lg, color: 'primary.main'}}/>,
             subtitle: countLabel(bots.filter(b => b.enabled).length, bots.length),
         },
         ...BOT_PLATFORM_IDS.map((id) => {

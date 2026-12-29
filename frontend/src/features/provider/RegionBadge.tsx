@@ -3,6 +3,7 @@ import { Chip } from '@mui/material';
 import { LocationOn as LocationOnIcon } from '@/components/icons';
 import { EMPTY_SX } from '@/constants/defaults';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface RegionBadgeProps {
   region: 'cn' | 'global' | 'self-hosted';
@@ -15,20 +16,20 @@ const getRegionColor = (region: 'cn' | 'global' | 'self-hosted'): { bg: string; 
     return {
       bg: 'error.50',
       text: 'error.main',
-      icon: <LocationOnIcon sx={{ fontSize: 12 }} />,
+      icon: <LocationOnIcon sx={{ fontSize: iconSize.xs }} />,
     };
   }
   if (region === 'self-hosted') {
     return {
       bg: 'warning.50',
       text: 'warning.main',
-      icon: <LocationOnIcon sx={{ fontSize: 12 }} />,
+      icon: <LocationOnIcon sx={{ fontSize: iconSize.xs }} />,
     };
   }
   return {
     bg: 'primary.50',
     text: 'primary.main',
-    icon: <LocationOnIcon sx={{ fontSize: 12 }} />,
+    icon: <LocationOnIcon sx={{ fontSize: iconSize.xs }} />,
   };
 };
 
@@ -60,7 +61,7 @@ const RegionBadge: React.FC<RegionBadgeProps> = ({ region, size = 'small', sx = 
         border: 'none',
         '& .MuiChip-icon': {
           color: colors.text,
-          fontSize: 12,
+          fontSize: iconSize.xs,
         },
         ...sx,
       }}

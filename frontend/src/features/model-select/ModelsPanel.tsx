@@ -42,6 +42,7 @@ import { getStatusColor } from '@tingly/ui/theme/status';
 import { useTranslation } from 'react-i18next';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { ProviderLabel } from '@/components/ProviderLogo';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // Convert ProviderModelData.quota (the generated, wire-shaped ProviderUsage —
 // its windows carry a bare `kind?: string`) to the app's narrower
@@ -597,7 +598,7 @@ export function ModelsPanel({
                             >
                                 <RefreshIcon
                                     sx={{
-                                        fontSize: 16,
+                                        fontSize: iconSize.sm,
                                         ...(isRefreshingQuota && {
                                             '@keyframes spin': {
                                                 '0%': { transform: 'rotate(0deg)' },

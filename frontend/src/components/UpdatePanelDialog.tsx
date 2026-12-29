@@ -10,6 +10,7 @@ import { useVersion } from '@/contexts/VersionContext';
 import { CopyIconButton } from '@tingly/ui/components/CopyIconButton';
 import { Paper } from '@mui/material';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface UpdatePanelDialogProps {
     open: boolean;
@@ -227,7 +228,7 @@ export const UpdatePanelDialog: React.FC<UpdatePanelDialogProps> = ({ open, onCl
                             color={hasVersionUpdate ? 'warning' : 'primary'}
                             onClick={handleCheckForUpdates}
                             disabled={checking}
-                            startIcon={checking ? <Refresh sx={{ fontSize: 18, animation: 'spin 1s linear infinite' }} /> : <Refresh />}
+                            startIcon={checking ? <Refresh sx={{ fontSize: iconSize.md, animation: 'spin 1s linear infinite' }} /> : <Refresh />}
                             fullWidth
                             sx={{ height: 48 }}
                         >

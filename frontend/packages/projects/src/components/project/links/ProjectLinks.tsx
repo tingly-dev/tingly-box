@@ -14,6 +14,7 @@ import { spin, stop, subRowSx, subRowsSx } from './linkView';
 import { LinkItem } from './LinkItem';
 export { rowParts } from './linkView';
 import { NumberedTitle, threadRef, ThreadStateMark } from '../threads/threadStatus';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /** Whether an item matches a search term (trimmed, lower case): its title, `#N`, `repo#N`, or a thread it belongs to. */
 export function linkMatches({ link, owner }: ProjectLink, term: string): boolean {
@@ -144,7 +145,7 @@ export function ProjectLinks({ projectId, threads, coordinator, onOpen, lead, qu
                 {said && <Typography role="status" sx={{ fontSize: fontSizes.sm, color: 'text.secondary', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{said}</Typography>}
                 {anyOpen && (
                     <IconButton size="small" aria-label={busy ? t('links.refreshing') : t('links.refreshAll')} title={t('links.refreshAll')} aria-busy={busy} disabled={busy} onClick={() => void run()} sx={{ color: 'text.secondary' }}>
-                        {busy ? <Spinner sx={{ fontSize: 18, animation: `${spin} 1s linear infinite` }} /> : <Refresh sx={{ fontSize: 18 }} />}
+                        {busy ? <Spinner sx={{ fontSize: iconSize.md, animation: `${spin} 1s linear infinite` }} /> : <Refresh sx={{ fontSize: iconSize.md }} />}
                     </IconButton>
                 )}
             </Box>

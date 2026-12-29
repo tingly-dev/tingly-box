@@ -54,6 +54,7 @@ import type { TranscriptEntry } from '../../../transcript';
 import { ENABLE_INTERRUPT_SEND } from '../../../features';
 import { DecisionCard } from '../conversation/DecisionCard';
 import { withDecisions, type DecisionAuto, type DismissReason } from '../conversation/decision';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 const mono = { fontFamily: fontMono } as const;
 
@@ -843,7 +844,7 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
                             thread.uncommitted && (
                                 <Tooltip title={t('thread.uncommitted')}>
                                     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
-                                        <Warning sx={{ fontSize: 14, display: 'block' }} />
+                                        <Warning sx={{ fontSize: iconSize.xs, display: 'block' }} />
                                     </Box>
                                 </Tooltip>
                             ),
@@ -887,7 +888,7 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
                     <Button size="small" color="inherit" startIcon={<ArrowBack sx={{ fontSize: '16px !important' }} />} onClick={() => setFocus(null)} sx={{ color: 'text.secondary', flexShrink: 0 }}>
                         {t('subagents.back')}
                     </Button>
-                    <Robot sx={{ fontSize: 16, color: 'text.secondary', flexShrink: 0 }} />
+                    <Robot sx={{ fontSize: iconSize.sm, color: 'text.secondary', flexShrink: 0 }} />
                     <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0, fontWeight: 600, color: 'text.primary' }}>
                         {(focusBlock?.call.input as { description?: string } | undefined)?.description || t('subagents.title')}
                     </Typography>
@@ -915,7 +916,7 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
                             {taskDone}/{taskTotal}
                         </Typography>
                     )}
-                    <ChevronRight sx={{ fontSize: 16, color: 'text.secondary' }} />
+                    <ChevronRight sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} />
                 </ButtonBase>
             ) : (
                 <Box sx={{ px: 2, pt: 1 }}><ChecklistCard key={`${threadId}:${currentGroup?.id ?? 'task'}`} task={taskText || undefined} taskOpen={taskExpanded.open} onToggleTask={toggleTask} todos={currentGroup?.todos ?? []} history={currentGroup ? groups.slice(0, -1) : []} working={running} /></Box>

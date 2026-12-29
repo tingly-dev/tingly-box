@@ -7,6 +7,7 @@ import { DiffIcon, FileAdded, FileDeleted, FileModified, FileRenamed, Folder, Fo
 import { FILE_ROW, listSx } from './DiffFileList';
 import { ancestorsOf, flattenTree, treeStats, type DiffTree, type TreeNode, type TreeStats } from './diffTree';
 import { useVirtualWindow } from './useVirtualWindow';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /** Up to this many files every folder starts open (the whole change is a screen or two); a bigger change opens its top-level folders only, so the tree is an outline to dig into. */
 export const OPEN_ALL_UP_TO = 150;
@@ -20,7 +21,7 @@ const treeSx = (t: Parameters<typeof listSx>[0]) => ({
     '&:focus-visible .cur': { boxShadow: `inset 0 0 0 2px ${t.palette.primary.main}` },
     '& .t .sp': { width: 16, flexShrink: 0 },
     '& .t .st': { display: 'flex', width: 16, justifyContent: 'center' },
-    '& .t svg': { fontSize: 16 },
+    '& .t svg': { fontSize: iconSize.sm },
     '& .t.dir .nm .base': { maxWidth: '100%' },
     '& .t.dir svg': { color: t.palette.text.secondary },
     '& .cnt .p': { color: t.palette.text.secondary, marginRight: t.spacing(0.75) },

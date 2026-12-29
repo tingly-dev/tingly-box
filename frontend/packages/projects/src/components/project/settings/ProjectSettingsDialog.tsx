@@ -30,6 +30,7 @@ import { quotaErrors, quotaOf, quotaValues, type MemoryUnit, type Quota } from '
 import { directoryPayload, primaryPath, projectDirectories, RepoField, type RepoEntry } from './RepoField';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // Keep the runtime ID for existing ?settings=runtime links. Defaults use the
 // same order, omitting tabs whose contents belong to a single project.
@@ -1146,7 +1147,7 @@ function Memory({ project, patch, refreshKey, onDirtyChange }: { project: Projec
                                 <Box key={f.name} role="button" tabIndex={0} onClick={() => void open(f.name)}
                                     onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); void open(f.name); } }}
                                     sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.75, px: 1, borderRadius: radius.card, cursor: 'pointer', '&:hover, &:focus-visible': { bgcolor: 'action.hover' } }}>
-                                    <Description sx={{ fontSize: 18, color: 'text.secondary' }} />
+                                    <Description sx={{ fontSize: iconSize.md, color: 'text.secondary' }} />
                                     <Typography sx={{ ...mono, fontSize: fontSizes.base, flex: 1, overflowWrap: 'anywhere', color: 'text.primary' }}>{f.name}</Typography>
                                     <Typography variant="caption" color="text.secondary">{formatBytes(f.size)} · {timeAgo(f.updated_at, i18n.language)}</Typography>
                                     {f.name !== 'MEMORY.md' && (

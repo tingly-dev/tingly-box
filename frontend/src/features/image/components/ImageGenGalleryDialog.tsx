@@ -33,6 +33,7 @@ import {
 } from './ImageGenPlayground.chrome';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // Up to three of a run's reference images, in the corner of its tile. In a
 // grid of finished pictures there is otherwise nothing to say a tile came from
@@ -245,7 +246,7 @@ const ImageGenGalleryDialog: React.FC<ImageGenGalleryDialogProps> = ({
                                         onClick={() => setQuery('')}
                                         aria-label={t('playground.gallery.clearSearch', { defaultValue: 'Clear the search' })}
                                     >
-                                        <Close sx={{ fontSize: 16 }} />
+                                        <Close sx={{ fontSize: iconSize.sm }} />
                                     </IconButton>
                                 </InputAdornment>
                             ) : undefined,

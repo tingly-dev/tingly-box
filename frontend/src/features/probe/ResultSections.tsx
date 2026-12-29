@@ -14,6 +14,7 @@ import type { ProbeResult, ProbeProtocol, ProbeTargetType } from '@/types/probe'
 import { CopyIconButton } from '@tingly/ui/components/CopyIconButton';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // ResultSections: the probe result vocabulary shared by the probe dialog and
 // the Bench page — one-glance verdict (StatusBar), the request's path
@@ -238,7 +239,7 @@ export const StatusBar = memo(({ result }: { result: ProbeResult }) => {
                 </Typography>
                 {d?.latency_ms ? (
                     <Chip
-                        icon={<SpeedIcon sx={{ fontSize: 16 }} />}
+                        icon={<SpeedIcon sx={{ fontSize: iconSize.sm }} />}
                         label={`${d.latency_ms}ms`}
                         size="medium"
                         sx={{
@@ -259,7 +260,7 @@ export const StatusBar = memo(({ result }: { result: ProbeResult }) => {
                     if (!total) return null;
                     return (
                         <Chip
-                            icon={<TokenIcon sx={{ fontSize: 16 }} />}
+                            icon={<TokenIcon sx={{ fontSize: iconSize.sm }} />}
                             label={`${total} tokens`}
                             size="medium"
                             sx={{

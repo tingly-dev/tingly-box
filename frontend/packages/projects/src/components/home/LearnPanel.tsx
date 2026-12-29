@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { Check } from '../icons';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 export interface LearnStep {
     /** The i18n key of its title: `workspaceHome.stepN`; its explanation is `workspaceHome.stepNWhy`. */
@@ -42,7 +43,7 @@ export function LearnPanel({ steps, onStarter }: {
                                     width: 22, height: 22, flexShrink: 0, borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: fontSizes.sm, fontWeight: 600,
                                     bgcolor: s.done ? 'success.main' : open ? 'primary.main' : 'action.hover', color: s.done || open ? 'common.white' : 'text.secondary',
                                 }}>
-                                    {s.done ? <Check sx={{ fontSize: 14 }} /> : i + 1}
+                                    {s.done ? <Check sx={{ fontSize: iconSize.xs }} /> : i + 1}
                                 </Box>
                                 <Box sx={{ flex: 1, minWidth: 0 }}>
                                     <Typography sx={{ fontSize: fontSizes.base, fontWeight: open ? 600 : 400, color: s.done ? 'text.secondary' : 'text.primary' }}>{t(s.key)}</Typography>

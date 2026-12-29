@@ -34,6 +34,7 @@ import NodeTooltip from '@/components/graph/NodeTooltip';
 import { useAddModelSpotlight } from './ActionAddNode';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 const ServiceNodeWrapper = styled(Box, {
     shouldForwardProp: (prop) => prop !== 'forceShowActions',
@@ -382,7 +383,7 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                                 sx={{ maxWidth: '100%' }}
                                 leading={providerWarning ? (
                                     <NodeTooltip title={providerWarning} placement="bottom">
-                                        <WarningIcon sx={{ fontSize: 16, color: 'warning.main', flexShrink: 0 }} />
+                                        <WarningIcon sx={{ fontSize: iconSize.sm, color: 'warning.main', flexShrink: 0 }} />
                                     </NodeTooltip>
                                 ) : undefined}
                             >
@@ -415,7 +416,7 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                                 onClick={(e) => { e.stopPropagation(); onMoveTierUp(); }}
                                 sx={{ p: 0.5 }}
                             >
-                                <KeyboardArrowUp sx={{ fontSize: 16 }} />
+                                <KeyboardArrowUp sx={{ fontSize: iconSize.sm }} />
                             </IconButton>
                         </NodeTooltip>
                     )}
@@ -426,7 +427,7 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                                 onClick={(e) => { e.stopPropagation(); onMoveTierDown(); }}
                                 sx={{ p: 0.5 }}
                             >
-                                <KeyboardArrowDown sx={{ fontSize: 16 }} />
+                                <KeyboardArrowDown sx={{ fontSize: iconSize.sm }} />
                             </IconButton>
                         </NodeTooltip>
                     )}
@@ -437,7 +438,7 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                                 onClick={handleProbeClick}
                                 sx={{ p: 0.5 }}
                             >
-                                <PlayIcon sx={{ fontSize: 16 }} />
+                                <PlayIcon sx={{ fontSize: iconSize.sm }} />
                             </IconButton>
                         </NodeTooltip>
                     )}
@@ -448,7 +449,7 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                                 onClick={(e) => { e.stopPropagation(); handleEditProvider(); }}
                                 sx={{ p: 0.5 }}
                             >
-                                <EditIcon sx={{ fontSize: 16 }} />
+                                <EditIcon sx={{ fontSize: iconSize.sm }} />
                             </IconButton>
                         </NodeTooltip>
                     )}
@@ -458,7 +459,7 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                             onClick={handleMenuClick}
                             sx={{ p: 0.5 }}
                         >
-                            <DeleteIcon sx={{ fontSize: 16 }} />
+                            <DeleteIcon sx={{ fontSize: iconSize.sm }} />
                         </IconButton>
                     </NodeTooltip>
                 </ActionButtonsBox>

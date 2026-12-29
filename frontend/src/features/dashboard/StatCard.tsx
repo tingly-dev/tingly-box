@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { getReadableAccent } from '@tingly/ui/theme/status';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface StatCardProps {
     title: string;
@@ -90,7 +91,7 @@ export default function StatCard({ title, value, subtitle, icon, statusDot, colo
                                     opacity: 1,
                                 },
                                 '& svg': {
-                                    fontSize: 16,
+                                    fontSize: iconSize.sm,
                                 },
                             }}
                         >

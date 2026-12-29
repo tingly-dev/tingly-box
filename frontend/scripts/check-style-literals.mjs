@@ -7,7 +7,7 @@
 //
 // Colours, radii and font weights are strict: none are allowed outside the
 // theme (or `src/mocks/`, or a canvas package's `colors.ts`), there is no
-// baseline for them. Text sizes are compared with a frozen baseline, which
+// baseline for them. Icon sizes are strict too (see `iconSize`). Text sizes are compared with a frozen baseline, which
 // holds the one deliberate exception.
 //
 //   node scripts/check-style-literals.mjs           # check (runs in `pnpm lint`)
@@ -19,6 +19,7 @@
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BASELINE = join(ROOT, 'scripts', 'style-literals-baseline.json');
@@ -35,7 +36,7 @@ const ALLOWED = [
 ];
 
 // Rules with no baseline: any hit fails.
-const STRICT = new Set(['colour', 'radius', 'weight']);
+const STRICT = new Set(['colour', 'radius', 'weight', 'iconSize']);
 
 const RULES = {
   // '#2563eb', 'rgba(0, 0, 0, 0.1)' — use the palette or theme tokens. A hex
@@ -48,10 +49,58 @@ const RULES = {
   weight: /fontWeight:\s*(?:['"`]bold['"`]|[7-9]00|650)/g,
   // borderRadius: 2 / '8px' — use `radius.*` ('50%' for dots and 0 are fine).
   radius: /borderRadius:\s*(?:[1-9][\d.]*|0\.\d+|['"`]\d+px['"`])/g,
-  // `<Icon sx={{ fontSize: 16 }} />` — use `iconSize` (14 / 16 / 18 / 20). Counted
-  // against a frozen baseline, so the existing literals shrink as pages move over.
-  iconSize: /<[A-Z]\w*[^>\n]*\bfontSize:\s*\d+\b/g,
+  // iconSize: counted by `countIconSizes` (an AST walk), not a regex.
 };
+
+// `<Icon sx={{ fontSize: 16 }} />`, `<Icon fontSize={20} />` or
+// `'& svg': { fontSize: 14 }` — a number up to 23 on an icon is a hard-coded
+// size; use `iconSize` (xs 14 / sm 16 / md 18 / lg 20). 24 and up are display
+// icons (empty states, hero marks) and stay literal.
+const ICON_MAX = 23;
+const isIconTag = (name, imported) =>
+  imported.has(name) || (/Icon$/.test(name) && !['IconButton', 'ListItemIcon'].includes(name)) || /(^|\.)icon$/i.test(name);
+function countIconSizes(path, src) {
+  const sf = ts.createSourceFile(path, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const imported = new Set();
+  for (const st of sf.statements) {
+    if (!ts.isImportDeclaration(st) || !st.importClause) continue;
+    if (!/icons|tabler/.test(st.moduleSpecifier.text) || /BrandIcons|ProviderIcon/.test(st.moduleSpecifier.text)) continue;
+    const nb = st.importClause.namedBindings;
+    if (nb && ts.isNamedImports(nb)) nb.elements.forEach((e) => imported.add(e.name.text));
+    if (st.importClause.name) imported.add(st.importClause.name.text);
+  }
+  let n = 0;
+  const bare = (e) => (ts.isNumericLiteral(e) && +e.text <= ICON_MAX) || (ts.isStringLiteral(e) && /^\d+(\.\d+)?px$/.test(e.text) && parseFloat(e.text) <= ICON_MAX);
+  const obj = (o, icon) => {
+    for (const p of o.properties) {
+      if (!ts.isPropertyAssignment(p)) continue;
+      const key = ts.isIdentifier(p.name) || ts.isStringLiteral(p.name) ? p.name.text : '';
+      if (key === 'fontSize' && icon && bare(p.initializer)) n++;
+      else if (ts.isObjectLiteralExpression(p.initializer)) obj(p.initializer, icon || /svg|icon/i.test(key));
+    }
+  };
+  const visit = (node) => {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const icon = isIconTag(node.tagName.getText(), imported);
+      for (const a of node.attributes.properties) {
+        if (!ts.isJsxAttribute(a) || !a.initializer || !ts.isJsxExpression(a.initializer) || !a.initializer.expression) continue;
+        const e = a.initializer.expression;
+        const name = a.name.getText();
+        if (name === 'sx') {
+          if (ts.isObjectLiteralExpression(e)) obj(e, icon);
+          else if (ts.isArrayLiteralExpression(e)) e.elements.forEach((x) => ts.isObjectLiteralExpression(x) && obj(x, icon));
+        } else if (icon && name === 'fontSize' && bare(e)) n++;
+      }
+    }
+    if (ts.isPropertyAssignment(node) && ts.isObjectLiteralExpression(node.initializer)) {
+      const key = ts.isStringLiteral(node.name) ? node.name.text : '';
+      if (/svg|icon/i.test(key)) obj(node.initializer, true);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return n;
+}
 
 const stripComments = (src) =>
   src
@@ -79,6 +128,8 @@ const count = () => {
         const n = src.match(re)?.length ?? 0;
         if (n) hits[rule] = n;
       }
+      const icons = path.endsWith('.tsx') ? countIconSizes(path, src) : 0;
+      if (icons) hits.iconSize = icons;
       if (Object.keys(hits).length) out[rel.split(sep).join('/')] = hits;
     }
   }

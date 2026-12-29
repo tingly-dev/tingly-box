@@ -105,7 +105,7 @@
 | micro | 11 / 16 / 500 | `overline` / 徽标 | 只用于徽标、计数、rail 标签 |
 | code | 13，等宽 | — | URL、Key、命令、模型名 |
 
-`fontSizes` 与上表同一套步进：`micro 11 / sm 12 / md 13 / base 14 / title 16 / lead 18 / heading 20 / display 24`，另有相对单位的 `inlineCode`（0.85em，行内代码）；旧别名 `xs`、`lg` 已删除（第二轮 R4）。图标尺寸写 px 数字（`fontSize: 16`），不算字号。
+`fontSizes` 与上表同一套步进：`micro 11 / sm 12 / md 13 / base 14 / title 16 / lead 18 / heading 20 / display 24`，另有相对单位的 `inlineCode`（0.85em，行内代码）；旧别名 `xs`、`lg` 已删除（第二轮 R4）。图标尺寸取 `iconSize`（§2.5），不算字号。
 
 ### 2.2 颜色（语义 token，每套主题只填这一张表）
 
@@ -143,6 +143,23 @@
 8. **表格即卡片。**（2026-12-29 修订，`.design/table-flattening.md`）表格默认以 `tableCardSx` 出现：卡片边框就是表格边框，标题、计数、过滤、说明各占卡内一条带内边距的横条（`tableHeaderBarSx` / `tableToolbarSx` / `tableFooterSx`），表格铺到卡片边缘——仪表盘、用量、日志、凭证、Team keys、护栏历史、虚拟模型、Projects 用量都是这种。表格和别的内容共享一张卡时（Bots 的 bot 卡：卡里还有设置）才保留外卡，表格直接铺在卡面；不在卡片里再套一层 `tableFrameSx` 内框。非表格的卡片嵌套（规则 5 / 决定 6）不变。 两种形状共用的尺寸与外壳 token 见 `table-tokens.md`（`tableCardSx`、`tableHeaderBarSx`、`tableCell`、`tableEmptySx`）。
 
 ---
+
+### 2.5 图标尺寸（`@tingly/ui/theme/iconSize`，全站已落地）
+
+`iconSize = { xs: 14, sm: 16, md: 18, lg: 20 }`，写法 `sx={{ fontSize: iconSize.sm }}`。四档，按用途选：
+
+| 档 | px | 用途 |
+|---|---|---|
+| `xs` | 14 | 行内 / 数据附注：文字旁的小图标、复制 / 眼睛 / 时钟、展开箭头、徽标里的图标 |
+| `sm` | 16 | 行内与表格里的操作图标、紧凑行、输入框内的装饰图标 |
+| `md` | 18 | 操作图标（按钮、IconButton）、卡片折叠箭头；MUI `fontSize="small"` 即此档 |
+| `lg` | 20 | 标题自带的图标、导航图标、独立 / 展示图标；MUI 不写尺寸的默认图标（原 24）即此档 |
+
+**档外特例：24 及以上是「展示图标」**（空状态插图、页面主图标、Onboarding 大图标：24 / 28 / 32 / 40 / 48 …），仍写字面数字，不属于 `iconSize`，也不会被 lint 拦。MUI `fontSize="large"`（35）同属此类。除此之外，图标不得再裸写 ≤23 的数字。
+
+MUI 的 `fontSize` 由主题接管（`theme/base.ts`）：`small` 20→18（md），默认 `medium` 24→20（lg），大号 Button 里的图标 22→20；所以 `fontSize="small"` 与不写尺寸的图标都落在阶梯上，不必逐个替换。
+
+守卫：`scripts/check-style-literals.mjs` 的 `iconSize` 规则改为 AST 扫描（含多行 `sx`、`'& svg': { fontSize }` 选择器、`<Icon fontSize={N}>`），**严格、无基线**，范围是整个前端（`src`、`packages/*`，含 Projects）。
 
 ## 3. 原型
 

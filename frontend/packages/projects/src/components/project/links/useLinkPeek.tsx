@@ -7,6 +7,7 @@ import { describeOutcome, useLinkRefresh } from '../../../hooks/useLinkRefresh';
 import { Info, Refresh, Spinner } from '../../icons';
 import { LinkDetails } from './LinkDetails';
 import { spin, visuallyHidden } from './linkView';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /** How long the pointer rests on a row before its details float up, and how long it may leave (to cross to the popover) before they go. */
 const HOVER_OPEN_MS = 350;
@@ -76,12 +77,12 @@ export function useLinkPeek(link: ThreadLink, threadId: string | undefined, abov
         <Box className="link-act" data-keep={busy || mode === 'pinned' ? '' : undefined} sx={{ display: 'flex', flexShrink: 0, alignItems: 'center' }}>
             {threadId && (
                 <IconButton size="small" aria-label={busy ? t('links.refreshing') : t('links.refresh')} title={t('links.refresh')} aria-busy={busy} disabled={busy} onClick={() => void run()} sx={actionSx}>
-                    {busy ? <Spinner sx={{ fontSize: 16, animation: `${spin} 1s linear infinite` }} /> : <Refresh sx={{ fontSize: 16 }} />}
+                    {busy ? <Spinner sx={{ fontSize: iconSize.sm, animation: `${spin} 1s linear infinite` }} /> : <Refresh sx={{ fontSize: iconSize.sm }} />}
                 </IconButton>
             )}
             <IconButton ref={detailsRef} size="small" aria-label={t('links.detailsOf', { ref: `${link.repo}#${link.number}` })} title={t('links.details')} aria-haspopup="dialog" aria-expanded={mode === 'pinned'}
                 onClick={() => { keep(); setMode((m) => (m === 'pinned' ? null : 'pinned')); }} sx={actionSx}>
-                <Info sx={{ fontSize: 16 }} />
+                <Info sx={{ fontSize: iconSize.sm }} />
             </IconButton>
         </Box>
     );

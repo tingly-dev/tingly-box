@@ -2,6 +2,7 @@ import {Box, InputAdornment, TextField, Tooltip} from '@mui/material';
 import {InfoOutlined as InfoOutlinedIcon} from '@/components/icons';
 import {useEffect, useState} from 'react';
 import {formatAmount, parseAmount} from './amount';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface AmountFieldProps {
     label: string;
@@ -51,7 +52,7 @@ export default function AmountField({label, value, onChange, disabled, info}: Am
                             <Tooltip placement="top" arrow title={<Box sx={{whiteSpace: 'pre-line'}}>{info.text}</Box>}>
                                 <InfoOutlinedIcon
                                     tabIndex={0} aria-label={info.label} data-testid="amount-info"
-                                    sx={{fontSize: 14, color: 'text.disabled', cursor: 'help'}}
+                                    sx={{fontSize: iconSize.xs, color: 'text.disabled', cursor: 'help'}}
                                 />
                             </Tooltip>
                         </InputAdornment>

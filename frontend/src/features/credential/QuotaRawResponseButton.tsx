@@ -3,6 +3,7 @@ import { Button, Tooltip } from '@mui/material';
 import { Code as CodeIcon } from '@/components/icons';
 import { QuotaRawResponseDialog } from './LazyQuotaRawResponseDialog';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface QuotaRawResponseButtonProps {
   providerName?: string;
@@ -26,7 +27,7 @@ export function QuotaRawResponseButton({ providerName, response }: QuotaRawRespo
           aria-label="View raw quota response"
           size="small"
           variant="text"
-          startIcon={<CodeIcon sx={{ fontSize: 16 }} />}
+          startIcon={<CodeIcon sx={{ fontSize: iconSize.sm }} />}
           onClick={() => setOpen(true)}
           sx={{
             flexShrink: 0,

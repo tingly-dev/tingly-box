@@ -3,6 +3,7 @@ import { Button, ListItemText, Menu, MenuItem, Stack, TextField, Typography } fr
 import { useTranslation } from 'react-i18next';
 import { Check, RestartAlt } from '@/components/icons';
 import { matchStarter } from './instructionStarters';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface InstructionsFieldProps<K extends string> {
     value: string;
@@ -36,7 +37,7 @@ function InstructionsField<K extends string>({ value, onChange, starters, defaul
                     {t('imagePrompt.startFrom', { defaultValue: 'Start from…' })}
                 </Button>
                 {!isDefault && (
-                    <Button size="small" color="inherit" startIcon={<RestartAlt sx={{ fontSize: 16 }} />} onClick={() => onChange(defaultText)} sx={{ py: 0, ml: 0.5, color: 'text.secondary' }}>
+                    <Button size="small" color="inherit" startIcon={<RestartAlt sx={{ fontSize: iconSize.sm }} />} onClick={() => onChange(defaultText)} sx={{ py: 0, ml: 0.5, color: 'text.secondary' }}>
                         {t('imagePrompt.resetInstructions', { defaultValue: 'Default' })}
                     </Button>
                 )}
@@ -74,7 +75,7 @@ function InstructionsField<K extends string>({ value, onChange, starters, defaul
                             secondary={t(`${i18nGroup}.starters.${String(key)}Hint`)}
                             slotProps={{ secondary: { sx: { whiteSpace: 'normal' } } }}
                         />
-                        {starter === key && <Check sx={{ fontSize: 16, ml: 1, color: 'primary.main' }} />}
+                        {starter === key && <Check sx={{ fontSize: iconSize.sm, ml: 1, color: 'primary.main' }} />}
                     </MenuItem>
                 ))}
             </Menu>

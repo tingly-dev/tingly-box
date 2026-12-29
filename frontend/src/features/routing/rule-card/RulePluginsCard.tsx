@@ -15,6 +15,7 @@ import type { FlagSpec, RuleFlags, VisionProxyServiceRef } from '../RoutingGraph
 import { getFlagValue, headersValue, isFlagActive, localizeFlagSpec } from './flagHelpers';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 const CARD_STYLES = {
     width: MODEL_NODE_STYLES.width,
@@ -205,13 +206,13 @@ export const RulePluginsCard: React.FC<RulePluginsCardProps> = ({
                     height: CARD_HEADER_HEIGHT,
                     mb: 0.75
                 }}>
-                <ExtensionIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
+                <ExtensionIcon sx={{ fontSize: iconSize.xs, color: 'text.secondary' }} />
                 <Typography variant="caption" sx={{ fontWeight: 600, fontSize: fontSizes.micro, color: 'text.secondary', flexGrow: 1, lineHeight: 1 }}>
                     Plugins{enabled.length > 0 ? ` (${enabled.length})` : ''}
                 </Typography>
                 {/* Visual affordance only — the whole card is clickable. */}
                 <Tooltip title="Configure plugins">
-                    <AddIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
+                    <AddIcon sx={{ fontSize: iconSize.xs, color: 'text.secondary' }} />
                 </Tooltip>
             </Stack>
             {enabled.length === 0 ? (

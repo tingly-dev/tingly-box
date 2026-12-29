@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Close, Star, StarBorder } from './icons';
 import { useNotify } from '../hooks/useNotify';
 import { saveBookmark, useBookmarks, type SavedMessage } from '../hooks/useBookmarks';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 const Scope = createContext<{ project: string; thread: string; saved: Set<string> } | null>(null);
 
@@ -41,7 +42,7 @@ export function BookmarkButton(props: {
         <IconButton size="small" disabled={pending} aria-label={label} aria-pressed={saved}
             sx={{ color: 'text.secondary', '@media (pointer: coarse)': { width: 44, height: 44 } }}
             onClick={toggle}>
-            {saved ? <Star sx={{ fontSize: 16 }} /> : <StarBorder sx={{ fontSize: 16 }} />}
+            {saved ? <Star sx={{ fontSize: iconSize.sm }} /> : <StarBorder sx={{ fontSize: iconSize.sm }} />}
         </IconButton>
     </Tooltip>;
 }

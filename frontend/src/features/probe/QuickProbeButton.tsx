@@ -15,6 +15,7 @@ import { DEFAULT_AXES } from './probeConfig';
 import { CopyBlock, Journey, StatusBar } from './ResultSections';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface QuickProbeButtonProps {
     ruleUuid: string;
@@ -98,9 +99,9 @@ export const QuickProbeButton: React.FC<QuickProbeButtonProps> = ({ ruleUuid, ru
                             }}
                         >
                             {ok ? (
-                                <CheckIcon sx={{ fontSize: 14, color: pillColor }} />
+                                <CheckIcon sx={{ fontSize: iconSize.xs, color: pillColor }} />
                             ) : (
-                                <ErrorIcon sx={{ fontSize: 14, color: pillColor }} />
+                                <ErrorIcon sx={{ fontSize: iconSize.xs, color: pillColor }} />
                             )}
                             <Typography
                                 sx={{
@@ -123,7 +124,7 @@ export const QuickProbeButton: React.FC<QuickProbeButtonProps> = ({ ruleUuid, ru
                                 }}
                                 sx={{ p: 0.25, color: alpha(pillColor, 0.7), '&:hover': { color: pillColor } }}
                             >
-                                <CloseIcon sx={{ fontSize: 12 }} />
+                                <CloseIcon sx={{ fontSize: iconSize.xs }} />
                             </IconButton>
                         </Box>
                     </Tooltip>

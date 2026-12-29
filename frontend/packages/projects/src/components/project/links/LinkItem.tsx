@@ -11,6 +11,7 @@ import { peekRowSx, useLinkPeek } from './useLinkPeek';
 import { canShowFiles, PrDiffDialog } from './PrDiffDialog';
 import { canResolveConflicts, useResolveConflicts } from './ConflictBadge';
 import { pill } from '../pillStyle';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 export { pill };
 
@@ -72,7 +73,7 @@ export function FilesButton({ link, onClick }: { link: ThreadLink; onClick: () =
         <Tooltip title={t('links.files')}>
             <IconButton size="small" aria-label={t('links.filesOf', { ref: `${link.repo}#${link.number}` })} onClick={onClick}
                 sx={{ p: 0.25, color: 'text.secondary', '@media (pointer: coarse)': { minWidth: 36, minHeight: 36 } }}>
-                <DiffIcon sx={{ fontSize: 16 }} />
+                <DiffIcon sx={{ fontSize: iconSize.sm }} />
             </IconButton>
         </Tooltip>
     );

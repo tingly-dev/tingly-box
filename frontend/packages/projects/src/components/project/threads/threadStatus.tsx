@@ -9,6 +9,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import { ThreadLinkPills } from '../links/ThreadLinkPills';
 import { ConflictBadges, conflicted } from '../links/ConflictBadge';
 import { stripLinks } from '../links/linkView';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /** Overview groups, in the order the Overview shows them: what runs first,
  * then what needs the user, then what waits for review. */
@@ -146,7 +147,7 @@ export function ThreadSubtitle({ thread }: { thread: Thread }) {
 const pill = {
     display: 'inline-flex', alignItems: 'center', gap: 0.5, height: 22, px: 0.875, borderRadius: radius.chip, flexShrink: 0,
     fontSize: fontSizes.sm, fontWeight: 500, whiteSpace: 'nowrap', border: 1, borderColor: 'divider', color: 'text.secondary',
-    '& svg': { fontSize: 13 },
+    '& svg': { fontSize: iconSize.xs },
 } as const;
 
 /** A thread at a glance, as small pills: on a card its issues and PRs

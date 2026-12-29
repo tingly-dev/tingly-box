@@ -8,6 +8,7 @@ import { CopyIconButton } from '@tingly/ui/components/CopyIconButton';
 import type { ProbeRequest } from '@/types/probe';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // PayloadPanel: "what actually goes out" — the request as POST
 // /api/v2/probe/curl renders it, from the same builders the run uses. The
@@ -108,7 +109,7 @@ export const PayloadPanel: React.FC<{
                                     <Box sx={{ wordBreak: 'break-all', color: edited ? 'primary.main' : 'text.primary' }}>{value}</Box>
                                     <Tooltip title={edited ? t('bench.removeOverride', { defaultValue: 'Remove override' }) : t('bench.removeHeader', { defaultValue: 'Remove header' })}>
                                         <IconButton size="small" sx={{ p: 0.25 }} onClick={() => (edited ? dropHeaderOverride(name) : setHeader(name, ''))} aria-label={`remove ${name}`}>
-                                            <RemoveIcon sx={{ fontSize: 13 }} />
+                                            <RemoveIcon sx={{ fontSize: iconSize.xs }} />
                                         </IconButton>
                                     </Tooltip>
                                 </React.Fragment>
@@ -120,7 +121,7 @@ export const PayloadPanel: React.FC<{
                                 <Box sx={{ color: 'warning.main' }}>{t('bench.headerRemoved', { defaultValue: 'removed' })}</Box>
                                 <Tooltip title={t('bench.removeOverride', { defaultValue: 'Remove override' })}>
                                     <IconButton size="small" sx={{ p: 0.25 }} onClick={() => dropHeaderOverride(name)} aria-label={`restore ${name}`}>
-                                        <RemoveIcon sx={{ fontSize: 13 }} />
+                                        <RemoveIcon sx={{ fontSize: iconSize.xs }} />
                                     </IconButton>
                                 </Tooltip>
                             </React.Fragment>
