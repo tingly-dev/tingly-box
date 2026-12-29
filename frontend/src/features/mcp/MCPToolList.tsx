@@ -5,6 +5,7 @@ import { KeyboardArrowDown, Search } from '@/components/icons';
 import MCPToolCard from './MCPToolCard';
 import type { MCPToolPatch } from './toolPresentation';
 import type { MCPCatalogTool, MCPSourceConfig } from './types';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 const FOLDED = 5;
 const FILTERABLE = 8;
@@ -67,7 +68,7 @@ export default function MCPToolList({
                             input: {
                                 startAdornment: (
                                     <InputAdornment position="start">
-                                        <Search sx={{ fontSize: 16 }} />
+                                        <Search sx={{ fontSize: iconSize.sm }} />
                                     </InputAdornment>
                                 ),
                                 sx: { fontSize: 12, height: 28, bgcolor: 'background.paper' },
@@ -82,7 +83,7 @@ export default function MCPToolList({
                                 size="small"
                                 color="inherit"
                                 disabled={busy}
-                                endIcon={<KeyboardArrowDown sx={{ fontSize: 16 }} />}
+                                endIcon={<KeyboardArrowDown sx={{ fontSize: iconSize.sm }} />}
                                 onClick={(e) => setMenu(e.currentTarget)}
                                 sx={{ color: 'text.secondary' }}
                             >

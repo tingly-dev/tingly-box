@@ -14,6 +14,7 @@ import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import ConfirmPopover from '@tingly/ui/components/ConfirmPopover';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface CustomModelCardProps {
     model: string;
@@ -148,7 +149,7 @@ export default function CustomModelCard({
                             position: 'absolute',
                             top: 4,
                             right: 4,
-                            fontSize: 16,
+                            fontSize: iconSize.sm,
                             zIndex: 2,
                             color: (theme) => getModelCardActiveColor(theme),
                             ...(phone && phoneRowCheckSx),
@@ -199,7 +200,7 @@ export default function CustomModelCard({
                             }}
                             title="Edit custom model"
                         >
-                            <EditIcon sx={{ fontSize: 14 }} />
+                            <EditIcon sx={{ fontSize: iconSize.xs }} />
                         </IconButton>
                         <IconButton
                             size="small"
@@ -214,7 +215,7 @@ export default function CustomModelCard({
                             }}
                             title="Delete custom model"
                         >
-                            <DeleteIcon sx={{ fontSize: 14 }} />
+                            <DeleteIcon sx={{ fontSize: iconSize.xs }} />
                         </IconButton>
                     </ControlBar>
                 )}

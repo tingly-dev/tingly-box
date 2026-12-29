@@ -20,6 +20,7 @@ import type { Provider } from '@/types/provider';
 import { resolveRuleName } from '@/features/scenario/hooks/useTemplatePageRules';
 import { findDirectRule, imageModelOptions, type ImageModelOption } from './imageModelRules';
 import { ModelPickerDialog } from '@/features/model-select/ModelPickerDialog';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 const CHOOSE_ANOTHER = '__choose_another_model__';
 
@@ -243,7 +244,7 @@ const ImageModelPicker: React.FC<ImageModelPickerProps> = ({
                     ))}
                     <Divider />
                     <MenuItem value={CHOOSE_ANOTHER}>
-                        <Add sx={{ fontSize: 18, mr: 1 }} />
+                        <Add sx={{ fontSize: iconSize.md, mr: 1 }} />
                         {t('playground.modelPicker.chooseAnother', { defaultValue: 'Choose another model…' })}
                     </MenuItem>
                 </Select>

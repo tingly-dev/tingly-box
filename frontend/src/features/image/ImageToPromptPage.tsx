@@ -42,6 +42,7 @@ import { useInstructions, useRememberedModel } from './prompt/instructionStarter
 import { PROMPT_TOOLS_SCENARIO as SCENARIO } from './prompt/promptRunStore';
 import { preparePicture, type Picture } from './prompt/preparePicture';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 const PhotoScan = tablerMui(IconPhotoScan);
 const LibraryPhoto = tablerMui(IconLibraryPhoto);
@@ -224,7 +225,7 @@ const ImageToPromptPage: React.FC = () => {
                                                     aria-label={t('imagePrompt.replacePicture', { defaultValue: 'Choose another picture' })}
                                                     sx={overlayButtonSx}
                                                 >
-                                                    <FileUpload sx={{ fontSize: 16 }} />
+                                                    <FileUpload sx={{ fontSize: iconSize.sm }} />
                                                 </IconButton>
                                             </Tooltip>
                                             <Tooltip title={t('imagePrompt.removePicture', { defaultValue: 'Remove picture' })}>
@@ -234,7 +235,7 @@ const ImageToPromptPage: React.FC = () => {
                                                     aria-label={t('imagePrompt.removePicture', { defaultValue: 'Remove picture' })}
                                                     sx={overlayButtonSx}
                                                 >
-                                                    <Close sx={{ fontSize: 16 }} />
+                                                    <Close sx={{ fontSize: iconSize.sm }} />
                                                 </IconButton>
                                             </Tooltip>
                                         </Stack>

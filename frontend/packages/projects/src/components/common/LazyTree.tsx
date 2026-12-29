@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { ChevronRight, Description, Folder, FolderOpen } from '../icons';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 export interface TreeNode {
     /** Slash-separated, relative to the root; unique in the tree. */
@@ -322,12 +323,12 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
                             '@media (hover: hover)': { '&:hover .act': { opacity: 1, pointerEvents: 'auto' }, '&:hover .meta': { opacity: 0 } },
                             '@media (hover: none)': { '& .act': { opacity: 1, pointerEvents: 'auto' }, '& .meta': { opacity: 0 } },
                         }}>
-                        <ChevronRight sx={{ fontSize: 16, color: 'text.disabled', visibility: isDir ? 'visible' : 'hidden', transform: open ? 'rotate(90deg)' : 'none', transition: 'transform 120ms' }} />
+                        <ChevronRight sx={{ fontSize: iconSize.sm, color: 'text.disabled', visibility: isDir ? 'visible' : 'hidden', transform: open ? 'rotate(90deg)' : 'none', transition: 'transform 120ms' }} />
                         {isDir && reloading.has(node.path)
                             ? <Box role="status" aria-label={t('tree.loading')} sx={{ display: 'inline-flex', width: 18, justifyContent: 'center' }}><CircularProgress size={14} /></Box>
                             : isDir
-                            ? (open ? <FolderOpen sx={{ fontSize: 18, color: 'primary.main' }} /> : <Folder sx={{ fontSize: 18, color: 'primary.main' }} />)
-                            : (renderIcon?.(node) ?? <Description sx={{ fontSize: 18, color: 'text.secondary' }} />)}
+                            ? (open ? <FolderOpen sx={{ fontSize: iconSize.md, color: 'primary.main' }} /> : <Folder sx={{ fontSize: iconSize.md, color: 'primary.main' }} />)
+                            : (renderIcon?.(node) ?? <Description sx={{ fontSize: iconSize.md, color: 'text.secondary' }} />)}
                         <Typography noWrap title={node.name} sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.base, color: muted?.(node) ? 'text.secondary' : 'text.primary', fontFamily: fontMono }}>{node.name}</Typography>
                         {(renderMeta || renderActions) && (
                             // Meta and actions share one slot: the actions replace the meta while the row is hovered or focused.

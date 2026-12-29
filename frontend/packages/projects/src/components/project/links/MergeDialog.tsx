@@ -7,6 +7,7 @@ import { useNotify } from '../../../hooks/useNotify';
 import { readLocal, writeLocal } from '../../../utils/storage';
 import { Merge, PullRequest } from '../../icons';
 import { ChoiceList, type Choice } from '../../im/ChoiceList';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 export type MergeMethod = 'squash' | 'merge_request';
 
@@ -67,8 +68,8 @@ export function MergeDialog({ thread, open, onClose, onMerged }: { thread: Threa
     }, [draft, wordsCommit]);
 
     const choices: Choice[] = [
-        { key: 'squash', lead: <Merge sx={{ fontSize: 22, color: 'text.secondary' }} />, title: t('thread.merge.squash'), subtitle: t('thread.merge.squashHint', { base: thread.base_branch }) },
-        { key: 'merge_request', lead: <PullRequest sx={{ fontSize: 22, color: 'text.secondary' }} />, title: t('thread.merge.mr'), subtitle: t('thread.merge.mrHint', { base: thread.base_branch }) },
+        { key: 'squash', lead: <Merge sx={{ fontSize: iconSize.lg, color: 'text.secondary' }} />, title: t('thread.merge.squash'), subtitle: t('thread.merge.squashHint', { base: thread.base_branch }) },
+        { key: 'merge_request', lead: <PullRequest sx={{ fontSize: iconSize.lg, color: 'text.secondary' }} />, title: t('thread.merge.mr'), subtitle: t('thread.merge.mrHint', { base: thread.base_branch }) },
     ];
 
     const submit = async () => {

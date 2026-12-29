@@ -11,6 +11,7 @@ import { ThreadStateMark } from './threadStatus';
 import { formatTokens, timeAgo } from '../../../utils/format';
 import { cacheHitPct, contextFill, contextGlance, formatTurnDuration } from '../../../utils/usage';
 import { readLocal, writeLocal } from '../../../utils/storage';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /** How wide a thread panel must be to carry the rail beside the conversation. */
 export const RAIL_MIN_PANEL = 880;
@@ -187,7 +188,7 @@ export function CopyValue({ value, copy }: { value: string; /** What a click cop
                 sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, minWidth: 0, maxWidth: '100%', cursor: 'copy', borderRadius: radius.row, '&:hover': { bgcolor: 'action.hover' } }}>
                 <Box ref={textRef} component="span" sx={{ ...mono, overflow: 'hidden', whiteSpace: 'nowrap' }}>{shown}</Box>
                 <Box ref={probeRef} component="span" aria-hidden sx={{ ...mono, position: 'absolute', visibility: 'hidden', whiteSpace: 'pre' }}>{PROBE}</Box>
-                {copied && <Check sx={{ fontSize: 14, flexShrink: 0, color: 'primary.main' }} />}
+                {copied && <Check sx={{ fontSize: iconSize.xs, flexShrink: 0, color: 'primary.main' }} />}
             </Box>
         </Tooltip>
     );

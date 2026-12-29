@@ -64,6 +64,7 @@ import {
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { overlay, cssRgb } from '@tingly/ui/theme/overlay';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // Rows, columns, frame duration and loop count are all numbers you nudge
 // while watching the result, so each is a stepper with a typable field rather
@@ -1231,7 +1232,7 @@ const ImageSliceDialog: React.FC<ImageSliceDialogProps> = ({
                                                     transition: 'opacity 0.16s ease-out',
                                                 }}
                                             >
-                                                <ZoomIn sx={{ fontSize: 22 }} />
+                                                <ZoomIn sx={{ fontSize: iconSize.lg }} />
                                             </Box>
                                         </>
                                     )}

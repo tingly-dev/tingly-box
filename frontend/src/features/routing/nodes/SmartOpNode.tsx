@@ -22,6 +22,7 @@ import {
 } from '@/components/graph/styles';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 export interface SmartNodeProps {
     smartRouting: SmartRouting;
@@ -132,7 +133,7 @@ export const SmartOpNode: React.FC<SmartNodeProps> = ({
                                     sx={{ p: 0.25, backgroundColor: 'background.paper' }}
                                     aria-label="Move smart rule up"
                                 >
-                                    <KeyboardArrowUp sx={{ fontSize: 14 }} />
+                                    <KeyboardArrowUp sx={{ fontSize: iconSize.xs }} />
                                 </IconButton>
                             </NodeTooltip>
                         )}
@@ -144,7 +145,7 @@ export const SmartOpNode: React.FC<SmartNodeProps> = ({
                                     sx={{ p: 0.25, backgroundColor: 'background.paper' }}
                                     aria-label="Move smart rule down"
                                 >
-                                    <KeyboardArrowDown sx={{ fontSize: 14 }} />
+                                    <KeyboardArrowDown sx={{ fontSize: iconSize.xs }} />
                                 </IconButton>
                             </NodeTooltip>
                         )}
@@ -155,7 +156,7 @@ export const SmartOpNode: React.FC<SmartNodeProps> = ({
                                 sx={{ p: 0.25, backgroundColor: 'background.paper' }}
                                 aria-label={t('rule.smart.deleteTooltip')}
                             >
-                                <DeleteIcon sx={{ fontSize: 14 }} />
+                                <DeleteIcon sx={{ fontSize: iconSize.xs }} />
                             </IconButton>
                         </NodeTooltip>
                     </Stack>

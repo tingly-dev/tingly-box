@@ -2,6 +2,7 @@ import React from 'react';
 import { IconButton, Tooltip } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { Bolt as BoltIcon } from '@/components/icons';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface ModelTestTriggerProps {
     onOpen: () => void;
@@ -30,7 +31,7 @@ export const ModelTestTrigger: React.FC<ModelTestTriggerProps> = ({ onOpen }) =>
                     },
                 }}
             >
-                <BoltIcon sx={{ fontSize: 14 }} />
+                <BoltIcon sx={{ fontSize: iconSize.xs }} />
             </IconButton>
         </Tooltip>
     );

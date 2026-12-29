@@ -28,6 +28,7 @@ import type {OpenAIEndpointSelection} from './useResponsesToggle';
 import {LimitsChip, type LimitField} from './rule-card/LimitsChip';
 import { radius } from '@tingly/ui/theme/radius';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // Styled components - compact for graph use
 const HEADER_PADDING_X = 40;
@@ -250,13 +251,13 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                     <Tooltip title={tempValue.trim() ? 'Save (Enter)' : 'Model name cannot be empty'}>
                         <span>
                             <IconButton size="small" onClick={(e) => { e.stopPropagation(); handleSave(); }} disabled={!tempValue.trim()} sx={{ p: 0.5 }}>
-                                <CheckIcon sx={{ fontSize: 16 }} />
+                                <CheckIcon sx={{ fontSize: iconSize.sm }} />
                             </IconButton>
                         </span>
                     </Tooltip>
                     <Tooltip title="Cancel (Esc)">
                         <IconButton size="small" onClick={(e) => { e.stopPropagation(); handleCancel(); }} sx={{ p: 0.5 }}>
-                            <CloseIcon sx={{ fontSize: 16 }} />
+                            <CloseIcon sx={{ fontSize: iconSize.sm }} />
                         </IconButton>
                     </Tooltip>
                 </Box>
@@ -326,7 +327,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                                 '&:hover': { opacity: 1 }
                             }}
                         >
-                            <EditIcon sx={{ fontSize: 16 }} />
+                            <EditIcon sx={{ fontSize: iconSize.sm }} />
                         </IconButton>
                     </Tooltip>
                 </Box>
@@ -343,7 +344,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                                     size="small"
                                     variant="outlined"
                                     color={context1M ? 'primary' : 'inherit'}
-                                    endIcon={<ExpandMoreIcon sx={{fontSize: 14}} />}
+                                    endIcon={<ExpandMoreIcon sx={{fontSize: iconSize.xs}} />}
                                     disabled={!active}
                                     aria-label={`1M context: ${context1M ? 'On' : 'Off'}`}
                                     aria-haspopup="menu"
@@ -394,7 +395,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                                     size="small"
                                     variant="outlined"
                                     color={endpointSelection === 'auto' ? 'inherit' : 'primary'}
-                                    endIcon={responsesProbing ? <CircularProgress size={12} /> : <ExpandMoreIcon sx={{fontSize: 14}} />}
+                                    endIcon={responsesProbing ? <CircularProgress size={12} /> : <ExpandMoreIcon sx={{fontSize: iconSize.xs}} />}
                                     disabled={!active || responsesProbing}
                                     aria-label={`Upstream endpoint: ${endpointSelection}`}
                                     aria-haspopup="menu"
@@ -451,7 +452,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                                 size="small"
                                 variant="outlined"
                                 color="inherit"
-                                startIcon={<ExtensionIcon sx={{fontSize: 14}} />}
+                                startIcon={<ExtensionIcon sx={{fontSize: iconSize.xs}} />}
                                 aria-label={`${t('ruleHeader.plugins')} ${pluginsCount}`}
                                 aria-haspopup="dialog"
                                 onClick={(e) => onPluginsClick(e.currentTarget)}

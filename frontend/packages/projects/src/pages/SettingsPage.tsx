@@ -16,6 +16,7 @@ import { LANGUAGES } from '../i18n';
 import { MenuChoiceContent, PageHeader } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 type Style = 'anthropic' | 'openai';
 
@@ -147,7 +148,7 @@ export default function SettingsPage() {
                                                 label={t(`settings.preset.${p.key}`)}
                                                 variant={active ? 'filled' : 'outlined'}
                                                 color={active ? 'primary' : 'default'}
-                                                icon={active ? <Check sx={{ fontSize: 16 }} /> : undefined}
+                                                icon={active ? <Check sx={{ fontSize: iconSize.sm }} /> : undefined}
                                                 onClick={() => {
                                                     setStyle(p.style);
                                                     setBaseURL(p.url);

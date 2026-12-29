@@ -9,6 +9,7 @@ import { useNotify } from '../../../hooks/useNotify';
 import { useProjectsHost } from '../../../host/ProjectsHost';
 import { formatBytes } from '../../../utils/format';
 import { Check, Close } from '../../icons';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 type ForkPreview = components['schemas']['ForkPreview'];
 type LibraryCopy = components['schemas']['LibraryCopyStatus'];
@@ -29,8 +30,8 @@ function FixedRow({ copied, children }: { copied: boolean; children: ReactNode }
     return (
         <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
             {copied
-                ? <Check sx={{ fontSize: 16, mt: '2px', color: 'primary.main' }} />
-                : <Close sx={{ fontSize: 16, mt: '2px', color: 'text.disabled' }} />}
+                ? <Check sx={{ fontSize: iconSize.sm, mt: '2px', color: 'primary.main' }} />
+                : <Close sx={{ fontSize: iconSize.sm, mt: '2px', color: 'text.disabled' }} />}
             <Typography variant="body2" color={copied ? 'text.primary' : 'text.secondary'}>{children}</Typography>
         </Box>
     );

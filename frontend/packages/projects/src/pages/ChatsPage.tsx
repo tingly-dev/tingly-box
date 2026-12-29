@@ -10,6 +10,7 @@ import { timeAgo } from '../utils/format';
 import { EmptyState, PageHeader } from '@tingly/ui';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 function Row({ chat, onChanged }: { chat: Conversation; onChanged: () => void }) {
     const { t, i18n } = useTranslation('projects');
@@ -23,7 +24,7 @@ function Row({ chat, onChanged }: { chat: Conversation; onChanged: () => void })
             <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Typography noWrap sx={{ color: 'text.primary', fontWeight: 500, fontSize: fontSizes.base }}>
                     {chat.title || t('chat.untitled')}
-                    {chat.starred && <Star sx={{ fontSize: 14, ml: 0.75, verticalAlign: '-2px' }} color="primary" />}
+                    {chat.starred && <Star sx={{ fontSize: iconSize.xs, ml: 0.75, verticalAlign: '-2px' }} color="primary" />}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">{t('chats.lastMessage', { time: timeAgo(chat.updated_at, i18n.language) })}</Typography>
             </Box>

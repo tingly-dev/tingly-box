@@ -9,6 +9,7 @@ import {CardHeader} from './CardHeader';
 import type {AskOption, AskQuestion} from './model';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // QuestionDraft is a question card's state: what is picked and typed for
 // each question (by index), and whether the answer went out.
@@ -68,7 +69,7 @@ const OptionButton = ({option, selected, multi, disabled, onClick}: {
                     <Typography variant="body2" sx={{color: 'text.secondary', mt: 0.25, wordBreak: 'break-word'}}>{option.description}</Typography>
                 )}
             </Box>
-            {selected && <CheckCircle sx={{fontSize: 18, color: 'primary.main', mt: 0.125, flexShrink: 0}}/>}
+            {selected && <CheckCircle sx={{fontSize: iconSize.md, color: 'primary.main', mt: 0.125, flexShrink: 0}}/>}
         </Box>
     );
 };
@@ -172,7 +173,7 @@ const QuestionCard = ({requestId, title, questions, autoAt, at, onRespond}: {
                 {shown.map((q, qi) => (
                     <Box key={qi} role="group" aria-label={q.question}>
                         <Stack direction="row" spacing={1} sx={{alignItems: 'flex-start', mb: 1}}>
-                            <Help sx={{fontSize: 16, color: 'primary.main', mt: 0.25, flexShrink: 0}}/>
+                            <Help sx={{fontSize: iconSize.sm, color: 'primary.main', mt: 0.25, flexShrink: 0}}/>
                             <Box sx={{minWidth: 0}}>
                                 {q.header && <Typography variant="caption" sx={{color: 'text.secondary', display: 'block'}}>{q.header}</Typography>}
                                 <Typography variant="body2" sx={{fontWeight: 600, color: 'text.primary', fontSize: fontSizes.base, wordBreak: 'break-word'}}>{q.question}</Typography>

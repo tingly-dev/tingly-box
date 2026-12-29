@@ -6,6 +6,7 @@ import { Close, FloatWindow, Minimize, OverviewPane, DockMain } from '../icons';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
@@ -113,7 +114,7 @@ function Window({ title, storageKey, defaultSize = DEFAULT_SIZE, clearRight = 0,
             onKeyDown={(e) => e.key === 'Enter' && setMinimized(false)}
             sx={{ position: 'fixed', right: 24, bottom: 24, zIndex: 1250, display: 'flex', alignItems: 'center', gap: 1, pl: 1.5, pr: 2, height: 36, maxWidth: 280, borderRadius: radius.pill, cursor: 'pointer', border: 1, borderColor: 'divider' }}
         >
-            <Badge color="warning" variant="dot" invisible={!attention}><FloatWindow sx={{ fontSize: 16 }} /></Badge>
+            <Badge color="warning" variant="dot" invisible={!attention}><FloatWindow sx={{ fontSize: iconSize.sm }} /></Badge>
             <Typography noWrap sx={{ fontSize: fontSizes.base, fontWeight: 500 }}>{title}</Typography>
         </Paper>
     ) : (

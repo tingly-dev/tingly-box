@@ -5,6 +5,7 @@ import { getModelCardActiveColor, modelCardTransition, PHONE_ROW_MIN_HEIGHT } fr
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface AddCustomModelCardProps {
     onClick: () => void;
@@ -38,7 +39,7 @@ export default function AddCustomModelCard({ onClick }: AddCustomModelCardProps)
         >
             <Stack sx={{ alignItems: 'center', gap: 0.25 }}>
                 <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5 }}>
-                    <Add sx={{ fontSize: 16 }} />
+                    <Add sx={{ fontSize: iconSize.sm }} />
                     <Typography variant="body2" sx={{ fontWeight: 500, fontSize: fontSizes.md, lineHeight: 1.2 }}>
                         Custom Model
                     </Typography>

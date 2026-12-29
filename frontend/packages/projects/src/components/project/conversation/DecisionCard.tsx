@@ -7,6 +7,7 @@ import type { Thread } from '../../../client';
 import { ArrowForward, Check, ExpandMore, MoreHoriz } from '../../icons';
 import { decisionAutoAt, decisionClosedText, decisionSource, parsePayload, type DecisionAuto, type DecisionMessage, type DecisionPayload, type DismissReason } from './decision';
 import { CardHeader } from '../../../transcript';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /**
  * The thread and PR or issue a card is about, with the thread a link to open
@@ -37,7 +38,7 @@ function DecisionSource({ d, threads, here, onOpen }: { d: DecisionPayload; thre
 /** A card's quiet link back to where it lives (the conversation, a thread): a link, not the card, so acting on the card never jumps. */
 export function ShowLink({ onClick, children }: { onClick: () => void; children: ReactNode }) {
     return (
-        <Button size="small" color="inherit" endIcon={<ArrowForward sx={{ fontSize: 14 }} />} onClick={onClick}
+        <Button size="small" color="inherit" endIcon={<ArrowForward sx={{ fontSize: iconSize.xs }} />} onClick={onClick}
             sx={{ flexShrink: 0, p: 0.25, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary' }}>
             {children}
         </Button>
@@ -123,7 +124,7 @@ export function DecisionCard({ message, threads, here, auto, onChoose, onDismiss
                     <>
                         <IconButton size="small" aria-label={t('conversation.decisionCloseMenu')} title={t('conversation.decisionCloseMenu')}
                             disabled={busy} onClick={(e) => setMenu(e.currentTarget)} sx={{ p: 0.25, color: 'text.secondary' }}>
-                            <MoreHoriz sx={{ fontSize: 16 }} />
+                            <MoreHoriz sx={{ fontSize: iconSize.sm }} />
                         </IconButton>
                         <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)}>
                             <MenuItem onClick={() => void dismiss('handled')}>{t('conversation.decisionMarkHandled')}</MenuItem>

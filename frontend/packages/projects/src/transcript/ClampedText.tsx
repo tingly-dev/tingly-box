@@ -5,6 +5,7 @@ import {fontSizes} from '@tingly/ui/theme/fonts';
 import type {ReactNode} from 'react';
 import {useLayoutEffect, useId, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface Props {
     /** Lines shown while collapsed, on the phone. */
@@ -93,7 +94,7 @@ const ClampedText = ({lines, children, bubble = false}: Props) => {
                             ? t('projects.transcript.collapseText', {defaultValue: 'Show less'})
                             : t('projects.transcript.expandText', {defaultValue: 'Show full text'})}
                     </Typography>
-                    <ExpandMore sx={{fontSize: 16, transform: open ? 'rotate(180deg)' : 'none'}}/>
+                    <ExpandMore sx={{fontSize: iconSize.sm, transform: open ? 'rotate(180deg)' : 'none'}}/>
                 </ButtonBase>
             )}
         </Box>

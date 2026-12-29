@@ -9,6 +9,7 @@ import { ProviderLabel } from '@/components/ProviderLogo';
 import { radius } from '@tingly/ui/theme/radius';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { mobile } from '@tingly/ui/theme/mobile';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 export interface ProviderSidebarProps {
     groupedProviders: Array<{ authType: string; providers: Provider[] }>;
@@ -154,7 +155,7 @@ export function ProviderSidebar({
                                                     </Typography>
                                                 </ProviderLabel>
                                                 {isProviderSelected && (
-                                                    <CheckCircle color="primary" sx={{ fontSize: 14, flexShrink: 0 }} />
+                                                    <CheckCircle color="primary" sx={{ fontSize: iconSize.xs, flexShrink: 0 }} />
                                                 )}
                                             </Stack>
                                             {provider.api_base_openai && provider.api_base_anthropic ? (

@@ -4,6 +4,7 @@ import React, { type ReactNode } from 'react';
 import { useVersion } from '@/contexts/VersionContext';
 import { Check, Refresh, UpgradeOutlined } from '@/components/icons';
 import { elevation } from '@tingly/ui/theme/elevation';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface VersionDisplayProps {
     /**
@@ -57,7 +58,7 @@ export const VersionDisplay: React.FC<VersionDisplayProps> = ({
             return {
                 show: true,
                 color: 'info' as const,
-                icon: <Refresh sx={{ fontSize: 10, animation: 'spin 1s linear infinite' }} />,
+                icon: <Refresh sx={{ fontSize: iconSize.xs, animation: 'spin 1s linear infinite' }} />,
                 tooltip: 'Checking for updates...',
             };
         }
@@ -66,7 +67,7 @@ export const VersionDisplay: React.FC<VersionDisplayProps> = ({
             return {
                 show: true,
                 color: 'warning' as const,
-                icon: <UpgradeOutlined sx={{ fontSize: 10 }} />,
+                icon: <UpgradeOutlined sx={{ fontSize: iconSize.xs }} />,
                 tooltip: 'New version available - click to update',
             };
         }
@@ -75,7 +76,7 @@ export const VersionDisplay: React.FC<VersionDisplayProps> = ({
             return {
                 show: true,
                 color: 'success' as const,
-                icon: <Check sx={{ fontSize: 10 }} />,
+                icon: <Check sx={{ fontSize: iconSize.xs }} />,
                 tooltip: 'Up to date',
             };
         }

@@ -6,6 +6,7 @@ import { ExpandMore as ExpandMoreIcon } from '@/components/icons';
 import { radius } from '@tingly/ui/theme/radius';
 import { CodexCompactLimit } from './CodexCompactLimit';
 import { compactTokens, MaxOutputTokensLimit } from './MaxOutputTokensLimit';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface BaseLimitField {
     /** Zero means follow the corresponding automatic/default setting. */
@@ -51,7 +52,7 @@ export const LimitsChip: React.FC<LimitsChipProps> = ({
                         size="small"
                         variant="outlined"
                         color={overridden ? 'primary' : 'inherit'}
-                        endIcon={<ExpandMoreIcon sx={{ fontSize: 14 }} />}
+                        endIcon={<ExpandMoreIcon sx={{ fontSize: iconSize.xs }} />}
                         disabled={disabled}
                         aria-label={label}
                         aria-haspopup="dialog"

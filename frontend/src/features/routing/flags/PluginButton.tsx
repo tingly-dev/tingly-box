@@ -2,6 +2,7 @@ import { KeyboardArrowDown as IconChevronDown } from '@/components/icons';
 import { Box, Button } from '@mui/material';
 import React from 'react';
 import { pluginControlStateStyles } from './pluginControlStyles';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface PluginButtonProps {
     children: React.ReactNode;
@@ -32,7 +33,7 @@ const PluginButton = React.forwardRef<HTMLButtonElement, PluginButtonProps>(func
             aria-label={ariaLabel}
             onClick={onClick}
             disabled={disabled}
-            endIcon={<IconChevronDown sx={{ fontSize: 18 }} />}
+            endIcon={<IconChevronDown sx={{ fontSize: iconSize.md }} />}
             sx={(theme) => ({
                 minWidth,
                 maxWidth,

@@ -2,6 +2,7 @@ import { Box, IconButton, Stack, Tooltip, Typography } from '@mui/material';
 import { ArticleOutlined, CheckCircleRounded, HelpOutline, Terminal } from '@/components/icons';
 import type { EditorState } from './types';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 const kindCards: Array<{
     value: 'resource_access' | 'command_execution' | 'content';
@@ -86,7 +87,7 @@ const PolicyKindCards = ({ kind, onSelect }: PolicyKindCardsProps) => (
                             </Tooltip>
                             {selected && (
                                 <Tooltip title="Selected">
-                                    <CheckCircleRounded color="primary" sx={{ fontSize: 18 }} />
+                                    <CheckCircleRounded color="primary" sx={{ fontSize: iconSize.md }} />
                                 </Tooltip>
                             )}
                         </Stack>

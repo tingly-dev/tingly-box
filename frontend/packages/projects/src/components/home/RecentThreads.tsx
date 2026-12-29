@@ -15,6 +15,7 @@ import { folderName, timeAgo } from '../../utils/format';
 import { needsUser, recentOrder, type WaitingCoordinator } from '../../hooks/useRecentThreads';
 import { Folder, Stack } from '../icons';
 import { ThreadStateMark } from '../project/threads/threadStatus';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /** Rows before "Show more"; the rest wait behind it. */
 export const RECENT_SHOWN = 6;
@@ -37,7 +38,7 @@ function PlaceBadge({ place }: { place: ProjectSummary | undefined }) {
     return (
         <Box component="span" data-place={folder ? 'folder' : 'project'}
             sx={{ flexShrink: 1, minWidth: 0, maxWidth: 200, display: 'inline-flex', alignItems: 'center', gap: 0.5, px: 0.75, py: 0.125, borderRadius: radius.chip, bgcolor: 'action.hover', color: 'text.secondary', fontSize: fontSizes.micro }}>
-            {folder ? <Folder sx={{ fontSize: 13 }} /> : <Stack sx={{ fontSize: 13 }} />}
+            {folder ? <Folder sx={{ fontSize: iconSize.xs }} /> : <Stack sx={{ fontSize: iconSize.xs }} />}
             <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{folder ? place.name || folderName(place.path ?? '') : place.name}</Box>
         </Box>
     );

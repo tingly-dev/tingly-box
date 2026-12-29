@@ -8,6 +8,7 @@ import { useNotify } from '../../hooks/useNotify';
 import { timeAgo } from '../../utils/format';
 import { ListRow } from '../ListRow';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface Props {
     /** Reads the session's subagents (every one, not only those on a loaded page). */
@@ -61,14 +62,14 @@ export function SubagentsPanel({ load, turnLive, onOpen, onShow }: Props) {
                 const icon = status === 'running'
                     ? <CircularProgress size={14} />
                     : status === 'completed'
-                        ? <CheckCircle sx={{ fontSize: 16, color: 'text.secondary' }} />
+                        ? <CheckCircle sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} />
                         : status === 'failed'
-                            ? <Cancel sx={{ fontSize: 16, color: (theme) => getReadableAccent(theme, 'error') }} />
-                            : <Block sx={{ fontSize: 16, color: 'text.secondary' }} />;
+                            ? <Cancel sx={{ fontSize: iconSize.sm, color: (theme) => getReadableAccent(theme, 'error') }} />
+                            : <Block sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} />;
                 return (
                     <ListRow key={agent.call} data-subagent={agent.call} onClick={() => onOpen(agent)}
                         sx={{ '&:hover .show': { visibility: 'visible' } }}
-                        mark={<Robot sx={{ fontSize: 16 }} />}
+                        mark={<Robot sx={{ fontSize: iconSize.sm }} />}
                         title={<>{agent.description || t('subagents.title')}{agent.subagent_type && <Typography component="span" sx={{ ml: 0.75, fontSize: fontSizes.sm, fontWeight: 400, color: 'text.secondary' }}>{agent.subagent_type}</Typography>}</>}
                         subtitle={[label, t('subagents.steps', { count: agent.steps }), timeAgo(agent.created_at, i18n.language)].join(' · ')}
                         end={<>

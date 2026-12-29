@@ -7,6 +7,7 @@ import { api, unwrap, type Thread, type ThreadLink } from '../../../client';
 import { useNotify } from '../../../hooks/useNotify';
 import { PullRequest, Warning } from '../../icons';
 import { colorOf, useLinkRef } from './linkView';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /** A PR of the thread's own that GitHub last said conflicts: what the card shows a mark for, for as long as GitHub says it. */
 export const conflicted = (l: ThreadLink) => l.kind === 'pr' && l.role === 'opened' && l.state === 'open' && l.merge_state === 'conflicts';
@@ -18,7 +19,7 @@ const pill = {
     color: 'text.secondary', cursor: 'pointer',
     '&:hover': { borderColor: 'text.disabled', color: 'text.primary' },
     '&:focus-visible': { outline: 'none', boxShadow: (th: { palette: { primary: { main: string } } }) => `0 0 0 2px ${th.palette.primary.main}` },
-    '& svg': { fontSize: 13, color: (th: Parameters<typeof colorOf>[0]) => colorOf(th, 'error') },
+    '& svg': { fontSize: iconSize.xs, color: (th: Parameters<typeof colorOf>[0]) => colorOf(th, 'error') },
 } as const;
 
 // The card a mark sits on opens the thread: a click on the mark stays on it.
@@ -67,12 +68,12 @@ export function useResolveConflicts(thread: Thread | undefined, link: ThreadLink
             anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} transformOrigin={{ vertical: 'top', horizontal: 'left' }}
             slotProps={{ paper: { role: 'dialog', 'aria-label': title, sx: { p: 1.5, width: 300, maxWidth: '92vw', mt: 0.5 } } }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, fontSize: fontSizes.sm }}>
-                <PullRequest sx={{ fontSize: 16, flexShrink: 0, color: (th) => colorOf(th, 'success') }} />
+                <PullRequest sx={{ fontSize: iconSize.sm, flexShrink: 0, color: (th) => colorOf(th, 'success') }} />
                 <Link href={link.url} target="_blank" rel="noopener noreferrer" underline="hover" color="text.primary" noWrap title={`${link.repo}#${link.number} ${link.title}`} sx={{ fontWeight: 600 }}>
                     {ref} {link.title}
                 </Link>
             </Box>
-            <Box sx={{ mt: 0.75, display: 'flex', alignItems: 'center', gap: 0.5, fontSize: fontSizes.sm, color: 'text.primary', '& svg': { fontSize: 14, color: (th) => colorOf(th, 'error') } }}>
+            <Box sx={{ mt: 0.75, display: 'flex', alignItems: 'center', gap: 0.5, fontSize: fontSizes.sm, color: 'text.primary', '& svg': { fontSize: iconSize.xs, color: (th) => colorOf(th, 'error') } }}>
                 <Warning />{t('links.conflict.with', { base })}
             </Box>
             <Box sx={{ mt: 0.5, fontSize: fontSizes.sm, color: 'text.secondary' }}>{t('links.conflict.explain', { base })}</Box>

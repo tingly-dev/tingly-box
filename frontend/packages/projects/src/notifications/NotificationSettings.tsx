@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { radius } from '@tingly/ui/theme/radius';
 import { Bell } from '../components/icons';
 import { useNotifications, type NotificationStatus } from './useNotifications';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 const STATUS_LINE: Record<NotificationStatus, string> = {
     on: 'settings.notificationsOn',
@@ -27,7 +28,7 @@ export function NotificationSettingsCard() {
             <Typography variant="h4">{t('settings.notificationsTitle')}</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{t('settings.notificationsIntro')}</Typography>
             <Box sx={{ mt: 2.5, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
-                <Bell sx={{ color: on ? 'primary.main' : 'text.secondary', fontSize: 22 }} />
+                <Bell sx={{ color: on ? 'primary.main' : 'text.secondary', fontSize: iconSize.lg }} />
                 <Box sx={{ flex: 1, minWidth: 160 }}>
                     <Typography sx={{ color: 'text.primary' }}>{t('settings.notificationsEnable')}</Typography>
                     <Typography variant="body2" color="text.secondary">

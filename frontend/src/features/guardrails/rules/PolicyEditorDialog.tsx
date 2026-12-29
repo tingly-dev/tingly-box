@@ -50,6 +50,7 @@ import {
     type OversizedListField,
 } from './types';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // Describes how the editor was opened. Built by the page for each open intent
 // (list click, New Policy, deep link, location-state draft).
@@ -362,7 +363,7 @@ const PolicyEditorDialog = ({
                                                             </Typography>
                                                             {selected && (
                                                                 <Tooltip title="Selected">
-                                                                    <CheckCircleRounded color="primary" sx={{ fontSize: 18 }} />
+                                                                    <CheckCircleRounded color="primary" sx={{ fontSize: iconSize.md }} />
                                                                 </Tooltip>
                                                             )}
                                                         </Stack>
@@ -439,7 +440,7 @@ const PolicyEditorDialog = ({
                                                                     </Typography>
                                                                     {selected && (
                                                                         <Tooltip title="Selected">
-                                                                            <CheckCircleRounded color="primary" sx={{ fontSize: 18 }} />
+                                                                            <CheckCircleRounded color="primary" sx={{ fontSize: iconSize.md }} />
                                                                         </Tooltip>
                                                                     )}
                                                                 </Stack>
@@ -557,7 +558,7 @@ const PolicyEditorDialog = ({
                                                                     </Typography>
                                                                     {selected && (
                                                                         <Tooltip title="Selected">
-                                                                            <CheckCircleRounded color="primary" sx={{ fontSize: 18 }} />
+                                                                            <CheckCircleRounded color="primary" sx={{ fontSize: iconSize.md }} />
                                                                         </Tooltip>
                                                                     )}
                                                                 </Stack>
@@ -830,7 +831,7 @@ const PolicyEditorDialog = ({
                                                                                 </Typography>
                                                                                 {selected && (
                                                                                     <Tooltip title="Selected">
-                                                                                        <CheckCircleRounded color="primary" sx={{ fontSize: 18 }} />
+                                                                                        <CheckCircleRounded color="primary" sx={{ fontSize: iconSize.md }} />
                                                                                     </Tooltip>
                                                                                 )}
                                                                             </Stack>

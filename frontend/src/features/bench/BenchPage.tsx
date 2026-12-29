@@ -36,6 +36,7 @@ import { MESSAGE_ID, matchTemplateId, templatesForProtocol } from './contentOpti
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { overlay } from '@tingly/ui/theme/overlay';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // BenchPage — the customizable end-to-end test workbench
 // (.design/bench.md). Three columns answer the user's three questions:
@@ -282,7 +283,7 @@ const BenchPage: React.FC = () => {
                             <HelpOutline
                                 aria-label={t('bench.about', { defaultValue: 'About Bench' })}
                                 tabIndex={0}
-                                sx={{ fontSize: 17, color: 'text.disabled', cursor: 'help' }}
+                                sx={{ fontSize: iconSize.sm, color: 'text.disabled', cursor: 'help' }}
                             />
                         </Tooltip>
                     </Stack>

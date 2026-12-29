@@ -17,6 +17,7 @@ import { ProviderQuotaPanel } from '@/features/credential/ProviderQuotaPanel';
 import { controlFetch } from '@/services/openapi';
 import { SHELL_ROUTES } from '@/routes/shellRoutes';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // HubPage is the tray's compact panel — a dedicated small window (see
 // gui/wails3/systray.go's useSystray) separate from the main app window. It
@@ -47,11 +48,11 @@ export default function HubPage() {
     // The main window's rail, in its order and with its icons and labels, so a
     // jump from the panel lands where the same icon would have taken you.
     const navItems = [
-        { path: SHELL_ROUTES.agent, label: t('layout.nav.home'), icon: <AiAgents sx={{ fontSize: 20 }} /> },
-        { path: SHELL_ROUTES.dashboard, label: t('layout.dashboard'), icon: <BarChart sx={{ fontSize: 20 }} /> },
-        { path: SHELL_ROUTES.credentials, label: t('layout.nav.credential'), icon: <Lock sx={{ fontSize: 20 }} /> },
-        { path: SHELL_ROUTES.logs, label: t('layout.logs'), icon: <TextSnippet sx={{ fontSize: 20 }} /> },
-        { path: SHELL_ROUTES.system, label: t('layout.system'), icon: <Settings sx={{ fontSize: 20 }} /> },
+        { path: SHELL_ROUTES.agent, label: t('layout.nav.home'), icon: <AiAgents sx={{ fontSize: iconSize.lg }} /> },
+        { path: SHELL_ROUTES.dashboard, label: t('layout.dashboard'), icon: <BarChart sx={{ fontSize: iconSize.lg }} /> },
+        { path: SHELL_ROUTES.credentials, label: t('layout.nav.credential'), icon: <Lock sx={{ fontSize: iconSize.lg }} /> },
+        { path: SHELL_ROUTES.logs, label: t('layout.logs'), icon: <TextSnippet sx={{ fontSize: iconSize.lg }} /> },
+        { path: SHELL_ROUTES.system, label: t('layout.system'), icon: <Settings sx={{ fontSize: iconSize.lg }} /> },
     ];
 
     return (

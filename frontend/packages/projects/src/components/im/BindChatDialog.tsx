@@ -13,6 +13,7 @@ import { ChoiceList, type Choice } from './ChoiceList';
 import { ImChatLabel, useImChatText } from './ImChatLabel';
 import { PlatformMark } from './PlatformMark';
 import { chatKey } from './useImBindings';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface Props {
     open: boolean;
@@ -129,7 +130,7 @@ export function BindChatDialog({ open, threadId, folderId, projectId, targetName
                                         <Tooltip title={label}>
                                             <span>
                                                 <IconButton edge="end" size="small" aria-label={label} disabled={unbinding !== null} onClick={() => void unbind(b)}>
-                                                    <Close sx={{ fontSize: 16 }} />
+                                                    <Close sx={{ fontSize: iconSize.sm }} />
                                                 </IconButton>
                                             </span>
                                         </Tooltip>
@@ -163,7 +164,7 @@ export function BindChatDialog({ open, threadId, folderId, projectId, targetName
                     <ChoiceList items={items} value={picked} onChange={setPicked} label={t('im.bind.title', { project: targetName })} />
                 )}
                 <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', mt: 2, color: 'text.secondary' }}>
-                    <Info sx={{ fontSize: 16, mt: '2px', flexShrink: 0 }} />
+                    <Info sx={{ fontSize: iconSize.sm, mt: '2px', flexShrink: 0 }} />
                     <Typography sx={{ fontSize: fontSizes.sm, lineHeight: 1.5 }}>{t('im.bind.note')}</Typography>
                 </Box>
             </DialogContent>

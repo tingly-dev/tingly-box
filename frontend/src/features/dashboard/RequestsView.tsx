@@ -30,6 +30,7 @@ import { getStatusColor } from '@tingly/ui/theme/status';
 import { tableCardSx, tableEmptySx, tableHeaderBarSx, tableTitleSx } from '@tingly/ui/theme/table';
 import { formatLatency } from '@/utils/formatLatency';
 import { identityQuery } from './identityScope';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -293,7 +294,7 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
                                     {r.streamed && (
                                         <Tooltip title={t('dashboard.requestsView.streamed', { defaultValue: 'Streamed' })}>
                                             <Box sx={{ display: 'inline-flex', color: 'primary.main' }}>
-                                                <StreamIcon sx={{ fontSize: 16 }} />
+                                                <StreamIcon sx={{ fontSize: iconSize.sm }} />
                                             </Box>
                                         </Tooltip>
                                     )}

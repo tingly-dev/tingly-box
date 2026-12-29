@@ -42,6 +42,7 @@ import {
 import { fontMono } from '@tingly/ui/theme/fonts';
 import { useNotify } from '@/hooks/useNotify';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 type OverrideKey = PrefsKey | 'defaultMode';
 
@@ -544,7 +545,7 @@ const ClaudeCodeProfileOverrides: React.FC<ClaudeCodeProfileOverridesProps> = ({
                                     <Tooltip title={text.inheritedFrom} arrow>
                                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, whiteSpace: 'nowrap' }}>
                                             <Typography variant="caption" sx={{ fontFamily: key === 'defaultMode' ? undefined : fontMono, color: 'text.secondary' }}>{inheritedDisplay(key)}</Typography>
-                                            <ArrowForward sx={{ fontSize: 14, color: 'text.disabled' }} />
+                                            <ArrowForward sx={{ fontSize: iconSize.xs, color: 'text.disabled' }} />
                                         </Box>
                                     </Tooltip>
                                     {renderControl(key)}
@@ -591,7 +592,7 @@ const ClaudeCodeProfileOverrides: React.FC<ClaudeCodeProfileOverridesProps> = ({
                         placeholder={text.search}
                         slotProps={{
                             input: {
-                                startAdornment: <InputAdornment position="start"><Search sx={{ fontSize: 17, color: 'text.secondary' }} /></InputAdornment>,
+                                startAdornment: <InputAdornment position="start"><Search sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} /></InputAdornment>,
                             },
                         }}
                         sx={{

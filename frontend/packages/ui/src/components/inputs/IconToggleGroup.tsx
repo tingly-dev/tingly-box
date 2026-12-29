@@ -1,6 +1,7 @@
 import { ToggleButton, ToggleButtonGroup, Tooltip } from '@mui/material';
 import type { ReactNode } from 'react';
 import { radius } from '../../theme/radius';
+import { iconSize } from '../../theme/iconSize';
 
 export interface IconToggleGroupProps<T extends string> {
     ariaLabel: string;
@@ -29,7 +30,7 @@ export function IconToggleGroup<T extends string>({ ariaLabel, value, onChange, 
                         aria-label={option.label}
                         sx={{
                             p: 0.5, border: 0, borderRadius: radius.row, color: 'text.disabled',
-                            '& svg': { fontSize: 18 },
+                            '& svg': { fontSize: iconSize.md },
                             '&.Mui-selected': { color: 'text.primary', bgcolor: 'action.selected' },
                         }}
                     >

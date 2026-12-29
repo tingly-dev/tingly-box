@@ -77,6 +77,7 @@ import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { IMAGE_PROFILE_INTRO_SEEN_KEY } from '@/utils/onboardingFlags';
 
 import { DeferredEditor } from './DeferredEditor';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 const TextPlus = tablerMui(IconTextPlus);
 const Writing = tablerMui(IconWriting);
@@ -731,7 +732,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                             onClick={() => promptFileInputRef.current?.click()}
                             aria-label={t('playground.openPromptFile', { defaultValue: 'Open a text file as the prompt' })}
                         >
-                            <Description sx={{ fontSize: 16 }} />
+                            <Description sx={{ fontSize: iconSize.sm }} />
                         </IconButton>
                     </Tooltip>
                     <Tooltip title={t('playground.expandPrompt', { defaultValue: 'Open the prompt in a larger editor' })}>
@@ -741,7 +742,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                             onClick={() => setPromptEditorOpen(true)}
                             aria-label={t('playground.expandPrompt', { defaultValue: 'Open the prompt in a larger editor' })}
                         >
-                            <OpenInFull sx={{ fontSize: 16 }} />
+                            <OpenInFull sx={{ fontSize: iconSize.sm }} />
                         </IconButton>
                     </Tooltip>
                 </>
@@ -886,7 +887,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                             <Typography component="span" sx={{ fontSize: fontSizes.heading, fontWeight: 600, overflowWrap: 'anywhere' }}>{profile.name}</Typography>
                             <Tooltip title={t('imageProfile.rename', { defaultValue: 'Rename' })}>
                                 <IconButton size="small" onClick={() => { setNameDraft(profile.name); setRenaming(true); }} aria-label={t('imageProfile.rename', { defaultValue: 'Rename' })}>
-                                    <Edit sx={{ fontSize: 18 }} />
+                                    <Edit sx={{ fontSize: iconSize.md }} />
                                 </IconButton>
                             </Tooltip>
                         </Stack>

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import CopyIconButton from '@tingly/ui/components/CopyIconButton';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 export interface ProfileSetupDialogProps {
     open: boolean;
@@ -19,7 +20,7 @@ export interface ProfileSetupDialogProps {
 
 const Step: React.FC<{ n: number; done: boolean; active: boolean; loading?: boolean }> = ({ n, done, active, loading }) => (
     loading ? <CircularProgress size={20} sx={{ flexShrink: 0 }} /> : done ? (
-        <CheckCircleIcon sx={{ fontSize: 22, color: 'success.main', flexShrink: 0 }} />
+        <CheckCircleIcon sx={{ fontSize: iconSize.lg, color: 'success.main', flexShrink: 0 }} />
     ) : (
         <Box sx={{
             width: 22, height: 22, borderRadius: '50%', flexShrink: 0,

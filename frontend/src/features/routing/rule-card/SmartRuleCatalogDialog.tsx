@@ -44,6 +44,7 @@ import { makeCategoryMeta, type CategoryMeta } from './catalogGrouping';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { alpha } from '@mui/material/styles';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface PositionMeta {
     value: SmartOp['position'];
@@ -674,7 +675,7 @@ export const SmartRuleCatalogDialog: React.FC<SmartRuleCatalogDialogProps> = ({
                                                                         '&:hover': { opacity: 1, color: 'error.main' },
                                                                     }}
                                                                 >
-                                                                    <DeleteIcon sx={{ fontSize: 16 }} />
+                                                                    <DeleteIcon sx={{ fontSize: iconSize.sm }} />
                                                                 </IconButton>
                                                             </Tooltip>
                                                         </Stack>

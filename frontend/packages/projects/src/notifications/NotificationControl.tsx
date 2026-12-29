@@ -15,6 +15,7 @@ import { Bell, BellOff, Info } from '../components/icons';
 import { useNotifications } from './useNotifications';
 import { notificationPermission } from './browser';
 import { readSession, writeSession } from '../utils/storage';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // Set once the entry ask has happened in this visit.
 const ASKED_ON_ENTRY = 'notifications.askedOnEntry';
@@ -55,9 +56,9 @@ export function NotificationControl() {
     const label = t('notifyControl.label');
     const tip = t(`notifyControl.tip_${status}`);
     const warn = status === 'blocked' || status === 'insecure';
-    const icon = status === 'on' ? <Bell sx={{ fontSize: 20, color: 'primary.main' }} />
-        : status === 'ask' ? <Bell sx={{ fontSize: 20 }} />
-            : <BellOff sx={{ fontSize: 20 }} />;
+    const icon = status === 'on' ? <Bell sx={{ fontSize: iconSize.lg, color: 'primary.main' }} />
+        : status === 'ask' ? <Bell sx={{ fontSize: iconSize.lg }} />
+            : <BellOff sx={{ fontSize: iconSize.lg }} />;
 
     return (
         <>
@@ -113,7 +114,7 @@ export function NotificationControl() {
                     <Box sx={{ mt: 1 }}>
                         <Typography sx={{ fontSize: fontSizes.sm, fontWeight: 600, color: (theme) => getReadableAccent(theme, 'warning') }}>{t(`notifyControl.${status}`)}</Typography>
                         <Box sx={{ display: 'flex', gap: 0.75, alignItems: 'flex-start', mt: 0.75 }}>
-                            <Info sx={{ fontSize: 16, mt: 0.25, color: 'text.secondary' }} />
+                            <Info sx={{ fontSize: iconSize.sm, mt: 0.25, color: 'text.secondary' }} />
                             <Box>
                                 <Typography sx={{ fontSize: fontSizes.sm, fontWeight: 600 }}>{t('notifyControl.howTo')}</Typography>
                                 <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>{t(`notifyControl.${status}Body`)}</Typography>

@@ -11,6 +11,7 @@ import { EffortPicker } from '../EffortPicker';
 import { radius } from '@tingly/ui/theme/radius';
 import { NAV_ROW_COMPACT_SX } from '@tingly/ui/theme/nav';
 import type { SessionLaunch } from '../../host/ProjectsHost';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface Props {
     /** The folder the page is scoped to; the last used one when empty. */
@@ -115,7 +116,7 @@ export function NewSessionView({ initialFolder, folders, permissionModes, onCrea
                     {project && onOpenProject && (
                         <Tooltip title={t('session.openProject')}>
                             <IconButton size="small" aria-label={t('session.openProject')} onClick={() => onOpenProject(project.id)} sx={{ ml: 'auto', color: 'text.secondary', '&:hover': { color: 'text.primary' } }}>
-                                <ArrowForward sx={{ fontSize: 16 }} />
+                                <ArrowForward sx={{ fontSize: iconSize.sm }} />
                             </IconButton>
                         </Tooltip>
                     )}

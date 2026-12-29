@@ -18,6 +18,7 @@ import { WeixinQRAuth } from './WeixinQRAuth';
 import { FeishuQRAuth } from './FeishuQRAuth';
 import { useTranslation } from 'react-i18next';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface BotAuthFormProps {
     platform: string;
@@ -103,7 +104,7 @@ export const BotAuthForm: React.FC<BotAuthFormProps> = ({
                             <Stack direction="row" spacing={1} sx={{
                                 alignItems: "center"
                             }}>
-                                <CheckCircleIcon sx={{ color: 'success.main', fontSize: 20 }} />
+                                <CheckCircleIcon sx={{ color: 'success.main', fontSize: iconSize.lg }} />
                                 <Typography
                                     variant="body2"
                                     sx={{

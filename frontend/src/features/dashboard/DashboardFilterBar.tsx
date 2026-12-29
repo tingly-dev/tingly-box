@@ -31,6 +31,7 @@ import TimeRangeControl, { TOOLBAR_CONTROL_HEIGHT } from '@tingly/ui/components/
 import { USAGE_MORE_RANGES, USAGE_PRESET_RANGES, usageRangeOption } from './usageRanges';
 import { identityQuery, teamScopeId, teamScopeValue } from './identityScope';
 import type { Translate } from '@tingly/ui/utils/translate';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // Owner label is rendered through t() so a live language switch updates it;
 // sharing-key labels carry their own display name instead.
@@ -276,7 +277,7 @@ export default function DashboardFilterBar({
                             // too long for the select and gets cut off.
                             renderValue={() => scopedTeam ? (
                                 <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
-                                    <Users sx={{ fontSize: 16, color: 'text.secondary' }} />
+                                    <Users sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} />
                                     {scopedTeam.name}
                                 </Box>
                             ) : selectedIdentityLabel}
