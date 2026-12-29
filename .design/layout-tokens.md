@@ -1,6 +1,6 @@
 # Rail 与布局 token（盘点 + 提案）
 
-状态：Q1–Q4、Q6 与图标尺寸已实现（见 §6；全站图标尺寸推广与「24+ 展示图标」特例见 `visual-system.md` §2.5）；页面内 hover / disabled 与导航特例已实现（§7）；Q5 已按统一方案实现，折叠的宽度过渡未做，其余为提案。
+状态：Q1–Q4、Q6 与图标尺寸已实现（见 §6；全站图标尺寸推广与「24+ 展示图标」特例见 `visual-system.md` §2.5）；页面内 hover / disabled 与导航特例已实现（§7）；Q5 已按统一方案实现；动效 token 全站推广与折叠的宽度过渡见 §8，其余为提案。
 
 范围（第一期）：左侧两级栏——一级 rail（`ActivityBar`）、二级侧栏（`Sidebar` / `GroupedNav`）——以及整体 layout 外壳（折叠、抽屉、手机壳）。涵盖主站、Projects 宿主模式（`ProjectsSidebar`，装在主站的二级栏里）、Projects 独立模式（`packages/projects/src/layout/Sidebar.tsx`），以及手机壳（`usePhoneShell` + phone CSS 层，见 `mobile-ui.md`）。
 
@@ -207,7 +207,7 @@ interface NavItemTokens {
 | Q1 hover | 按推荐：rail 与侧栏统一为"底灰 + 字变深" | `navHoverSx`（`ui/theme/nav.ts`），rail 的 6 处内联写法删除 |
 | Q2 Projects 独立模式 | 按推荐：改用共享行，选中变实心，圆角取共享值，宽度命名 | `navCompactRowSx`、`SIDEBAR_WIDTH_STANDARD`(200) / `SIDEBAR_WIDTH_WIDE`(272) |
 | Q3 焦点 | 所有导航元素同一个键盘焦点；**用户反馈（2026-12-29）：不要边框/环，hover 只有背景状态层**，改为 Material 式 `action.focus` 状态层 | `navFocusSx`；rail 全部项（含 Help/Star/齿轮/Quota/Mock）、侧栏行、Projects 宿主行、独立模式行 |
-| Q4 折叠 | 保持现状（整体折成 48px）；**过渡动效暂缓**，等 `motion` token（并行线程）落地 | 无改动 |
+| Q4 折叠 | 保持现状（整体折成 48px）；宽度过渡见 §8 | `useRailMotion` + `Layout.tsx` |
 | Q5 非标准值 | 统一方案（2026-12-29）：圆角全部 `radius.row`(8px)；行高三档 compact 32 / regular 44 / twoLine 52（Gateway 带副标题 50→52）；rail 标签明确取 `fontSizes.sm`(12px)，改正 `fonts.ts` 注释 | `NAV_ROW_HEIGHT`、`activityItemRadius = radius.row` |
 | Q6 侧栏滚动条 | 按推荐：随主题 | `sidebarListScrollSx` 改用 `divider` / `text.disabled` |
 | 图标 | 复用并行线程的 `theme/iconSize.ts`（xs/sm/md/lg = 14/16/18/20）：rail、侧栏、折叠条、手机 tab 的图标全部取阶梯，22 并入 lg（rail 内本来就被压成 20，手机底栏 tab 与「更多」图标 22→20） | `iconSize.*`；`navIconSize = iconSize.lg` |
@@ -248,3 +248,25 @@ interface NavItemTokens {
 - Model Rules 头部的「+」被裁：`UnifiedCard` 头部与 `TemplatePageActions` 只在手机壳里允许换行；窄屏（< `sm`）非手机壳时按钮挤成一行，「New Model」被卡边裁掉。现在 < `sm` 头部、按钮行都可换行，操作条另起一行。
 - 折叠卡里 Base URL / Plugins 的标签与内容不对齐：`ConfigRow` 的标签是带 `px: 1.5` 的 `TabButton`（为点击态的底），窄屏标签单独占一行、值没有内边距，文字被推进 12px。窄屏与手机壳里标签容器 `ml: -1.5`，文字与值左对齐，hover 底仍可见。桌面（label 列 168px）不变。
 
+## 8. 动效 token 全站推广（2026-12-29）
+
+`theme/motion.ts` 是唯一的动效来源：
+
+| token | 值 | 用途 |
+|---|---|---|
+| `motion.duration.fast` | 120ms | hover / 焦点反馈：颜色、边框、背景、透明度 |
+| `motion.duration.base` | 180ms | 有位移的变化：箭头旋转、卡片抬起（`transform`）、阴影、rail 宽度、`Collapse` |
+| `motion.duration.slow` | 300ms | 整块配置面板展开、额度条宽度 |
+| `motion.duration.highlight` | 600ms | "看这里"高亮渐隐（聚焦消息的边框/底色） |
+| `motion.easing.standard` | `cubic-bezier(0.2, 0, 0, 1)` | 所有 transition |
+
+`transition(props, speed)` 单速、`transitions({fast: [...], base: [...]})` 混合速度、`cardTransition` 是"悬停变色 + 抬起"的卡片（graph 节点、模型卡、规则卡、Bot 节点共用）。
+
+**盘点（改前）**：手写 transition 约 80 处，时长 0.1 / 0.12 / 0.15 / 0.16 / 0.18 / 0.2 / 250ms / 0.3 / 0.6s 九种，曲线 ease / ease-out / ease-in-out / 无 / `.2s` 缩写 5 种，另有 `theme.transitions.create`（200ms）2 处、`Collapse timeout` 150/200/300、`Fade` 100。
+
+**映射**：颜色/边框/背景/透明度 → fast；`transform`、`box-shadow` → base；宽度（额度条）→ slow；0.6s 聚焦闪 → highlight；`all` → fast。观感变化：0.15–0.2s 的 hover 统一为 120ms（略快）；图片/MCP/Projects 的箭头旋转 0.15–0.2s → 180ms；ImageHome 缩略图缩放 250 → 180ms；SketchCanvas 阴影 120 → 180ms；`all` 的 4 处守卫卡片只补了曲线；Collapse 的 150/200 → 180。
+**保留**（不是 transition，不进守卫）：无限循环的 spinner / pulse / `StatusDots` 呼吸、graph 的 spotlight、`ModelsPanel` 延迟淡入、`el.animate` 的一次性描边、recharts 800ms 入场动画。
+
+**折叠宽度过渡**：`Layout.tsx` 桌面 nav 不再在折叠/展开时换元素，而是同一个 `<nav>` 的 `width` 在「展开宽度」与 48 之间 `base` 过渡（`useRailMotion`：只在折叠状态翻转后的 ~200ms 内开过渡并保持展开内容挂载，所以侧栏随路由出现不会被误动画；折叠完成后仍是原来的 48px 竖条 + 菜单钮，停靠态与改前完全一致）。展开内容在折叠时 `fast` 淡出。`prefers-reduced-motion: reduce` 下取消宽度与淡出过渡（Projects 的 `useFoldTimeout` 已有同样约定）。手机壳 / 抽屉不变。
+
+**守卫**：`scripts/check-style-literals.mjs` 新增 `transition` 规则（严格，无基线，基线 = 0）：`transition: '… 0.2s …'` 带时长字面量、`theme.transitions.create`、`<Collapse timeout={数字}>` 都会失败；`timeout={0}`、`transition: 'none'` 允许。`theme/` 目录内不扫描。

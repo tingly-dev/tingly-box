@@ -10,6 +10,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import { getReadableAccent } from '@tingly/ui/theme/status';
 import { LOW_CACHE_HIT_RATE_THRESHOLD_PERCENT, lowCacheTone, summarizeLowCache } from './lowCache';
 import type { CacheTone } from './lowCache';
+import { transition } from '@tingly/ui/theme/motion';
 
 /**
  * The low-cache marker itself: a small warning dot with a paper-coloured ring,
@@ -42,7 +43,7 @@ export function LegendItem({ label, color, visible, onToggle }: LegendItemProps)
                 cursor: 'pointer',
                 userSelect: 'none',
                 opacity: visible ? 1 : 0.4,
-                transition: 'opacity 0.18s ease-out, background-color 0.18s ease-out',
+                transition: transition(['opacity', 'background-color']),
                 px: 1.5,
                 py: 0.5,
                 borderRadius: radius.card,

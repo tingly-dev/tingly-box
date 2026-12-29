@@ -1,3 +1,4 @@
+import { transition } from '@tingly/ui/theme/motion';
 import { Box, useTheme, alpha } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material';
 import { EMPTY_SX } from '@/constants/defaults';
@@ -56,9 +57,7 @@ export const AuthTypeBadge = ({ authType, sx = EMPTY_SX }: AuthTypeBadgeProps) =
                 height: '20px',
                 minWidth: '60px',
                 color: isVirtual ? theme.palette.text.secondary : undefined,
-                transition: theme.transitions.create(['background-color', 'color', 'border-color'], {
-                    duration: theme.transitions.duration.shorter,
-                }),
+                transition: transition(['background-color', 'color', 'border-color']),
                 '&:hover': {
                     backgroundColor: isVirtual
                         ? alpha(theme.palette.text.secondary, 0.08)

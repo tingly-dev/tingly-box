@@ -1,6 +1,7 @@
 import { CircularProgress, IconButton, Tooltip } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { Route, RouteOff } from '@/components/icons';
+import { transition } from '@tingly/ui/theme/motion';
 
 export interface ProxyControl {
     pending: ReadonlySet<string>;
@@ -29,7 +30,7 @@ export function ProxySwitch({ provider, proxy }: Props) {
     const size = { width: { xs: 40, md: 28 }, height: { xs: 40, md: 28 } };
     const hidden = on ? {} : {
         opacity: 0,
-        transition: 'opacity 120ms',
+        transition: transition('opacity'),
         '.proxy-row:hover &, .proxy-row:focus-within &, &:focus-visible': { opacity: 1 },
         '@media (hover: none)': { opacity: 1 },
     };

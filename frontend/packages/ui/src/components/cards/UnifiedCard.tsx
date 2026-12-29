@@ -5,6 +5,7 @@ import { forwardRef } from 'react';
 import { radius } from '../../theme/radius';
 import { elevation } from '../../theme/elevation';
 import { usePhoneShell } from '../../hooks/usePhoneShell';
+import { transitions } from '../../theme/motion';
 
 const EMPTY_SX: SxProps<Theme> = {};
 
@@ -173,7 +174,7 @@ export const UnifiedCard = forwardRef<HTMLDivElement, UnifiedCardProps>(({
         borderColor: 'divider',
         backgroundColor: 'background.paper',
         boxShadow: variant === 'elevated' ? undefined : 'none',
-        transition: 'box-shadow 0.18s ease-out, border-color 0.18s ease-out',
+        transition: transitions({ base: ['box-shadow'], fast: ['border-color'] }),
         '@keyframes pulse': {
           '0%': { opacity: 1 },
           '50%': { opacity: 0.5 },

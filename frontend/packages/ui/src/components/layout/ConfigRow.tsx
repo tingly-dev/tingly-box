@@ -3,6 +3,7 @@ import React, {type ReactNode} from 'react';
 import { fontSizes } from '../../theme/fonts';
 import { radius } from '../../theme/radius';
 import { usePhoneShell } from '../../hooks/usePhoneShell';
+import { transition } from '../../theme/motion';
 
 // ============================================================================
 // Types
@@ -56,7 +57,7 @@ const TabButton: React.FC<{
                     cursor: 'pointer',
                     userSelect: 'none',
                     borderRadius: radius.chip,
-                    transition: 'background-color 0.15s ease-in-out',
+                    transition: transition('background-color'),
                     '&:hover': {backgroundColor: 'action.hover'},
                 }),
             }}

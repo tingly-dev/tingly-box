@@ -15,6 +15,7 @@ import {useMemo} from 'react';
 import {useTranslation} from 'react-i18next';
 import {PLATFORM_BRAND_ICONS, platformDisplayName} from '@/constants/platformGuides';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { cardTransition } from '@tingly/ui/theme/motion';
 
 interface ImBotNodeProps {
     imbot: BotSettings;
@@ -49,7 +50,7 @@ const StyledImBotNode = styled(Box, {
     backgroundColor: theme.palette.background.paper,
     width: SMALL_NODE_STYLES.width,
     height: BOT_NODE_STYLES.height, // row-aligned with the other notify-graph nodes
-    transition: 'border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.18s ease, transform 0.18s ease',
+    transition: cardTransition,
     position: 'relative',
     opacity: active ? 1 : 0.6,
     cursor: clickable ? 'pointer' : 'default',

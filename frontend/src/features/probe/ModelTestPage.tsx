@@ -21,6 +21,7 @@ import { ProbeDialog } from './ProbeDialog';
 import type { Provider } from '@/types/provider';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { transition } from '@tingly/ui/theme/motion';
 
 interface ModelCardProps {
     model: string;
@@ -39,7 +40,7 @@ const ModelCard = ({ model, provider, isTesting, onTest, onViewResult, hasResult
                 display: 'flex',
                 flexDirection: 'column',
                 cursor: 'pointer',
-                transition: 'all 0.2s',
+                transition: transition('all'),
                 border: '1px solid',
                 borderColor: 'divider',
                 '&:hover': {

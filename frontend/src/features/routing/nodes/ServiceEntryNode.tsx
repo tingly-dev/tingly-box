@@ -10,6 +10,7 @@ import {
     SMART_NODE_STYLES,
     StyledSmartNodeWrapper,
 } from '@/components/graph/styles';
+import { transition } from '@tingly/ui/theme/motion';
 
 /** As tall as a "wide" ActionAddNode, like the add / turn-off controls. */
 const ENTRY_NODE_HEIGHT = 34;
@@ -50,7 +51,7 @@ export const ServiceEntryNode: React.FC<ServiceEntryNodeProps> = ({
                         theme.palette.mode === 'dark' ? 0.45 : 0.38,
                     ),
                     opacity: active ? 1 : 0.6,
-                    transition: 'border-color 0.16s ease, opacity 0.16s ease',
+                    transition: transition(['border-color', 'opacity']),
                 })}
             >
                 <Typography sx={{ ...NODE_LAYER_STYLES.typography, color: 'text.secondary' }}>

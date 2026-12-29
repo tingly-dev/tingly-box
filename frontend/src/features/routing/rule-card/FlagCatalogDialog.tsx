@@ -49,6 +49,7 @@ import WebToolRows from '@/features/webtool/WebToolRows';
 import { WEB_TOOL_FLAG, draftRequest, emptyDraft, keyInvalid, parseWebTool, type Inherited, type WebToolSetup } from '@/features/webtool/webToolUtils';
 import { saveWebToolSetup } from '@/features/webtool/useWebToolSetup';
 import { useScopeApi } from '@/services/scopeApi';
+import { transitions, transition } from '@tingly/ui/theme/motion';
 
 export interface FlagCatalogDialogProps {
     open: boolean;
@@ -360,7 +361,7 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
                                             '&:hover': {
                                                 bgcolor: selected ? 'action.selected' : 'action.hover',
                                             },
-                                            transition: 'background-color 0.15s',
+                                            transition: transition('background-color'),
                                         }}
                                     >
                                         <Box sx={{ color: selected ? 'primary.main' : 'text.secondary', display: 'flex' }}>
@@ -415,7 +416,7 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
                                                     borderRadius: radius.row,
                                                     backgroundColor: enabled ? 'action.hover' : 'transparent',
                                                     boxShadow: (theme) => pulsing ? `0 0 0 3px ${alpha(theme.palette.primary.main, 0.18)}` : 'none',
-                                                    transition: 'box-shadow 0.2s, border-color 0.2s',
+                                                    transition: transitions({ base: ['box-shadow'], fast: ['border-color'] }),
                                                 }}
                                             >
                                                 <Stack direction="row" spacing={1} sx={{

@@ -1,4 +1,4 @@
-import { transition } from '@tingly/ui/theme/motion';
+import { motion, transition } from '@tingly/ui/theme/motion';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import {
     Box,
@@ -1075,7 +1075,7 @@ const Section: React.FC<SectionProps> = ({ group, lang, prefs, setPrefs, compact
                     </IconButton>
                 )}
             </Box>
-            <Collapse in={expanded} timeout={300}>
+            <Collapse in={expanded} timeout={motion.duration.slow}>
                 <Stack divider={<Divider flexItem sx={{ mx: 1.5 }} />} sx={{ borderTop: '1px solid', borderColor: 'divider' }}>
                     {fields.map(f => (
                         <FieldRow

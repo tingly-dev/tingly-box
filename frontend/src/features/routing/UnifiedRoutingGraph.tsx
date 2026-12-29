@@ -30,6 +30,7 @@ import {useResponsesToggle} from './useResponsesToggle';
 import { overlay } from '@tingly/ui/theme/overlay';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { PhoneRuleTargets } from './rule-card/PhoneRuleTargets';
+import { transitions } from '@tingly/ui/theme/motion';
 
 // Routing mode controls display behavior
 export type RoutingMode = 'smart' | 'direct' | 'auto';
@@ -128,7 +129,7 @@ export interface UnifiedRoutingGraphProps {
 const StyledCard = styled(Card, {
     shouldForwardProp: (prop) => prop !== 'active',
 })<{ active: boolean }>(({active, theme}) => ({
-    transition: 'border-color 0.16s ease, background-color 0.16s ease, opacity 0.16s ease, box-shadow 0.18s ease',
+    transition: transitions({ fast: ['border-color', 'background-color', 'opacity'], base: ['box-shadow'] }),
     opacity: active ? 1 : 0.6,
     filter: active ? 'none' : 'grayscale(0.3)',
     border: active ? '1px solid' : '2px dashed',

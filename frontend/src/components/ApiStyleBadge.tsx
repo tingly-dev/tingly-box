@@ -1,3 +1,4 @@
+import { transition } from '@tingly/ui/theme/motion';
 import {Box, Tooltip, useTheme} from '@mui/material';
 import {alpha, decomposeColor} from '@mui/material/styles';
 import type {SxProps, Theme} from '@mui/material';
@@ -126,9 +127,7 @@ export const ApiStyleBadge = ({
                 border: `1px solid ${p.border}`,
                 backgroundColor,
                 color: p.tint,
-                transition: theme.transitions.create(['background-color', 'color', 'border-color'], {
-                    duration: theme.transitions.duration.shorter,
-                }),
+                transition: transition(['background-color', 'color', 'border-color']),
                 '&:hover': {
                     backgroundColor: hoverBackgroundColor,
                     borderColor: alpha(p.tint, 0.6),

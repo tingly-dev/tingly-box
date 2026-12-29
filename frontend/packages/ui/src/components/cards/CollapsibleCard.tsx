@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { ExpandMore } from '../../icons';
 import UnifiedCard from './UnifiedCard';
 import { radius } from '../../theme/radius';
+import { transition } from '../../theme/motion';
 
 export interface CollapsibleCardProps {
     title: string;
@@ -70,7 +71,7 @@ export const CollapsibleCard = ({ title, description, expanded, onToggle, conten
                         mt: 0.5,
                         color: 'text.secondary',
                         transform: expanded ? 'rotate(180deg)' : 'none',
-                        transition: 'transform 0.2s ease',
+                        transition: transition('transform', 'base'),
                     }}
                 />
             </ButtonBase>

@@ -1,6 +1,7 @@
 import { Box } from '@mui/material';
 import React from 'react';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
+import { transition } from '@tingly/ui/theme/motion';
 
 interface ControlBarProps {
     children: React.ReactNode;
@@ -29,7 +30,7 @@ export function ControlBar({ children }: ControlBarProps) {
                 alignItems: 'center',
                 px: 0.5,
                 opacity: 0,
-                transition: 'opacity 0.2s',
+                transition: transition('opacity'),
                 zIndex: 10,
                 ...(phone && {
                     top: 0,

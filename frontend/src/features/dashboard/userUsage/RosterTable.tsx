@@ -26,6 +26,7 @@ import type { MetricRow, RosterAxis as RosterAxisState } from '../RosterAxis';
 import { formatDateTime, getModelKey, getProviderKey, accountKey } from './userUsageModel';
 import type { UserUsageRow, TeamUsageRow, ViewMode, PrimaryColumn } from './userUsageModel';
 import { tableCardSx, tableEmptySx, tableHeaderBarSx } from '@tingly/ui/theme/table';
+import { transition } from '@tingly/ui/theme/motion';
 
 
 type ActiveAxis =
@@ -68,7 +69,7 @@ export default function RosterTable({
     const rosterRowSx = (selected: boolean) => ({
         cursor: 'pointer',
         position: 'relative',
-        transition: 'background-color 0.15s ease',
+        transition: transition('background-color'),
         '& .MuiTableCell-root': {
             borderBottom: '1px solid',
             borderColor: 'divider',

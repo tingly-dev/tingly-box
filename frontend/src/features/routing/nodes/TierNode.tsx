@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import NodeTooltip from '@/components/graph/NodeTooltip';
 import { getRouteGraphBorderColor, PROVIDER_NODE_STYLES } from '@/components/graph/styles';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { transition } from '@tingly/ui/theme/motion';
 
 export interface TierNodeProps {
     priority: number;
@@ -74,7 +75,7 @@ export const TierNode: React.FC<TierNodeProps> = ({
                     borderColor: getRouteGraphBorderColor(theme),
                     backgroundColor: theme.palette.background.paper,
                     opacity: active ? 1 : 0.6,
-                    transition: 'border-color 0.16s, opacity 0.16s',
+                    transition: transition(['border-color', 'opacity']),
                     userSelect: 'none',
                     cursor: 'default',
                 })}

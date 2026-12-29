@@ -1,5 +1,5 @@
 import PageHeader from '@tingly/ui/components/PageHeader';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import Layout from './Layout';
@@ -234,13 +234,14 @@ describe('Layout navigation', () => {
     const expand = () => fireEvent.click(screen.getByLabelText('layout.sidebar.expand'));
     const collapse = () => fireEvent.click(screen.getByLabelText('layout.sidebar.collapse'));
 
-    it('hides both navigation columns and restores them without remounting the page', () => {
+    it('hides both navigation columns and restores them without remounting the page', async () => {
         render(page);
         const input = screen.getByRole('textbox');
         collapse();
         const rail = within(screen.getByRole('navigation'));
         expect(rail.getByRole('button', { name: 'layout.sidebar.expand' })).toBeTruthy();
-        expect(rail.getAllByRole('button')).toHaveLength(1);
+        // The width travels to 48px first; the columns unmount once it has arrived.
+        await waitFor(() => expect(rail.getAllByRole('button')).toHaveLength(1));
         expect(rail.queryByRole('link')).toBeNull();
         expect(screen.queryByText('Codex')).toBeNull();
         expect(localStorage.getItem('layout.sidebarCollapsed')).toBe('true');
