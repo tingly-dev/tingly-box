@@ -19,7 +19,9 @@ export const useRailMotion = (collapsed: boolean): boolean => {
     }
     useEffect(() => {
         if (!moving) return;
-        const id = window.setTimeout(() => setMoving(false), motion.duration.base + 20);
+        // No width transition under reduced motion: nothing to wait for.
+        const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        const id = window.setTimeout(() => setMoving(false), still ? 0 : motion.duration.base + 20);
         return () => window.clearTimeout(id);
     }, [moving, collapsed]);
     return moving;

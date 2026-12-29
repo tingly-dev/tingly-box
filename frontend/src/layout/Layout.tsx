@@ -330,7 +330,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                             }}
                         >
                             {(!sidebarCollapsed || railMoving) && (
-                                <Box sx={{
+                                <Box inert={sidebarCollapsed} sx={{
                                     flexShrink: 0,
                                     height: '100%',
                                     // Folding away: leave the flow so the menu button
