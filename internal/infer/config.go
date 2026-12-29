@@ -98,6 +98,13 @@ func (c Config) Validate() error {
 		if (mc.Catalog == "") == (mc.Path == "") {
 			return fmt.Errorf("infer model %q: set exactly one of catalog and path", mc.ID)
 		}
+		// tingly-infer v0.3.0 dropped the GoInfer engines: only llama.cpp
+		// (empty, auto, llama) and mlx are served now.
+		switch mc.Backend {
+		case "", "auto", "llama", tinfer.BackendMLX:
+		default:
+			return fmt.Errorf("infer model %q: backend %q is no longer supported; use llama (or empty) and offload_layers/gpu_layers to pick CPU or GPU, or mlx", mc.ID, mc.Backend)
+		}
 		if _, err := mc.apply(tinfer.ModelConfig{}); err != nil {
 			return fmt.Errorf("infer model %q: %w", mc.ID, err)
 		}

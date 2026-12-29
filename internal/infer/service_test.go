@@ -23,6 +23,10 @@ func TestValidate(t *testing.T) {
 		{"both sources", Config{Models: []ModelConfig{{ID: "a", Path: "/a", Catalog: "x"}}}, "exactly one of catalog and path"},
 		{"bad duration", Config{Models: []ModelConfig{{ID: "a", Path: "/a", KeepAlive: "soon"}}}, "keep_alive"},
 		{"negative max_loaded", Config{MaxLoaded: -1}, "max_loaded"},
+		{"llama and mlx backends", Config{Models: []ModelConfig{{ID: "a", Path: "/a", Backend: "llama"}, {ID: "b", Path: "/b", Backend: "mlx"}}}, ""},
+		// tingly-infer v0.3.0 dropped the GoInfer engines.
+		{"removed cpu backend", Config{Models: []ModelConfig{{ID: "a", Path: "/a", Backend: "cpu"}}}, "backend \"cpu\" is no longer supported"},
+		{"removed cuda backend", Config{Models: []ModelConfig{{ID: "a", Path: "/a", Backend: "cuda"}}}, "no longer supported"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
