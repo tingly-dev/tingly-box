@@ -62,7 +62,7 @@ export const navFocusSx = {
 
 /** ListItemText slotProps for a nav row: a 14px name, an 11px subtitle. */
 export const navRowTextSlotProps = (active: boolean) => ({
-    primary: { noWrap: true, variant: 'body2' as const, sx: { fontWeight: 500, lineHeight: 1.3, fontSize: '0.875rem' } },
+    primary: { noWrap: true, variant: 'body2' as const, sx: { fontWeight: 500, lineHeight: 1.3, fontSize: '0.875rem', color: 'inherit' } },
     secondary: {
         variant: 'caption' as const,
         sx: {
