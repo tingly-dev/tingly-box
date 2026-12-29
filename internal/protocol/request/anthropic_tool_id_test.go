@@ -9,6 +9,7 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/option"
 )
 
 func TestAnthropicToolIDsRemainPaired(t *testing.T) {
@@ -161,22 +162,31 @@ func TestAnthropicShortToolIDMappingAvoidsAllocation(t *testing.T) {
 }
 
 func TestAnthropicToolIDsRoundTripThroughProviderHTTP(t *testing.T) {
-	longID := strings.Repeat("long", 12)
+	prefix := strings.Repeat("a", maxToolCallIDLength)
+	firstID, secondID, shortID := prefix+"_first", prefix+"_second", "toolu_short"
 	req := &anthropic.MessageNewParams{
 		Model:     "m",
 		MaxTokens: 100,
 		Messages: []anthropic.MessageParam{
-			anthropic.NewAssistantMessage(anthropic.NewToolUseBlock(longID, map[string]any{}, "lookup")),
-			anthropic.NewUserMessage(anthropic.NewToolResultBlock(longID, "ok", false)),
+			anthropic.NewAssistantMessage(
+				anthropic.NewToolUseBlock(firstID, map[string]any{}, "lookup"),
+				anthropic.NewToolUseBlock(secondID, map[string]any{}, "lookup"),
+				anthropic.NewToolUseBlock(shortID, map[string]any{}, "lookup"),
+			),
+			anthropic.NewUserMessage(
+				anthropic.NewToolResultBlock(secondID, "second result", false),
+				anthropic.NewToolResultBlock(shortID, "short result", false),
+				anthropic.NewToolResultBlock(firstID, "first result", false),
+			),
 		},
 	}
-	out, err := ConvertAnthropicToOpenAIRequest(req, false, false, false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	out, _ := ConvertAnthropicToOpenAIRequest(req, false, false, false)
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		defer r.Body.Close()
+		if r.Method != http.MethodPost || r.URL.Path != "/chat/completions" {
+			http.Error(w, "unexpected provider request", http.StatusNotFound)
+			return
+		}
 		var payload struct {
 			Messages []struct {
 				Role      string `json:"role"`
@@ -190,30 +200,48 @@ func TestAnthropicToolIDsRoundTripThroughProviderHTTP(t *testing.T) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		if len(payload.Messages) != 2 || len(payload.Messages[0].ToolCalls) != 1 {
-			http.Error(w, "missing tool call", http.StatusBadRequest)
+		if len(payload.Messages) != 4 || payload.Messages[0].Role != "assistant" || len(payload.Messages[0].ToolCalls) != 3 {
+			http.Error(w, "missing tool calls or results", http.StatusBadRequest)
 			return
 		}
-		callID := payload.Messages[0].ToolCalls[0].ID
-		if len(callID) > maxToolCallIDLength || callID == longID || payload.Messages[1].ToolCallID != callID {
-			http.Error(w, "tool call and result IDs are not paired", http.StatusBadRequest)
+		calls := payload.Messages[0].ToolCalls
+		seen := make(map[string]bool, len(calls))
+		for _, call := range calls {
+			if call.ID == "" || len(call.ID) > maxToolCallIDLength || seen[call.ID] {
+				http.Error(w, "invalid or duplicate tool call ID", http.StatusBadRequest)
+				return
+			}
+			seen[call.ID] = true
+		}
+		if calls[2].ID != shortID {
+			http.Error(w, "short tool call ID changed", http.StatusBadRequest)
 			return
+		}
+		for i, callIndex := range []int{1, 2, 0} {
+			result := payload.Messages[i+1]
+			if result.Role != "tool" || result.ToolCallID != calls[callIndex].ID {
+				http.Error(w, "tool call and result IDs are not paired", http.StatusBadRequest)
+				return
+			}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"id":"response","choices":[]}`))
-	})); defer server.Close()
+	}))
+	t.Cleanup(server.Close)
 
-	body, err := json.Marshal(out)
+	client := openai.NewClient(
+		option.WithBaseURL(server.URL+"/"),
+		option.WithUnsafeAllowPlainHTTP(),
+		option.WithAPIKey("test"),
+		option.WithHTTPClient(server.Client()),
+		option.WithMaxRetries(0),
+	)
+	response, err := client.Chat.Completions.New(t.Context(), *out)
 	if err != nil {
 		t.Fatal(err)
 	}
-	response, err := http.Post(server.URL, "application/json", strings.NewReader(string(body)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		t.Fatalf("provider rejected converted request with status %d", response.StatusCode)
+	if response.ID != "response" {
+		t.Fatalf("unexpected provider response ID %q", response.ID)
 	}
 }
 
