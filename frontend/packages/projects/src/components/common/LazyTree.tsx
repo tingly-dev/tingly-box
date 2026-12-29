@@ -5,6 +5,7 @@ import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { ChevronRight, Description, Folder, FolderOpen } from '../icons';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 export interface TreeNode {
     /** Slash-separated, relative to the root; unique in the tree. */
@@ -323,7 +324,7 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
                             '@media (hover: hover)': { '&:hover .act': { opacity: 1, pointerEvents: 'auto' }, '&:hover .meta': { opacity: 0 } },
                             '@media (hover: none)': { '& .act': { opacity: 1, pointerEvents: 'auto' }, '& .meta': { opacity: 0 } },
                         }}>
-                        <ChevronRight sx={{ fontSize: iconSize.sm, color: 'text.disabled', visibility: isDir ? 'visible' : 'hidden', transform: open ? 'rotate(90deg)' : 'none', transition: 'transform 120ms' }} />
+                        <ChevronRight sx={{ fontSize: iconSize.sm, color: 'text.disabled', visibility: isDir ? 'visible' : 'hidden', transform: open ? 'rotate(90deg)' : 'none', transition: transition('transform', 'base') }} />
                         {isDir && reloading.has(node.path)
                             ? <Box role="status" aria-label={t('tree.loading')} sx={{ display: 'inline-flex', width: 18, justifyContent: 'center' }}><CircularProgress size={14} /></Box>
                             : isDir

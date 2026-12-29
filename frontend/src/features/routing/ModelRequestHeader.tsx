@@ -29,6 +29,7 @@ import {LimitsChip, type LimitField} from './rule-card/LimitsChip';
 import { radius } from '@tingly/ui/theme/radius';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 // Styled components - compact for graph use
 const HEADER_PADDING_X = 40;
@@ -489,7 +490,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                             }}
                             sx={{
                                 cursor: 'pointer',
-                                transition: 'transform 0.2s',
+                                transition: transition('transform', 'base'),
                                 transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
                                 fontSize: fontSizes.lead,
                                 color: 'text.secondary',

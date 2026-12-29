@@ -25,6 +25,7 @@ import {FALLBACK_OAUTH_PROVIDERS, type OAuthProvider} from './oauth/fallbackProv
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { quietTextButtonSx } from '@tingly/ui/theme/states';
+import { transition } from '@tingly/ui/theme/motion';
 
 // What the picker emits when a card is chosen. The parent routes each kind to
 // the matching existing dialog (API-key form, OAuth flow, or a blank custom
@@ -125,7 +126,7 @@ const ProviderCard: React.FC<{
                 border: 1, borderColor: 'divider', borderRadius: radius.row,
                 display: 'flex', alignItems: 'stretch',
                 boxShadow: 0,
-                transition: 'border-color 0.15s ease, background-color 0.15s ease',
+                transition: transition(['border-color', 'background-color']),
                 '&:hover': {
                     borderColor: 'primary.main',
                     bgcolor: (theme) => alpha(theme.palette.primary.main, 0.04),

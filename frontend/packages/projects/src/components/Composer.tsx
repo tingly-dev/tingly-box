@@ -18,6 +18,7 @@ import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { elevation } from '@tingly/ui/theme/elevation';
 import { useInputHistory, type HistoryItem } from '@tingly/ui/hooks/useInputHistory';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transitions } from '@tingly/ui/theme/motion';
 
 /** The command lists show about eight rows, less when the window is short,
  * and scroll inside; a row's description is one line, the full text on hover. */
@@ -821,7 +822,7 @@ export function Composer({
                 pb: 0.75,
                 bgcolor: 'background.paper',
                 boxShadow: elevation.faint,
-                transition: 'border-color .15s, box-shadow .15s',
+                transition: transitions({ fast: ['border-color'], base: ['box-shadow'] }),
                 '&:focus-within': { borderColor: 'primary.main', boxShadow: (theme) => `0 0 0 3px ${theme.palette.action.selected}` },
                 ...(dragging && { borderColor: 'primary.main', borderStyle: 'dashed' }),
             }}

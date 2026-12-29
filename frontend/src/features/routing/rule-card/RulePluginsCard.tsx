@@ -16,6 +16,7 @@ import { getFlagValue, headersValue, isFlagActive, localizeFlagSpec } from './fl
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { cardTransition } from '@tingly/ui/theme/motion';
 
 const CARD_STYLES = {
     width: MODEL_NODE_STYLES.width,
@@ -40,7 +41,7 @@ const StyledPluginsCard = styled(Box, {
     maxHeight: '100%',
     opacity: active ? 1 : 0.6,
     cursor: 'pointer',
-    transition: 'border-color 0.16s ease, background-color 0.16s ease, opacity 0.16s ease, box-shadow 0.18s ease, transform 0.18s ease',
+    transition: cardTransition,
     overflow: 'hidden',
     ...graphNodeBaseHoverStyles,
     '&:hover': {

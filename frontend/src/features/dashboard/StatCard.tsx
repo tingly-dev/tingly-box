@@ -4,6 +4,7 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { getReadableAccent } from '@tingly/ui/theme/status';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 interface StatCardProps {
     title: string;
@@ -36,7 +37,7 @@ export default function StatCard({ title, value, subtitle, icon, statusDot, colo
                 border: '1px solid',
                 borderColor: 'divider',
                 height: '100%',
-                transition: 'border-color 0.18s ease-out',
+                transition: transition('border-color'),
                 backgroundColor: 'background.paper',
                 boxShadow: 'none',
                 position: 'relative',
@@ -84,7 +85,7 @@ export default function StatCard({ title, value, subtitle, icon, statusDot, colo
                                 justifyContent: 'center',
                                 flexShrink: 0,
                                 opacity: 0.9,
-                                transition: 'background-color 0.18s ease-out, color 0.18s ease-out, opacity 0.18s ease-out',
+                                transition: transition(['background-color', 'color', 'opacity']),
                                 '.MuiPaper-root:hover &': {
                                     backgroundColor: colors.text,
                                     color: 'common.white',

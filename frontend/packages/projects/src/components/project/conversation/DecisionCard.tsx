@@ -8,6 +8,7 @@ import { ArrowForward, Check, ExpandMore, MoreHoriz } from '../../icons';
 import { decisionAutoAt, decisionClosedText, decisionSource, parsePayload, type DecisionAuto, type DecisionMessage, type DecisionPayload, type DismissReason } from './decision';
 import { CardHeader } from '../../../transcript';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 /**
  * The thread and PR or issue a card is about, with the thread a link to open
@@ -116,7 +117,7 @@ export function DecisionCard({ message, threads, here, auto, onChoose, onDismiss
         {/* What the card is about leads it from outside, the way an author line leads a message. */}
         <DecisionSource d={d} threads={threads} here={here} onOpen={onOpen} />
         <Paper variant="outlined" data-testid="decision-card" data-event-id={message.id}
-            sx={{ borderRadius: radius.card, p: 1.5, transition: 'border-color 0.6s, box-shadow 0.6s', '&[data-focused]': { borderColor: 'primary.main', boxShadow: (th) => `0 0 0 2px ${th.palette.primary.main}` } }}>
+            sx={{ borderRadius: radius.card, p: 1.5, transition: transition(['border-color', 'box-shadow'], 'highlight'), '&[data-focused]': { borderColor: 'primary.main', boxShadow: (th) => `0 0 0 2px ${th.palette.primary.main}` } }}>
             <CardHeader who={t('conversation.decisionWho')} kind={t('conversation.decisionKind')} at={message.created_at ?? message.timestamp}
                 auto={auto && !answered ? (autoAt ? t('conversation.decisionAutoAt', { time: autoAt.toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }) }) : t('conversation.decisionAutoNever')) : undefined}
                 autoTitle={t('conversation.decisionAutoBy')}>
@@ -142,7 +143,7 @@ export function DecisionCard({ message, threads, here, auto, onChoose, onDismiss
                     <Typography variant="body2" color="text.secondary" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }} title={closed}>{closed}</Typography>
                     {d.options.length > 0 && (
                         <Button size="small" color="inherit" aria-expanded={showOptions} onClick={() => setShowOptions((v) => !v)}
-                            endIcon={<ExpandMore sx={{ fontSize: '16px !important', transform: showOptions ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }} />}
+                            endIcon={<ExpandMore sx={{ fontSize: '16px !important', transform: showOptions ? 'rotate(180deg)' : 'none', transition: transition('transform', 'base') }} />}
                             sx={{ flexShrink: 0, ml: 'auto', p: 0.25, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary' }}>
                             {t('conversation.decisionOptions', { count: d.options.length })}
                         </Button>

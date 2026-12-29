@@ -5,6 +5,7 @@ import { KeyboardArrowDown } from '@/components/icons';
 import TriStateSwitch, { type TriState } from '@tingly/ui/components/TriStateSwitch';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 const FOLD_KEY = (key: string) => `mcp-group-folded-${key}`;
 
@@ -96,7 +97,7 @@ export default function MCPToolGroup({
                                 fontSize: iconSize.md,
                                 color: 'text.secondary',
                                 transform: folded ? 'rotate(-90deg)' : 'none',
-                                transition: 'transform .15s',
+                                transition: transition('transform', 'base'),
                             }}
                         />
                         {heading}

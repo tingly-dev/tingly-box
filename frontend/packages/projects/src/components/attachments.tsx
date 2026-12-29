@@ -10,6 +10,7 @@ import { saveFile } from '../utils/download';
 import { useNotify } from '../hooks/useNotify';
 import { useBookmarkToggle } from './MessageBookmarks';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 type BookmarkToggle = NonNullable<ReturnType<typeof useBookmarkToggle>>;
 
@@ -213,7 +214,7 @@ function AttachmentItem({ srcOf, item, caption, onOpen, actions, event }: { srcO
             onContextMenu={onContextMenu}
             sx={{
                 position: 'relative', display: 'inline-flex', borderRadius: radius.row,
-                '& .attachment-more': { opacity: 0, transition: 'opacity .15s' },
+                '& .attachment-more': { opacity: 0, transition: transition('opacity') },
                 '&:hover .attachment-more, &:focus-within .attachment-more, & .attachment-more[aria-expanded="true"]': { opacity: 1 },
                 '@media (hover: none)': { '& .attachment-more': { opacity: 1 } },
             }}

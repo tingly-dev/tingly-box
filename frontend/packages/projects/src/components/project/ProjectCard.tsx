@@ -12,6 +12,7 @@ import { Branch, Pause, Settings, Star, StarBorder } from '../icons';
 import { ThreadStateMark } from './threads/threadStatus';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { quietIconSx } from '@tingly/ui/theme/states';
+import { transition } from '@tingly/ui/theme/motion';
 
 /** The card's corner buttons: quiet until hovered, like the sidebar's row star. */
 const CORNER_BUTTON_SX = { ...quietIconSx, '& svg': { fontSize: iconSize.sm } } as const;
@@ -74,7 +75,7 @@ export function ProjectCard({ p }: { p: ProjectSummary }) {
                         aria-label={p.starred ? t('common.unstar') : t('common.star')}
                         aria-pressed={p.starred}
                         onClick={() => void setProjectStarred(p.id, !p.starred).catch((e: Error) => notify(e.message, 'error'))}
-                        sx={{ ...CORNER_BUTTON_SX, opacity: p.starred ? 1 : 0, transition: 'opacity 120ms', '&:focus-visible': { opacity: 1 }, ...(p.starred && { color: 'primary.main' }) }}
+                        sx={{ ...CORNER_BUTTON_SX, opacity: p.starred ? 1 : 0, transition: transition('opacity'), '&:focus-visible': { opacity: 1 }, ...(p.starred && { color: 'primary.main' }) }}
                     >
                         {p.starred ? <Star /> : <StarBorder />}
                     </IconButton>
@@ -85,7 +86,7 @@ export function ProjectCard({ p }: { p: ProjectSummary }) {
                         size="small"
                         aria-label={t('projectSettings.title')}
                         onClick={() => navigate(`${routes.project(p.id)}?settings=basic`)}
-                        sx={{ ...CORNER_BUTTON_SX, opacity: 0, transition: 'opacity 120ms', '&:focus-visible': { opacity: 1 } }}
+                        sx={{ ...CORNER_BUTTON_SX, opacity: 0, transition: transition('opacity'), '&:focus-visible': { opacity: 1 } }}
                     >
                         <Settings />
                     </IconButton>

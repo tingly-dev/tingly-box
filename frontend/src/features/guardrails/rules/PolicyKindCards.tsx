@@ -3,6 +3,7 @@ import { ArticleOutlined, CheckCircleRounded, HelpOutline, Terminal } from '@/co
 import type { EditorState } from './types';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 const kindCards: Array<{
     value: 'resource_access' | 'command_execution' | 'content';
@@ -60,7 +61,7 @@ const PolicyKindCards = ({ kind, onSelect }: PolicyKindCardsProps) => (
                         borderRadius: radius.card,
                         p: 2,
                         cursor: 'pointer',
-                        transition: 'all 0.15s ease',
+                        transition: transition('all'),
                         '&:hover': { bgcolor: 'action.hover' },
                     }}
                 >

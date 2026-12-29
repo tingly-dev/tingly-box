@@ -23,6 +23,7 @@ import {
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 export interface SmartNodeProps {
     smartRouting: SmartRouting;
@@ -122,7 +123,7 @@ export const SmartOpNode: React.FC<SmartNodeProps> = ({
                     <Stack
                         direction="row"
                         className="action-buttons"
-                        sx={{ opacity: 0, transition: 'opacity 0.2s', gap: 0.25 }}
+                        sx={{ opacity: 0, transition: transition('opacity'), gap: 0.25 }}
                         onClick={(e) => e.stopPropagation()}
                     >
                         {onMoveUp && (
