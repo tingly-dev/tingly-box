@@ -31,6 +31,7 @@ import {messageCopyText} from './copyText';
 import {shareEqual} from './share';
 import {exactLabel, fullLabel, markLabel, metaTime, nextMidnight, timeMarks, type TimeMark} from './timeMarks';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 // Respond answers a request. remember asks to allow the tool from now on
 // without asking (offered only when the host passes rememberLabel); answers
@@ -917,7 +918,7 @@ const TimeDivider = ({mark}: {mark: TimeMark}) => {
 // display), so revealing them never moves the message.
 const stampHost = {
     position: 'relative',
-    '& .message-actions': {opacity: 0, pointerEvents: 'none', transition: 'opacity 120ms'},
+    '& .message-actions': {opacity: 0, pointerEvents: 'none', transition: transition('opacity')},
     '& .message-actions:has([aria-pressed=true])': {opacity: 1, pointerEvents: 'auto'},
     '@media (hover: hover)': {'&:hover .message-actions, &:focus-within .message-actions': {opacity: 1, pointerEvents: 'auto'}},
     '@media (hover: none)': {'& .message-actions': {opacity: 1, pointerEvents: 'auto'}},

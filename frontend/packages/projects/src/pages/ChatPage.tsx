@@ -16,6 +16,7 @@ import { useAppData } from '../contexts/AppDataContext';
 import { formatTokens } from '../utils/format';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { transition } from '@tingly/ui/theme/motion';
 
 const COLUMN = { maxWidth: 780, mx: 'auto', width: '100%', px: { xs: 2, md: 3 } } as const;
 
@@ -52,7 +53,7 @@ function AssistantActions({ msg, isLast, onRegenerate, disabled }: { msg: Messag
             {(msg.stop_reason === 'max_tokens' || msg.stop_reason === 'length') && (
                 <Typography variant="caption" color="text.secondary">{t('chat.truncated')}</Typography>
             )}
-            <Typography className="meta" variant="caption" sx={{ ml: 1, fontFamily: fontMono, transition: 'opacity .15s' }}>
+            <Typography className="meta" variant="caption" sx={{ ml: 1, fontFamily: fontMono, transition: transition('opacity') }}>
                 {meta}
             </Typography>
         </Box>

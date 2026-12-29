@@ -12,6 +12,7 @@ import { LibraryPreview, previewKind, type PreviewFile } from './LibraryPreview'
 import { saveFile } from '../../../utils/download';
 import { useNotify } from '../../../hooks/useNotify';
 import { timeAgo } from '../../../utils/format';
+import { transition } from '@tingly/ui/theme/motion';
 
 /** Where a sent file's bytes come from: its sending thread's attachments. */
 export const fileSrc = (f: Pick<PublishedFile, 'thread_id' | 'path'>): string =>
@@ -196,7 +197,7 @@ export function PublishedFilesList({ files, showThread = false, searchable = fal
                                 </Typography>
                             </Box>
                         </Box>
-                        <Box className="file-actions" sx={{ display: 'flex', flexShrink: 0, opacity: { xs: 1, md: 0.6 }, transition: 'opacity .15s', '@media (pointer: coarse)': { '& button': { minWidth: mobile.tapMin, minHeight: mobile.tapMin } } }}>
+                        <Box className="file-actions" sx={{ display: 'flex', flexShrink: 0, opacity: { xs: 1, md: 0.6 }, transition: transition('opacity'), '@media (pointer: coarse)': { '& button': { minWidth: mobile.tapMin, minHeight: mobile.tapMin } } }}>
                             {bookmarks && <BookmarkButton thread={f.thread_id} target={f.event_id} file />}
                             <Tooltip title={t('sentFiles.download')}>
                                 <span><IconButton size="small" aria-label={t('sentFiles.download')} disabled={f.missing} onClick={() => download(f)}><Download fontSize="small" /></IconButton></span>

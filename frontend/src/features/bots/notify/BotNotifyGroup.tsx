@@ -35,6 +35,7 @@ import {useTranslation} from 'react-i18next';
 import {EntityLabel, aliasOrName, bareId} from '@tingly/ui';
 import {useEntityLabels} from '../entity/useEntityLabels';
 import { radius } from '@tingly/ui/theme/radius';
+import { transition } from '@tingly/ui/theme/motion';
 
 // BotNotifyGroup is one bot's panel on the IM Notify page: a header (name +
 // platform + the enabled switch that governs whether this bot can be driven)
@@ -283,7 +284,7 @@ const BotNotifyGroup: React.FC<BotNotifyGroupProps> = ({bot, target: selectedTar
                 border: '1px solid',
                 borderColor: 'divider',
                 borderRadius: radius.card,
-                transition: 'background-color 0.18s ease-out',
+                transition: transition('background-color'),
             }}
         >
             {/* Header: platform + bot name, one status line, refresh, switch. */}

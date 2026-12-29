@@ -40,6 +40,7 @@ import { decisionSource, type DecisionAuto, type DecisionSourceFields, type Dism
 import { DecisionCard, ShowLink } from './DecisionCard';
 import { radius } from '@tingly/ui/theme/radius';
 import { LoadingPill, useShowAfter } from '../../common/LoadingPill';
+import { transition } from '@tingly/ui/theme/motion';
 
 /** The cards' payloads arrive parsed (the transcript adapter reads them); accept both shapes. */
 function parse<T>(payload: unknown): T | null {
@@ -330,7 +331,7 @@ export function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, o
     };
     return (
         <Paper variant="outlined" data-testid="suggestions-card" data-event-id={message.id}
-            sx={{ borderRadius: radius.card, p: 1.5, transition: 'border-color 0.6s, box-shadow 0.6s', '&[data-focused]': { borderColor: 'primary.main', boxShadow: (th) => `0 0 0 2px ${th.palette.primary.main}` } }}>
+            sx={{ borderRadius: radius.card, p: 1.5, transition: transition(['border-color', 'box-shadow'], 'highlight'), '&[data-focused]': { borderColor: 'primary.main', boxShadow: (th) => `0 0 0 2px ${th.palette.primary.main}` } }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <Typography variant="overline" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>{pl?.title || t('conversation.suggested')}</Typography>
                 <CardTime at={message.created_at ?? message.timestamp} />
@@ -586,7 +587,7 @@ export function ConversationPane({ bookmark, locateMessage, projectId, messages,
             case 'decision':
                 return <DecisionCard message={message} threads={threads} auto={decisionAuto} onChoose={chooseDecision} onDismiss={decisionDismiss} onOpen={openThread} disabled={disabled} />;
             case 'thread_update':
-                return <Box data-event-id={message.id} sx={{ borderRadius: radius.row, transition: 'background-color 0.6s', '&[data-focused]': { bgcolor: 'action.selected' } }}><ThreadUpdateRow message={message} onOpen={openThread} /></Box>;
+                return <Box data-event-id={message.id} sx={{ borderRadius: radius.row, transition: transition('background-color', 'highlight'), '&[data-focused]': { bgcolor: 'action.selected' } }}><ThreadUpdateRow message={message} onOpen={openThread} /></Box>;
             case 'system':
                 // The transcript shows system notes as they read; the settings
                 // notice is the conversation's own word for it.

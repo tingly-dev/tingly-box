@@ -24,6 +24,7 @@ import { SUPPORTED_LANGUAGES, resolveLanguage } from '@/i18n';
 import { setShellPref, shellChoices, shownChoice, useUiShell } from '@/shell/uiShell';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 const IconPaletteMui = tablerMui(IconPalette);
 
@@ -309,7 +310,7 @@ const System = () => {
                                         sx={{
                                             color: 'text.primary',
                                             cursor: 'pointer',
-                                            transition: 'color 0.2s ease',
+                                            transition: transition('color'),
                                             '&:hover': { color: 'primary.main' },
                                         }}
                                     >

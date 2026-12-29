@@ -123,6 +123,7 @@ import RapidMlxPng from '@/assets/icons/rapid-mlx.png?url';
 import RuncratePng from '@/assets/icons/runcrate.png?url';
 import CloudGPUSvg from '@/assets/icons/cloudgpu.svg?url';
 import { monoArtwork } from '@/theme/brand';
+import { transition } from '@tingly/ui/theme/motion';
 
 interface BrandIconProps {
     size?: number;
@@ -185,7 +186,7 @@ const createBrandIcon = (src: string, alt: string, defaultGrayscale = false, mon
                         height: '100%',
                         objectFit: 'contain',
                         filter,
-                        transition: 'filter 0.2s',
+                        transition: transition('filter'),
                     }}
                 />
             </Box>

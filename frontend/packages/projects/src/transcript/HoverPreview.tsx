@@ -1,3 +1,4 @@
+import { motion } from '@tingly/ui/theme/motion';
 import {Box, Fade, Paper, Popper, Typography} from '@mui/material';
 import type {SxProps, Theme} from '@mui/material/styles';
 import {fontMono, fontSizes} from '@tingly/ui/theme/fonts';
@@ -129,7 +130,7 @@ export const HoverPreview = ({render, disabled = false, children, sx, ...rest}: 
                 sx={{zIndex: (theme) => theme.zIndex.tooltip}}
             >
                 {({TransitionProps}) => (
-                    <Fade {...TransitionProps} timeout={100}>
+                    <Fade {...TransitionProps} timeout={motion.duration.fast}>
                         <Paper
                             ref={card}
                             elevation={4}

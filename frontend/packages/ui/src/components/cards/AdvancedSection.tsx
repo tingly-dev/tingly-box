@@ -1,6 +1,7 @@
 import { Box, Collapse, Typography } from '@mui/material';
 import React from 'react';
 import { ExpandMore } from '../../icons';
+import { motion, transition } from '../../theme/motion';
 
 export interface AdvancedSectionProps {
     label: React.ReactNode;
@@ -30,7 +31,7 @@ export const AdvancedSection: React.FC<AdvancedSectionProps> = ({ label, badge, 
                     color: 'text.secondary', font: 'inherit', textAlign: 'left',
                 }}
             >
-                <ExpandMore fontSize="small" sx={{ transform: open ? 'none' : 'rotate(-90deg)', transition: 'transform .2s' }} />
+                <ExpandMore fontSize="small" sx={{ transform: open ? 'none' : 'rotate(-90deg)', transition: transition('transform', 'base') }} />
                 <Typography variant="subtitle2" sx={{ color: 'inherit' }}>{label}</Typography>
                 {badge != null && (
                     <Typography variant="caption" sx={{ color: 'primary.main', ml: 0.5 }}>
@@ -38,7 +39,7 @@ export const AdvancedSection: React.FC<AdvancedSectionProps> = ({ label, badge, 
                     </Typography>
                 )}
             </Box>
-            <Collapse in={open} timeout={200} unmountOnExit={unmountWhenClosed}>{children}</Collapse>
+            <Collapse in={open} timeout={motion.duration.base} unmountOnExit={unmountWhenClosed}>{children}</Collapse>
         </Box>
     );
 };

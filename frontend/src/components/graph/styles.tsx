@@ -5,6 +5,7 @@ import { nodeScrollbar, routeGraphColors, routeGraphShadows } from '@/theme/rout
 
 const scrollbarOf = (theme: Theme) => nodeScrollbar[theme.palette.mode === 'dark' ? 'dark' : 'light'];
 import { radius } from '@tingly/ui/theme/radius';
+import { cardTransition, transition, transitions } from '@tingly/ui/theme/motion';
 
 export const routeGraphActive = routeGraphColors.active;
 export const routeGraphActiveBg = routeGraphColors.activeBg;
@@ -130,8 +131,7 @@ export const StyledBotGraphNode = styled(Box, {
         textAlign: 'center',
         width: BOT_NODE_STYLES.width,
         height: BOT_NODE_STYLES.height,
-        transition:
-            'border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.18s ease, transform 0.18s ease',
+        transition: cardTransition,
         position: 'relative',
         opacity: active ? 1 : 0.6,
         cursor: clickable ? 'pointer' : 'default',
@@ -200,12 +200,12 @@ export const routeGraphQuietSx = {
     [`& .${ROUTE_GRAPH_QUIET_CLASS}`]: {
         opacity: 0,
         pointerEvents: 'none',
-        transition: 'border-color 0.16s ease, background-color 0.16s ease, opacity 0.16s ease, box-shadow 0.18s ease, transform 0.18s ease',
+        transition: cardTransition,
     },
     [`& .${ROUTE_GRAPH_QUIET_ROW_CLASS}`]: {
         opacity: 0,
         pointerEvents: 'none',
-        transition: 'opacity 0.16s ease',
+        transition: transition('opacity'),
     },
     // Opacity, not visibility: hidden controls stay in the tab order, and
     // tabbing onto one reveals it through :focus-within.
@@ -227,7 +227,7 @@ export const ServiceNodeContainer = styled(Box)(({ theme }: { theme: Theme }) =>
     backgroundColor: 'background.paper',
     width: providerNode.width,
     height: providerNode.height,
-    transition: 'border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.18s ease, transform 0.18s ease',
+    transition: cardTransition,
     position: 'relative',
     ...graphNodeBaseHoverStyles,
     '&:hover': graphNodeHoverStyles(theme),
@@ -245,7 +245,7 @@ export const ActionButtonsBox = styled(Box)(({ theme }: { theme: Theme }) => ({
     display: 'flex',
     gap: 2,
     opacity: 0,
-    transition: 'opacity 0.2s, transform 0.2s',
+    transition: transitions({ fast: ['opacity'], base: ['transform'] }),
     backgroundColor: theme.palette.background.paper,
     borderRadius: theme.shape.borderRadius,
     padding: '4px',
@@ -277,7 +277,7 @@ const baseSmartNodeStyles = ({ active, theme }: { active: boolean; theme: Theme 
     backgroundColor: 'background.paper',
     width: smartNode.width,
     minHeight: smartNode.height,
-    transition: 'border-color 0.16s ease, background-color 0.16s ease, opacity 0.16s ease, box-shadow 0.18s ease, transform 0.18s ease',
+    transition: cardTransition,
     position: 'relative' as const,
     opacity: active ? 1 : 0.6,
     ...graphNodeBaseHoverStyles,

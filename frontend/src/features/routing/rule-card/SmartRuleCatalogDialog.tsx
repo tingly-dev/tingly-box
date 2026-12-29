@@ -45,6 +45,7 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { alpha } from '@mui/material/styles';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transitions, transition } from '@tingly/ui/theme/motion';
 
 interface PositionMeta {
     value: SmartOp['position'];
@@ -434,7 +435,7 @@ export const SmartRuleCatalogDialog: React.FC<SmartRuleCatalogDialogProps> = ({
                                     '&:hover': {
                                         bgcolor: selected ? 'action.selected' : 'action.hover',
                                     },
-                                    transition: 'background-color 0.15s',
+                                    transition: transition('background-color'),
                                 }}
                             >
                                 <Box sx={{ color: selected ? 'primary.main' : 'text.secondary', display: 'flex' }}>
@@ -480,7 +481,7 @@ export const SmartRuleCatalogDialog: React.FC<SmartRuleCatalogDialogProps> = ({
                                         borderColor: posOps.length > 0 ? 'primary.light' : 'divider',
                                         borderRadius: radius.row,
                                         bgcolor: posOps.length > 0 ? 'action.hover' : 'transparent',
-                                        transition: 'border-color 0.15s, background-color 0.15s',
+                                        transition: transition(['border-color', 'background-color']),
                                     }}
                                 >
                                     {/* Position header */}
@@ -531,7 +532,7 @@ export const SmartRuleCatalogDialog: React.FC<SmartRuleCatalogDialogProps> = ({
                                                             border: '1px solid',
                                                             borderColor: pulseOpUuid === op.uuid ? 'primary.main' : valid ? 'divider' : 'warning.light',
                                                             boxShadow: (theme) => pulseOpUuid === op.uuid ? `0 0 0 3px ${alpha(theme.palette.primary.main, 0.18)}` : 'none',
-                                                            transition: 'box-shadow 0.2s, border-color 0.2s',
+                                                            transition: transitions({ base: ['box-shadow'], fast: ['border-color'] }),
                                                         }}
                                                     >
                                                         <Stack direction="row" spacing={1} sx={{

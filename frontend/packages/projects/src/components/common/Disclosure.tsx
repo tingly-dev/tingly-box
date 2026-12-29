@@ -3,6 +3,7 @@ import { Box } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import { ChevronRight } from '@tingly/ui/icons';
 import { radius } from '@tingly/ui/theme/radius';
+import { transition } from '@tingly/ui/theme/motion';
 
 /** The one disclosure mark: points right when folded and turns down when open. */
 export function DisclosureChevron({ open, fontSize = 16, sx }: { open: boolean; fontSize?: number; sx?: SxProps<Theme> }) {
@@ -10,7 +11,7 @@ export function DisclosureChevron({ open, fontSize = 16, sx }: { open: boolean; 
         <ChevronRight
             aria-hidden
             sx={[
-                { fontSize, flexShrink: 0, transform: open ? 'rotate(90deg)' : 'none', transition: 'transform 120ms' },
+                { fontSize, flexShrink: 0, transform: open ? 'rotate(90deg)' : 'none', transition: transition('transform', 'base') },
                 ...(Array.isArray(sx) ? sx : [sx]),
             ]}
         />

@@ -70,6 +70,7 @@ import {
 } from '@tingly/mannequin';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { transition } from '@tingly/ui/theme/motion';
 
 type Tool = 'pen' | 'eraser' | 'pose';
 
@@ -796,7 +797,7 @@ const SketchCanvasDialog: React.FC<SketchCanvasDialogProps> = ({
                                                     border: '2px solid',
                                                     borderColor: selected ? 'primary.main' : 'background.paper',
                                                     boxShadow: (theme) => selected ? `0 0 0 2px ${alpha(theme.palette.primary.main, 0.35)}` : `0 0 0 1px ${alpha(theme.palette.common.black, 0.18)}`,
-                                                    transition: 'box-shadow 0.12s ease-out',
+                                                    transition: transition('box-shadow', 'base'),
                                                 }}
                                             />
                                         );

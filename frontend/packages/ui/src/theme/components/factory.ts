@@ -2,6 +2,7 @@ import type { ThemeOptions } from '@mui/material/styles';
 import type { ThemeTokens } from '../tokens';
 import { softSelectedColors } from '../selection';
 import { tableCell } from '../table';
+import { transition } from '../motion';
 
 const solid = (color: string) => `1px solid ${color}`;
 
@@ -77,7 +78,7 @@ export const createComponents = (t: ThemeTokens): ThemeOptions['components'] => 
       root: {
         borderRadius: 8,
         backgroundColor: t.input.bg,
-        transition: 'background-color 120ms ease, border-color 120ms ease',
+        transition: transition(['background-color', 'border-color']),
         // MUI keeps adornment icons at 24px inside size="small" inputs, which
         // visually inflates the field — shrink them app-wide at the theme level.
         '&.MuiInputBase-sizeSmall .MuiInputAdornment-root .MuiSvgIcon-root': {

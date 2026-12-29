@@ -5,6 +5,7 @@ import { Add, Close } from '@/components/icons';
 import type { ProfilePrompt } from '../imageProfileTypes';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 interface Props {
     prompts: ProfilePrompt[];
@@ -109,7 +110,7 @@ const ProfilePromptTabs: React.FC<Props> = ({ prompts, activeId, onSelect, onAdd
                                 size="small"
                                 onClick={() => onRemove(item.id)}
                                 aria-label={t('imageProfile.removePrompt', { defaultValue: 'Remove {{name}}', name: labelOf(item, index) })}
-                                sx={{ p: 0.25, mr: 0.25, opacity: 0, transition: 'opacity 120ms', '&:focus-visible': { opacity: 1 } }}
+                                sx={{ p: 0.25, mr: 0.25, opacity: 0, transition: transition('opacity'), '&:focus-visible': { opacity: 1 } }}
                             >
                                 <Close sx={{ fontSize: iconSize.xs }} />
                             </IconButton>

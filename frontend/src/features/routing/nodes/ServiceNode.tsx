@@ -35,6 +35,7 @@ import { useAddModelSpotlight } from './ActionAddNode';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 const ServiceNodeWrapper = styled(Box, {
     shouldForwardProp: (prop) => prop !== 'forceShowActions',
@@ -46,7 +47,7 @@ const ServiceNodeWrapper = styled(Box, {
     '&:hover .action-buttons': { opacity: 1 },
     // An unset limits control stays out of sight (and out of reach) until the
     // node is hovered or holds focus; a set one is always shown.
-    [`& .${LIMITS_QUIET_CLASS}`]: { opacity: 0, pointerEvents: 'none', transition: 'opacity 0.16s ease' },
+    [`& .${LIMITS_QUIET_CLASS}`]: { opacity: 0, pointerEvents: 'none', transition: transition('opacity') },
     [`&:is(:hover, :focus-within) .${LIMITS_QUIET_CLASS}`]: { opacity: 1, pointerEvents: 'auto' },
     '@media (hover: none)': {
         [`& .${LIMITS_QUIET_CLASS}`]: { opacity: 1, pointerEvents: 'auto' },
@@ -72,7 +73,7 @@ const TierDisk = styled(Box, {
     lineHeight: 1,
     userSelect: 'none',
     cursor: active ? 'pointer' : 'not-allowed',
-    transition: 'background-color 0.15s, border-color 0.15s, color 0.15s',
+    transition: transition(['background-color', 'border-color', 'color']),
     border: '1.5px solid',
     backgroundColor: 'transparent',
     color: theme.palette.primary.main,

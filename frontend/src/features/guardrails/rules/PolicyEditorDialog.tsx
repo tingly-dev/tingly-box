@@ -51,6 +51,7 @@ import {
 } from './types';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 // Describes how the editor was opened. Built by the page for each open intent
 // (list click, New Policy, deep link, location-state draft).
@@ -346,7 +347,7 @@ const PolicyEditorDialog = ({
                                                             borderRadius: radius.card,
                                                             p: 1.25,
                                                             cursor: 'pointer',
-                                                            transition: 'all 0.15s ease',
+                                                            transition: transition('all'),
                                                             '&:hover': { bgcolor: 'action.hover' },
                                                         }}
                                                     >
@@ -420,7 +421,7 @@ const PolicyEditorDialog = ({
                                                                 borderRadius: radius.card,
                                                                 p: 1.5,
                                                                 cursor: 'pointer',
-                                                                transition: 'all 0.15s ease',
+                                                                transition: transition('all'),
                                                                 '&:hover': { bgcolor: 'action.hover' },
                                                             }}
                                                         >
@@ -538,7 +539,7 @@ const PolicyEditorDialog = ({
                                                                 borderRadius: radius.card,
                                                                 p: 1.5,
                                                                 cursor: 'pointer',
-                                                                transition: 'all 0.15s ease',
+                                                                transition: transition('all'),
                                                                 '&:hover': { bgcolor: 'action.hover' },
                                                             }}
                                                         >
@@ -811,7 +812,7 @@ const PolicyEditorDialog = ({
                                                                             p: 1.5,
                                                                             cursor: disabled ? 'not-allowed' : 'pointer',
                                                                             ...(disabled && { color: 'text.disabled', borderColor: 'action.disabledBackground', '& .MuiTypography-root': { color: 'text.disabled' } }),
-                                                                            transition: 'all 0.15s ease',
+                                                                            transition: transition('all'),
                                                                             '&:hover': disabled ? undefined : { bgcolor: 'action.hover' },
                                                                         }}
                                                                     >

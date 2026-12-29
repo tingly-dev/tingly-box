@@ -5,7 +5,7 @@
 // typography variants or `fontSizes`, and `radius`. This check counts the
 // literals that bypass it in every source file outside the theme.
 //
-// Colours, radii and font weights are strict: none are allowed outside the
+// Colours, radii, font weights and transition timings are strict: none are allowed outside the
 // theme (or `src/mocks/`, or a canvas package's `colors.ts`), there is no
 // baseline for them. Icon sizes are strict too (see `iconSize`). Text sizes are compared with a frozen baseline, which
 // holds the one deliberate exception.
@@ -36,7 +36,7 @@ const ALLOWED = [
 ];
 
 // Rules with no baseline: any hit fails.
-const STRICT = new Set(['colour', 'radius', 'weight', 'iconSize']);
+const STRICT = new Set(['colour', 'radius', 'weight', 'iconSize', 'transition']);
 
 const RULES = {
   // '#2563eb', 'rgba(0, 0, 0, 0.1)' — use the palette or theme tokens. A hex
@@ -50,6 +50,10 @@ const RULES = {
   // borderRadius: 2 / '8px' — use `radius.*` ('50%' for dots and 0 are fine).
   radius: /borderRadius:\s*(?:[1-9][\d.]*|0\.\d+|['"`]\d+px['"`])/g,
   // iconSize: counted by `countIconSizes` (an AST walk), not a regex.
+  // transition: 'opacity 0.2s' / theme.transitions.create / <Collapse timeout={300}>
+  // — use `transition()` / `motion.duration` from `@tingly/ui/theme/motion`.
+  // Infinite keyframe loops (`animation:`) are not transitions and stay.
+  transition: /\btransition:\s*['"`][^'"`]*\d(?:ms|s)\b|\btransitions\.create\(|\btimeout=\{[1-9]/g,
 };
 
 // `<Icon sx={{ fontSize: 16 }} />`, `<Icon fontSize={20} />` or

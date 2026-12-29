@@ -8,6 +8,7 @@ import { heatmapCellLine, heatmapEmpty, heatmapScale } from '@/theme/dataviz';
 import { overlay } from '@tingly/ui/theme/overlay';
 import { elevation } from '@tingly/ui/theme/elevation';
 import { radius } from '@tingly/ui/theme/radius';
+import { transition } from '@tingly/ui/theme/motion';
 
 // BCP-47 tags for date formatting, keyed by the languages the UI ships.
 const HEATMAP_LOCALES: Record<AppLanguage, string> = {
@@ -432,7 +433,7 @@ export const TokenHeatmap = ({ data }: TokenHeatmapProps) => {
                                                 border: cellBorder,
                                                 borderRadius: radius.mark,
                                                 cursor: 'default',
-                                                transition: 'opacity 0.1s',
+                                                transition: transition('opacity'),
                                                 // Highlight with outline/opacity only. A hover
                                                 // transform: scale() extends the scrollable
                                                 // overflow of the overflowX container, so edge

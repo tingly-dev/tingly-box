@@ -9,6 +9,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import { overlay } from '@tingly/ui/theme/overlay';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import inspiration from './inspiration.webp';
+import { transition } from '@tingly/ui/theme/motion';
 
 const Arrow = tablerMui(IconArrowUpRight);
 const Plus = tablerMui(IconPlus);
@@ -91,7 +92,7 @@ export function ImageHome({ onStart, onBlank, onDesign }: Props) {
                                 <Box component="img" alt="" src={inspiration} sx={{
                                     position: 'absolute', width: '202%', height: '202%', maxWidth: 'none',
                                     left: index % 2 ? '-101.5%' : '-0.5%', top: index >= 2 ? '-101.5%' : '-0.5%',
-                                    transition: 'transform 250ms ease',
+                                    transition: transition('transform', 'base'),
                                 }} />
                                 <Stack direction="row" sx={{
                                     position: 'relative', width: '100%', alignItems: 'center', justifyContent: 'space-between',

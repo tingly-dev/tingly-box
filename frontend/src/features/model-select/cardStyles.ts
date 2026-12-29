@@ -1,3 +1,4 @@
+import { cardTransition } from '@tingly/ui/theme/motion';
 import { alpha, type Theme } from '@mui/material/styles';
 import { routeGraphColors, routeGraphShadows } from '@/theme/routeGraph';
 
@@ -7,8 +8,7 @@ const routeActiveBg = routeGraphColors.activeBg;
 export const getModelCardActiveColor = (theme: Theme) =>
     theme.palette.mode === 'dark' ? routeGraphColors.modelCardActiveDark : routeActive;
 
-export const modelCardTransition =
-    'border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.18s ease, transform 0.18s ease';
+export const modelCardTransition = cardTransition;
 
 export const getModelCardStateStyles = (theme: Theme, isSelected: boolean) => {
     const isDark = theme.palette.mode === 'dark';

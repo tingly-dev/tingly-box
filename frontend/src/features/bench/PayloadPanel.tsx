@@ -9,6 +9,7 @@ import type { ProbeRequest } from '@/types/probe';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 // PayloadPanel: "what actually goes out" — the request as POST
 // /api/v2/probe/curl renders it, from the same builders the run uses. The
@@ -91,7 +92,7 @@ export const PayloadPanel: React.FC<{
             )}
 
             {data && tab === 'request' && (
-                <Box sx={{ opacity: loading ? 0.6 : 1, transition: 'opacity .1s' }}>
+                <Box sx={{ opacity: loading ? 0.6 : 1, transition: transition('opacity') }}>
                     <Box sx={{ fontFamily: fontMono, fontSize: fontSizes.md, display: 'flex', gap: 1, alignItems: 'baseline', wordBreak: 'break-all' }}>
                         <Box component="span" sx={{ color: 'success.main', fontWeight: 600, whiteSpace: 'nowrap' }}>{data.method}</Box>
                         <span>{data.url}</span>

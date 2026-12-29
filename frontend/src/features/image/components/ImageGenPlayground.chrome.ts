@@ -1,6 +1,7 @@
 import { radius } from '@tingly/ui/theme/radius'
 import { overlay } from '@tingly/ui/theme/overlay'
 import { quietTextButtonSx } from '@tingly/ui/theme/states'
+import { transition } from '@tingly/ui/theme/motion';
 // The Image Playground's repeated styling, in one place. Every image in this
 // feature — a reference thumbnail, a run's output, an imported file, an
 // overview tile — wears the same two pieces of chrome over the picture: a dark
@@ -28,13 +29,13 @@ export const zoomScrimSx = {
     color: 'common.white',
     bgcolor: overlay.dimSoft,
     opacity: 0,
-    transition: 'opacity 0.16s ease-out',
+    transition: transition('opacity'),
 };
 
 /** Actions that fade in with the pointer, and are always there on touch. */
 export const hoverRevealSx = {
     opacity: { xs: 1, md: 0 },
-    transition: 'opacity 0.16s ease-out',
+    transition: transition('opacity'),
 };
 
 /**

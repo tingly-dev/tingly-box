@@ -8,6 +8,7 @@ import { Info, Refresh, Spinner } from '../../icons';
 import { LinkDetails } from './LinkDetails';
 import { spin, visuallyHidden } from './linkView';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 /** How long the pointer rests on a row before its details float up, and how long it may leave (to cross to the popover) before they go. */
 const HOVER_OPEN_MS = 350;
@@ -15,7 +16,7 @@ const HOVER_CLOSE_MS = 200;
 
 /** The class the row's hover rule reveals: refresh and details are hidden until the row is looked at, never out of the tab order, and always there where there is no hover. */
 export const peekRowSx = {
-    '& .link-act': { opacity: 0, transition: 'opacity 120ms' },
+    '& .link-act': { opacity: 0, transition: transition('opacity') },
     '&:hover .link-act, &:focus-within .link-act, & .link-act[data-keep]': { opacity: 1 },
     '@media (hover: none)': { '& .link-act': { opacity: 1 } },
 } as const;

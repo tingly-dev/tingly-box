@@ -5,6 +5,7 @@ import { useVersion } from '@/contexts/VersionContext';
 import { Check, Refresh, UpgradeOutlined } from '@/components/icons';
 import { elevation } from '@tingly/ui/theme/elevation';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 interface VersionDisplayProps {
     /**
@@ -107,7 +108,7 @@ export const VersionDisplay: React.FC<VersionDisplayProps> = ({
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
                 cursor: isInteractive ? 'pointer' : 'default',
-                transition: 'color 0.2s ease',
+                transition: transition('color'),
                 ...(isInteractive && {
                     '&:hover': {
                         color: 'primary.main',
@@ -204,7 +205,7 @@ const IndicatorBadge: React.FC<{ color: IndicatorBadgeColor; children: ReactNode
             justifyContent: 'center',
             boxShadow: elevation.raised,
             flexShrink: 0,
-            transition: 'transform 0.2s ease',
+            transition: transition('transform', 'base'),
         }}
     >
         {children}

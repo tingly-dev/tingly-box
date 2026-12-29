@@ -10,6 +10,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { mobile } from '@tingly/ui/theme/mobile';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 export interface ProviderSidebarProps {
     groupedProviders: Array<{ authType: string; providers: Provider[] }>;
@@ -123,7 +124,7 @@ export function ProviderSidebar({
                                             '&:hover': {
                                                 bgcolor: isSelectedTab ? 'action.selected' : 'action.hover',
                                             },
-                                            transition: 'all 0.2s',
+                                            transition: transition('all'),
                                         }}
                                     >
                                         <Stack

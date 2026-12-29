@@ -18,6 +18,7 @@ import { SPLIT_COL_MIN, SplitColumnResizer, SplitResizer, clampSplit } from './P
 import { SplitRows } from '../icons';
 import { PaneScopeProvider, type PaneScope } from './paneScope';
 import { endProjectDrag, useProjectDrag, type DraggedProject } from '../project/projectDrag';
+import { transition } from '@tingly/ui/theme/motion';
 
 /** Below this width a pane lays out as on a narrow screen (its Overview a drawer), so its conversation keeps room. */
 export const PANE_COMPACT_BELOW = 1000;
@@ -146,7 +147,7 @@ function DropOverlay({ dragged, grid, rects, columns, onDrop }: {
                         borderColor: target.edge ? 'primary.main' : 'divider',
                         bgcolor: target.edge ? alpha(th.palette.primary.main, 0.12) : alpha(th.palette.background.paper, 0.7),
                         color: target.edge ? 'primary.main' : 'text.disabled',
-                        transition: 'background-color .12s, border-color .12s',
+                        transition: transition(['background-color', 'border-color']),
                     })}>
                         <SplitRows fontSize="small" />
                         <Typography variant="body2" sx={{ fontWeight: 500, color: 'inherit' }} noWrap>{label(target)}</Typography>

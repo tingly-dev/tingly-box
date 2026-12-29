@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Box } from '@mui/material';
 import { useTranslation } from 'react-i18next';
+import { transition } from '@tingly/ui/theme/motion';
 
 export const PANE_DEFAULT = 440;
 export const PANE_MIN = 360;
@@ -104,7 +105,7 @@ function EdgeResizer({ edge, value, min, clamp, reset, label, onValue, onCommit 
                 ...(horizontal ? { top: 0, bottom: 0, left: -4, width: 8 } : { left: 0, right: 0, bottom: -4, height: 8 }),
                 // A thin line that lights up on hover, focus and while dragging.
                 '&::after': {
-                    content: '""', position: 'absolute', bgcolor: dragging ? 'primary.main' : 'transparent', transition: 'background-color .15s',
+                    content: '""', position: 'absolute', bgcolor: dragging ? 'primary.main' : 'transparent', transition: transition('background-color'),
                     ...(horizontal ? { top: 0, bottom: 0, left: 3, width: 2 } : { left: 0, right: 0, top: 3, height: 2 }),
                 },
                 '&:hover::after, &:focus-visible::after': { bgcolor: 'primary.main' },

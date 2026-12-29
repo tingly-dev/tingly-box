@@ -23,6 +23,7 @@ import { getUsageMetricColumns } from './usageMetricColumns';
 import { ProviderLabel } from '@/components/ProviderLogo';
 import { radius } from '@tingly/ui/theme/radius';
 import { tableCardSx, tableEmptySx, tableHeaderBarSx, tableTitleSx } from '@tingly/ui/theme/table';
+import { transition } from '@tingly/ui/theme/motion';
 
 export interface AggregatedStat {
     key: string;
@@ -146,7 +147,7 @@ export default function ServiceStatsTable({ stats }: ServiceStatsTableProps) {
                                         key={index}
                                         hover
                                         sx={{
-                                            transition: 'background-color 0.15s ease',
+                                            transition: transition('background-color'),
                                             '& .MuiTableCell-root': {
                                                 borderBottom: '1px solid',
                                                 borderColor: 'divider',
