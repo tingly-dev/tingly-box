@@ -1,6 +1,6 @@
 import { iconActionSx, quietDangerIconSx } from '@tingly/ui/theme/selection';
 import { iconSize } from '@tingly/ui/theme/iconSize';
-import { Key as IconKey, DeleteOutline as IconDeleteOutline, ContentCopy as IconCopy, AccessTime as IconClock, Person as IconUser, Visibility as IconEye, VisibilityOff as IconEyeOff, CompareArrows as IconMove, Speed as IconLimits } from '@/components/icons';
+import { Key as IconKey, DeleteOutline as IconDeleteOutline, ContentCopy as IconCopy, Visibility as IconEye, VisibilityOff as IconEyeOff, CompareArrows as IconMove, Speed as IconLimits } from '@/components/icons';
 import {
     IconButton,
     Stack,
@@ -15,8 +15,7 @@ import {
     Typography,
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { fontMono } from '@tingly/ui/theme/fonts';
-import { radius } from '@tingly/ui/theme/radius';
+import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { keyRef } from '@/utils/sharingKey';
 import AccountPermissionsButton from './AccountPermissionsButton';
 import AccountPermissionChips from './AccountPermissionChips';
@@ -113,31 +112,32 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                             >
                                 <TableCell>
                                     <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
-                                        <IconKey sx={{ fontSize: iconSize.sm, flexShrink: 0, color: key.enabled ? 'primary.main' : 'text.disabled' }} />
+                                        <IconKey sx={{ fontSize: iconSize.sm, flexShrink: 0, color: 'text.secondary' }} />
                                         <Typography variant="body2" noWrap title={key.display_name} sx={{ fontWeight: 600 }}>{key.display_name}</Typography>
                                     </Stack>
                                 </TableCell>
                                 <TableCell>
                                     <Tooltip title={key.user_id} placement="top">
-                                        <Typography variant="caption" component="span" noWrap sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontFamily: fontMono, color: 'text.secondary', cursor: 'default' }}>
-                                            <IconUser sx={{ fontSize: iconSize.xs, opacity: 0.4, flexShrink: 0 }} />
+                                        <Typography variant="caption" component="span" noWrap sx={{ fontFamily: fontMono, color: 'text.secondary', cursor: 'default' }}>
                                             {key.user_id.slice(0, 8)}…
                                         </Typography>
                                     </Tooltip>
                                 </TableCell>
                                 <TableCell sx={{ maxWidth: 240 }}>
-                                    <Stack direction="row" spacing={0.5} sx={{ px: 1, py: 0.5, alignItems: 'center', bgcolor: 'action.selected', borderRadius: radius.row, border: 1, borderColor: 'divider' }}>
-                                        <Typography variant="caption" noWrap sx={{ flex: 1, minWidth: 0, fontFamily: fontMono, color: 'text.secondary' }}>
+                                    {/* The masked key reads like the AI keys table's: plain mono text,
+                                        no chip; reveal and copy are the row's two quiet icon buttons. */}
+                                    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', minWidth: 0 }}>
+                                        <Typography noWrap color="text.secondary" sx={{ fontFamily: fontMono, fontSize: fontSizes.sm }}>
                                             {visible ?? key.hint}
                                         </Typography>
                                         <Tooltip title={visible ? t('sharingKeys.table.hide') : t('sharingKeys.table.show')}>
                                             <IconButton size="small" sx={iconActionSx} onClick={() => onToggleVisibility(key)}>
-                                                {visible ? <IconEyeOff sx={{ fontSize: iconSize.xs }} /> : <IconEye sx={{ fontSize: iconSize.xs }} />}
+                                                {visible ? <IconEyeOff sx={{ fontSize: iconSize.sm }} /> : <IconEye sx={{ fontSize: iconSize.sm }} />}
                                             </IconButton>
                                         </Tooltip>
                                         <Tooltip title={t('sharingKeys.table.copy')}>
                                             <IconButton size="small" sx={iconActionSx} onClick={() => onCopy(key)}>
-                                                <IconCopy sx={{ fontSize: iconSize.xs }} />
+                                                <IconCopy sx={{ fontSize: iconSize.sm }} />
                                             </IconButton>
                                         </Tooltip>
                                     </Stack>
@@ -146,10 +146,7 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                                     <AccountPermissionChips accountName={key.display_name} permissions={key.permissions} readOnly />
                                 </TableCell>
                                 <TableCell>
-                                    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-                                        <IconClock sx={{ fontSize: iconSize.xs, opacity: 0.4, flexShrink: 0 }} />
-                                        <Typography variant="caption" color="text.secondary">{formatDate(key.created_at)}</Typography>
-                                    </Stack>
+                                    <Typography variant="caption" color="text.secondary">{formatDate(key.created_at)}</Typography>
                                 </TableCell>
                                 <TableCell>
                                     <Typography variant="caption" color="text.secondary">{formatDate(key.last_used_at)}</Typography>
