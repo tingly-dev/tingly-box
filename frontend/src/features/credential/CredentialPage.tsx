@@ -16,7 +16,7 @@ import { useProviderEditDialog } from '@/features/provider/useProviderEditDialog
 import { useProviderProxy } from './useProviderProxy';
 import { useCredentialList } from './useCredentialList';
 import { useProviderDialog } from '@/features/provider/useProviderDialog';
-import { IconArrowsSort, IconLayoutGrid, IconList, IconTable } from '@tabler/icons-react';
+import { IconArrowsSort, IconLayoutGrid, IconTable } from '@tabler/icons-react';
 import { Add, VpnKey } from '@/components/icons';
 import {
     Alert,
@@ -43,14 +43,15 @@ import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
 import { radius } from '@tingly/ui/theme/radius';
 
-type CredentialView = 'table' | 'list' | 'card';
+type CredentialView = 'table' | 'card';
 const VIEW_STORAGE_KEY = 'tb.credentials.view';
 const SORT_STORAGE_KEY = 'tb.credentials.sort';
 
 const readCredentialView = (): CredentialView => {
     try {
         const saved = localStorage.getItem(VIEW_STORAGE_KEY);
-        return saved === 'list' || saved === 'card' || saved === 'table' ? saved : 'table';
+        // The list view was retired: a saved 'list' (or anything unknown) opens the table.
+        return saved === 'card' ? 'card' : 'table';
     } catch {
         return 'table';
     }
@@ -200,7 +201,6 @@ const CredentialPage = () => {
                             </Menu>
                             <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, next: CredentialView | null) => changeView(next)} aria-label={t('credentialPage.viewMode')}>
                                 <ToggleButton value="table" aria-label={t('credentialPage.tableView')}><Tooltip title={t('credentialPage.tableView')}><IconTable size={18}/></Tooltip></ToggleButton>
-                                <ToggleButton value="list" aria-label={t('credentialPage.listView')}><Tooltip title={t('credentialPage.listView')}><IconList size={18}/></Tooltip></ToggleButton>
                                 <ToggleButton value="card" aria-label={t('credentialPage.cardView')}><Tooltip title={t('credentialPage.cardView')}><IconLayoutGrid size={18}/></Tooltip></ToggleButton>
                             </ToggleButtonGroup>
                             <Button variant="contained" startIcon={<Add />} onClick={handleConnectAIClick} size="small" sx={{ minWidth: 150 }}>{t('templateActions.connectAI')}</Button>

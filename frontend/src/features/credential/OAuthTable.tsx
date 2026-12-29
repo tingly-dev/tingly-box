@@ -34,7 +34,7 @@ import { tableFrameSx } from '@tingly/ui/theme/table';
 
 interface OAuthTableProps {
     providers: Provider[];
-    view?: "table" | "list" | "card";
+    view?: "table" | "card";
     onEdit?: (providerUuid: string) => void;
     onToggle?: (providerUuid: string) => void;
     proxy?: ProxyControl;
