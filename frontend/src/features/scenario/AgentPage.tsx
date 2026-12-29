@@ -268,6 +268,9 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
     const headerActions = (
         <>
             {!agent.directModels && <AgentLogButton onOpenLog={() => setLogOpen(true)} />}
+            {slotRouting && agent.useProfileRow && (
+                <ClaudeCodeUseProfile onChanged={slots.reload} />
+            )}
             {install && (
                 <Button onClick={() => setGuideOpen(true)} variant="outlined" size="small">
                     {t('agentSetup.quickStart')}
@@ -338,9 +341,6 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
                             />
                         )}
                         {agent.launchCommandRow && <ClaudeCodeLaunchCommandRow onCopy={copyToClipboard} />}
-                        {slotRouting && agent.useProfileRow && (
-                            <ClaudeCodeUseProfile onChanged={slots.reload} />
-                        )}
                         {slotRouting && slots.slotsRow}
                     </Box>
                 </AgentAccessSection>
