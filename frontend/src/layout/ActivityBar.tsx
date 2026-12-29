@@ -40,6 +40,7 @@ const MockProfileSwitch = import.meta.env.DEV && import.meta.env.VITE_USE_MOCK =
     : null;
 
 const railLabelSx = (active: boolean) => ({
+    fontSize: fontSizes.sm,
     fontWeight: active ? 600 : 400,
     color: 'inherit',
     textAlign: 'center',
@@ -315,7 +316,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                             <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
                                 <IconAlertCircle sx={{ fontSize: iconSize.lg }} />
                             </ListItemIcon>
-                            <Typography variant="caption" sx={{ color: 'inherit', textAlign: 'center', lineHeight: 1.1, fontSize: fontSizes.micro }}>
+                            <Typography variant="caption" sx={{ color: 'inherit', textAlign: 'center', lineHeight: 1.1, fontSize: fontSizes.sm }}>
                                 {t('layout.activityBar.offline')}
                             </Typography>
                         </ListItemButton>

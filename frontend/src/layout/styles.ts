@@ -205,7 +205,7 @@ export const activityLogoButtonSx: SxProps<Theme> = {
 
 // Nav rows (sizing, selected look, text) live in @tingly/ui so the Projects
 // sidebar draws the same rows.
-export { NAV_ROW_SX, navFocusSx, navHoverSx, navRowSelectedSx, navRowTextSlotProps } from '@tingly/ui/theme/nav';
+export { NAV_ROW_HEIGHT, NAV_ROW_SX, navFocusSx, navHoverSx, navRowSelectedSx, navRowTextSlotProps } from '@tingly/ui/theme/nav';
 
 export const sidebarContainerSx: SxProps<Theme> = {
     height: '100%',

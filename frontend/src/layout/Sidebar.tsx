@@ -27,6 +27,7 @@ import { useVersion } from '@/contexts/VersionContext';
 import { displayVersion } from '@/utils/version';
 import { navIconSize, sidebarWidth } from './constants';
 import {
+    NAV_ROW_HEIGHT,
     NAV_ROW_SX,
     navRowSelectedSx,
     navHoverSx,
@@ -263,7 +264,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, footer, ac
                                 )}
                                 sx={{
                                     ...NAV_ROW_SX,
-                                    ...(gatewayRow && { minHeight: item.subtitle ? 50 : 44, pl: 2.5, pr: 1.25, py: 0.5 }),
+                                    ...(gatewayRow && { minHeight: item.subtitle ? NAV_ROW_HEIGHT.twoLine : NAV_ROW_HEIGHT.regular, pl: 2.5, pr: 1.25, py: 0.5 }),
                                     color: 'text.secondary',
                                     position: 'relative',
                                     ...navHoverSx,

@@ -1,6 +1,6 @@
 # Rail 与布局 token（盘点 + 提案）
 
-状态：Q1–Q4、Q6 与图标尺寸已实现（见 §6）；Q5（非标准值）待定，折叠的宽度过渡未做，其余为提案。
+状态：Q1–Q4、Q6 与图标尺寸已实现（见 §6）；Q5 已按统一方案实现，折叠的宽度过渡未做，其余为提案。
 
 范围（第一期）：左侧两级栏——一级 rail（`ActivityBar`）、二级侧栏（`Sidebar` / `GroupedNav`）——以及整体 layout 外壳（折叠、抽屉、手机壳）。涵盖主站、Projects 宿主模式（`ProjectsSidebar`，装在主站的二级栏里）、Projects 独立模式（`packages/projects/src/layout/Sidebar.tsx`），以及手机壳（`usePhoneShell` + phone CSS 层，见 `mobile-ui.md`）。
 
@@ -208,7 +208,7 @@ interface NavItemTokens {
 | Q2 Projects 独立模式 | 按推荐：改用共享行，选中变实心，圆角取共享值，宽度命名 | `navCompactRowSx`、`SIDEBAR_WIDTH_STANDARD`(200) / `SIDEBAR_WIDTH_WIDE`(272) |
 | Q3 焦点 | 所有导航元素同一个键盘焦点；**用户反馈（2026-12-29）：不要边框/环，hover 只有背景状态层**，改为 Material 式 `action.focus` 状态层 | `navFocusSx`；rail 全部项（含 Help/Star/齿轮/Quota/Mock）、侧栏行、Projects 宿主行、独立模式行 |
 | Q4 折叠 | 保持现状（整体折成 48px）；**过渡动效暂缓**，等 `motion` token（并行线程）落地 | 无改动 |
-| Q5 非标准值 | 未决定（10px 圆角、Gateway 44/50、rail 标签 12px） | 无改动 |
+| Q5 非标准值 | 统一方案（2026-12-29）：圆角全部 `radius.row`(8px)；行高三档 compact 32 / regular 44 / twoLine 52（Gateway 带副标题 50→52）；rail 标签明确取 `fontSizes.sm`(12px)，改正 `fonts.ts` 注释 | `NAV_ROW_HEIGHT`、`activityItemRadius = radius.row` |
 | Q6 侧栏滚动条 | 按推荐：随主题 | `sidebarListScrollSx` 改用 `divider` / `text.disabled` |
 | 图标 | 复用并行线程的 `theme/iconSize.ts`（xs/sm/md/lg = 14/16/18/20）：rail、侧栏、折叠条、手机 tab 的图标全部取阶梯，22 并入 lg（rail 内本来就被压成 20，手机底栏 tab 与「更多」图标 22→20） | `iconSize.*`；`navIconSize = iconSize.lg` |
 | 动效 | 复用 `theme/motion.ts`：rail logo、侧栏置顶钮、Projects 行的 hover 淡入取 `transition()`；折叠/展开的宽度过渡仍未做（折叠是条件渲染，需单独设计） | `transition('opacity', 'fast'｜'base')` |

@@ -1,6 +1,7 @@
 // Pure numeric sizing for the layout chrome. Style *objects* live in
 // `./styles.ts`; this file only holds numbers so the two concerns stay split.
 import { SIDEBAR_WIDTH_STANDARD } from '@tingly/ui/theme/nav';
+import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 
 export const activityBarWidth = 88;
@@ -14,7 +15,7 @@ export const navIconSize = iconSize.lg; // Primary rail and standard sidebar row
 // Compact rows (2026-12-20): a 20px icon over a 12px label, 48px tall.
 export const activityItemMinHeight = 48;
 export const activityItemGap = 0.25;
-export const activityItemRadius = 1.25;
+export const activityItemRadius = radius.row; // the one corner of every nav item
 export const activityItemPaddingX = 0.5;
 export const activityItemPaddingY = 0.75;
 export const activityContainerPaddingY = 1;

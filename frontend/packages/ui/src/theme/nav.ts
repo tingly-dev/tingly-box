@@ -3,6 +3,7 @@
 // height and weight wherever they come from.
 
 import { iconSize } from './iconSize';
+import { radius } from './radius';
 
 /** The second-level sidebar beside the rail, and the wide one an app uses when it has no rail
  *  (the standalone Projects app). */
@@ -12,13 +13,17 @@ export const SIDEBAR_WIDTH_WIDE = 272;
 /** The icon slot of a compact single-level row: the 16px icon, text-coloured. */
 export const NAV_ROW_ICON_SX = { minWidth: 28, color: 'inherit', '& svg': { fontSize: iconSize.sm } } as const;
 
+/** The three row heights of every sidebar: one line, tight (Projects-style rows);
+ *  one line (Gateway rows); two lines (name + subtitle). */
+export const NAV_ROW_HEIGHT = { compact: 32, regular: 44, twoLine: 52 } as const;
+
 /** Row sizing. minHeight fits two text lines (primary 14px + secondary 11px)
  *  with room above and below, so rows with and without a subtitle line up.
  *  `mx` is part of the geometry (the inset from the sidebar's edge). */
 export const NAV_ROW_SX = {
     mx: 1,
-    minHeight: 52,
-    borderRadius: 1.25,
+    minHeight: NAV_ROW_HEIGHT.twoLine,
+    borderRadius: radius.row,
     py: 1,
     px: 2,
 } as const;
@@ -28,8 +33,8 @@ export const NAV_ROW_SX = {
  *  subtitle still grows to fit it. */
 export const NAV_ROW_COMPACT_SX = {
     mx: 1,
-    minHeight: 32,
-    borderRadius: 1,
+    minHeight: NAV_ROW_HEIGHT.compact,
+    borderRadius: radius.row,
     py: 0.5,
     pl: 2,
     pr: 1.5,
