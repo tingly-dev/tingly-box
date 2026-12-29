@@ -126,12 +126,11 @@ L2 组件      rail · sidebar · header · navRow · phoneTab  的尺寸与间�
 ### 2.2 命名草案
 
 ```ts
-// L0 — 新增（其余沿用 radius/fontSizes/elevation）
-export const iconSize = { caret: 14, row: 16, action: 18, nav: 20 } as const;       // 去掉 22
-export const motion = {
-  duration: { fast: 120, base: 180 },     // ms；hover 淡入 / 折叠与抽屉
-  easing: { standard: 'cubic-bezier(0.2, 0, 0, 1)' },
-} as const;
+// L0 — 新增（其余沿用 radius/fontSizes/elevation）。
+// iconSize 与 motion 由并行的「Agent 与 Team 页面 token」线程新增（theme/iconSize.ts、theme/motion.ts，
+// 用户已同意中性键名）；本线程直接复用或在 layout.ts re-export，不另建同名对象。
+// iconSize = { xs: 14, sm: 16, md: 18, lg: 20 }   // xs 展开箭头；sm 紧凑行；md 操作按钮；lg 导航（rail / 标准行）；去掉 22
+// motion   = { duration: { fast: 120, base: 180 }, easing: { standard } }   // fast: hover 淡入；base: 折叠与抽屉
 export const breakpoint = { drawer: 900, autoCollapse: 1200 } as const;  // 取代字面 media query
 
 // L2 — 布局尺寸（现有 constants.ts 迁入并命名统一）
@@ -195,7 +194,7 @@ interface NavItemTokens {
 
 ## 5. 实现拆分（确认后）
 
-1. **PR 1 — 常量与状态 token**：`layout.ts`、`iconSize`、`motion`、`breakpoint`；`ThemeTokens.nav`；`navItemSx`；合并重复；不改观感（§6 里同意的改进另列）。
+1. **PR 1 — 常量与状态 token**：`layout.ts`、`breakpoint`（`iconSize`、`motion` 复用并行线程的 `theme/iconSize.ts`、`theme/motion.ts`）；`ThemeTokens.nav`；`navItemSx`；合并重复；不改观感（§6 里同意的改进另列）。
 2. **PR 2 — Projects 独立模式 / NavTree 收敛**：行几何、选中、hover、圆角取共享值。
 3. **PR 3 — 折叠与键盘**：折叠方式、二级栏键盘导航、动效（仅当 Q4 决定改）。
 4. **PR 4 — 手机壳**：tab 与 rail 共用状态 token。
