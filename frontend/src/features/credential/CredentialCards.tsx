@@ -1,20 +1,19 @@
 import { ApiStyleBadge } from '@/components/ApiStyleBadge';
-import ProviderLogo from '@/components/ProviderLogo';
+import { ProviderLabel } from '@/components/ProviderLogo';
 import { Edit, ListAlt, MoreVert } from '@/components/icons';
 import { ProxySwitch, type ProxyControl } from './ProxySwitch';
 import { QuotaCell } from './QuotaCell';
 import type { RedeemOutcome } from './useProviderQuota';
 import type { Provider } from '@/types/provider';
 import type { ProviderQuota } from '@/types/quota';
-import { Box, Button, IconButton, Paper, Stack, Switch, Tooltip, Typography } from '@mui/material';
+import { Box, IconButton, Paper, Stack, Switch, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import type { MouseEvent } from 'react';
-import { radius } from '@tingly/ui/theme/radius';
-import { fontSizes } from '@tingly/ui/theme/fonts';
+import type { MouseEvent, ReactNode } from 'react';
+import { tableCardSx, tableCell } from '@tingly/ui/theme/table';
+import { transition } from '@tingly/ui/theme/motion';
 
 interface Props {
     providers: Provider[];
-    layout: "list" | "card";
     onEdit?: (uuid: string) => void;
     onToggle?: (uuid: string) => void;
     proxy?: ProxyControl;
@@ -24,51 +23,102 @@ interface Props {
     refreshingQuotas?: Set<string>;
     onQuotaRefresh?: (uuid: string) => void;
     onQuotaRedeem?: (uuid: string, rewardId: string) => Promise<RedeemOutcome>;
+    /** The kind's detail: expires-at (OAuth) or the key hint with its actions (API key). */
+    renderDetail: (provider: Provider) => ReactNode;
 }
 
-export function CredentialCards({ layout, providers, onEdit, onToggle, proxy, onModels, onMore, providerQuotas, refreshingQuotas, onQuotaRefresh, onQuotaRedeem }: Props) {
+/**
+ * The card view of the credential tables: one card per credential, holding the same
+ * cells in the same order as a table row (identity and subtitle, API style, detail,
+ * quota, status, actions). It uses the table's own frame, cell padding and type scale,
+ * so switching between table and cards only changes the shape, not the information.
+ */
+export function CredentialCards({ providers, onEdit, onToggle, proxy, onModels, onMore, providerQuotas, refreshingQuotas, onQuotaRefresh, onQuotaRedeem, renderDetail }: Props) {
     const { t } = useTranslation();
     return (
-        <Box sx={{ display: 'grid', gridTemplateColumns: layout === 'card' ? 'repeat(auto-fit, minmax(min(100%, 580px), 1fr))' : 'minmax(0, 1fr)', gap: 1.5 }}> 
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 460px), 1fr))', gap: 1.5 }}>
             {providers.map(provider => {
+                const { uuid, name, api_base_openai, api_base_anthropic } = provider;
                 const oauth = provider.auth_type === 'oauth';
-                const expiry = provider.oauth_detail?.expires_at;
-                const expired = expiry && new Date(expiry).getTime() < Date.now();
-                const dual = Boolean(provider.api_base_openai && provider.api_base_anthropic);
-                const endpoints = dual
-                    ? [{ label: 'OpenAI', url: provider.api_base_openai }, { label: 'Anthropic', url: provider.api_base_anthropic }]
-                    : provider.api_base ? [{ label: t('credentialPage.baseUrl'), url: provider.api_base }] : [];
+                const dual = Boolean(api_base_openai && api_base_anthropic);
+                const subtitle = oauth ? (provider.oauth_detail?.issuer || 'OAuth') : dual ? t('credentialPage.twoEndpoints') : provider.api_base;
+                const cell = { px: tableCell.regular.x, py: tableCell.regular.y };
                 return (
-                    <Paper key={provider.uuid} variant="outlined" className="proxy-row" sx={{ px: { xs: 2, md: 2.5 }, py: 1, borderRadius: radius.card, minWidth: 0 }}>
-                        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr) auto auto', md: layout === 'card' ? 'minmax(155px, 1.6fr) minmax(85px, 0.8fr) minmax(85px, 1fr) 28px auto auto' : 'minmax(230px, 1.5fr) minmax(130px, 0.8fr) minmax(130px, 1fr) 28px auto auto' }, gridTemplateAreas: { xs: '"identity identity status" "endpoint endpoint endpoint" "quota quota proxy" "actions actions actions"', md: '"identity endpoint quota proxy actions status"' }, alignItems: 'center', columnGap: { xs: 2, md: layout === 'card' ? 0.75 : 3 }, rowGap: 1 }}>
-                            <Box sx={{ gridArea: 'identity', minWidth: 0, display: 'flex', alignItems: 'center', gap: layout === 'card' ? 1 : 2 }}>
-                                <ProviderLogo provider={provider} size={42} sx={{ flexShrink: 0 }} />
-                                <Box sx={{ minWidth: 0 }}><Typography variant="subtitle1" noWrap title={provider.name} sx={{ fontWeight: 600 }}>{provider.name}</Typography>
-                                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', mt: 0.5, minWidth: 0 }}>
-                                    {dual ? <><ApiStyleBadge apiStyle="openai" minimal minimalSize="medium"/><ApiStyleBadge apiStyle="anthropic" minimal minimalSize="medium"/></> : <ApiStyleBadge apiStyle={provider.api_style} minimal minimalSize="medium"/>}
-                                    <Typography variant="caption" color="text.secondary" noWrap>{oauth ? (provider.oauth_detail?.issuer || 'OAuth') : 'API Key'}</Typography>
-                                </Stack></Box>
-                            </Box>
-                            <Box sx={{ gridArea: 'endpoint', minWidth: 0, borderLeft: { md: '1px solid' }, borderLeftColor: { md: 'divider' }, pl: { md: layout === 'card' ? 1 : 3 } }}>
-                                {oauth && <Box sx={{ mb: endpoints.length ? 0.25 : 0 }}><Typography variant="caption" color="text.secondary">{t('credentialPage.expiresAt')}</Typography><Typography variant="body2" noWrap color={expired ? 'error.main' : 'text.primary'} title={expiry ? new Date(expiry).toLocaleString() : t('credentialPage.never')}>{expiry ? `${expired ? `${t('credentialPage.expired')} · ` : ''}${new Date(expiry).toLocaleDateString()}` : t('credentialPage.never')}</Typography></Box>}
-                                {endpoints.length > 0 && <Tooltip arrow placement="top" title={<Stack spacing={1}>{endpoints.map(({ label, url }) => <Box key={label}><Typography variant="caption" sx={{ display: 'block', fontWeight: 600, color: 'text.secondary' }}>{label}</Typography><Typography variant="caption" sx={{ display: 'block', overflowWrap: 'anywhere', color: 'text.primary' }}>{url}</Typography></Box>)}</Stack>} slotProps={{ tooltip: { sx: { maxWidth: 420, p: 1.5 } } }}><Box component="button" type="button" aria-label={`${provider.name}: ${t(dual ? 'credentialPage.twoEndpoints' : 'credentialPage.endpoint')}`} sx={{ border: 0, p: 0, bgcolor: 'transparent', color: 'primary.main', font: 'inherit', fontSize: fontSizes.sm, textAlign: 'left', cursor: 'help', textDecoration: 'underline', textDecorationStyle: 'dotted', textUnderlineOffset: 3 }}>{t(dual ? 'credentialPage.twoEndpoints' : 'credentialPage.endpoint')}</Box></Tooltip>}
-                            </Box>
-                            {onQuotaRefresh && <Box sx={{ gridArea: 'quota', minWidth: 0, borderLeft: { md: '1px solid' }, borderLeftColor: { md: 'divider' }, pl: { md: layout === 'card' ? 1 : 3 } }}><QuotaCell quota={providerQuotas?.[provider.uuid]} refreshing={refreshingQuotas?.has(provider.uuid) ?? false} onRefresh={() => onQuotaRefresh(provider.uuid)} onRedeem={onQuotaRedeem && (id => onQuotaRedeem(provider.uuid, id))}/></Box>}
-                            <Box sx={{ gridArea: 'proxy', display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 28 }}>
+                    <Paper
+                        key={uuid}
+                        elevation={0}
+                        className="proxy-row"
+                        sx={{
+                            ...tableCardSx,
+                            px: cell.px,
+                            py: cell.py,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 1,
+                            minWidth: 0,
+                            transition: transition('background-color'),
+                            '&:hover': { bgcolor: 'action.hover' },
+                        }}
+                    >
+                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
+                            <ProviderLabel provider={provider} size={24} gap={1.5}>
+                                <Tooltip arrow title={<Box sx={{ overflowWrap: 'anywhere' }}>
+                                    <strong>{name}</strong>
+                                    {dual ? <><div>OpenAI · {api_base_openai}</div><div>Anthropic · {api_base_anthropic}</div></>
+                                        : <div>{subtitle || '—'}</div>}
+                                    <div>UUID · {uuid}</div>
+                                </Box>}>
+                                    <Box tabIndex={0} sx={{ minWidth: 0 }}>
+                                        <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>{name}</Typography>
+                                        <Typography variant="caption" noWrap color="text.secondary" sx={{ display: 'block' }}>{subtitle || '—'}</Typography>
+                                    </Box>
+                                </Tooltip>
+                            </ProviderLabel>
+                            <Box sx={{ flex: 1 }} />
+                            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0 }}>
+                                {dual ? <>
+                                    <ApiStyleBadge apiStyle="openai" minimal minimalSize="medium" />
+                                    <ApiStyleBadge apiStyle="anthropic" minimal minimalSize="medium" />
+                                </> : <ApiStyleBadge apiStyle={provider.api_style} minimal minimalSize="medium" />}
+                            </Stack>
+                            <Switch
+                                checked={provider.enabled}
+                                size="small"
+                                color="success"
+                                onChange={() => onToggle?.(uuid)}
+                                slotProps={{ input: { 'aria-label': `${t('credentialPage.status')}: ${name}` } }}
+                            />
+                        </Stack>
+                        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0, flexWrap: 'wrap', rowGap: 0.5 }}>
+                            <Box sx={{ minWidth: 0 }}>{renderDetail(provider)}</Box>
+                            <Box sx={{ flex: 1 }} />
+                            {onQuotaRefresh && (
+                                <QuotaCell
+                                    quota={providerQuotas?.[uuid]}
+                                    refreshing={refreshingQuotas?.has(uuid) ?? false}
+                                    onRefresh={() => onQuotaRefresh(uuid)}
+                                    onRedeem={onQuotaRedeem && (id => onQuotaRedeem(uuid, id))}
+                                />
+                            )}
+                            <Stack direction="row" sx={{ alignItems: 'center', flexShrink: 0 }}>
                                 <ProxySwitch provider={provider} proxy={proxy} />
-                            </Box>
-                            <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center', gridArea: 'actions' }}>
-                                {layout === 'card' ? <Tooltip title="Models"><IconButton size="small" aria-label={`Models for ${provider.name}`} color="inherit" onClick={() => onModels(provider.uuid)}><ListAlt fontSize="small" /></IconButton></Tooltip> : <Button size="small" color="inherit" startIcon={<ListAlt />} onClick={() => onModels(provider.uuid)}>Models</Button>}
-                                {onEdit && <Tooltip title="Edit"><IconButton aria-label={`Edit ${provider.name}`} size="small" onClick={() => onEdit(provider.uuid)}><Edit fontSize="small" /></IconButton></Tooltip>}
-                                <IconButton aria-label={`More actions for ${provider.name}`} size="small" onClick={e => onMore(e, provider.uuid)}><MoreVert fontSize="small" /></IconButton>
+                                {onEdit && (
+                                    <Tooltip title={t('common.edit')}>
+                                        <IconButton size="small" aria-label={`Edit ${name}`} onClick={() => onEdit(uuid)}><Edit fontSize="small" /></IconButton>
+                                    </Tooltip>
+                                )}
+                                <Tooltip title={t('credentialPage.modelsLabel')}>
+                                    <IconButton size="small" aria-label={`Models for ${name}`} onClick={() => onModels(uuid)}><ListAlt fontSize="small" /></IconButton>
+                                </Tooltip>
+                                <Tooltip title={t('providerTable.columns.actions')}>
+                                    <IconButton size="small" aria-label={`More actions for ${name}`} onClick={e => onMore(e, uuid)}><MoreVert fontSize="small" /></IconButton>
+                                </Tooltip>
                             </Stack>
-                            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', justifyContent: 'flex-end', gridArea: 'status', borderLeft: { md: '1px solid' }, borderLeftColor: { md: 'divider' }, pl: { md: layout === 'card' ? 0.5 : 2 } }}>
-                                <Switch checked={provider.enabled} onChange={() => onToggle?.(provider.uuid)} size="small" color="success" slotProps={{ input: { 'aria-label': `${t('credentialPage.status')}: ${provider.name}` } }} />
-                            </Stack>
-                        </Box>
+                        </Stack>
                     </Paper>
                 );
             })}
         </Box>
     );
 }
+

@@ -50,3 +50,11 @@
 - 日志 / 请求 / roster / 用量 / 统计的空状态统一为 `py: 6`。
 - Projects 用量表行距 10px → 6px（小表密度），标题 12px → 14px。
 - 图标尺寸仍走 `iconSize`；颜色仍走 R5 守卫，本文件不新增颜色。
+
+## AI keys 页：只保留表格与卡片（2026-12-29，第二期）
+
+- **去掉列表视图**。`CredentialView` 只剩 `table` / `card`；之前存过 `list` 的偏好回落到表格。i18n 的 `listView` 键一并删除。
+- **卡片对照表格重做**（`CredentialCards`）：
+  - 外形用 `tableCardSx`，内边距取 `tableCell.regular`，hover 是表格同款的 `action.hover` 背景；宽屏两列（每张 ≥ 460px）。
+  - 信息与表格逐格对应：24px 徽标 + 名字 `body2` 600 + 灰色副标题（OAuth 的 issuer / API Key 的 base URL，双端点写 "2 endpoints"，悬停看完整信息与 UUID）；API Style 徽标；详情列直接复用表格的 `renderDetail`（OAuth 到期时间 / API Key 掩码与查看、复制）；Quota；状态开关；操作按钮与表格同序（代理、编辑、模型、更多）。
+  - 去掉了旧卡片的 42px 徽标、「API Key」类型标签、蓝色 Endpoint 下划线链接和另一套按钮顺序。

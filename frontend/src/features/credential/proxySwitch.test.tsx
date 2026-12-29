@@ -49,7 +49,7 @@ describe('ProxySwitch', () => {
 function Harness({ notify }: { notify: (m: string, s: 'success' | 'error') => void }) {
     const [providers, setProviders] = useState<any[]>([withProxy, noProxy]);
     const { proxyControl, proxyDialog } = useProviderProxy(providers, { setProviders, notify });
-    return <><CredentialCards layout="list" providers={providers} onModels={() => {}} onMore={() => {}} proxy={proxyControl} />{proxyDialog}</>;
+    return <><CredentialCards providers={providers} onModels={() => {}} onMore={() => {}} proxy={proxyControl} renderDetail={() => null} />{proxyDialog}</>;
 }
 const stateOf = (name: string) => screen.getByRole('switch', { name: `Proxy for ${name}`, hidden: true }).getAttribute('aria-checked');
 
