@@ -28,6 +28,7 @@ Follow `.github/PULL_REQUEST_TEMPLATE.md` for the PR title and description.
 
 - `projects/` is Projects, its own Go module with its own `CLAUDE.md` and `.design/`. Tingly Box reaches it only through its `projects` facade.
 - `remote/` is the IM access layer, its own Go module (`remote/CLAUDE.md`). Tingly Box and Projects import it, never the reverse; in Tingly Box every IM chat runs as a Projects thread.
+- `agentboot` (the Claude Code runtime: engine, pool, process) is its own repository, `github.com/tingly-dev/agentboot`, pinned in each module's `go.mod`. It knows nothing of sandboxes: Projects wraps launches in its `sandboxFactory` (`LaunchExtra`). To change it, work in a clone of that repo, push, then bump the pseudo-version here; the repo is private, so builds need `GOPRIVATE=github.com/tingly-dev/agentboot`.
 
 # Build
 

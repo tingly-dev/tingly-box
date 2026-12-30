@@ -1,7 +1,7 @@
 # 消息在对话里的位置：显示在它被处理的地方
 
 > 状态：已实现。相关：[worker-loop.md](./worker-loop.md)（回合循环、NotSent、自发回合）、
-> [../../.design/agentboot-runtime.md](../../.design/agentboot-runtime.md) §2（插入、回放、轮后等待）。
+> [../../.design/agentboot-runtime.md](https://github.com/tingly-dev/agentboot/blob/main/.design/agentboot-runtime.md) §2（插入、回放、轮后等待）。
 
 ## 背景
 

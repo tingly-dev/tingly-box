@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/stretchr/testify/require"
-	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
+	"github.com/tingly-dev/agentboot/engine/enginetest"
 )
 
 // ActorFunc plays one thread turn, standing in for Claude Code.

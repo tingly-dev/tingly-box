@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/tingly-dev/tingly-box/agentboot/engine"
+	"github.com/tingly-dev/agentboot/engine"
 )
 
 // Every role reads a turn's end through outcomeOf; this is the whole table.

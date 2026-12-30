@@ -302,7 +302,7 @@ worker 可能以 yolo 模式跑，此时沙箱是唯一的防线，要按“沙�
 
 网络按决定保持放通；先做 exec 与 storage 的隔离。
 
-- **agentboot**：`process.Sandbox`（同路径挂载、空 tmpfs HOME、环境变量白名单）挂在 `LaunchSpec` 与 `ExecutionOptions` 上，Runner 交给 factory；`OSExecFactory` 用 bwrap 包住命令：空根 + 宿主 `/usr` `/etc` 等只读、私有 `/proc` `/dev` `/tmp`、user/pid/ipc/uts 命名空间、`--disable-userns`、`--cap-drop ALL`、`--new-session`、`--die-with-parent`。**没有 bwrap 就拒绝启动**（`ErrNoSandbox`），从不退回宿主。沙箱变化进 `launchSignature`，常驻进程带 `--resume` 重开。
+- **agentboot**（历史记录；沙箱现已移出 agentboot，见「各层只依赖接口」）：`process.Sandbox`（同路径挂载、空 tmpfs HOME、环境变量白名单）挂在 `LaunchSpec` 与 `ExecutionOptions` 上，Runner 交给 factory；`OSExecFactory` 用 bwrap 包住命令：空根 + 宿主 `/usr` `/etc` 等只读、私有 `/proc` `/dev` `/tmp`、user/pid/ipc/uts 命名空间、`--disable-userns`、`--cap-drop ALL`、`--new-session`、`--die-with-parent`。**没有 bwrap 就拒绝启动**（`ErrNoSandbox`），从不退回宿主。沙箱变化进 `launchSignature`，常驻进程带 `--resume` 重开。
 - **Projects**：项目设置 `thread_sandbox`（`""` 本机 / `bwrap`，界面“沙箱”）。`sandboxFor` 的挂载：线程目录与仓库 git 目录（读写；`config`、`hooks`、子模块与 `config.worktree` 只读覆盖）、项目其它仓库、library、memory、本目录的转录（`$CLAUDE_CONFIG_DIR` 或 `~/.claude` 下 `projects/<名>`；名字超过 200 字符时按 Claude Code 的规则截断并加路径哈希）、设置与 MCP 配置（只读）、用户的 `CLAUDE.md`/skills/agents/commands（只读，不含 `settings.json`）、PATH 上家目录里的工具链（只读）、cwd 祖先目录的 `CLAUDE.md`；最小 `GIT_CONFIG_GLOBAL`（只有 user.name/email）。建不出沙箱时线程失败并写明原因。
 - **宿主 git**：`gitcli.Run` 一律 `-c core.fsmonitor=false`。
 - **验证**：bwrap 真实运行的单元测试（秘密文件不可见、只读 config 写不进、环境变量被滤、杀掉后无残留进程、无 bwrap 拒绝启动）；挂载计划测试；`TB_SANDBOX_LIVE=1` 的端到端：真实 `claude` 2.1.259 以 `bypassPermissions` 在沙箱里跑，本地脚本模型让它的 Bash 去探家目录、植入的秘密、token 环境变量、仓库 `.git/config` 并在工作区写文件——全部挡住、写入落到宿主、转录在宿主读的位置。`TB_SANDBOX_LIVE_HOST=1` 是对照（不进沙箱），探针此时看到整个家目录，证明探针有效。端到端发现并修了一个问题：长路径的转录目录名被 Claude Code 截断加哈希，原先挂错目录。
@@ -343,7 +343,8 @@ sandbox/
 **接口**：`Runtime{Info() (名字、隔离等级、每轴支持的级别), Check(ctx) (本机能否运行、为什么), Start(ctx, Cmd, Policy) Proc}`。调用方只经 `sandbox.Start(ctx, name, cmd, policy)`：逐轴校验运行时能否给出要求的级别（不能就 `ErrUnavailable`，指明哪一轴），检查本机可用，再应用各运行时都一样的部分（credentials 的环境变量过滤、HOME），最后交给运行时。永不降级、永不退回宿主。`Proc` 与 agentboot 的 `process.Handle` 方法集相同。
 
 **各层只依赖接口**：
-- agentboot：`process.Sandbox{Runtime 名, Policy}`；`OSExecFactory` 只调 `sandbox.Start`。不含任何 bwrap 代码。
+- agentboot（独立仓库）：不含任何沙箱概念。只把 `ExecutionOptions.LaunchExtra`（不透明的 JSON）原样交给 `process.LaunchSpec.LaunchExtra`，它也进常驻进程的启动签名，所以变化会重开进程；进程怎么启动由注入的 `process.Factory` 决定。
+- Projects：`threadSandbox{Runtime, Policy}`（`sandbox.go`）编码进 `LaunchExtra`，`sandboxFactory`（`sandbox_factory.go`）解码：为空走 `process.NewOSExecFactory`，否则调 `sandbox.Start`；策略给不了就返回 `sandbox.ErrUnavailable`，从不退回宿主。
 - Projects：按线程构造 Policy（这是 Projects 的业务：线程该看到什么），运行时名存成字符串、用注册表校验；`/projects/runtime` 列出本构建带的运行时（名字、隔离等级、本机可用与原因、线程在其中各轴的级别）。带哪些运行时由一行 import 决定（`projects/internal/project/sandbox.go`）。
 - 前端：选项来自接口；不可用的灰掉并给原因；选中后显示各轴级别。轴和级别是固定词汇，新运行时不需要新文案（没有专门名字的就显示它的名字）。
 

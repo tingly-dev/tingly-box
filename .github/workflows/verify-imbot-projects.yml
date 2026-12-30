@@ -3,7 +3,6 @@ name: Verify IM Bot and Projects
 on:
   pull_request:
     paths:
-      - 'agentboot/**'
       - 'agentskills/**'
       - 'imbot/**'
       - 'remote/**'

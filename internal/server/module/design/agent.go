@@ -12,8 +12,8 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
-	"github.com/tingly-dev/tingly-box/agentboot"
-	"github.com/tingly-dev/tingly-box/agentboot/claude"
+	"github.com/tingly-dev/agentboot"
+	"github.com/tingly-dev/agentboot/claude"
 	sdk "github.com/tingly-dev/tingly-design/go"
 )
 

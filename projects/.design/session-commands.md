@@ -1,8 +1,8 @@
 # 会话命令：`/compact`、`/btw`、`/clear` 和斜杠命令的解析
 
-> 状态：已实现。原语的定义见 [agentboot-primitives.md](../../.design/agentboot-primitives.md)
+> 状态：已实现。原语的定义见 [agentboot-primitives.md](https://github.com/tingly-dev/agentboot/blob/main/.design/agentboot-primitives.md)
 > （命令是用户输入的语法，不是原语）；engine 怎么执行压缩、侧问见
-> [agentboot-runtime.md](../../.design/agentboot-runtime.md) §3。自定义命令和 skill 见
+> [agentboot-runtime.md](https://github.com/tingly-dev/agentboot/blob/main/.design/agentboot-runtime.md) §3。自定义命令和 skill 见
 > [custom-composer-commands.md](../../.design/custom-composer-commands.md)、
 > [composer-skills.md](../../.design/composer-skills.md)。CLI 的证据见
 > [`.research/slash-commands-claude-code.md`](../../.research/slash-commands-claude-code.md)。
