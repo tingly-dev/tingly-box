@@ -6,6 +6,7 @@
 
 - 扫 `src/`、`packages/` 下的 `.ts/.tsx`（不含测试、`.d.ts`、`client/`、`mocks/`、`locales/`、`assets/`）。**`theme/` 目录、`Tag.tsx`、两个 canvas 包的 `colors.ts` 是例外**：值就该定义在这里。
 - **严格规则**：任何命中都失败，没有基线。**基线规则**：每文件命中数不得超过 `style-literals-baseline.json`；降下来后 `node scripts/check-style-literals.mjs --update` 重新冻结（只降不升；`--update` 不会把严格规则写进基线）。
+- 基线里剩下的命中每次 `pnpm lint` 都以 `warning style-literals(规则): 文件 — N left` 报出（不失败），末尾一行给各规则总数，方便看迁移进度。
 - 豁免：没有行内注释豁免。真要固定的值（品牌色、图表系列、图片遮罩）放进 `theme/` 里一个有名字的 token，调用处引用 token。新增基线条目需要在 PR 里说明理由。
 - 误报处理：正则规则先去掉注释再匹配；AST 规则（iconSize / motion / space）只看属性赋值和 JSX 属性。
 

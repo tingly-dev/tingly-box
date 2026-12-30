@@ -318,5 +318,20 @@ if (grown.length) {
   console.error('Rule list and exemptions: .design/token-lint.md');
   process.exit(1);
 }
+// The literals still under baseline are not errors, but they are reported as
+// warnings (like oxlint's) so the remaining migration work stays visible.
+const left = [];
+const perRule = {};
+for (const [file, hits] of Object.entries(now)) {
+  for (const [rule, n] of Object.entries(hits)) {
+    if (STRICT.has(rule)) continue;
+    left.push(`warning style-literals(${rule}): ${file} — ${n} left`);
+    perRule[rule] = (perRule[rule] ?? 0) + n;
+  }
+}
+if (left.length) {
+  console.warn(left.join('\n'));
+  console.warn(`style literals: ${Object.entries(perRule).map(([r, n]) => `${n} ${r}`).join(', ')} left under baseline (migrate, then run with --update)`);
+}
 if (shrunk) console.log(`style literals: ok (${shrunk} entries below baseline — run with --update to lock them in)`);
 else console.log('style literals: ok');
