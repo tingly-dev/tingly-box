@@ -69,10 +69,29 @@ so "Power-ups" / 「扩展」 names one thing: this list of switches.
 `remote_hosts` joined `AuthBootFlags`, so the boot answer carries every
 power-up flag and the page load makes no extra flag read.
 
+## Defaults: Design is on
+
+Every power-up is off until someone turns it on, except Design (Tingly-Design),
+which is on by default and switched off on the same row (gear → Power-ups, or
+System → Experimental). The default lives in
+`constant.DefaultOnExtensionFlags` and is applied on read
+(`Config.GetScenarioFlag`, `_global` only); nothing is written to the config.
+So a fresh install and an existing one that never touched the switch both see
+Design, while anyone who turned it off keeps it off (the saved `false` wins),
+and the boot flags, the flag API and the server's gate all agree.
+
+Off means gone, not advertised: the Design rail lists no Design rows (no
+"Enable" row; drawings stay), `/api/v1/design/*` answers 403 and open event
+streams close within a second, and Design's agent and `~/.tingly-design`
+are not touched (the workspace is opened lazily on the first Design request,
+so an install that never opens Design never creates that folder). A deep link
+to `/design` shows a page that says Design is off and offers to turn it on.
+
 ## Adding a power-up flag
 
 1. Backend: the `ExtensionXxx` constant and its `KnownExtensionBoolFlags`
-   entry (`internal/constant/flag.go`), and a field in `AuthBootFlags` +
+   entry (`internal/constant/flag.go`; also `DefaultOnExtensionFlags` if it
+   starts on), and a field in `AuthBootFlags` +
    `bootFlags()` (`internal/server/server_webui_api.go`); then `task codegen`.
 2. Frontend: the key in `POWER_UP_FLAGS` and its row in `POWER_UPS`, plus
    en/zh/ru strings for its name and description.

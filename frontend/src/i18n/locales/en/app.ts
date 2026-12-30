@@ -142,7 +142,6 @@ export default {
     "archiveSystemsSkipped": "Standalone design systems were skipped.",
     "archiveFilesSkipped": "Skipped files: {{count}}.",
     "archivePartial": "Some items were skipped.",
-    "enable": "Enable",
     "enableOpen": "Enable and open",
     "description": "Create and edit design projects. Drawings remain available when disabled.",
     "subtitle": "{{count}} designs",

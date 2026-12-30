@@ -338,10 +338,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                             path: '#designs-toggle', onActivate: toggleDesigns, icon: <IconMore />,
                             label: designsExpanded ? t('designWorkspace.showLess') : t('designWorkspace.showAll', { count: designProjects.length }),
                         } satisfies NavItem] : []),
-                    ] satisfies NavItem[]) : ([
-                        { type: 'divider' },
-                        { path: '#enable-design', label: 'Tingly-Design', match: path => path === '/design' || path.startsWith('/design/') },
-                    ] satisfies NavItem[])),
+                    ] satisfies NavItem[]) : []),
                 ],
             },
             // Projects — every place Claude Code works from the browser:

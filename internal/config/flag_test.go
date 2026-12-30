@@ -146,8 +146,8 @@ func TestSetScenarioFlag_KnownExtensionBoolFlags(t *testing.T) {
 				t.Fatalf("NewConfig error: %v", err)
 			}
 
-			if v := cfg.GetScenarioFlag(typ.ScenarioGlobal, flagName); v {
-				t.Fatalf("expected default value false before any write, got true")
+			if v, want := cfg.GetScenarioFlag(typ.ScenarioGlobal, flagName), constant.DefaultOnExtensionFlags[flagName]; v != want {
+				t.Fatalf("before any write: got %v, want the default %v", v, want)
 			}
 
 			if err := cfg.SetScenarioFlag(typ.ScenarioGlobal, flagName, true); err != nil {
