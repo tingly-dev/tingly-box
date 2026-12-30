@@ -10,6 +10,7 @@
     "./theme/*": "./src/theme/*.ts",
     "./icons": "./src/icons/index.tsx",
     "./components/AdvancedSection": "./src/components/cards/AdvancedSection.tsx",
+    "./components/SectionCard": "./src/components/cards/SectionCard.tsx",
     "./components/CardGrid": "./src/components/cards/CardGrid.tsx",
     "./components/ChoiceToggle": "./src/components/inputs/ChoiceToggle.tsx",
     "./components/CoachMark": "./src/components/feedback/CoachMark.tsx",

@@ -12,6 +12,7 @@ import { getReadableAccent } from '@tingly/ui/theme/status';
 import { LOW_CACHE_HIT_RATE_THRESHOLD_PERCENT, lowCacheTone, summarizeLowCache } from './lowCache';
 import type { CacheTone } from './lowCache';
 import { transition } from '@tingly/ui/theme/motion';
+import SectionCard from '@tingly/ui/components/SectionCard';
 
 /**
  * The low-cache marker itself: a small warning dot with a paper-coloured ring,
@@ -249,36 +250,18 @@ export function LowCacheSummaryChip({ points }: { points: ChartDataPoint[] }) {
 interface ChartWrapperProps {
     title: string;
     hasData: boolean;
+    /** Header bar, right side: the series legend and chips. */
+    actions?: React.ReactNode;
     children: React.ReactNode;
 }
 
-export function ChartWrapper({ title, hasData, children }: ChartWrapperProps) {
+export function ChartWrapper({ title, hasData, actions, children }: ChartWrapperProps) {
     const theme = useTheme();
     const { t } = useTranslation();
     const chartStyles = getThemeChartStyles(theme);
 
     return (
-        <Box
-            sx={{
-                // Same frame and title as Response Performance and Usage by Model beside it.
-                px: 2,
-                pt: 2,
-                pb: 2,
-                borderRadius: radius.card,
-                border: '1px solid',
-                borderColor: 'divider',
-                flexGrow: 1,
-                backgroundColor: 'background.paper',
-                boxShadow: 'none',
-                display: 'flex',
-                flexDirection: 'column',
-            }}
-        >
-            <Box sx={{ mb: 1.5 }}>
-                <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>
-                    {title}
-                </Typography>
-            </Box>
+        <SectionCard title={title} actions={actions} padded sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column' }} bodySx={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
             {!hasData ? (
                 <Box
                     sx={{
@@ -332,6 +315,6 @@ export function ChartWrapper({ title, hasData, children }: ChartWrapperProps) {
                     {children}
                 </Box>
             )}
-        </Box>
+        </SectionCard>
     );
 }

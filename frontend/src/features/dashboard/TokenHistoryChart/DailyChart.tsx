@@ -88,34 +88,35 @@ export function DailyTokenHistoryChart({ data }: DailyTokenHistoryChartProps) {
         );
     };
 
+    const legend = hasData ? (
+        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+            <LegendItem
+                label={t('dashboard.chart.cacheRead', { defaultValue: 'Cache Read' })}
+                color={colors.series.cache}
+                visible={visibleSeries.cache}
+                onToggle={() => toggleSeries('cache')}
+            />
+            <LegendItem
+                label={t('dashboard.chart.input', { defaultValue: 'Input' })}
+                color={colors.series.input}
+                visible={visibleSeries.input}
+                onToggle={() => toggleSeries('input')}
+            />
+            <LegendItem
+                label={t('dashboard.chart.output', { defaultValue: 'Output' })}
+                color={colors.series.output}
+                visible={visibleSeries.output}
+                onToggle={() => toggleSeries('output')}
+            />
+        </Box>
+    ) : undefined;
+
     return (
-        <ChartWrapper title={t('dashboard.chart.dailyTitle', { defaultValue: 'Token Usage Over Time (Daily)' })} hasData={hasData}>
+        <ChartWrapper title={t('dashboard.chart.dailyTitle', { defaultValue: 'Token Usage Over Time (Daily)' })} hasData={hasData} actions={legend}>
             {hasData ? (
                 <>
-                    <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 3, mb: 1 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 3 }}>
-                            <LegendItem
-                                label={t('dashboard.chart.cacheRead', { defaultValue: 'Cache Read' })}
-                                color={colors.series.cache}
-                                visible={visibleSeries.cache}
-                                onToggle={() => toggleSeries('cache')}
-                            />
-                            <LegendItem
-                                label={t('dashboard.chart.input', { defaultValue: 'Input' })}
-                                color={colors.series.input}
-                                visible={visibleSeries.input}
-                                onToggle={() => toggleSeries('input')}
-                            />
-                            <LegendItem
-                                label={t('dashboard.chart.output', { defaultValue: 'Output' })}
-                                color={colors.series.output}
-                                visible={visibleSeries.output}
-                                onToggle={() => toggleSeries('output')}
-                            />
-                        </Box>
-                        <Box sx={{ ml: 'auto' }}>
-                            <LowCacheSummaryChip points={chartData} />
-                        </Box>
+                    <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1, '&:empty': { display: 'none' } }}>
+                        <LowCacheSummaryChip points={chartData} />
                     </Box>
                     <ResponsiveContainer width="100%" height={chartHeight.standard}>
                         <BarChart
