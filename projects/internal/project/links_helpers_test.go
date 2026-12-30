@@ -2,6 +2,7 @@ package project
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -26,6 +27,11 @@ type fakeGitHub struct {
 	fail     error
 	failPR   error
 	existing *github.Item
+	// existingRepo limits existing to one repository (empty: any).
+	existingRepo string
+	// afterLookup is a PR that appears between the lookup and the create: the
+	// create answers 422 and later lookups find it.
+	afterLookup *github.Item
 	// mergeFail is why GitHub refuses to squash-merge a PR.
 	mergeFail error
 	// protected are the branches GitHub holds protected.
@@ -123,7 +129,7 @@ func (g *fakeGitHub) OpenPR(_ context.Context, r github.Repo, branch string) (*g
 	err := g.log("open-pr %s %s", r.Slug(), branch)
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.existing != nil {
+	if g.existing != nil && (g.existingRepo == "" || g.existingRepo == r.Slug()) {
 		return g.existing, err
 	}
 	// Like GitHub: the open PR whose head is the branch, whoever opened it.
@@ -139,6 +145,13 @@ func (g *fakeGitHub) CreatePR(_ context.Context, r github.Repo, title, body, hea
 	if err := g.log("create-pr %s %q head=%s base=%s draft=%t", r.Slug(), title, head, base, draft); err != nil {
 		return github.Item{}, err
 	}
+	g.mu.Lock()
+	if g.afterLookup != nil {
+		g.existing, g.afterLookup = g.afterLookup, nil
+		g.mu.Unlock()
+		return github.Item{}, errors.New("422 Validation Failed: A pull request already exists for acme:" + head)
+	}
+	g.mu.Unlock()
 	return g.add(db.LinkPR, title, func(it *github.Item) { it.Head, it.Base, it.Draft, it.Body = head, base, draft, body }), nil
 }
 

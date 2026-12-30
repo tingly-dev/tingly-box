@@ -315,13 +315,7 @@ func (l *Service) CreatePR(ctx context.Context, t *db.Thread, title, body, head,
 	}
 	var b strings.Builder
 	if r.existed {
-		fmt.Fprintf(&b, "PR #%d is already open for branch %s (the branch was pushed again, so it has your latest commits): %s", r.item.Number, r.head, r.item.URL)
-		switch {
-		case len(r.amended) > 0:
-			fmt.Fprintf(&b, "; updated its %s", strings.Join(r.amended, ", "))
-		case r.notEdited:
-			b.WriteString("; its title, description and base were not edited, because this thread had not recorded it as its own (it is now: call create_pr or update again to change them)")
-		}
+		fmt.Fprintf(&b, "PR #%d is already open for branch %s (the branch was force-pushed, so it has your latest commits): %s", r.item.Number, r.head, r.item.URL)
 	} else {
 		fmt.Fprintf(&b, "opened PR #%d %s (%s → %s)", r.item.Number, r.item.URL, r.head, r.base)
 	}
@@ -482,11 +476,6 @@ type prResult struct {
 	head, base string
 	// recordErr is why the thread's link to the PR could not be written.
 	recordErr error
-	// amended are the fields of an already open PR that were changed to what
-	// the call said (title, description, base); notEdited is set when the call
-	// asked for edits but the PR is not one this thread has recorded as its own.
-	amended   []string
-	notEdited bool
 	// closed are the thread's records for this branch that GitHub no longer
 	// has open; rival is another open PR of the thread against the same base.
 	closed []int
@@ -494,10 +483,10 @@ type prResult struct {
 }
 
 // createPR pushes the branch and opens its PR, or finds the one that is open.
-// With amend set, the open PR is put right to what title, body and base say
-// (only for a PR the thread has recorded as its own, and only the fields given
-// that differ); Merge passes it unset, as its title is only a default.
-func (l *Service) createPR(ctx context.Context, t *db.Thread, title, body, head, base string, draft, amend, force bool, also []string, then string) (prResult, error) {
+// With block set (create_pr), a branch that already has an open PR is an error
+// naming that PR, unless force is set (a rebased branch is force-pushed through
+// create_pr); Merge passes it unset and finds the PR instead.
+func (l *Service) createPR(ctx context.Context, t *db.Thread, title, body, head, base string, draft, block, force bool, also []string, then string) (prResult, error) {
 	if err := checkText("title", title, titleMax); err != nil {
 		return prResult{}, err
 	}
@@ -543,7 +532,6 @@ func (l *Service) createPR(ctx context.Context, t *db.Thread, title, body, head,
 		return prResult{}, err
 	}
 	base = strings.TrimSpace(base)
-	asked := base
 	if base == "" && (head == "" || head == own) {
 		base = t.BaseBranch
 	}
@@ -582,7 +570,10 @@ func (l *Service) createPR(ctx context.Context, t *db.Thread, title, body, head,
 		return prResult{}, err
 	}
 	if existing != nil {
-		return l.openPR(ctx, t, lc, *existing, title, body, asked, amend, push)
+		if block && !force {
+			return prResult{}, duplicatePR(lc, *existing)
+		}
+		return l.openPR(ctx, t, lc, *existing, push)
 	}
 	// GitHub has no open PR for the branch: a record that says there is one is
 	// out of date (its PR was closed or merged), and would be mistaken for the
@@ -601,81 +592,35 @@ func (l *Service) createPR(ctx context.Context, t *db.Thread, title, body, head,
 	}
 	it, err := l.gh.CreatePR(ctx, lc.repo, strings.TrimSpace(title), body, lc.head, base, draft)
 	if err != nil {
+		// A PR opened since the lookup (another call, a person): GitHub says 422.
+		if strings.Contains(err.Error(), "already exists") {
+			if again, lerr := l.gh.OpenPR(ctx, lc.repo, lc.head); lerr == nil && again != nil {
+				return prResult{}, duplicatePR(lc, *again)
+			}
+		}
 		return prResult{}, fmt.Errorf("the branch %s was pushed but the PR was not created: %w", lc.head, err)
 	}
 	_, rerr := l.Record(t, lc.repo, db.LinkPR, db.LinkOpened, it)
 	return prResult{item: it, repo: lc.repo, head: lc.head, base: base, recordErr: rerr, closed: closed, rival: l.rivalOf(t, lc.repo, it)}, nil
 }
 
+// duplicatePR is the error for a create_pr on a branch that already has an open
+// PR in the same repository: it names that PR and says what to do instead.
+func duplicatePR(lc *linkContext, pr github.Item) error {
+	return fmt.Errorf("branch %s already has an open PR: %s#%d %q (%s → %s) %s. Do not open another: push your commits to branch %s (git push origin %s; the PR follows the branch), or change its title, description or base with the update tool. Only to force-push a rebased branch, call create_pr with force=true",
+		lc.head, lc.repo.Slug(), pr.Number, pr.Title, pr.Head, pr.Base, pr.URL, lc.head, lc.head)
+}
+
 // openPR is createPR when the branch already has an open PR: the branch is
-// pushed again (the PR is its branch) and, when the call asks for it, the PR is
-// put right: the fields that differ from what the call said (a base only when
-// one was named) are edited, all before anything is pushed if one is refused.
-func (l *Service) openPR(ctx context.Context, t *db.Thread, lc *linkContext, existing github.Item, title, body, base string, amend bool, push *pusher) (prResult, error) {
+// pushed again (the PR is its branch) and the PR is returned, not edited.
+func (l *Service) openPR(ctx context.Context, t *db.Thread, lc *linkContext, existing github.Item, push *pusher) (prResult, error) {
 	r := prResult{item: existing, existed: true, repo: lc.repo, head: lc.head, base: existing.Base}
-	own, err := l.store.FindThreadLink(t.ID, lc.repo.Slug(), existing.Number)
-	if err != nil && !errors.Is(err, db.ErrNotFound) {
-		return prResult{}, err
-	}
-	mine := own != nil && own.Role == db.LinkOpened
-	var newTitle, newBody, newBase *string
-	if amend && mine {
-		if s := strings.TrimSpace(title); s != existing.Title {
-			newTitle = &s
-		}
-		if body != "" && !sameText(body, existing.Body) {
-			newBody = &body
-		}
-		if base != "" && base != existing.Base {
-			if base == lc.head {
-				return prResult{}, fmt.Errorf("branch %s cannot be the base of its own PR", base)
-			}
-			if bad := gitcli.CheckBranchName(ctx, t.Cwd, base); bad != nil {
-				return prResult{}, bad
-			}
-			if !onOrigin(ctx, t.Cwd, lc.git, base) {
-				return prResult{}, fmt.Errorf("base branch %s is not on GitHub: open its PR with create_pr first (that pushes it), or choose a base that is", base)
-			}
-			newBase = &base
-		}
-	}
 	// Publish what the thread has done since: the PR is its branch.
 	if err := push.run(ctx); err != nil {
 		return prResult{}, err
 	}
-	if newTitle != nil || newBody != nil || newBase != nil {
-		it, err := l.gh.UpdatePR(ctx, lc.repo, existing.Number, newTitle, newBody, newBase)
-		if err != nil {
-			return prResult{}, fmt.Errorf("the branch %s was pushed but PR #%d was not edited: %w", lc.head, existing.Number, err)
-		}
-		// The edit's answer has no CI and no settled mergeability: keep the last reading.
-		if own != nil {
-			it.CI, it.Checks = own.CI, own.Checks
-			if it.MergeState == "unknown" || it.MergeState == "" {
-				it.MergeState = own.MergeState
-			}
-		}
-		l.forgetView(t, it.Number)
-		r.item, r.base = it, it.Base
-		for _, f := range []struct {
-			set  bool
-			name string
-		}{{newTitle != nil, "title"}, {newBody != nil, "description"}, {newBase != nil, "base"}} {
-			if f.set {
-				r.amended = append(r.amended, f.name)
-			}
-		}
-	}
-	r.notEdited = amend && !mine
 	_, r.recordErr = l.Record(t, lc.repo, db.LinkPR, db.LinkOpened, r.item)
 	return r, nil
-}
-
-// sameText is whether two descriptions read the same: GitHub stores a body
-// with CRLF line ends and may trim it, which is not a change.
-func sameText(a, b string) bool {
-	norm := func(s string) string { return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n")) }
-	return norm(a) == norm(b)
 }
 
 // settleClosed corrects the thread's records of PRs from branch that say open

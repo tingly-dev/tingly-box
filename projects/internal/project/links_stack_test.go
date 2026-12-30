@@ -88,13 +88,13 @@ func TestCreatePRWithHeadIsIdempotentPerBranch(t *testing.T) {
 	cs, _ := f.client(t, f.worker.ID)
 
 	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Other", "head": "feat/other"})
-	require.False(t, isErr, out)
-	assert.Contains(t, out, "already open for branch feat/other")
+	require.True(t, isErr, out)
+	assert.Contains(t, out, "feat/other already has an open PR")
 	assert.Contains(t, f.gh.called(), "open-pr acme/widgets feat/other", "the lookup is for the head asked for")
 	for _, c := range f.gh.called() {
 		assert.NotContains(t, c, "create-pr")
 	}
-	assert.True(t, f.remoteHas(t, "feat/other"))
+	assert.False(t, f.remoteHas(t, "feat/other"))
 }
 
 func TestCreatePRWithHeadRefusals(t *testing.T) {
