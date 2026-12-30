@@ -15,7 +15,6 @@
     "./components/ChoiceToggle": "./src/components/inputs/ChoiceToggle.tsx",
     "./components/CoachMark": "./src/components/feedback/CoachMark.tsx",
     "./components/CollapsibleCard": "./src/components/cards/CollapsibleCard.tsx",
-    "./components/CollapsibleSectionCard": "./src/components/cards/CollapsibleSectionCard.tsx",
     "./components/ConfigRow": "./src/components/layout/ConfigRow.tsx",
     "./components/ConfirmDialog": "./src/components/dialogs/ConfirmDialog.tsx",
     "./components/ConfirmPopover": "./src/components/dialogs/ConfirmPopover.tsx",

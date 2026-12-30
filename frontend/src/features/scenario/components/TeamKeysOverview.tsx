@@ -20,7 +20,7 @@ import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH } from './ScenarioCardHeader';
 import { radius } from '@tingly/ui/theme/radius';
 import { useNarrow } from '@tingly/ui/hooks/useNarrow';
-import CollapsibleSectionCard, { useChevronGutter } from '@tingly/ui/components/CollapsibleSectionCard';
+import SectionCard from '@tingly/ui/components/SectionCard';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { iconActionSx, quietDangerIconSx } from '@tingly/ui/theme/selection';
 import SharingKeysList from '@/features/team/SharingKeysList';
@@ -82,11 +82,12 @@ export const TeamKeysOverview: React.FC<TeamKeysOverviewProps> = ({
     const { t } = useTranslation();
     // Phone shell: the keys are a grouped list (SharingKeysList), not grid rows.
     const narrow = useNarrow();
-    const gutter = useChevronGutter();
     const label = t(expanded ? 'sharingKeys.overview.collapse' : 'sharingKeys.overview.expand');
 
+    // The header bar's row: the same in both states, so folding never moves it. Its left
+    // edge and columns are the key rows' below (the bar drops its own left padding).
     const summaryRow = (
-        <Box sx={{ pt: 1, pb: 1, pr: gutter }}>
+        <Box>
             <Box sx={{ maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH }}>
                 <Box sx={{ px: 2, py: 0.5 }}>
                     <ConfigRow
@@ -113,16 +114,13 @@ export const TeamKeysOverview: React.FC<TeamKeysOverviewProps> = ({
     );
 
     return (
-        <CollapsibleSectionCard
-            expanded={expanded}
-            onToggle={onToggle}
-            label={label}
+        <SectionCard
+            header={summaryRow}
             // Folded, the line's own text is its name; the hover title says what pressing it does.
-            foldedNameAs="title"
-            foldedContent={summaryRow}
-            openHeader={summaryRow}
+            collapsible={{ expanded, onToggle, label, foldedNameAs: 'title' }}
+            headerSx={{ pl: 0, pr: 2.5, py: 1 }}
         >
-                <Box sx={{ pb: 1, pr: gutter }}>
+                <Box sx={{ pt: 1, pb: 1 }}>
                     <Box sx={{ maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH, px: 2 }}>
                         {!loading && keys.length === 0 ? (
                             <Typography variant="body2" sx={{ color: 'text.secondary', px: 1.5, pb: 0.5 }}>
@@ -244,7 +242,7 @@ export const TeamKeysOverview: React.FC<TeamKeysOverviewProps> = ({
                         )}
                     </Box>
                 </Box>
-        </CollapsibleSectionCard>
+        </SectionCard>
     );
 };
 
