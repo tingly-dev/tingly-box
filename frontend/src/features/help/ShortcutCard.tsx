@@ -7,7 +7,7 @@ import { CopyIconButton } from '@tingly/ui/components/CopyIconButton';
 import { useNotify } from '@/hooks/useNotify';
 import { api } from '@/services/api';
 import { host } from '@/host';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { fontMono } from '@tingly/ui/theme/fonts';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /**

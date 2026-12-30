@@ -33,7 +33,6 @@ import {useDeleteConfirm} from '@/hooks/useDeleteConfirm';
 import {useRowOverflowMenu} from "@tingly/ui/hooks/useRowOverflowMenu";
 import api from '@/services/api';
 import type {Provider} from '@/types/provider';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 
 interface ApiKeyTableProps {
     providers: Provider[];
