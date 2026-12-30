@@ -1,6 +1,6 @@
 # 在 Projects 里直接用 Design：方案讨论
 
-> 状态：**讨论稿，未实施**（2026-12-30；同日补充方案 E「skill 接入」）。Design 默认开启已随 #3494 合并。待用户拍板第 6 节的问题后再拆 issue。
+> 状态：**讨论稿，未实施**（2026-12-30；同日补充方案 E「skill 接入」，以及第 6–9 节：agent 操作等效对比、积木方向、design plugin、三个目标）。第 4 节的推荐已被第 9 节取代；第 10 节的问题**均未决定**。Design 默认开启已随 #3494 合并。待用户拍板第 6 节的问题后再拆 issue。
 > 依据：TB `origin/main` f78989519；TD `origin/main` 5244a60e（TB 引用的 npm `0.261228.1632`、Go `go/v0.8.0` 与之同一提交，之后 8 个提交未动 `go/`，不存在新老版本混用）。
 > 相关：[power-ups.md](./power-ups.md)（Design 默认开启、可关闭）、[image-workspace.md](./image-workspace.md)（Design 在 TB 的现状）、`projects/.design/projects.md`、`projects/.design/mcp-tools.md`、TD `.design/agent-host-integration.md`、TD `.design/agent-scope.md`、TD `.design/cli.md`。
 
@@ -126,7 +126,7 @@ TB 提供一个 `tingly-design` MCP 服务（与 `tingly-projects` 并列），�
 
 组合关系：E 解决「线程会做」，C 解决「人看得见、能接着改」，两者互补且都小，合起来就是一条可用的闭环（线程写作品 → 对话里出卡片 → 点开在 Design 里审阅与手改）。B 是 E 的加固版：同样靠 skill（`Brief` 的 `AddDirs` 就是同一个 skills 目录），再加上 TD 的精确边界、Lease 和作品绑定，所以 E 先做不会白做，B 直接复用 E 的注入接口。A 只在需要线程自检（check/look）和服务端导出时再加，前提仍是 TD 把这些下沉到 core。
 
-## 4. 推荐（已按方案 E 更新）
+## 4. 推荐（已按方案 E 更新；已被第 9 节取代）
 
 1. **E + C 先行**，都是小改动、都不违背「一份实现」：
    - E：`projects/` 加「宿主追加 skills 目录 / 协调者提示」接口；TB 在 Design 开着时提供 TD 的 skills 目录与设计项目根的写权限（先收窄到协调者指定的作品，见问题 2）；TD 导出 skills 并补宿主前言。
@@ -146,7 +146,104 @@ Design 默认开启，可在 System → Experimental 关闭（[power-ups.md](./p
 - 对话里的作品卡退化为文本（作品名），点击进入 `/design` 的「已关闭，可开启」页。
 - 导出的 PNG/PDF 等已是普通附件，照常预览。
 
-## 6. 需要用户拍板
+## 6. Agent 操作是否等效（以内置 agent 为基准）
+
+用户的理解（2026-12-30）：**Design 本质是 agent 改文件，普通线程加 skills（E）原理上就能做，覆盖大部分**；「简报」只是附带的上下文与限制，再加一把锁。核实后成立：
+
+- 内置 agent（TB `internal/server/module/design/agent.go`，按 TD 简报启动）只有 Read/Edit/Write/Glob/Grep（另加生图），**没有** check、look、导出工具，系统提示还让它不跑构建与浏览器（TD `.design/slides-self-check.md`）。改动由文件监视器识别，不管谁写（TD `go/watch.go:108-110`）。
+- 简报 = 请求原文 + 当前文件 `File` + 选中元素 `Pointed` + 最近改动 `Journal` + 附件（TD `go/agent_text.go:19-40`），core `agentBrief` 再加分类型系统提示、「Project settings now」、引用与 skills 目录（`addDirs`，TD `go/agent.go:266-292`）。
+
+逐项对比（E = 只注入 skill；A0 = 线程挂 TD 自带的 `tingly-design mcp`（Node）；A-Go = TB 用 Go 模块的 `Brief`/`Lease`/指针等宿主接口）：
+
+| 项目 | E | A0 | A-Go | 证据 |
+| --- | --- | --- | --- | --- |
+| 指令与 skills（简报） | 部分：只有 skills | 部分：skills 资源、`make`/`edit` 提示，`open` 返回设置；不是同一份 `agentBrief` | **等效**：`Handler.Brief` 即同一份 core 简报（小） | TD `go/agent_host.go:49`、`apps/server/src/mcp.ts` |
+| 读写范围与权限 | 做不到：线程沿用自己的权限与工具（含 Bash） | 同 E | 可补齐（中）：按简报的 tools/addDirs/scope 启动线程，需要 Projects 接受按线程的范围；代价是失去 Bash/git/worktree | TD `.design/agent-scope.md` |
+| 引用 | 做不到 | 做不到（MCP 无引用工具） | **等效**：简报含引用目录与 deny | TD `go/agent.go:283-292` |
+| 选中区与当前页 | 做不到 | 做不到 | 可补一部分（小—中）：宿主填 `AgentAsk.File/Pointed`；实时选中只在开着的编辑器里（SDK `contextRef.read()`） | TD `.design/react-sdk.md:56` |
+| 项目锁 | 做不到 | 做不到（Lease 在 Node HTTP 路由，不在 MCP；A0 也连不到 TB 的 Go 后端） | 可补齐（小）：TB 代线程调 `Handler.Lease`，内置 agent 得 409 `agentHeld` | TD `go/agent_host.go:91`、`.design/agent-host-integration.md:27` |
+| 改动入 journal 与版本历史 | 等效（记为 `external`） | 同 E | 等效，持锁时记为 `claude` | TD `go/watch.go:108-110`、`go/agent.go:181` |
+| 撤销一轮 agent 改动 | 做不到 | 做不到 | 做不到：编辑器只对内置运行记前后状态（内存）；以每轮前的版本快照代替，真补要改 TD（中） | TD `apps/editor/src/store/agent.ts:187-197` |
+| 检查与自检 | 做不到（skill 让跑 CLI，但 TB 没有） | **超过基准**：`check`、`--snapshots`、`look`（需 Chrome） | 可补齐：纯规则 check 下沉 Go core（小），截图扩展 TB 的 Chrome 渲染器（中） | TD `go/README.md:94`；TB `internal/server/module/design/pages.go` |
+| 导出 | 做不到 | **超过基准**：PNG/PDF/PPTX…（Chrome），视频另需 ffmpeg | 部分：Go 仅 ZIP 与 Claude Design 包；页面导出经 Chrome 渲染器（中），视频最难 | TD `go/routes.go:39`（`export:false`） |
+| 进度与读写指针 | 部分：进度在 Projects；写入是匿名「编辑器外」指针，读不可见 | 部分：读声明找本机 Node 编辑器（`findEditor`），多半到不了 TB（推测） | 可补齐（小）：Go 已有 `POST /api/projects/{p}/pointer`，TB 把线程的 Read/Edit 事件转成带线程名的指针 | TD `go/pointer.go:13`、`apps/server/src/activity.ts:27-35` |
+
+结论：MCP 工具本身不决定等效；等效的关键是简报、锁和指针（都在 Go 宿主接口里，TB 侧小改动），范围要 Projects 配合。check/look/导出是超过基准的附加能力。另一维度（人在编辑器里的体验：选中区、逐轮撤销、编辑器驱动的自检、与面板同一会话）只能由「人在 Design 里」获得，SDK 的 `agent.session` 宿主接管是那条路，暂不需要。
+
+关于 A 的两种形态：A0 当天即与 TD CLI 等效，但依赖 Node（`npx -y tingly-box` 的用户本就有）、Chrome、视频还要 ffmpeg，且必须钉 `tingly-design@0.261228.1632`，裸 `npx -y` 会取最新版、与 TB 绑定的 Go v0.8.0 新老混用。A1（Go 原生）对 TD 而言目前不在计划内（TD `.design/design-sdk.md:53`：不要求 Go 支持 Chrome/ffmpeg 或 MCP）。
+
+## 7. 方向：TD 提供积木，TB 组合；TD 不拆包
+
+- 编辑器 SDK 给人用，Go 模块提供核心与后端，skills/简报（以及下面的 plugin）给 agent 用；用户可以随时在 Design 页面里交互，也可以把同样的能力交给 Projects。
+- **不拆 npm 包**：积木已经是一个 `tingly-design` 包的子路径（`/react`、`/react/preview`、`/react/portal`、`/client`）加独立发版的 Go 模块，符合「只发布主包」的约定。缺的是 Go 侧接口：导出 skills（现在 `agentSkills` 未导出，只能从 `Brief().AddDirs` 间接拿）、纯规则 check 等下沉到 Go core、可选的 `design.Plugin(dir)` 装配函数（让任何 Go 宿主生成同一份 plugin，避免各自拼装）。
+- 另一条线程的「Tingly Design 拆包讨论稿」（项目资料 `outputs/design/td-package-split-discussion.md`，未入库）结论一致：npm 不拆包，给子路径分稳定性等级，把面向 agent 的资源整理成一个 Claude Code 插件，补齐 Go 接口。
+
+## 8. Claude Code plugin 与 design plugin
+
+### 8.1 核实过的机制（Claude Code 2.1.358，`claude --help` 与 code.claude.com/docs/en/ 的 plugins、hooks、headless、mcp 各页）
+
+- **按会话加载**：`--plugin-dir <目录或 .zip>`、`--plugin-url <zip URL>` 都是「for this session only」，可重复，不需要安装或 marketplace；插件 id 为 `<name>@inline`；`--bare` 下仍加载插件，但跳过插件的 hooks。
+- **内容**：`.claude-plugin/plugin.json`（可选，只要 `name`）、`skills/`、`commands/`、`agents/`、`hooks/hooks.json`、`.mcp.json`、`bin/` 等；不能带 settings，根目录 `CLAUDE.md` 不加载。`.mcp.json` 支持 `${VAR}` 展开，宿主可经环境变量传按会话的能力 URL；`ANTHROPIC_AUTH_TOKEN` 一类凭据变量在 url/headers 里一律展开为空，要用自定义变量名。
+- **hooks**：PreToolUse 以 exit 2 或 `permissionDecision:"deny"` 拦截工具调用；默认超时、崩溃会放行，`onFailure:"block"` 才会失败即拦。**拦不住 Bash 改文件**（文档：Edit|Write hook 不因 Bash 改写而触发，Bash 匹配是 best-effort，强制要用权限系统）。SessionStart 在 startup/resume 都触发；SessionEnd 在 SIGTERM 时运行（默认预算 1.5 s），SIGKILL 或崩溃不保证。
+- **版本**：`--plugin-dir/--plugin-url` 没有校验或版本固定，内容就是宿主给的那份；`system/init` 会报告加载的插件与错误。
+- **待冒烟验证**（文档未写明）：`-p` 下 `--plugin-dir` 插件的 MCP 服务器是否启动；`--strict-mcp-config`（协调者在用）是否丢弃插件 MCP；`--setting-sources ''` 对插件的影响；`-p` 下插件 skills 能否被模型自动发现。
+- TB 现状：agentboot 的启动参数还没有 plugin 选项。
+
+### 8.2 design plugin 方案
+
+TB 按 Design 开关，从自己绑定的 Go 模块生成一个 plugin 目录，Projects 启动工作线程时以 `--plugin-dir` 挂上：
+
+- **skills**：Go 模块内嵌的六类 skills，与内置 agent 同一份（即 E）；
+- **`.mcp.json`**：指向 TB 的 HTTP MCP 端点（能力 URL 经环境变量传入）。第一期 `design_new/open`（在标准目录建或打开作品、设分组、由 TB 拿锁，返回简报里的设置与引用）、`design_list`、`design_done`（放锁）；第二期 `design_check`（等 TD 下沉 Go core）、`design_look`/导出（扩展 TB 的 Chrome 渲染器）；
+- **hooks（补充防线）**：PreToolUse 对 Edit|Write|MultiEdit|NotebookEdit 做范围检查（`onFailure:block`），SessionStart/SessionEnd 拿锁放锁。
+
+**锁、指针、范围放在宿主侧做，hook 只做补充**：Projects 本来就掌握线程的生命周期、settings 和工具事件——锁用 `Handler.Lease`（带 `ExpiresAt`），线程结束由 Projects 释放，不怕 SIGKILL；指针由线程工具事件转发；范围由 Projects 写入的 settings 保证（`additionalDirectories` 只放开打开的那件作品，配 `Edit(//abs/**)` 规则）。hooks 的价值在于同一个 plugin 离开 TB 使用时也有基本防线。
+
+**版本对齐**：plugin 由 TB 从绑定的 Go 模块生成，MCP 也由同一 TB 进程提供，天然对齐；`plugin.json` 的 version 写 TD 的 Go 版本。TB 也可以把它以 URL 提供给用户自己的 Claude Code（`--plugin-url`）。
+
+与 B、C、E：plugin 包含 E，并把 skills、MCP、hooks 打成一个有版本的单元；它替代「严格按简报启动」的 B——线程保留 Bash 与 worktree，范围靠权限规则 + hook 尽力保证（Bash 可绕过）；C 即下面的目标 2。
+
+改动量：TB——agentboot 加 plugin 选项（小）、Projects 加「宿主提供 plugin 目录」接口（与 E 同一个，小）、MCP 端点（中）、锁与指针桥（小）；TD——导出 skills 或 Plugin 装配（小）、check 下沉（小—中）。
+
+## 9. 三个目标的方案（取代第 4 节的推荐）
+
+### 9.1 统一存放
+
+- 标准目录用 TD 的 `~/.tingly-design/projects`：Design 页面、journal、版本历史、回收站、git 都在这里（`internal/server/server_design.go` 固定此目录）。
+- Projects 只存引用（Projects 数据库里「项目 X 产出了作品 Y」，或 `library/outputs/<slug>/` 下一个小指针文件），并给作品打上以该 Projects 项目命名的分组，让 Design 页面按项目分组显示。Go 读 `.groups.json`（TD `go/lifecycle.go:92`），能否经路由写入分组待核实。
+- 不放 library：TB 的 Go 后端能力声明 `links:false`，看不到外部文件夹；软链只跟一跳，TD 范围按真实路径解析；library 的删除语义不同。
+- 改动：TB 中（线程新建作品走 Go Handler 的建项目接口、记录对应关系、设分组）；TD 基本不改。
+
+### 9.2 打开与预览（像 md 一样）
+
+- 复用 SDK `tingly-design/react/preview`（`ProjectPreview`、`projectPreviewFromFiles`；静态、不联网、不要 provider，TD `docs/en/embedding.md:293`）画对话里的作品卡片和 library/outputs 指针文件的预览页，上面放「在 Design 中打开」跳 `/design/<name>`；`send_file` 发出的 PNG/PDF 照常预览。
+- Projects：`ProjectsHost` 加按类型渲染附件与 library 文件的插槽、对话引用 `design:<name>`（现在 HTML 只显示源码，`projects/.design/library-tree.md`）。TB：实现插槽、懒加载 SDK 预览、加解析指针并读作品文件的接口。TD：不改（多页缩略图浏览可能要补，推测）。前端中等改动。
+
+### 9.3 在 Projects 里直接做 design
+
+即 8.2 的 design plugin，加宿主侧的锁、指针与范围规则。
+
+### 9.4 Design 关闭时
+
+不挂 plugin（属于启动签名，下一轮生效）；正在跑的一轮里 MCP 返回「Design 已关闭」并释放锁；标准目录不动，Projects 的引用保留、卡片退化为作品名，点开进入 `/design` 的「已关闭，可开启」页；导出的附件照常预览。
+
+### 9.5 推荐路径（未决定）
+
+1. 目标 1 + 2 打底：标准目录、分组、Projects 引用、预览插槽（C）；主要在 TB，TD 基本为零。
+2. 目标 3 第一期：design plugin（skills + new/open/list/done 的 MCP）+ 宿主侧锁、指针、范围规则；先冒烟验证 8.1 的待验证项。
+3. 第二期：check（TD 下沉 Go core）、look 与页面导出（TB 的 Chrome 渲染器）；视频最后。
+4. 可选：TB 以 URL 提供 plugin，给 TB 之外的 Claude Code 用。
+
+## 10. 待拍板（均未决定）
+
+1. 标准目录用 `~/.tingly-design/projects`、按 Projects 项目分组、Projects 只存引用（推荐），还是放进 Projects 的 library？
+2. 预览做静态卡片加「在 Design 中打开」（推荐），还是在 Projects 页面里嵌入编辑器？
+3. 设计线程的范围：保留 Bash 的普通线程，靠权限规则 + hook 尽力保证（推荐），还是严格按 TD 简报、去掉 Bash？
+4. 是否同时把 plugin 以 URL 提供给 TB 之外的 Claude Code？
+5. 是否同意 TD 不拆 npm 包，只在 Go 模块补接口（导出 skills 或 Plugin 装配、check 下沉）？
+
+## 附：早先的待拍板（已被第 10 节取代，保留作记录）
+
 
 1. 推荐顺序是否接受：**E + C → B → A**？
 2. E 的写权限范围：只放开协调者指定的那一件作品（推荐，需要启动线程时带作品名），还是整个 `~/.tingly-design/projects`？
