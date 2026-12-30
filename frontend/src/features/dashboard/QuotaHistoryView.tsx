@@ -292,7 +292,7 @@ function QuotaChart({ series, language, daily }: { series: QuotaSeries; language
     const lineColor = isPercent ? markColor(theme, tone) : theme.palette.primary.main;
     const dangerTint = alpha(theme.palette.error.main, 0.07);
     const colors = getChartColors(theme);
-    const axisColor = colors.axis;
+    const axisColor = theme.palette.divider; // cursor and reference lines stay as quiet as before
     const tickStyle = chartTick(theme);
 
     const delta = seriesDelta([...series.samples].sort((a, b) => a.time - b.time));
@@ -361,7 +361,7 @@ function QuotaChart({ series, language, daily }: { series: QuotaSeries; language
                             <YAxis domain={isPercent ? [0, 100] : [0, 'auto']} tickFormatter={yTick} tick={tickStyle} tickLine={false} width={chartAxis.compact.yWidth} />
                             <Tooltip cursor={{ stroke: axisColor }} content={<LineTooltip series={series} language={language} />} />
                             {resetMarker && <ReferenceLine x={resetMarker} stroke={theme.palette.text.disabled} strokeDasharray={chartLine.referenceDash} />}
-                            <Line type="linear" dataKey="value" stroke={lineColor} strokeWidth={2} dot={false} activeDot={{ r: 3 }} connectNulls={false} isAnimationActive={false} />
+                            <Line type="linear" dataKey="value" stroke={lineColor} strokeWidth={chartLine.seriesWidth} dot={false} activeDot={{ r: 3 }} connectNulls={false} isAnimationActive={false} />
                         </LineChart>
                     )}
                 </ResponsiveContainer>

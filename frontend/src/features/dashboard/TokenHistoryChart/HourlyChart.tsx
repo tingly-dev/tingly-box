@@ -140,7 +140,7 @@ export function HourlyTokenHistoryChart({data}: HourlyTokenHistoryChartProps) {
                                 name={t('dashboard.chart.cacheRead', {defaultValue: 'Cache Read'})}
                                 stackId="1"
                                 stroke={colors.series.cache}
-                                strokeWidth={1}
+                                strokeWidth={chartLine.seriesThin}
                                 fill="url(#colorCacheArea)"
                                 hide={!visibleSeries.cache}
                                 isAnimationActive={true}
@@ -154,7 +154,7 @@ export function HourlyTokenHistoryChart({data}: HourlyTokenHistoryChartProps) {
                                 name={t('dashboard.chart.inputTokens', {defaultValue: 'Input Tokens'})}
                                 stackId="1"
                                 stroke={colors.series.input}
-                                strokeWidth={2}
+                                strokeWidth={chartLine.seriesWidth}
                                 fill="url(#colorInputArea)"
                                 hide={!visibleSeries.input}
                                 isAnimationActive={true}
@@ -168,7 +168,7 @@ export function HourlyTokenHistoryChart({data}: HourlyTokenHistoryChartProps) {
                                 name={t('dashboard.chart.outputTokens', {defaultValue: 'Output Tokens'})}
                                 stackId="1"
                                 stroke={colors.series.output}
-                                strokeWidth={2}
+                                strokeWidth={chartLine.seriesWidth}
                                 fill="url(#colorOutputArea)"
                                 hide={!visibleSeries.output}
                                 isAnimationActive={true}

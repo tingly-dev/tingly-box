@@ -50,6 +50,9 @@ Dark 下都过 3:1。Light 下 output 绿和 cache 灰低于 3:1：cache 是叠�
 - Token 图 hover 光标改为 `action.hover`，dark 下可见。
 - Tooltip 统一为一种尺寸（圆角 8、内边距 10px、`elevation.floating`）。
 
+- Quota 图的光标线和空白日分隔线仍用 `divider`；空白日分隔虚线 `2 3` 统一为 `3 3`。
+- 网格线调亮只改了 dark 主题（`palettes/dark.ts`）；light / claude / ds 的值未动。
+
 ## 未动
 
 Heatmap 配色（`theme/dataviz.ts`，数据编码色，GitHub 风格）、QuotaRing、Hub 页 SVG 图不在本次范围。
