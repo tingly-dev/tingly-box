@@ -373,7 +373,7 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
     let figure: ReactNode;
     if (lines.length > 0) {
         figure = (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.125, minWidth: 0, opacity: refreshing ? 0.6 : 1 }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25, minWidth: 0, opacity: refreshing ? 0.6 : 1 }}>
                 {lines.map((line, i) => {
                     const { remaining } = line;
                     return (

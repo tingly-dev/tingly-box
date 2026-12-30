@@ -728,7 +728,7 @@ const SketchCanvasDialog: React.FC<SketchCanvasDialogProps> = ({
                                             color="inherit"
                                             onClick={(event) => setLibraryAnchor(event.currentTarget)}
                                             startIcon={<Accessibility fontSize="small" />}
-                                            sx={{ textTransform: 'none', py: 0.1, px: 1, color: 'text.secondary' }}
+                                            sx={{ textTransform: 'none', py: 0, px: 1, color: 'text.secondary' }}
                                         >
                                             {t('playground.sketch.pose.presets', { defaultValue: 'Poses' })}
                                         </Button>
@@ -740,7 +740,7 @@ const SketchCanvasDialog: React.FC<SketchCanvasDialogProps> = ({
                                             aria-label={t('playground.sketch.pose.views', { defaultValue: 'View' })}
                                             title={t('playground.sketch.pose.views', { defaultValue: 'View' })}
                                             startIcon={<Rotate3d fontSize="small" />}
-                                            sx={{ textTransform: 'none', py: 0.1, px: 1, color: 'text.secondary' }}
+                                            sx={{ textTransform: 'none', py: 0, px: 1, color: 'text.secondary' }}
                                         >
                                             {/* The angle itself, not the word "view": the figure is at
                                                 35°, and saying so is both the label and the readout. */}

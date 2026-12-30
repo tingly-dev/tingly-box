@@ -30,8 +30,8 @@ function FixedRow({ copied, children }: { copied: boolean; children: ReactNode }
     return (
         <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
             {copied
-                ? <Check sx={{ fontSize: iconSize.sm, mt: '2px', color: 'primary.main' }} />
-                : <Close sx={{ fontSize: iconSize.sm, mt: '2px', color: 'text.disabled' }} />}
+                ? <Check sx={{ fontSize: iconSize.sm, mt: 0.25, color: 'primary.main' }} />
+                : <Close sx={{ fontSize: iconSize.sm, mt: 0.25, color: 'text.disabled' }} />}
             <Typography variant="body2" color={copied ? 'text.primary' : 'text.secondary'}>{children}</Typography>
         </Box>
     );
@@ -42,9 +42,9 @@ function OptionRow({ label, detail, checked, disabled, onChange }: {
     label: string; detail: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void;
 }) {
     return (
-        <Box component="label" sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5, cursor: disabled ? 'default' : 'pointer', ml: '-9px' }}>
+        <Box component="label" sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5, cursor: disabled ? 'default' : 'pointer', ml: -1 }}>
             <Checkbox size="small" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} sx={{ p: '5px 4px 5px 9px' }} slotProps={{ input: { 'aria-label': label } as never }} />
-            <Box sx={{ pt: '5px' }}>
+            <Box sx={{ pt: 0.75 }}>
                 <Typography variant="body2" color={disabled ? 'text.disabled' : 'text.primary'}>{label}</Typography>
                 <Typography variant="caption" color="text.secondary" component="div">{detail}</Typography>
             </Box>

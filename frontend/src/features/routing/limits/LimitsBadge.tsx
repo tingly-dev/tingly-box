@@ -73,7 +73,7 @@ export default function LimitsBadge({serviceLimits, accountLimits, onClick}: Lim
                         activate(e);
                     } : undefined}
                     sx={{
-                        display: 'inline-flex', lineHeight: 0, p: '2px', borderRadius: '50%',
+                        display: 'inline-flex', lineHeight: 0, p: 0.25, borderRadius: '50%',
                         color: !limited ? 'text.disabled' : service.length ? 'primary.main' : 'text.secondary',
                         cursor: onClick ? 'pointer' : 'default',
                         '&:hover': onClick ? {bgcolor: 'action.hover'} : undefined,

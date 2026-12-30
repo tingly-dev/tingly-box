@@ -363,7 +363,7 @@ const MaskEditorDialog: React.FC<MaskEditorDialogProps> = ({
                             color="inherit"
                             onClick={handleInvert}
                             startIcon={<Contrast fontSize="small" />}
-                            sx={{ textTransform: 'none', py: 0.1, px: 1 }}
+                            sx={{ textTransform: 'none', py: 0, px: 1 }}
                         >
                             {t('playground.mask.invert', { defaultValue: 'Invert' })}
                         </Button>

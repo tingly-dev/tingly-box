@@ -71,7 +71,7 @@ export function useQuotaBars(quota: ProviderQuota | undefined): {
           {items.map((bd: any) => {
             const win = bd.windows?.[0];
             return win ? (
-              <Typography key={bd.key} variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.3, lineHeight: 1.4 }}>
+              <Typography key={bd.key} variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.25, lineHeight: 1.4 }}>
                 {(bd.label || bd.key)}{win.description ? `: ${win.description}` : ''}
               </Typography>
             ) : null;

@@ -212,6 +212,7 @@
 | [i18n.md](./i18n.md) | 前端 i18n 文案按功能大类分文件 | 现行契约 |
 | [theme.md](./theme.md) | Theme system notes | 设计说明；局部实施状态见正文 |
 | [visual-system.md](./visual-system.md) | 视觉规范与整体升级 — 审计、目标规范、分步计划 | 第一轮已合并；第二轮进行中 |
+| [spacing-tokens.md](./spacing-tokens.md) | 间距 token — 4px 阶梯、语义别名、`space` 守卫 | 已实现 |
 | [gui-host-bridge.md](./gui-host-bridge.md) | Host bridge: one frontend for the browser tab and the desktop window | 设计说明；局部实施状态见正文 |
 | [gui-packaging.md](./gui-packaging.md) | Desktop GUI packaging | 设计说明；局部实施状态见正文 |
 | [macos-signing.md](./macos-signing.md) | macOS Developer ID 签名与公证：模式、Apple 要求、要配的 secrets 与获取步骤 | 现行；脚本 `build/darwin/sign.sh` |

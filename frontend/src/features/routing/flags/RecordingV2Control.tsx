@@ -89,7 +89,7 @@ const RecordingV2Control: React.FC<RecordingV2ControlProps> = ({ value, disabled
                         ...pluginControlStateStyles(theme, isActive),
                     })}
                 >
-                    <IconCircleFilled sx={{ fontSize: iconSize.xs, mr: '4px' }} />
+                    <IconCircleFilled sx={{ fontSize: iconSize.xs, mr: 0.5 }} />
                     Record: {shortLabel}
                 </Button>
             </Tooltip>

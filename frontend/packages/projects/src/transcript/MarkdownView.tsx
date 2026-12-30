@@ -49,7 +49,7 @@ const codeFor = (Block?: CodeBlockComponent, safe = false) => function Code({blo
     const inline = (
         <Box
             component="code"
-            sx={{fontFamily: fontMono, fontSize: fontSizes.inlineCode, px: 0.5, py: 0.125, borderRadius: radius.chip, bgcolor: 'action.hover'}}
+            sx={{fontFamily: fontMono, fontSize: fontSizes.inlineCode, px: 0.5, py: 0.25, borderRadius: radius.chip, bgcolor: 'action.hover'}}
         >
             {children}
         </Box>

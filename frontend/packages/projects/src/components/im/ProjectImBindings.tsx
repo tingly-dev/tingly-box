@@ -112,7 +112,7 @@ export function useProjectIm(target: ImTarget | null): ProjectIm | null {
 }
 
 const pillSx = {
-    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: 26, minWidth: 30, px: 0.875, borderRadius: radius.pill,
+    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: 26, minWidth: 30, px: 1, borderRadius: radius.pill,
     border: 1, borderColor: 'divider', bgcolor: 'action.hover', color: 'text.secondary', cursor: 'pointer',
     '&:hover': { borderColor: 'text.disabled', color: 'text.primary' },
 } as const;

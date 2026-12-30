@@ -15,6 +15,7 @@ import { PROJECTS_CHANGED, useProjectsHost } from '../host/ProjectsHost';
 import { useProjectList } from '../hooks/useProjectList';
 import { orderProjects } from '../utils/projectOrder';
 import { EmptyState, GuideButton, PageHeader, StepGuide, useDocumentTitle, useStepGuide } from '@tingly/ui';
+import { projectsPageInset } from '@tingly/ui/theme/space';
 
 // Search shows once a tab lists more projects than this.
 const SEARCH_FROM = 6;
@@ -127,7 +128,7 @@ export default function ProjectsPage() {
         <Box sx={{ flex: 1, overflowY: 'auto' }}>
             {/* Standalone, the top-left corner belongs to the floating sidebar
                 button; a host's layout keeps its own navigation clear. */}
-            <Box sx={{ maxWidth: 1040, mx: 'auto', px: { xs: 2, md: embedded ? 3 : 4 }, pt: embedded ? { xs: 2, md: 3 } : { xs: 7, md: 5 }, pb: 6 }}>
+            <Box sx={{ maxWidth: 1040, mx: 'auto', ...projectsPageInset(embedded) }}>
                 <PageHeader
                     title={t('projects.title')}
                     subtitle={t('projects.intro')}

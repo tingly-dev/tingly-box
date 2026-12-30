@@ -23,7 +23,7 @@ const COLUMN = { maxWidth: 780, mx: 'auto', width: '100%', px: { xs: 2, md: 3 } 
 function UserBubble({ text }: { text: string }) {
     return (
         <Box sx={{ display: 'flex', justifyContent: 'flex-end', my: 2 }}>
-            <Box sx={{ maxWidth: '85%', bgcolor: 'action.hover', borderRadius: radius.card, px: 1.75, py: 1, whiteSpace: 'pre-wrap', wordBreak: 'break-word', color: 'text.primary', fontSize: fontSizes.base, lineHeight: 1.65 }}>
+            <Box sx={{ maxWidth: '85%', bgcolor: 'action.hover', borderRadius: radius.card, px: 2, py: 1, whiteSpace: 'pre-wrap', wordBreak: 'break-word', color: 'text.primary', fontSize: fontSizes.base, lineHeight: 1.65 }}>
                 {text}
             </Box>
         </Box>

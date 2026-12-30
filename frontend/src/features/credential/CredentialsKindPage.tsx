@@ -31,6 +31,7 @@ import { api } from '@/services/api';
 import { listCredentials, revealCredential, rotateCredential, type Credential, type CredentialKind } from './credentialsApi';
 import { remoteHostsApi } from '@/features/remoteHosts/api';
 import { CredentialEditor, type EditTarget } from './CredentialEditors';
+import { space } from '@tingly/ui/theme/space';
 
 const GROUPS: Record<CredentialKind, string[]> = {
     system: ['access', 'sharing', 'remote', 'signing'],
@@ -303,7 +304,7 @@ export default function CredentialsKindPage({ kind }: { kind: CredentialKind }) 
                     />
                 )}
                 {count === 0 && !error ? (
-                    <Surface padding={{ xs: 2, sm: 2.5 }}>
+                    <Surface padding={space.card}>
                         <EmptyState
                             icon={<VpnKey />}
                             title={k(`${kind}.emptyTitle`)}

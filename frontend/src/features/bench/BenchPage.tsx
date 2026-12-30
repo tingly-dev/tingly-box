@@ -78,7 +78,7 @@ const Panel: React.FC<{
             }),
         }}
     >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.75, py: 1, borderBottom: '1px solid', borderColor: 'divider', flexShrink: 0 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 1, borderBottom: '1px solid', borderColor: 'divider', flexShrink: 0 }}>
             <Typography variant="overline" sx={{ fontSize: fontSizes.micro, color: 'text.secondary', lineHeight: 1 }}>{title}</Typography>
             <Typography variant="caption" sx={{ color: 'text.disabled' }}>{question}</Typography>
             <Box sx={{ flex: 1 }} />
@@ -86,7 +86,7 @@ const Panel: React.FC<{
         </Box>
         <Box
             sx={{
-                p: 1.75,
+                p: 2,
                 ...(scroll && {
                     flex: { lg: 1 },
                     minHeight: 0,

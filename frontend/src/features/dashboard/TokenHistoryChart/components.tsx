@@ -268,7 +268,7 @@ export function ChartWrapper({ title, hasData, children }: ChartWrapperProps) {
         <Box
             sx={{
                 // Same frame and title as Response Performance and Usage by Model beside it.
-                px: 2.25,
+                px: 2,
                 pt: 2,
                 pb: 2,
                 borderRadius: radius.card,

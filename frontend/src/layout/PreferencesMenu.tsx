@@ -66,14 +66,14 @@ export const PreferencesMenu: React.FC<PreferencesMenuProps> = ({ anchorEl, onCl
             disableEnforceFocus
             slotProps={{ paper: { sx: { width: 300, ml: 1, borderRadius: radius.card } } }}
         >
-            <Box sx={{ px: 2, pt: 1.75, pb: 1.25 }}>
+            <Box sx={{ px: 2, pt: 2, pb: 1.25 }}>
                 <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
                     Tingly-Box <Typography component="span" variant="caption" color="text.secondary">{displayVersion(currentVersion)}</Typography>
                 </Typography>
                 <Typography variant="caption" color="text.secondary">{t('layout.easterEgg')}</Typography>
             </Box>
             <Divider />
-            <Stack spacing={1.75} sx={{ px: 2, py: 1.5 }}>
+            <Stack spacing={2} sx={{ px: 2, py: 1.5 }}>
                 <Box>
                     <SectionLabel>{t('system.language.title')}</SectionLabel>
                     <ToggleButtonGroup

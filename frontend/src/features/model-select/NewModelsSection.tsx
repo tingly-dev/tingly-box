@@ -42,7 +42,7 @@ export function NewModelsSection({
                     <CloseIcon fontSize="small" />
                 </IconButton>
             </Box>
-            <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, 1fr)`, gap: 0.8 }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, 1fr)`, gap: 0.75 }}>
                 {newModels.map((model) => (
                     <ModelCard
                         key={`${provider.uuid}:${model}`}

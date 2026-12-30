@@ -326,7 +326,7 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                     <>
                         {/* Row 1: tier disk (left) + model name (center) */}
                         <NodeTooltip title={<Box sx={{ whiteSpace: 'pre-line' }}>{identityTooltip}</Box>} placement="top">
-                            <Box sx={{ ...NODE_LAYER_STYLES.topLayer, position: 'relative', px: '28px' }}>
+                            <Box sx={{ ...NODE_LAYER_STYLES.topLayer, position: 'relative', px: 3.5 }}>
                                 {hasTier && (
                                     <Box sx={{ position: 'absolute', left: 0, top: '50%', transform: 'translateY(-50%)', lineHeight: 0 }}>
                                         <TierBadge
@@ -366,7 +366,7 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                             protocol tag(s) (right) so the provider name never runs under
                             them; two tags need more room than one. Symmetric, so the
                             name stays centred. */}
-                        <Box sx={{ ...NODE_LAYER_STYLES.bottomLayer, flex: 1, position: 'relative', px: hasDualApiStyle ? '46px' : '28px' }}>
+                        <Box sx={{ ...NODE_LAYER_STYLES.bottomLayer, flex: 1, position: 'relative', px: hasDualApiStyle ? 6 : 3.5 }}>
                             {/* Quota (left) mirrors the api style tag (right); a missing
                                 or disabled provider shows its warning instead. */}
                             {!providerWarning && (
@@ -394,7 +394,7 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                                     {providerInfo.name}
                                 </Typography>
                             </ProviderLabel>
-                            <Box sx={{ position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)', display: 'flex', gap: '2px', lineHeight: 0 }}>
+                            <Box sx={{ position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)', display: 'flex', gap: 0.25, lineHeight: 0 }}>
                                 {hasDualApiStyle ? (
                                     <>
                                         <ApiStyleBadge apiStyle="openai" minimal sx={{ fontSize: fontSizes.micro, width: 20, height: 20 }} />

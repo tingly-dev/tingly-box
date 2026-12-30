@@ -2,6 +2,7 @@ import { CircularProgress, Box, Alert, IconButton } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
 import { CopyIconButton } from '../inputs/CopyIconButton';
 import PageHeader from './PageHeader';
+import { space } from '../../theme/space';
 
 type TimerId = ReturnType<typeof setTimeout>;
 
@@ -150,7 +151,7 @@ export const PageLayout: React.FC<PageLayoutProps> = ({
             title={title}
             subtitle={subtitle}
             actions={rightAction}
-            sx={{ mb: 2 }}
+            sx={{ mb: space.header }}
           />
         ) : (
           <Box
@@ -159,7 +160,7 @@ export const PageLayout: React.FC<PageLayoutProps> = ({
               alignItems: 'flex-start',
               justifyContent: subtitle ? 'space-between' : 'flex-end',
               gap: 2,
-              mb: 2,
+              mb: space.header,
             }}
           >
             {subtitle && (

@@ -90,7 +90,7 @@ export const RulePluginsList: React.FC<RulePluginsListProps> = ({ flags, enabled
     const { t } = useTranslation();
     return (
     <Stack sx={{
-        gap: 0.4
+        gap: 0.5
     }}>
         {enabled.map((rawSpec) => {
             const spec = localizeFlagSpec(rawSpec, t);
@@ -117,7 +117,7 @@ export const RulePluginsList: React.FC<RulePluginsListProps> = ({ flags, enabled
                             width: '100%',
                             cursor: 'pointer',
                             px: 0.75,
-                            py: 0.35,
+                            py: 0.25,
                             borderRadius: radius.chip,
                             border: '1px solid',
                             borderColor: 'transparent',

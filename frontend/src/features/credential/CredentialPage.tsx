@@ -43,6 +43,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
 import { radius } from '@tingly/ui/theme/radius';
+import { space } from '@tingly/ui/theme/space';
 
 type CredentialView = 'table' | 'card';
 const VIEW_STORAGE_KEY = 'tb.credentials.view';
@@ -221,7 +222,7 @@ const CredentialPage = () => {
                     header's Connect AI adds either kind; with nothing at all, one
                     landing replaces both. */}
                 {credentialCounts.total === 0 ? (
-                    <Surface padding={{ xs: 2, sm: 2.5 }}>
+                    <Surface padding={space.card}>
                         <EmptyState
                             icon={<VpnKey />}
                             title={t('credentialPage.emptyTitle')}

@@ -165,7 +165,7 @@ function GifControls({ src, canvas, dark, onReady, onError }: Props) {
             <Slider size="small" min={1} max={count} step={1} value={index + 1}
                 aria-label={zh ? '当前帧' : 'Current frame'} valueLabelDisplay="auto"
                 onChange={(_, value) => controller.current?.seek(Number(value) - 1)}
-                sx={{ mx: 1.75, flex: 1, color: dark ? 'primary.light' : 'primary.main' }} />
+                sx={{ mx: 2, flex: 1, color: dark ? 'primary.light' : 'primary.main' }} />
             <Typography variant="body2" component="span" sx={{ color: 'inherit', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                 {index + 1} / {count}{zh ? ' 帧' : ''}
             </Typography>

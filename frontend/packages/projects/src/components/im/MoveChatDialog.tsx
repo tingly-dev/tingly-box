@@ -112,7 +112,7 @@ export function MoveChatDialog({ chat, bound, projects, onClose, onMove, onUnbin
                     )}
                 </Box>
                 <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', mt: 2, color: 'text.secondary', flexShrink: 0 }}>
-                    <Info sx={{ fontSize: iconSize.sm, mt: '2px', flexShrink: 0 }} />
+                    <Info sx={{ fontSize: iconSize.sm, mt: 0.25, flexShrink: 0 }} />
                     <Typography sx={{ fontSize: fontSizes.sm, lineHeight: 1.5 }}>{t('im.bind.note')}</Typography>
                 </Box>
             </DialogContent>

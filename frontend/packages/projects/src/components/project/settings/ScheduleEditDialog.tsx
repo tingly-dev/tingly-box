@@ -152,7 +152,7 @@ export function ScheduleEditDialog({ projectId, schedule, open, onClose, onSaved
         <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
             <DialogTitle>{schedule ? t('projectSettings.scheduleEditTitle') : t('projectSettings.scheduleNewTitle')}</DialogTitle>
             <DialogContent>
-                <Stack spacing={2.25} sx={{ pt: 1 }}>
+                <Stack spacing={2} sx={{ pt: 1 }}>
                     <TextField
                         label={t('projectSettings.schedulePrompt')}
                         helperText={t('projectSettings.schedulePromptHelp')}

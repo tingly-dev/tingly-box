@@ -64,7 +64,7 @@ function NotificationToast({ item }: { item: NotifyItem }) {
                 title={action.label}
                 disabled={!open}
                 onClick={() => { handleClose(); action.onClick(); }}
-                sx={{ flex: 1, minWidth: 0, px: 1.75, py: 1.5, gap: 1, textAlign: 'left', justifyContent: 'space-between',
+                sx={{ flex: 1, minWidth: 0, px: 2, py: 1.5, gap: 1, textAlign: 'left', justifyContent: 'space-between',
                   '&:hover': { bgcolor: 'action.hover' },
                   '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 } }}
               >

@@ -3,17 +3,16 @@
 // the theme, `radius.ts` and `fonts.ts`; icon sizes in `iconSize.ts`; durations
 // in `motion.ts`. Design: `.design/agent-team-token.md`.
 
+import { space } from './space';
+
 export const content = {
   /** Height of a chip or badge: `sm` beside a row's name, `md` beside a section title. */
   chipHeight: { sm: 18, md: 20 },
-  /** Gap between the cards / sections of a page (MUI spacing multiples, 4px each). */
+  /** Gap between the cards / sections of a page. Kept for the Agent/Team pages; same values as `space`. */
   space: {
-    /** Cards stacked on a page. */
-    stack: 2,
-    /** Groups inside one card (a Team's keys under the next Team's). */
-    group: 3,
-    /** Inner padding of a plain card. */
-    card: { xs: 2, sm: 2.5 },
+    stack: space.stack,
+    group: space.section,
+    card: space.card,
   },
   /** Width cap of a settings-style row inside a full-width card. */
   maxWidth: 960,

@@ -192,7 +192,7 @@ export const SmartOpNode: React.FC<SmartNodeProps> = ({
                 ) : (
                     <Stack
                         sx={{
-                            gap: 0.4,
+                            gap: 0.5,
                             width: '100%'
                         }}>
                         {ops.map((op) => (
@@ -203,7 +203,7 @@ export const SmartOpNode: React.FC<SmartNodeProps> = ({
                                         width: '100%',
                                         cursor: 'pointer',
                                         px: 0.75,
-                                        py: 0.35,
+                                        py: 0.25,
                                         borderRadius: radius.chip,
                                         border: '1px solid',
                                         borderColor: 'transparent',

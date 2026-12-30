@@ -50,7 +50,7 @@ const OptionButton = ({option, selected, multi, disabled, onClick}: {
             onClick={onClick}
             sx={{
                 display: 'flex', alignItems: 'flex-start', gap: 1, width: '100%', textAlign: 'left',
-                px: 1.25, py: 0.875, borderRadius: radius.row, border: 1, font: 'inherit', cursor: disabled ? 'default' : 'pointer',
+                px: 1.25, py: 1, borderRadius: radius.row, border: 1, font: 'inherit', cursor: disabled ? 'default' : 'pointer',
                 borderColor: selected ? 'primary.main' : 'divider',
                 bgcolor: (theme) => selected ? alpha(theme.palette.primary.main, 0.08) : 'transparent',
                 color: 'text.primary',
@@ -70,7 +70,7 @@ const OptionButton = ({option, selected, multi, disabled, onClick}: {
                     <Typography variant="body2" sx={{color: 'text.secondary', mt: 0.25, wordBreak: 'break-word'}}>{option.description}</Typography>
                 )}
             </Box>
-            {selected && <CheckCircle sx={{fontSize: iconSize.md, color: 'primary.main', mt: 0.125, flexShrink: 0}}/>}
+            {selected && <CheckCircle sx={{fontSize: iconSize.md, color: 'primary.main', mt: 0.25, flexShrink: 0}}/>}
         </Box>
     );
 };
@@ -170,7 +170,7 @@ const QuestionCard = ({requestId, title, questions, autoAt, at, onRespond}: {
                     ? <span data-testid="auto-answer-note">{autoNote(t, shown, autoAt, i18n?.language)}</span>
                     : t('projects.transcript.autoNever', {defaultValue: 'Won’t auto-answer'})}
                 autoTitle={t('projects.transcript.autoByThread', {defaultValue: 'By the thread’s auto-answer setting'})}/>
-            <Stack spacing={1.75} sx={{mt: 1}}>
+            <Stack spacing={2} sx={{mt: 1}}>
                 {shown.map((q, qi) => (
                     <Box key={qi} role="group" aria-label={q.question}>
                         <Stack direction="row" spacing={1} sx={{alignItems: 'flex-start', mb: 1}}>

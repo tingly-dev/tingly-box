@@ -31,6 +31,7 @@ import RemoteProjectsDialog from './RemoteProjectsDialog';
 import DuplicateDialog from '@/features/scenario/components/DuplicateDialog';
 import { useTeamContext } from '@/contexts/TeamContext';
 import { teamPath } from '@/utils/team';
+import { space } from '@tingly/ui/theme/space';
 
 const isOnline = (state?: string) => state === 'online';
 
@@ -82,7 +83,7 @@ export default function RemoteHostPage() {
 
     if (!host) {
         return (
-            <Box sx={{ p: { xs: 2, sm: 3 } }}>
+            <Box sx={{ p: space.panel }}>
                 {hosts === null ? (hostsError ? <Alert severity="error">{hostsError}</Alert> : <CircularProgress size={24} />) : (
                     <EmptyState
                         title={t('remoteHosts.notFound')}
@@ -101,7 +102,7 @@ export default function RemoteHostPage() {
     const liveTeam = (id: string) => allTeams.find((team) => team.id === `${host.id}~${id}`);
 
     return (
-        <Box sx={{ p: { xs: 2, sm: 3 }, maxWidth: 1200, mx: 'auto' }}>
+        <Box sx={{ p: space.panel, maxWidth: 1200, mx: 'auto' }}>
             <PageHeader
                 title={host.name}
                 icon={<FolderOpen />}

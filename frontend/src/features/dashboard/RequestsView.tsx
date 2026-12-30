@@ -122,7 +122,7 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
                 <ToggleButtonGroup
                     value={statusFilter} exclusive size="small"
                     onChange={(_, v) => v && onStatusFilterChange(v)}
-                    sx={{ '& .MuiToggleButton-root': { px: 1.5, py: 0.375, fontSize: fontSizes.sm, textTransform: 'none' } }}
+                    sx={{ '& .MuiToggleButton-root': { px: 1.5, py: 0.5, fontSize: fontSizes.sm, textTransform: 'none' } }}
                 >
                     <ToggleButton value="all">{t('dashboard.requestsView.all', { defaultValue: 'All' })}</ToggleButton>
                     <ToggleButton value="success">{t('dashboard.requestsView.success', { defaultValue: 'Success' })}</ToggleButton>

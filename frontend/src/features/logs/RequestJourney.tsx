@@ -316,7 +316,7 @@ const RequestJourney = ({ request, events, traceId, getTrace }: RequestJourneyPr
                     columnGap: 0.5,
                 },
                 columnGap: 1,
-                rowGap: 0.1,
+                rowGap: 0,
                 alignItems: 'center',
             }}
         >
@@ -338,7 +338,7 @@ const RequestJourney = ({ request, events, traceId, getTrace }: RequestJourneyPr
                 const expandable = row.payload.length > 0 || !!row.rules;
                 const open = expandable && (toggled[row.key] ?? row.kind !== 'log');
                 const cellSx = {
-                    py: 0.32,
+                    py: 0.25,
                     cursor: expandable ? 'pointer' : 'default',
                 };
                 const onClick = () => expandable && setToggled((prev) => ({ ...prev, [row.key]: !open }));
@@ -423,7 +423,7 @@ const RequestJourney = ({ request, events, traceId, getTrace }: RequestJourneyPr
                             the detail column rather than starting a new indent. */}
                         <Box sx={{ gridColumn: '3 / -1', '@container (max-width: 480px)': { gridColumn: '1 / -1', order: 2 } }}>
                             <Collapse in={open} timeout="auto" unmountOnExit>
-                                <Stack spacing={0.1} sx={{ py: 0.5 }}>
+                                <Stack spacing={0} sx={{ py: 0.5 }}>
                                     {row.rules && <RoutingRules rules={row.rules} matched={row.matchedRule ?? -1} />}
                                     {row.payload.map(([k, v], i) => (
                                         <Typography

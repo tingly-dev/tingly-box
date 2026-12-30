@@ -481,7 +481,7 @@ export const TokenHeatmap = ({ data }: TokenHeatmapProps) => {
                         <Typography sx={{ fontSize: fontSizes.micro, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.4px', color: 'text.secondary' }}>
                             {t('dashboard.heatmap.less', { defaultValue: 'Less' })}
                         </Typography>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.375 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                             {HEATMAP_COLORS.map((color, index) => (
                                 <Box
                                     key={index}

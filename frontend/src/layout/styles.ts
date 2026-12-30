@@ -21,6 +21,7 @@ import { alpha, type Theme } from '@mui/material/styles';
 import { navFocusSx, navHoverSx } from '@tingly/ui/theme/nav';
 import { radius } from '@tingly/ui/theme/radius';
 import { transition } from '@tingly/ui/theme/motion';
+import { space } from '@tingly/ui/theme/space';
 
 // ---------------------------------------------------------------------------
 // Layout — main content area
@@ -28,9 +29,7 @@ import { transition } from '@tingly/ui/theme/motion';
 
 export const contentSx = {
     flex: 1,
-    px: { xs: 2, md: 3 },
-    pt: { xs: 2, md: 3 },
-    pb: 3,
+    ...space.page,
     overflowY: 'auto',
     scrollBehavior: 'smooth',
     // Theme-aware: a light-grey track read as a bright stripe in dark mode.
