@@ -37,6 +37,7 @@ import { groupHref, groupName, pickGroup, samePath } from '../utils/folderGroups
 import { RenameDialog } from '../components/RenameDialog';
 import { needsUser } from '../components/project/threads/threadStatus';
 import { preloadMarkdown } from '../components/Markdown';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 // A transcript is markdown and code: fetch the engine and the highlighter with
 // the page, next to its data, rather than when the first reply renders.
@@ -435,7 +436,7 @@ function WorkdirPageBody() {
                 side={(
                     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', px: 2, minHeight: 44, borderBottom: 1, borderColor: 'divider' }}>
-                            <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('session.sessions')}</Typography>
+                            <Typography variant="body2" sx={{ fontWeight: fontWeights.semibold }}>{t('session.sessions')}</Typography>
                         </Box>
                         <Box sx={{ flex: 1, minHeight: 0 }}>
                             {sessionList}

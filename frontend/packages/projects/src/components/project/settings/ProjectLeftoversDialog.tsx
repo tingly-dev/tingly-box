@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { textRole } from '@tingly/ui/theme/text';
+import { textRole, fontWeights } from '@tingly/ui/theme/text';
 import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
 import Tag from '@tingly/ui/components/Tag';
 import { useTranslation } from 'react-i18next';
@@ -19,7 +19,7 @@ function Row({ item }: { item: ProjectLeftover }) {
     return (
         <Box sx={{ border: 1, borderColor: 'divider', borderRadius: radius.card, px: 1.5, py: 1 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                <Typography sx={{ fontWeight: 600 }}>{t(`deletion.kind.${item.kind}`)}</Typography>
+                <Typography sx={{ fontWeight: fontWeights.semibold }}>{t(`deletion.kind.${item.kind}`)}</Typography>
                 {thread && <Typography variant="body2" color="text.secondary" noWrap sx={{ minWidth: 0 }}>{thread}</Typography>}
                 <Box sx={{ flex: 1 }} />
                 {item.uncommitted && <Tag tone="warning" look="outline" label={t('deletion.uncommitted')} size="lg" />}
@@ -66,7 +66,7 @@ export function ProjectLeftoversView({ projectId }: { projectId: string }) {
     return (
         <Stack spacing={1.5}>
             <Typography variant="body2" color="text.secondary">{t('deletion.leftoversIntro')}</Typography>
-            <Typography sx={{ fontWeight: 600 }}>
+            <Typography sx={{ fontWeight: fontWeights.semibold }}>
                 {items.length === 0 ? t('deletion.nothingLeft') : t('deletion.summary', { count: items.length, size: formatBytes(report.bytes_total) })}
             </Typography>
             {items.map((item, i) => <Row key={`${item.kind}:${item.path ?? ''}:${item.branch ?? ''}:${i}`} item={item} />)}

@@ -8,6 +8,8 @@ import { radius } from '@tingly/ui/theme/radius';
 import { Check } from '../icons';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { cardPanelSx } from '@tingly/ui/theme/card';
+import { fontWeights } from '@tingly/ui/theme/text';
+import { projectsBox } from '../../theme/tokens';
 
 export interface LearnStep {
     /** The i18n key of its title: `workspaceHome.stepN`; its explanation is `workspaceHome.stepNWhy`. */
@@ -31,7 +33,7 @@ export function LearnPanel({ steps, onStarter }: {
         <Box sx={{ display: 'grid', gap: 2 }}>
             <Box component="section" aria-label={t('workspaceHome.stepsTitle')} sx={section}>
                 <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, mb: 0.5 }}>
-                    <Typography component="h2" sx={{ flex: 1, fontSize: fontSizes.base, fontWeight: 600 }}>{t('workspaceHome.stepsTitle')}</Typography>
+                    <Typography component="h2" sx={{ flex: 1, fontSize: fontSizes.base, fontWeight: fontWeights.semibold }}>{t('workspaceHome.stepsTitle')}</Typography>
                     <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>{t('workspaceHome.stepsDone', { done, total: steps.length })}</Typography>
                 </Box>
                 <Box component="ol" sx={{ m: 0, p: 0, listStyle: 'none' }}>
@@ -41,7 +43,7 @@ export function LearnPanel({ steps, onStarter }: {
                             <Box component="li" key={s.key} aria-label={t(s.key)} data-done={s.done}
                                 sx={{ display: 'flex', gap: 1.25, py: 1, borderTop: i ? 1 : 0, borderColor: 'divider', alignItems: 'flex-start' }}>
                                 <Box sx={{
-                                    width: 22, height: 22, flexShrink: 0, borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: fontSizes.sm, fontWeight: 600,
+                                    width: projectsBox.stepBadge, height: projectsBox.stepBadge, flexShrink: 0, borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: fontSizes.sm, fontWeight: fontWeights.semibold,
                                     bgcolor: s.done ? 'success.main' : open ? 'primary.main' : 'action.hover', color: s.done || open ? 'common.white' : 'text.secondary',
                                 }}>
                                     {s.done ? <Check sx={{ fontSize: iconSize.xs }} /> : i + 1}
@@ -62,7 +64,7 @@ export function LearnPanel({ steps, onStarter }: {
             </Box>
 
             <Box component="section" aria-label={t('workspaceHome.startersTitle')} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', px: 0.5 }}>
-                <Typography component="h2" sx={{ fontSize: fontSizes.sm, fontWeight: 600, color: 'text.secondary', mr: 0.5 }}>{t('workspaceHome.startersTitle')}</Typography>
+                <Typography component="h2" sx={{ fontSize: fontSizes.sm, fontWeight: fontWeights.semibold, color: 'text.secondary', mr: 0.5 }}>{t('workspaceHome.startersTitle')}</Typography>
                 {starters.map((s) => (
                     <ButtonBase key={s} onClick={() => onStarter(s)}
                         sx={{ px: 1.25, py: 0.5, border: 1, borderColor: 'divider', borderRadius: radius.row, fontSize: fontSizes.sm, color: 'text.secondary', '&:hover': { color: 'text.primary', borderColor: 'text.disabled' } }}>

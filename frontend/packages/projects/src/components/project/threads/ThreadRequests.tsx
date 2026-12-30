@@ -17,6 +17,7 @@ import { DisclosureRow } from '../../common/Disclosure';
 import { ThreadStateMark, ThreadSubtitle } from './threadStatus';
 import type { Translate } from '@tingly/ui/utils/translate';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { panelMax, panelSx } from '../../../theme/tokens';
 
 /** How long a popover that has nothing left to answer stays before it closes itself. */
 export const CLEARED_CLOSE_MS = 1600;
@@ -160,7 +161,7 @@ function RequestsPopover({ thread, requests, anchor, onClose, onOpenThread }: {
             onClose={onClose}
             anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
             transformOrigin={{ vertical: 'top', horizontal: 'left' }}
-            slotProps={{ paper: { sx: { width: 440, maxWidth: '92vw', maxHeight: '75vh' } }, transition: { onExited: () => setSettled(false) } }}
+            slotProps={{ paper: { sx: { ...panelSx('requests'), maxHeight: panelMax.height } }, transition: { onExited: () => setSettled(false) } }}
         >
             <Box role="dialog" aria-label={t('thread.requests.dialog', { title: thread.title })} sx={{ p: 1.25 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, mb: 1 }}>

@@ -13,6 +13,8 @@ import { saveFile } from '../../../utils/download';
 import { useNotify } from '../../../hooks/useNotify';
 import { timeAgo } from '../../../utils/format';
 import { transition } from '@tingly/ui/theme/motion';
+import { fontWeights } from '@tingly/ui/theme/text';
+import { libraryBox, projectsBox } from '../../../theme/tokens';
 
 /** Where a sent file's bytes come from: its sending thread's attachments. */
 export const fileSrc = (f: Pick<PublishedFile, 'thread_id' | 'path'>): string =>
@@ -65,7 +67,7 @@ export function FileThumb({ file }: { file: Pick<PublishedFile, 'name' | 'path' 
     const image = previewKind(file.name) === 'image';
     const srcOf = useCallback(() => fileSrc(file), [file]);
     const src = useStoredFile(srcOf, file.path, image && !file.missing);
-    const box = { width: 36, height: 36, flexShrink: 0, borderRadius: radius.chip, display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: 'action.hover', overflow: 'hidden' };
+    const box = { width: projectsBox.fileTile, height: projectsBox.fileTile, flexShrink: 0, borderRadius: radius.chip, display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: 'action.hover', overflow: 'hidden' };
     if (file.missing) return <Box sx={box}><FileMissing fontSize="small" sx={{ color: 'text.disabled' }} /></Box>;
     if (image && src) return <Box component="img" src={src} alt={file.name} sx={{ ...box, objectFit: 'cover' }} />;
     return <Box sx={box}><Description fontSize="small" sx={{ color: 'text.secondary' }} /></Box>;
@@ -161,7 +163,7 @@ export function PublishedFilesList({ files, showThread = false, searchable = fal
                             displayEmpty
                             onChange={(e) => setThread(e.target.value)}
                             inputProps={{ 'aria-label': t('sentFiles.allThreads') }}
-                            sx={{ minWidth: 180, maxWidth: 280 }}
+                            sx={{ minWidth: libraryBox.fileNameMin, maxWidth: libraryBox.fileNameMax }}
                         >
                             <MenuItem value="">{t('sentFiles.allThreads')} ({files.length})</MenuItem>
                             {threads.map(([id, { label, count }]) => <MenuItem key={id} value={id}>{label} ({count})</MenuItem>)}
@@ -188,7 +190,7 @@ export function PublishedFilesList({ files, showThread = false, searchable = fal
                             <FileThumb file={f} />
                             <Box sx={{ minWidth: 0, flex: 1 }}>
                                 <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.75, minWidth: 0 }}>
-                                    <Typography data-testid="file-name" noWrap sx={{ fontSize: fontSizes.sm, fontWeight: 500, minWidth: 0, color: f.missing ? 'text.disabled' : 'text.primary', textDecoration: f.missing ? 'line-through' : undefined }}>{f.name}</Typography>
+                                    <Typography data-testid="file-name" noWrap sx={{ fontSize: fontSizes.sm, fontWeight: fontWeights.medium, minWidth: 0, color: f.missing ? 'text.disabled' : 'text.primary', textDecoration: f.missing ? 'line-through' : undefined }}>{f.name}</Typography>
                                     {f.missing && <Typography component="span" variant="caption" color="warning.main" sx={{ flexShrink: 0 }}>{t('sentFiles.missing')}</Typography>}
                                 </Box>
                                 {f.caption && <Typography variant="caption" color="text.secondary" noWrap component="div" title={f.caption}>{f.caption}</Typography>}

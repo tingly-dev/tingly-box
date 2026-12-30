@@ -18,7 +18,12 @@ import { controlFetch } from '@/services/openapi';
 import { SHELL_ROUTES } from '@/routes/shellRoutes';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { chartSwatch } from '@tingly/ui/theme/chart';
 import { quietIconSx } from '@tingly/ui/theme/states';
+import { fontWeights } from '@tingly/ui/theme/text';
+
+/** Brand mark in the masthead (px), the activity bar's mark scaled to the compact header. */
+const BRAND_MARK = 28;
 
 // HubPage is the tray's compact panel — a dedicated small window (see
 // gui/wails3/systray.go's useSystray) separate from the main app window. It
@@ -70,16 +75,16 @@ export default function HubPage() {
             {/* Header: identity + status, like a menu-bar app's masthead */}
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 0.5, pt: 0.25 }}>
                 {/* Same brand mark the app's activity bar uses */}
-                <Box component="img" src="/assets/icon.svg" alt="" sx={{ width: 28, height: 28, borderRadius: radius.row }} />
+                <Box component="img" src="/assets/icon.svg" alt="" sx={{ width: BRAND_MARK, height: BRAND_MARK, borderRadius: radius.row }} />
                 <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography variant="subtitle2" sx={{ fontWeight: 600, lineHeight: 1.3 }} noWrap>
+                    <Typography variant="subtitle2" sx={{ fontWeight: fontWeights.semibold, lineHeight: 1.3 }} noWrap>
                         {t('hub.title')}
                     </Typography>
                     <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                         <Box
                             sx={{
-                                width: 6,
-                                height: 6,
+                                width: chartSwatch.dot,
+                                height: chartSwatch.dot,
                                 borderRadius: '50%',
                                 bgcolor: isHealthy ? 'success.main' : 'error.main',
                                 flexShrink: 0,

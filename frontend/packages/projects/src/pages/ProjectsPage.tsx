@@ -16,6 +16,7 @@ import { useProjectList } from '../hooks/useProjectList';
 import { orderProjects } from '../utils/projectOrder';
 import { EmptyState, GuideButton, PageContainer, PageHeader, StepGuide, useDocumentTitle, useStepGuide } from '@tingly/ui';
 import { space } from '@tingly/ui/theme/space';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 // Search shows once a tab lists more projects than this.
 const SEARCH_FROM = 6;
@@ -164,7 +165,7 @@ export default function ProjectsPage() {
                             {deleted.map((p) => (
                                 <Box key={p.id} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, border: 1, borderColor: 'divider', borderRadius: radius.card, px: 2, py: 1.5 }}>
                                     <Box sx={{ flex: 1, minWidth: 0 }}>
-                                        <Typography sx={{ fontWeight: 600 }} noWrap>{p.name}</Typography>
+                                        <Typography sx={{ fontWeight: fontWeights.semibold }} noWrap>{p.name}</Typography>
                                         <Typography variant="body2" color="text.secondary">{t('deletion.deletedAt', { time: timeAgo(p.deleted_at, i18n.language) })}</Typography>
                                     </Box>
                                     <Button onClick={() => void restore(p.id)} color="inherit">{t('deletion.restore')}</Button>

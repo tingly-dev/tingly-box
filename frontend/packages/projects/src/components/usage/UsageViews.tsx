@@ -3,7 +3,7 @@
 // (Paper on a divider border, radius 2, header bar with title + count chip,
 // right-aligned tabular numbers), so a usage table reads as one family whether
 // it lives in the dashboard or in a project's settings.
-import { textRole } from '@tingly/ui/theme/text';
+import { textRole, fontWeights } from '@tingly/ui/theme/text';
 import Tag from '@tingly/ui/components/Tag';
 import Paper from '@mui/material/Paper';
 import Table from '@mui/material/Table';
@@ -20,6 +20,7 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import type { UsageEntry } from './usageData';
 import { radius } from '@tingly/ui/theme/radius';
 import { tableCardSx, tableHeaderBarSx, tableTitleSx } from '@tingly/ui/theme/table';
+import { usageRow } from '../../theme/tokens';
 
 const mono = { ...textRole.monoSmall } as const;
 
@@ -32,8 +33,8 @@ export function UsageStatTile({ label, value, title }: { label: string; value: s
             elevation={0}
             sx={{ p: 1.5, px: 2, border: '1px solid', borderColor: 'divider', borderRadius: radius.card, bgcolor: 'background.paper' }}
         >
-            <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary', display: 'block' }}>{label}</Typography>
-            <Typography title={title} sx={{ fontWeight: 600, fontSize: fontSizes.heading, lineHeight: 1.4, color: 'text.primary' }}>{value}</Typography>
+            <Typography variant="caption" sx={{ fontWeight: fontWeights.semibold, color: 'text.secondary', display: 'block' }}>{label}</Typography>
+            <Typography title={title} sx={{ fontWeight: fontWeights.semibold, fontSize: fontSizes.heading, lineHeight: 1.4, color: 'text.primary' }}>{value}</Typography>
         </Paper>
     );
 }
@@ -88,7 +89,7 @@ export function UsageNumCell({ value, strong = false, title }: { value: string; 
         <TableCell
             align="right"
             title={title}
-            sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', ...(strong && { fontWeight: 600 }) }}
+            sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', ...(strong && { fontWeight: fontWeights.semibold }) }}
         >
             {value}
         </TableCell>
@@ -106,7 +107,7 @@ export function UsageShareCell({ share }: { share: number }) {
                 <Box
                     aria-hidden
                     sx={{
-                        width: 64,
+                        width: usageRow.barWidth,
                         height: 6,
                         borderRadius: radius.pill,
                         overflow: 'hidden',
@@ -115,7 +116,7 @@ export function UsageShareCell({ share }: { share: number }) {
                 >
                     <Box sx={{ width: `${share}%`, height: '100%', bgcolor: 'primary.main' }} />
                 </Box>
-                <Typography component="span" sx={{ fontSize: fontSizes.sm, color: 'text.secondary', fontVariantNumeric: 'tabular-nums', width: 42, textAlign: 'right' }}>
+                <Typography component="span" sx={{ fontSize: fontSizes.sm, color: 'text.secondary', fontVariantNumeric: 'tabular-nums', width: usageRow.shareWidth, textAlign: 'right' }}>
                     {share.toFixed(1)}%
                 </Typography>
             </Stack>
@@ -130,13 +131,13 @@ export function UsageNameCell({ entry }: { entry: UsageEntry }) {
         <TableCell>
             {entry.secondary ? (
                 <>
-                    <Typography sx={{ fontWeight: 500, color: 'text.primary' }}>{entry.label}</Typography>
+                    <Typography sx={{ fontWeight: fontWeights.medium, color: 'text.primary' }}>{entry.label}</Typography>
                     <Typography variant="caption" component="div" sx={{ ...mono, color: 'text.secondary' }}>
                         {entry.secondary}
                     </Typography>
                 </>
             ) : (
-                <Typography component="span" sx={{ ...mono, fontWeight: 500, color: 'text.primary' }}>{entry.label}</Typography>
+                <Typography component="span" sx={{ ...mono, fontWeight: fontWeights.medium, color: 'text.primary' }}>{entry.label}</Typography>
             )}
         </TableCell>
     );

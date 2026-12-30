@@ -92,3 +92,47 @@ export const chartTooltipDivider = { borderTop: '1px dashed', borderColor: 'divi
 
 /** Empty-state block height equals the chart's, so the card does not jump when data arrives. */
 export const chartEmptyMinHeight = chartHeight.standard;
+
+// ---------------------------------------------------------------------------
+// Hand-drawn graphics (`.design/heatmap-quotaring-bench-tokens.md`): the usage
+// heatmap grid, the quota ring and the rule-graph arrows are not recharts, but
+// they read their geometry from here so the numbers live in one place. Colours
+// stay with the palette (`status`, `dataviz`, `text.secondary`).
+// ---------------------------------------------------------------------------
+
+/** Usage heatmap geometry (px). The cell size is fitted to the card between `minCell` and `maxCell`. */
+export const heatmapGrid = {
+  cellGap: 3,
+  minCell: 10,
+  maxCell: 16,
+  /** Column reserved for the Mon / Sun labels. */
+  dayLabelWidth: 34,
+  /** Legend swatches, same as the tooltip swatch step. */
+  legendCell: chartSwatch.tooltip,
+  /** Ring drawn round the hovered cell. */
+  hoverOutline: 1.5,
+  hoverOffset: 1,
+  /** Rows: the month label row plus seven weekdays. */
+  rows: 8,
+} as const;
+
+/** Quota ring (credential tables, rule graph, session toolbar). Sized to match the 20px provider mark it sits next to. */
+export const quotaRing = {
+  size: 20,
+  /** Inside a 18px menu trigger. */
+  sizeCompact: 18,
+  stroke: 2.5,
+  /** Opacity of the faint full-circle track behind the arc. */
+  trackOpacity: 0.25,
+  /** The arc shown while refreshing (a quarter turn, spun by `quotaRingSpinSx`). */
+  refreshingShare: 25,
+} as const;
+
+/** Rule-graph arrow (`ArrowNode`). Ink is `text.secondary` at `opacity`, so it reads in light and dark. */
+export const graphArrow = {
+  box: 32,
+  stroke: 1.75,
+  length: 30,
+  head: 5,
+  opacity: 0.7,
+} as const;

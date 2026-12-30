@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Box, ButtonBase, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 export interface Choice {
     key: string;
@@ -45,7 +46,7 @@ export function ChoiceList({ items, value, onChange, label }: { items: Choice[];
                         </Box>
                         {c.lead}
                         <Box sx={{ minWidth: 0, flex: 1 }}>
-                            <Typography component="div" noWrap sx={{ fontWeight: 600, fontSize: fontSizes.base, lineHeight: 1.35 }}>{c.title}</Typography>
+                            <Typography component="div" noWrap sx={{ fontWeight: fontWeights.semibold, fontSize: fontSizes.base, lineHeight: 1.35 }}>{c.title}</Typography>
                             {c.subtitle && <Typography noWrap color="text.secondary" sx={{ fontSize: fontSizes.sm, lineHeight: 1.4 }}>{c.subtitle}</Typography>}
                         </Box>
                         {c.chip && (

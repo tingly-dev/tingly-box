@@ -10,6 +10,7 @@ import { spin, visuallyHidden } from './linkView';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { transition } from '@tingly/ui/theme/motion';
 import { Z_INDEX } from '@tingly/ui/theme/zIndex';
+import { panelMax } from '../../../theme/tokens';
 
 /** How long the pointer rests on a row before its details float up, and how long it may leave (to cross to the popover) before they go. */
 const HOVER_OPEN_MS = 350;
@@ -94,14 +95,14 @@ export function useLinkPeek(link: ThreadLink, threadId: string | undefined, abov
             {mode === 'hover' && !phone && (
                 // A preview floats over the page without hiding it from a screen reader, taking focus or the pointer; pressing the button makes it a real popover.
                 <Popper open anchorEl={anchor} placement={above ? 'top-start' : 'bottom-start'} sx={{ zIndex: Z_INDEX.modal }}>
-                    <Paper role="dialog" aria-label={link.title} elevation={8} onPointerEnter={keep} onPointerLeave={leave} sx={{ maxWidth: '92vw' }}>{details}</Paper>
+                    <Paper role="dialog" aria-label={link.title} elevation={8} onPointerEnter={keep} onPointerLeave={leave} sx={{ maxWidth: panelMax.width }}>{details}</Paper>
                 </Popper>
             )}
             {mode === 'pinned' && (phone
                 ? <Drawer anchor="bottom" open onClose={closePinned} slotProps={{ paper: { role: 'dialog', 'aria-label': link.title } }}>{details}</Drawer>
                 : <Popover open anchorEl={anchor} onClose={closePinned}
                     anchorOrigin={{ vertical: above ? 'top' : 'bottom', horizontal: 'left' }} transformOrigin={{ vertical: above ? 'bottom' : 'top', horizontal: 'left' }}
-                    slotProps={{ paper: { role: 'dialog', 'aria-label': link.title, sx: { maxWidth: '92vw' } } }}>
+                    slotProps={{ paper: { role: 'dialog', 'aria-label': link.title, sx: { maxWidth: panelMax.width } } }}>
                     {details}
                 </Popover>)}
         </>
