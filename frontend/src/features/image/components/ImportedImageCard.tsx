@@ -16,6 +16,7 @@ import type { ImportedImage } from '../ImageGenPlayground.types';
 import ThumbImage from '../ThumbImage';
 import { THUMB_EDGE_CARD } from '../imageThumbnails';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface ImportedImageCardProps {
     item: ImportedImage;
@@ -71,7 +72,7 @@ const ImportedImageCard: React.FC<ImportedImageCardProps> = ({ item, onOpen, onU
                         >
                             <ThumbImage src={item.src} alt={item.name} edge={THUMB_EDGE_CARD} fit="contain" />
                             <Box className="image-preview-overlay" sx={zoomScrimSx}>
-                                <ZoomIn sx={{ fontSize: 30 }} />
+                                <ZoomIn sx={{ fontSize: iconSize.display }} />
                             </Box>
                         </ButtonBase>
                         <Tooltip title={t('playground.useAsReference', { defaultValue: 'Use as reference' })}>

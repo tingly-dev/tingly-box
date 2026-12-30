@@ -12,6 +12,7 @@ import { buildGalleryTiles } from './imageGenSession';
 import type { GenerationRun, ImportedImage, SelectedImage } from '../ImageGenPlayground.types';
 import { radius } from '@tingly/ui/theme/radius';
 import { quietTextButtonSx } from '@tingly/ui/theme/states';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // One timeline for the results panel: images brought in to work on and
 // images the model produced, in the order they arrived. Two lists would
@@ -170,7 +171,7 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
                         color: 'text.secondary',
                         textAlign: 'center'
                     }}>
-                    <Photo sx={{ fontSize: 44, opacity: 0.45 }} />
+                    <Photo sx={{ fontSize: iconSize.hero, opacity: 0.45 }} />
                     <Typography variant="subtitle2" sx={{
                         color: "text.secondary"
                     }}>

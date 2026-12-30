@@ -198,7 +198,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                 <Tooltip title={t('layout.featureSwitch.disable', { name: activeActivityLabel })} arrow placement="bottom">
                     <IconButton size="small" disabled={featureBusy || flags.loading}
                         aria-label={t('layout.featureSwitch.disable', { name: activeActivityLabel })} onClick={() => void disableProjects()} sx={{ color: 'text.secondary' }}>
-                        <IconPower size={18} />
+                        <IconPower size={iconSize.md} />
                     </IconButton>
                 </Tooltip>
             )}

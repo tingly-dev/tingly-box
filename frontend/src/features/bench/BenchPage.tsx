@@ -289,7 +289,7 @@ const BenchPage: React.FC = () => {
                         </Tooltip>
                     </Stack>
                 }
-                icon={<BenchIcon sx={{ fontSize: 26 }} />}
+                icon={<BenchIcon sx={{ fontSize: iconSize.xl }} />}
                 actions={
                     <Button variant="contained" startIcon={<RunIcon />} onClick={run} disabled={!request || running} sx={{ minWidth: buttonMinWidth }} title={t('bench.runHint', { defaultValue: '⌘ / Ctrl + Enter' })}>
                         {running ? t('bench.running', { defaultValue: 'Running…' }) : t('bench.run', { defaultValue: 'Run' })}

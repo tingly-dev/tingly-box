@@ -66,36 +66,50 @@ const RULES = {
   transition: /\btransition:\s*['"`][^'"`]*\d(?:ms|s)\b|\btransitions\.create\(|\btimeout=\{[1-9]/g,
 };
 
-// `<Icon sx={{ fontSize: 16 }} />`, `<Icon fontSize={20} />` or
-// `'& svg': { fontSize: 14 }` — a number up to 23 on an icon is a hard-coded
-// size; use `iconSize` (xs 14 / sm 16 / md 18 / lg 20). 24 and up are display
-// icons (empty states, hero marks) and stay literal.
-const ICON_MAX = 23;
+// `<Icon sx={{ fontSize: 16 }} />`, `<Icon fontSize={20} />`, `'& svg': { fontSize: 14 }`,
+// a shared `const iconSx = { fontSize: 16 }` (in `.ts` too), a responsive
+// `fontSize: { xs: 16, sm: 20 }` or a Tabler `size={20}`: any number on an
+// icon is a hard-coded size; use `iconSize` (xs 14 … hero 48, `theme/iconSize.ts`).
+// There is no exception list: a one-off giant decoration would be an SVG asset.
 const isIconTag = (name, imported) =>
   imported.has(name) || (/Icon$/.test(name) && !['IconButton', 'ListItemIcon'].includes(name)) || /(^|\.)icon$/i.test(name);
 function countIconSizes(path, src) {
   const sf = ts.createSourceFile(path, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const imported = new Set();
+  const tabler = new Set();
   for (const st of sf.statements) {
     if (!ts.isImportDeclaration(st) || !st.importClause) continue;
     if (!/icons|tabler/.test(st.moduleSpecifier.text) || /BrandIcons|ProviderIcon/.test(st.moduleSpecifier.text)) continue;
     const nb = st.importClause.namedBindings;
-    if (nb && ts.isNamedImports(nb)) nb.elements.forEach((e) => imported.add(e.name.text));
-    if (st.importClause.name) imported.add(st.importClause.name.text);
+    const add = (id) => { imported.add(id); if (/tabler/.test(st.moduleSpecifier.text)) tabler.add(id); };
+    if (nb && ts.isNamedImports(nb)) nb.elements.forEach((e) => add(e.name.text));
+    if (st.importClause.name) add(st.importClause.name.text);
   }
   let n = 0;
-  const bare = (e) => (ts.isNumericLiteral(e) && +e.text <= ICON_MAX) || (ts.isStringLiteral(e) && /^\d+(\.\d+)?px$/.test(e.text) && parseFloat(e.text) <= ICON_MAX);
+  const num = (e) => ts.isNumericLiteral(e) || (ts.isStringLiteral(e) && /^\d+(\.\d+)?px$/.test(e.text));
+  // A number, a responsive object / array of numbers, or a ternary with one.
+  const bare = (e) => {
+    if (ts.isParenthesizedExpression(e)) return bare(e.expression);
+    if (num(e)) return +parseFloat(e.text) > 0;
+    if (ts.isObjectLiteralExpression(e)) return e.properties.some((p) => ts.isPropertyAssignment(p) && bare(p.initializer));
+    if (ts.isArrayLiteralExpression(e)) return e.elements.some(bare);
+    if (ts.isConditionalExpression(e)) return bare(e.whenTrue) || bare(e.whenFalse);
+    return false;
+  };
+  const keyOf = (name) => (ts.isIdentifier(name) || ts.isStringLiteral(name) ? name.text : '');
   const obj = (o, icon) => {
     for (const p of o.properties) {
       if (!ts.isPropertyAssignment(p)) continue;
-      const key = ts.isIdentifier(p.name) || ts.isStringLiteral(p.name) ? p.name.text : '';
+      const key = keyOf(p.name);
       if (key === 'fontSize' && icon && bare(p.initializer)) n++;
       else if (ts.isObjectLiteralExpression(p.initializer)) obj(p.initializer, icon || /svg|icon/i.test(key));
+      else if (ts.isArrayLiteralExpression(p.initializer)) p.initializer.elements.forEach((x) => ts.isObjectLiteralExpression(x) && obj(x, icon || /svg|icon/i.test(key)));
     }
   };
   const visit = (node) => {
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-      const icon = isIconTag(node.tagName.getText(), imported);
+      const tag = node.tagName.getText();
+      const icon = isIconTag(tag, imported);
       for (const a of node.attributes.properties) {
         if (!ts.isJsxAttribute(a) || !a.initializer || !ts.isJsxExpression(a.initializer) || !a.initializer.expression) continue;
         const e = a.initializer.expression;
@@ -104,11 +118,66 @@ function countIconSizes(path, src) {
           if (ts.isObjectLiteralExpression(e)) obj(e, icon);
           else if (ts.isArrayLiteralExpression(e)) e.elements.forEach((x) => ts.isObjectLiteralExpression(x) && obj(x, icon));
         } else if (icon && name === 'fontSize' && bare(e)) n++;
+        else if (tabler.has(tag) && name === 'size' && bare(e)) n++;
       }
     }
-    if (ts.isPropertyAssignment(node) && ts.isObjectLiteralExpression(node.initializer)) {
-      const key = ts.isStringLiteral(node.name) ? node.name.text : '';
-      if (/svg|icon/i.test(key)) obj(node.initializer, true);
+    if (ts.isPropertyAssignment(node) && keyOf(node.name) && /svg|icon/i.test(keyOf(node.name))) {
+      if (ts.isObjectLiteralExpression(node.initializer)) obj(node.initializer, true);
+      else if (ts.isArrayLiteralExpression(node.initializer)) node.initializer.elements.forEach((x) => ts.isObjectLiteralExpression(x) && obj(x, true));
+    }
+    // const dialogIconSx = { fontSize: 16 } — a shared sx object named for an icon.
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && /svg|icon/i.test(node.name.text) && node.initializer) {
+      const init = ts.isAsExpression(node.initializer) ? node.initializer.expression : node.initializer;
+      if (ts.isObjectLiteralExpression(init)) obj(init, true);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return n;
+}
+
+// Motion beyond the regex: `timeout={{ enter: 300 }}` / `transitionDuration={300}`,
+// and `transition: someConst` / `timeout={someConst}` where the const in this file
+// holds a duration literal. Only what can be resolved statically is counted.
+function countMotion(path, src) {
+  const sf = ts.createSourceFile(path, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const consts = new Map();
+  for (const st of sf.statements) {
+    if (!ts.isVariableStatement(st) || !(st.declarationList.flags & ts.NodeFlags.Const)) continue;
+    for (const d of st.declarationList.declarations) {
+      if (ts.isIdentifier(d.name) && d.initializer) consts.set(d.name.text, d.initializer);
+    }
+  }
+  const TIME = /\d(?:ms|s)\b/;
+  const lit = (e, seen = 0) => {
+    if (seen > 3) return null;
+    if (ts.isParenthesizedExpression(e) || ts.isAsExpression(e)) return lit(e.expression, seen + 1);
+    if (ts.isIdentifier(e) && consts.has(e.text)) return lit(consts.get(e.text), seen + 1);
+    return e;
+  };
+  const durationNum = (e) => {
+    const v = lit(e);
+    if (!v) return false;
+    if (ts.isNumericLiteral(v)) return +v.text > 0;
+    if (ts.isObjectLiteralExpression(v)) return v.properties.some((p) => ts.isPropertyAssignment(p) && durationNum(p.initializer));
+    return false;
+  };
+  const timeStr = (e) => {
+    const v = lit(e);
+    return !!v && (ts.isStringLiteral(v) || ts.isNoSubstitutionTemplateLiteral(v)) && TIME.test(v.text);
+  };
+  let n = 0;
+  const visit = (node) => {
+    if (ts.isJsxAttribute(node) && node.initializer && ts.isJsxExpression(node.initializer) && node.initializer.expression) {
+      const name = node.name.getText();
+      const e = node.initializer.expression;
+      if ((name === 'timeout' || name === 'transitionDuration') && (ts.isObjectLiteralExpression(e) || ts.isIdentifier(e) || (name === 'transitionDuration' && ts.isNumericLiteral(e))) && durationNum(e)) n++;
+    } else if (ts.isPropertyAssignment(node)) {
+      const key = ts.isIdentifier(node.name) || ts.isStringLiteral(node.name) ? node.name.text : '';
+      const e = node.initializer;
+      if (key === 'transition' && ts.isIdentifier(e) && timeStr(e)) n++;
+      else if (key === 'transitionDuration' && (durationNum(e) || timeStr(e))) n++;
+      else if (key === 'timeout' && ts.isIdentifier(e) && durationNum(e)) n++;
     }
     ts.forEachChild(node, visit);
   };
@@ -175,8 +244,10 @@ const count = () => {
         const n = src.match(re)?.length ?? 0;
         if (n) hits[rule] = n;
       }
-      const icons = path.endsWith('.tsx') ? countIconSizes(path, src) : 0;
+      const icons = countIconSizes(path, src);
       if (icons) hits.iconSize = icons;
+      const motion = countMotion(path, src);
+      if (motion) hits.transition = (hits.transition ?? 0) + motion;
       const spaces = countSpace(path, src);
       if (spaces) hits.space = spaces;
       if (Object.keys(hits).length) out[rel.split(sep).join('/')] = hits;

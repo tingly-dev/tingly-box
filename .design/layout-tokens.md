@@ -1,6 +1,6 @@
 # Rail 与布局 token（盘点 + 提案）
 
-状态：Q1–Q4、Q6 与图标尺寸已实现（见 §6；全站图标尺寸推广与「24+ 展示图标」特例见 `visual-system.md` §2.5）；页面内 hover / disabled 与导航特例已实现（§7）；Q5 已按统一方案实现；动效 token 全站推广与折叠的宽度过渡见 §8，其余为提案。
+状态：Q1–Q4、Q6 与图标尺寸已实现（见 §6；全站图标尺寸推广与展示档 xl / display / hero 见 `visual-system.md` §2.5）；页面内 hover / disabled 与导航特例已实现（§7）；Q5 已按统一方案实现；动效 token 全站推广与折叠的宽度过渡见 §8，其余为提案。
 
 范围（第一期）：左侧两级栏——一级 rail（`ActivityBar`）、二级侧栏（`Sidebar` / `GroupedNav`）——以及整体 layout 外壳（折叠、抽屉、手机壳）。涵盖主站、Projects 宿主模式（`ProjectsSidebar`，装在主站的二级栏里）、Projects 独立模式（`packages/projects/src/layout/Sidebar.tsx`），以及手机壳（`usePhoneShell` + phone CSS 层，见 `mobile-ui.md`）。
 
@@ -129,7 +129,7 @@ L2 组件      rail · sidebar · header · navRow · phoneTab  的尺寸与间�
 // L0 — 新增（其余沿用 radius/fontSizes/elevation）。
 // iconSize 与 motion 由并行的「Agent 与 Team 页面 token」线程新增（theme/iconSize.ts、theme/motion.ts，
 // 用户已同意中性键名）；本线程直接复用或在 layout.ts re-export，不另建同名对象。
-// iconSize = { xs: 14, sm: 16, md: 18, lg: 20 }   // xs 展开箭头；sm 紧凑行；md 操作按钮；lg 导航（rail / 标准行）；去掉 22
+// iconSize = { xs: 14, sm: 16, md: 18, lg: 20, xl: 24, display: 32, hero: 48 }   // xs 展开箭头；sm 紧凑行；md 操作按钮；lg 导航（rail / 标准行）；去掉 22
 // motion   = { duration: { fast: 120, base: 180 }, easing: { standard } }   // fast: hover 淡入；base: 折叠与抽屉
 export const breakpoint = { drawer: 900, autoCollapse: 1200 } as const;  // 取代字面 media query
 

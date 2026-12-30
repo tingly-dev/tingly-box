@@ -8,6 +8,7 @@
 // `PageToolbar`, `LoadingState`, `EmptyState`, `ErrorState`.
 
 import { space } from './space';
+import { iconSize } from './iconSize';
 
 /** Max content width of a page that does not fill the host's content area. */
 export const pageWidth = {
@@ -76,9 +77,9 @@ export const pageState = {
   loadingBlockPy: 4,
   /** Empty state: vertical padding, regular and compact (inside a card or dialog). */
   emptyPy: { default: 6, compact: 4 },
-  /** Empty state: the icon's tile and the icon inside it (display size, > iconSize.lg). */
+  /** Empty state: the icon's tile and the icon inside it (display size, iconSize.xl). */
   emptyIconTile: 56,
-  emptyIconSize: 28,
+  emptyIconSize: iconSize.xl,
   /** Empty state: widest description line. */
   emptyDescriptionMaxWidth: 560,
 } as const;

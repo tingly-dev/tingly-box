@@ -33,6 +33,7 @@ import { useNotify } from '@/hooks/useNotify';
 import { formatTimestamp } from '@/utils/datetime';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { tableCardSx, tableEmptySx, tableHeaderBarSx, tableTitleSx, tableToolbarSx } from '@tingly/ui/theme/table';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 type GuardrailsHistoryEntry = {
     time: string;
@@ -286,7 +287,7 @@ const GuardrailsHistoryPage = () => {
                                     {filteredEntries.length === 0 ? (
                                         <TableRow>
                                             <TableCell colSpan={7} align="center" sx={tableEmptySx}>
-                                                <HistoryIcon sx={{ fontSize: 36, color: 'text.disabled', mb: 1 }} />
+                                                <HistoryIcon sx={{ fontSize: iconSize.display, color: 'text.disabled', mb: 1 }} />
                                                 <Typography variant="body2" sx={{
                                                     color: "text.secondary"
                                                 }}>

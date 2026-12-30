@@ -68,3 +68,5 @@ MUI 的间距单位是 **8px**（`theme.spacing` 未改），`sx` 里的 `p: 2` 
 ## 5. 守卫
 
 `scripts/check-style-literals.mjs` 新增规则 `space`（AST，严格、无基线）：`p/px/…/m/…/gap/rowGap/columnGap/padding*/margin*` 属性及 JSX 的 `spacing={}`/`gap={}`/`p={}` 上的数字（含响应式对象、数组、三元）必须在 §2 的阶梯内。字符串不检查。新增用到不在阶梯内的值时，选最近的台阶或在 `space.ts` 增补别名。
+
+`styled()` 与 `style={…}` 里的原始 CSS 暂不入守卫：值是 `'1.5rem'`、`'0 8px'`、`calc()` 这类字符串，没有可靠的阶梯判定；全站只有约 7 处 px 字符串间距，误报多于收益。需要时在评审中看，规则不加（同见 `visual-system.md` §2.5 末段）。

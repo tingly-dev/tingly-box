@@ -148,20 +148,27 @@
 
 ### 2.5 图标尺寸（`@tingly/ui/theme/iconSize`，全站已落地）
 
-`iconSize = { xs: 14, sm: 16, md: 18, lg: 20 }`，写法 `sx={{ fontSize: iconSize.sm }}`。四档，按用途选：
+`iconSize = { xs: 14, sm: 16, md: 18, lg: 20, xl: 24, display: 32, hero: 48 }`，写法 `sx={{ fontSize: iconSize.sm }}`。七档，按用途选：
 
 | 档 | px | 用途 |
 |---|---|---|
 | `xs` | 14 | 行内 / 数据附注：文字旁的小图标、复制 / 眼睛 / 时钟、展开箭头、徽标里的图标 |
 | `sm` | 16 | 行内与表格里的操作图标、紧凑行、输入框内的装饰图标 |
 | `md` | 18 | 操作图标（按钮、IconButton）、卡片折叠箭头；MUI `fontSize="small"` 即此档 |
-| `lg` | 20 | 标题自带的图标、导航图标、独立 / 展示图标；MUI 不写尺寸的默认图标（原 24）即此档 |
+| `lg` | 20 | 标题自带的图标、导航图标；MUI 不写尺寸的默认图标（原 24）即此档 |
+| `xl` | 24 | 展示图标·小：Alert / 横幅 / 状态条里的图标、空状态色块（`pageState.emptyIconTile`）里的图标、节点上的加号 |
+| `display` | 32 | 展示图标·中：对话框的状态图标、主图标 / hero mark、较小的空状态图标、图库悬停操作 |
+| `hero` | 48 | 展示图标·大：空面板里的大图标、二维码授权成功标记 |
 
-**档外特例：24 及以上是「展示图标」**（空状态插图、页面主图标、Onboarding 大图标：24 / 28 / 32 / 40 / 48 …），仍写字面数字，不属于 `iconSize`，也不会被 lint 拦。MUI `fontSize="large"`（35）同属此类。除此之外，图标不得再裸写 ≤23 的数字。
+24 及以上是「展示图标」，单独成档，不再裸写字面数字。盘点前这一段有 11 个值（24 / 26 / 28 / 30 / 32 / 36 / 42 / 44 / 48 / 60 / 64），同类图标互不一致；归并规则：24 / 26 / 28 → `xl`，30 / 32 / 36 → `display`，42 / 44 / 48 / 60 / 64 → `hero`。**没有例外清单**：真正一次性的超大装饰图都应是 SVG 资源（`<img>` / `<svg>` 自带尺寸），不走图标 `fontSize`。MUI `fontSize="large"`（35）不再使用，需要大图标时写 `iconSize.display`。
 
 MUI 的 `fontSize` 由主题接管（`theme/base.ts`）：`small` 20→18（md），默认 `medium` 24→20（lg），大号 Button 里的图标 22→20；所以 `fontSize="small"` 与不写尺寸的图标都落在阶梯上，不必逐个替换。
 
-守卫：`scripts/check-style-literals.mjs` 的 `iconSize` 规则改为 AST 扫描（含多行 `sx`、`'& svg': { fontSize }` 选择器、`<Icon fontSize={N}>`），**严格、无基线**，范围是整个前端（`src`、`packages/*`，含 Projects）。
+守卫：`scripts/check-style-literals.mjs` 的 `iconSize` 规则是 AST 扫描，**严格、无基线**，范围是整个前端（`src`、`packages/*`，含 Projects；`.ts` 与 `.tsx`）。会拦：多行 `sx`、`'& svg': { fontSize }` 选择器、`<Icon fontSize={N}>`、**任意大小的数字**（含 24+）、响应式 `fontSize: { xs: 16, sm: 20 }`、名字含 `icon` / `svg` 的共享 sx 对象（`const iconSx = { fontSize: 16 }`，`.ts` 里也算）、Tabler 图标的 `size={N}`。已知盲区：把数字放进变量再引用（`fontSize: SIZE`）、名字里不带 icon 的共享对象——这些写法不报，靠评审。
+
+动效守卫的补充（`transition` 规则）：除了字面 `transition: '… 0.2s'` / `transitions.create` / `timeout={300}`，现在还拦对象式 `timeout={{ enter: 300 }}`、`transitionDuration={300}`，以及本文件内 `const` 解析得到时长字面量的 `timeout={D}` / `transition: T`。只拦静态可解析的；跨文件导入的变量不查。
+
+间距守卫的盲区评估：`styled()` 和 `style={…}` 里的间距是原始 CSS 字符串（`'1.5rem'`、`'0 8px'`），没有可靠的「阶梯」判定（rem、多值简写、`calc`），而全站只有约 7 处 px 字符串间距，误报多于收益，所以**不加规则**，仍只检查 `sx` 与组件 props 里的数字（`.design/spacing-tokens.md`）。
 
 ## 3. 原型
 

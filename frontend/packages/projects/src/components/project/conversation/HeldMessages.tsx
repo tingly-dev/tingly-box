@@ -6,6 +6,7 @@ import type { ThreadEvent } from '../../../client';
 import { ListRow } from '../../ListRow';
 import { ArrowUpward, Close, Pencil, Schedule, Stop, Undo } from '../../icons';
 import { ENABLE_INTERRUPT_SEND } from '../../../features';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /** A chip event's payload: its state, and whether it is a /compact (which runs only as its own turn). */
 function chipPayload(e: ThreadEvent): { state?: string; compact?: boolean } {
@@ -94,7 +95,7 @@ export function HeldMessages({ held, canInsert = false, canInterrupt = false, on
     // Clear takes every message back. With one message whose row already
     // takes it back (Edit), it would repeat that; otherwise it ends the last row.
     const showClear = onClear != null && (held.length > 1 || !onEdit);
-    const iconSx = { fontSize: 16 };
+    const iconSx = { fontSize: iconSize.sm };
 
     return (
         <Box role="list" aria-label={t('queue.heading')} sx={{ mb: 1, display: 'flex', flexDirection: 'column', gap: 0.5 }}>

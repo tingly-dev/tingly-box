@@ -223,10 +223,10 @@ export const StatusBar = memo(({ result }: { result: ProbeResult }) => {
                 borderRadius: radius.card,
                 borderWidth: 2,
                 '& .MuiAlert-icon': {
-                    fontSize: 28,
+                    fontSize: iconSize.xl,
                 },
             }}
-            icon={ok ? <CheckIcon sx={{ fontSize: 28 }} /> : <ErrorIcon sx={{ fontSize: 28 }} />}
+            icon={ok ? <CheckIcon sx={{ fontSize: iconSize.xl }} /> : <ErrorIcon sx={{ fontSize: iconSize.xl }} />}
         >
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
                 <Typography

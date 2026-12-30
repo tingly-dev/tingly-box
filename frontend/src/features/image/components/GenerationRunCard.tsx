@@ -285,7 +285,7 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
                                                     })}
                                                 />
                                                 <Box className="image-preview-overlay" sx={zoomScrimSx}>
-                                                    <ZoomIn sx={{ fontSize: 30 }} />
+                                                    <ZoomIn sx={{ fontSize: iconSize.display }} />
                                                 </Box>
                                             </ButtonBase>
                                             <IconButton

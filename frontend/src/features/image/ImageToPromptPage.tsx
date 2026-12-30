@@ -243,7 +243,7 @@ const ImageToPromptPage: React.FC = () => {
                                     </>
                                 ) : (
                                     <Stack spacing={1} sx={{ alignItems: 'center' }}>
-                                        <PhotoScan sx={{ fontSize: 36, color: 'text.disabled' }} />
+                                        <PhotoScan sx={{ fontSize: iconSize.display, color: 'text.disabled' }} />
                                         <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', justifyContent: 'center' }}>
                                             {sources.map((source) => (
                                                 <Button

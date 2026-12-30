@@ -1,4 +1,5 @@
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 import { radius } from '@tingly/ui/theme/radius';
 
 /** The pill of the row above a message box (`.design/coordinator-composer-status.md`): an issue or PR, a coordinator pill, the count and ⋯ pills. */
@@ -7,7 +8,7 @@ export const pill = {
     fontSize: fontSizes.sm, fontWeight: 500, whiteSpace: 'nowrap', border: 1, borderColor: 'divider', color: 'text.secondary',
     textDecoration: 'none', cursor: 'pointer', '&:hover': { borderColor: 'text.disabled', color: 'text.primary' },
     '&:focus-visible': { outline: 'none', boxShadow: (th: { palette: { primary: { main: string } } }) => `0 0 0 2px ${th.palette.primary.main}` },
-    '& svg': { fontSize: 13, mt: 0 },
+    '& svg': { fontSize: iconSize.xs, mt: 0 },
 } as const;
 
 /**

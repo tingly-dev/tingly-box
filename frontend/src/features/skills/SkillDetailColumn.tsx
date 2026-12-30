@@ -15,6 +15,7 @@ import { formatFileSize, getTwoLevelDisplayName } from './skillGrouping';
 import SkillColumnShell from './SkillColumnShell';
 import { fontMono } from '@tingly/ui/theme/fonts';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface SkillDetailColumnProps {
     selectedSkill: Skill | null;
@@ -150,7 +151,7 @@ const SkillDetailColumn = ({
                     }}
                 >
                     <Description
-                        sx={{ fontSize: 64, color: 'text.disabled', mb: 2 }}
+                        sx={{ fontSize: iconSize.hero, color: 'text.disabled', mb: 2 }}
                     />
                     <Typography variant="body2" sx={{
                         color: "text.secondary"

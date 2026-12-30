@@ -142,7 +142,7 @@ export const ActionAddNode: React.FC<AddProviderNodeProps> = ({
                         <Typography variant="caption" sx={{ color: 'inherit', fontSize: fontSizes.micro, lineHeight: 1 }}>{label}</Typography>
                     </Box>
                 ) : (<>
-                <AddIcon sx={{ fontSize: 24, color: 'text.primary' }} />
+                <AddIcon sx={{ fontSize: iconSize.xl, color: 'text.primary' }} />
                 <Typography
                     variant="caption"
                     sx={{

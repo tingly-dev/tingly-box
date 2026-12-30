@@ -29,6 +29,7 @@ import {
 } from './skillGrouping';
 import SkillColumnShell from './SkillColumnShell';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface SkillListItemProps {
     skill: Skill;
@@ -173,7 +174,7 @@ const SkillSkillsColumn = ({
                         }}
                     >
                         <FolderOpen
-                            sx={{ fontSize: 48, color: 'text.disabled', mb: 1 }}
+                            sx={{ fontSize: iconSize.hero, color: 'text.disabled', mb: 1 }}
                         />
                         <Typography variant="body2" sx={{
                             color: "text.secondary"
@@ -206,7 +207,7 @@ const SkillSkillsColumn = ({
                         }}
                     >
                         <Description
-                            sx={{ fontSize: 48, color: 'text.disabled', mb: 1 }}
+                            sx={{ fontSize: iconSize.hero, color: 'text.disabled', mb: 1 }}
                         />
                         <Typography variant="body2" sx={{
                             color: "text.secondary"
