@@ -1,7 +1,6 @@
-// Shared config-loading hook for the Guardrails pages (Rules + Groups).
-// Handles the initial config load, the builtins/scenario fetch (Rules only),
-// the optional registry card load (Rules only), and the default-group
-// bootstrap effect that both pages previously duplicated near-verbatim.
+// Shared config-loading hook for the Guardrails security page and its policies
+// modal. Handles the initial config load, the builtins/scenario fetch, the
+// optional registry load, and the default-group bootstrap effect.
 import { useEffect, useState } from 'react';
 import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';

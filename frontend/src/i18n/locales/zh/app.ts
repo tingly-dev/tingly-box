@@ -288,10 +288,7 @@ export default {
       "lark": "Lark",
       "dingtalk": "钉钉"
     },
-    "guardrails": "防护栏",
-    "policyGroups": "策略组",
-    "policies": "策略",
-    "guardrailsHistory": "历史",
+    "securityGuardrail": "安全护栏",
     "mcp": "MCP",
     "sources": "来源",
     "credentials": "凭证",

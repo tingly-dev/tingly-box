@@ -297,10 +297,7 @@ export default {
       "lark": "Lark",
       "dingtalk": "DingTalk"
     },
-    "guardrails": "Защита",
-    "policyGroups": "Группы политик",
-    "policies": "Политики",
-    "guardrailsHistory": "История",
+    "securityGuardrail": "Безопасность",
     "mcp": "MCP",
     "sources": "Источники",
     "credentials": "Ключи",

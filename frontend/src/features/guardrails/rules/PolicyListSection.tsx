@@ -18,6 +18,18 @@ type PolicyListSectionProps = {
     onToggle: (policyId: string, enabled: boolean) => void;
     onDelete: (policyId: string) => void;
     onNew: (kind: 'resource_access' | 'command_execution' | 'content') => void;
+    /**
+     * Shown by the group policies dialog: a switch that adds or removes the
+     * policy from one group without opening the editor.
+     */
+    groupMembership?: {
+        groupId: string;
+        groupLabel: string;
+        onToggle: (policy: DisplayPolicy, checked: boolean) => void;
+        // Built-in policies that are not installed yet can be edited (which
+        // creates them) but have no group membership to toggle.
+        isInstalled?: (policy: DisplayPolicy) => boolean;
+    };
 };
 
 const PolicyListSection = ({
@@ -32,6 +44,7 @@ const PolicyListSection = ({
     onToggle,
     onDelete,
     onNew,
+    groupMembership,
 }: PolicyListSectionProps) => (
     <Box sx={{ mb: 3 }}>
         <Typography
@@ -97,6 +110,30 @@ const PolicyListSection = ({
                                 }}
                                 onClick={() => onOpen(policy)}
                             >
+                                {groupMembership && (
+                                    <Tooltip title={`In group: ${groupMembership.groupLabel}`}>
+                                        <FormControlLabel
+                                            sx={{ ml: 0, mr: 0, flexShrink: 0 }}
+                                            onClick={(e) => e.stopPropagation()}
+                                            labelPlacement="start"
+                                            label={<Typography variant="caption" sx={{ color: 'text.secondary' }}>In group</Typography>}
+                                            control={
+                                                <Switch
+                                                    size="small"
+                                                    checked={
+                                                        (groupMembership.isInstalled ? groupMembership.isInstalled(policy) : true) &&
+                                                        (policy.groups || []).includes(groupMembership.groupId)
+                                                    }
+                                                    disabled={
+                                                        pendingPolicyId === policy.id ||
+                                                        (groupMembership.isInstalled ? !groupMembership.isInstalled(policy) : false)
+                                                    }
+                                                    onChange={(e) => groupMembership.onToggle(policy, e.target.checked)}
+                                                />
+                                            }
+                                        />
+                                    </Tooltip>
+                                )}
                                 <Box sx={{ minWidth: { lg: 220 }, flexShrink: 0, minHeight: 0 }}>
                                     <Stack
                                         direction="row"

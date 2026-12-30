@@ -14,7 +14,6 @@ import {
     Handyman as IconTools,
     Bolt as IconBolt,
     Settings as IconSettings,
-    License as IconLicense,
     Speed as IconQuota,
     Key as IconKey,
     Shield as IconShield,
@@ -245,10 +244,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
         ];
         if (enableGuardrails) {
             powerUps.push(
-                { path: '/guardrails', label: t('layout.guardrails'), icon: <IconShield sx={{ fontSize: iconSize.lg }} /> },
-                { path: '/guardrails/groups', label: t('layout.policyGroups'), icon: <IconLicense sx={{ fontSize: iconSize.lg }} /> },
-                { path: '/guardrails/rules', label: t('layout.policies'), icon: <IconLicense sx={{ fontSize: iconSize.lg }} /> },
-                { path: '/guardrails/history', label: t('layout.guardrailsHistory'), icon: <IconQuota sx={{ fontSize: iconSize.lg }} /> },
+                { path: '/guardrails', label: t('layout.securityGuardrail'), icon: <IconShield sx={{ fontSize: iconSize.lg }} /> },
             );
         }
         if (skillIde) {

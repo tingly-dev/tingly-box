@@ -57,10 +57,7 @@ const AccessControl = lazy(() => import('@/features/system/AccessControl'));
 const LogsPage = lazy(() => import('@/features/logs/LogsPage'));
 const ExperimentalPage = lazy(() => import('@/features/system/ExperimentalPage'));
 const DevelopPage = lazy(() => import('@/features/system/DevelopPage'));
-const GuardrailsPage = lazy(() => import('@/features/guardrails/GuardrailsPage'));
-const GuardrailsRulesPage = lazy(() => import('@/features/guardrails/RulesPage'));
-const GuardrailsGroupsPage = lazy(() => import('@/features/guardrails/GroupsPage'));
-const GuardrailsHistoryPage = lazy(() => import('@/features/guardrails/HistoryPage'));
+const SecurityGuardrailPage = lazy(() => import('@/features/guardrails/SecurityGuardrailPage'));
 const DashboardPage = lazy(dashboardPage);
 const UserUsagePage = lazy(() => import('@/features/dashboard/userUsage/UserUsagePage'));
 const QuotaHistoryPage = lazy(() => import('@/features/dashboard/QuotaHistoryPage'));
@@ -101,6 +98,14 @@ const MorePage = lazy(() => import('@/shell/MorePage'));
 const LegacyBotsRedirect = () => {
     const location = useLocation();
     return <Navigate to={`/bots/overview${location.search}`} replace />;
+};
+
+// Guardrails used to be four sibling pages. They now live in one panel;
+// bookmarks and deep links land there instead of 404ing (the query string is
+// kept so ?policyId= still opens the editor).
+const LegacyGuardrailsRedirect = () => {
+    const location = useLocation();
+    return <Navigate to={`/guardrails${location.search}`} replace />;
 };
 
 export const appRoutes: RouteObject[] = createRoutesFromElements(
@@ -237,11 +242,11 @@ export const appRoutes: RouteObject[] = createRoutesFromElements(
             {/* Back-compat: per-platform pages and the pre-split /remote-control/* */}
             <Route path="/remote-agent/:platform" handle={{ remember: false }} element={<LegacyBotsRedirect />} />
             <Route path="/remote-control/*" handle={{ remember: false }} element={<LegacyBotsRedirect />} />
-            {/* Guardrails */}
-            <Route path="/guardrails" element={<ExperimentalFeatureGate feature="guardrails"><GuardrailsPage /></ExperimentalFeatureGate>} />
-            <Route path="/guardrails/groups" element={<ExperimentalFeatureGate feature="guardrails"><GuardrailsGroupsPage /></ExperimentalFeatureGate>} />
-            <Route path="/guardrails/rules" element={<ExperimentalFeatureGate feature="guardrails"><GuardrailsRulesPage /></ExperimentalFeatureGate>} />
-            <Route path="/guardrails/history" element={<ExperimentalFeatureGate feature="guardrails"><GuardrailsHistoryPage /></ExperimentalFeatureGate>} />
+            {/* Guardrails: one page. The old pages redirect into it. */}
+            <Route path="/guardrails" element={<ExperimentalFeatureGate feature="guardrails"><SecurityGuardrailPage /></ExperimentalFeatureGate>} />
+            <Route path="/guardrails/groups" element={<ExperimentalFeatureGate feature="guardrails"><LegacyGuardrailsRedirect /></ExperimentalFeatureGate>} />
+            <Route path="/guardrails/rules" element={<ExperimentalFeatureGate feature="guardrails"><LegacyGuardrailsRedirect /></ExperimentalFeatureGate>} />
+            <Route path="/guardrails/history" element={<ExperimentalFeatureGate feature="guardrails"><LegacyGuardrailsRedirect /></ExperimentalFeatureGate>} />
             {/* MCP Settings */}
             <Route path="/mcp/tools" element={<MCPToolsPage />} />
             <Route path="/mcp/profile/:profileId" element={<MCPProfilesPage />} />
