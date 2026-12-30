@@ -5,7 +5,7 @@
 > [agentboot-runtime.md](https://github.com/tingly-dev/agentboot/blob/main/.design/agentboot-runtime.md) §3。自定义命令和 skill 见
 > [custom-composer-commands.md](../../.design/custom-composer-commands.md)、
 > [composer-skills.md](../../.design/composer-skills.md)。CLI 的证据见
-> [`.research/slash-commands-claude-code.md`](../../.research/slash-commands-claude-code.md)。
+> [agentboot `.design/claude-code-slash-commands.md`](https://github.com/tingly-dev/agentboot/blob/main/.design/claude-code-slash-commands.md)。
 
 ## 0 背景
 
