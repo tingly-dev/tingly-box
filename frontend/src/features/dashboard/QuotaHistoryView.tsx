@@ -498,7 +498,7 @@ export default function QuotaHistoryView({ startTime, endTime, provider, daily, 
         [providers],
     );
 
-    if (loading) return <Paper variant="outlined"><LoadingState variant="block" /></Paper>;
+    if (loading) return <Paper variant="outlined" sx={{ minHeight: 220, display: 'grid', placeItems: 'center' }}><LoadingState variant="block" /></Paper>;
     if (error) return <ErrorState severity="warning">{t('dashboard.quotaHistory.loadError', { defaultValue: 'Quota history could not be loaded.' })}</ErrorState>;
     if (providers.length === 0) return (
         <Paper variant="outlined" sx={{ display: 'grid', placeItems: 'center', textAlign: 'center', minHeight: 220, p: 2 }}>

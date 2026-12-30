@@ -29,7 +29,7 @@ import LoadingState from '@tingly/ui/components/LoadingState';
 // outside this Suspense boundary), so this only covers the content area
 // while a page chunk downloads — a brief spinner, not a full-page blank.
 const RouteFallback = () => (
-    <LoadingState variant="page" />
+    <LoadingState variant="page" minHeight="40vh" />
 );
 
 // Dialogs component that uses the health context

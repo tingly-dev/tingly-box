@@ -58,13 +58,13 @@
 - 第二批（页面清点后）：Guardrails 的 Overview / Policies / Groups 三页的加载失败 Alert → `ErrorState`（带 Retry，重新读取配置），页内块间距 `spacing={3}` → `space.stack`；Credentials（System / Tools）加载失败 → `ErrorState` + Retry，块间距 2.5 → `space.stack`；用量页顶部的错误条 → `ErrorState`；额度历史 `QuotaHistoryView` 的加载 / 失败 → `LoadingState block` / `ErrorState severity="warning"`；机器人平台页、实验功能门、路由切换的手写 spinner → `LoadingState`；Dashboard 版面间距 `gap: 3` → `space.section`（数值不变，只是走 token）。
 - `ErrorState` 新增 `severity`（`error` 默认 / `warning`，向后兼容）。
 
-观感变化（第二批）：Guardrails 三页和 Credentials 的块间距 24 / 20 → 16px；这些页的加载失败现在带 Retry；路由切换的 spinner 高度由 40vh 变为 400px（`LoadingState page`）。
+观感变化（第二批）：Guardrails 三页和 Credentials 的块间距 24 / 20 → 16px；这些页的加载失败现在带 Retry；路由切换的 spinner 仍为 40vh（`LoadingState page` 的 `minHeight` 可传字符串）；实验功能门的 spinner 28px → 40px，上下留白 64 → 32px。
 
 观感变化（第一批）：Projects 页头下间距 24 → 16px；Chats 页宽 860 → 1040；Projects 空状态图标 40 / 32 → 28；远程主机页少一层 24px 内边距；其分区标题 14 → 16px；用户用量页 Retry 变成 Alert 内小按钮。
 
 ## 5. 特例与未迁
 
-- Dashboard、Logs 不套 `PageHeader`：侧栏已标明位置（Dashboard 保留一个仅读屏可见的 h1），Logs 整页是一张表格卡。Settings（System / AccessControl）、Credentials、Team keys、Guardrails 已经在 `PageLayout` / `PageHeader` 之上，只收口了错误态和间距。Image 的 Playground 等工作台式页面自带版式（Logs 整页是一张表格卡，高度 `calc(100vh - 48px)`），不套页头。
+- Dashboard、Logs 不套 `PageHeader`：侧栏已标明位置（Dashboard 保留一个仅读屏可见的 h1），Logs 整页是一张表格卡。Settings（System / AccessControl）、Credentials、Team keys、Guardrails 已经在 `PageLayout` / `PageHeader` 之上，只收口了错误态和间距。Image 的 Playground 等工作台式页面自带版式，不套页头；Logs 的卡片高度是 `calc(100vh - 48px)`。
 - 远程主机页的"返回工作区"按钮仍在页头下；其余页没有返回按钮，没有共享的面包屑。需要时再加 `PageHeader` 的 `back`。
 - 图片库两处纯说明文字的空状态没有标题，`EmptyState` 要求 title，暂留。
 - 骨架屏（`ScenarioPageSkeleton`、Dashboard、Projects 卡片）各按真实版式写，不统一。
