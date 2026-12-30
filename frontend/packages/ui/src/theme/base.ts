@@ -1,6 +1,7 @@
 import type { ThemeOptions } from '@mui/material/styles';
 import { fontSans } from './fonts';
 import { iconSize } from './iconSize';
+import { typeVariants } from './text';
 
 // One type scale, 14px-based, three weights (400 / 500 / 600). See
 // `.design/visual-system.md` §2.1 for which variant each kind of text uses.
@@ -8,24 +9,8 @@ import { iconSize } from './iconSize';
 // disabled ink is only for disabled things.
 export const baseTypography = (textPrimary: string, textSecondary: string, _textDisabled: string): ThemeOptions['typography'] => ({
   fontFamily: fontSans,
-  h1: { fontSize: '1.75rem', lineHeight: 1.25, fontWeight: 600, color: textPrimary },
-  h2: { fontSize: '1.5rem', lineHeight: 1.3, fontWeight: 600, color: textPrimary },
-  // Page title (PageHeader).
-  h3: { fontSize: '1.25rem', lineHeight: 1.4, fontWeight: 600, color: textPrimary },
-  // Section title.
-  h4: { fontSize: '1rem', lineHeight: 1.5, fontWeight: 600, color: textPrimary },
-  h5: { fontSize: '0.9375rem', lineHeight: 1.45, fontWeight: 600, color: textPrimary },
-  // Card / row title.
-  h6: { fontSize: '0.875rem', lineHeight: 1.45, fontWeight: 600, color: textPrimary },
-  subtitle1: { fontSize: '0.875rem', lineHeight: 1.5, fontWeight: 400, color: textSecondary },
-  subtitle2: { fontSize: '0.75rem', lineHeight: 1.5, fontWeight: 500, color: textSecondary },
-  body1: { fontSize: '0.875rem', lineHeight: 1.6, color: textPrimary },
-  body2: { fontSize: '0.8125rem', lineHeight: 1.55, color: textSecondary },
-  // Meta text: timestamps, helper lines, table heads. 12px is the floor for
-  // anything a user is meant to read.
-  caption: { fontSize: '0.75rem', lineHeight: 1.5, color: textSecondary },
+  ...typeVariants(textPrimary, textSecondary),
   button: { fontSize: '0.8125rem', fontWeight: 500, textTransform: 'none' },
-  overline: { fontSize: '0.6875rem', lineHeight: 1.5, fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase', color: textSecondary },
 });
 
 export const baseShape: ThemeOptions['shape'] = {

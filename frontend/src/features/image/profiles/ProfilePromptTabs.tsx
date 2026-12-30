@@ -1,4 +1,5 @@
 import { memo, useState } from 'react';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { Box, ButtonBase, IconButton, InputBase, Stack, Tooltip } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { Add, Close } from '@/components/icons';
@@ -58,7 +59,7 @@ const ProfilePromptTabs: React.FC<Props> = ({ prompts, activeId, onSelect, onAdd
                             }}
                             inputProps={{ 'aria-label': t('imageProfile.renamePrompt', { defaultValue: 'Prompt name' }) }}
                             sx={{
-                                fontSize: 13,
+                                fontSize: fontSizes.md,
                                 px: 1,
                                 height: 28,
                                 width: 120,
@@ -94,7 +95,7 @@ const ProfilePromptTabs: React.FC<Props> = ({ prompts, activeId, onSelect, onAdd
                                     overflow: 'hidden',
                                     whiteSpace: 'nowrap',
                                     height: 28,
-                                    fontSize: 13,
+                                    fontSize: fontSizes.md,
                                     fontWeight: active ? 600 : 400,
                                     color: active ? 'text.primary' : 'text.secondary',
                                     borderRadius: radius.chip,

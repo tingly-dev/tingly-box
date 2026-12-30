@@ -13,6 +13,7 @@ import {
     CircularProgress,
     Tooltip,
 } from '@mui/material';
+import { textRole } from '@tingly/ui/theme/text';
 import React, { useState } from 'react';
 import { ContentCopy as ContentCopyIcon } from '@/components/icons';
 import { useScenarioPageModal } from '../ScenarioPageContext';
@@ -129,7 +130,7 @@ const ClaudeDesktopConfigModal: React.FC<ClaudeDesktopConfigModalProps> = ({
                             Launch the app, then enable developer mode:
                         </Typography>
                         <Box sx={{ bgcolor: 'background.default', p: 1.5, borderRadius: radius.row }}>
-                            <Typography variant="body2" sx={{ fontFamily: fontMono, fontSize: fontSizes.md }}>
+                            <Typography variant="body2" sx={{ ...textRole.mono }}>
                                 Help → Troubleshooting → Enable Developer Mode
                             </Typography>
                         </Box>
@@ -141,7 +142,7 @@ const ClaudeDesktopConfigModal: React.FC<ClaudeDesktopConfigModalProps> = ({
                             Step 2: Configure Third-Party Inference
                         </Typography>
                         <Box sx={{ bgcolor: 'background.default', p: 1.5, borderRadius: radius.row, mb: 1.5 }}>
-                            <Typography variant="body2" sx={{ fontFamily: fontMono, fontSize: fontSizes.md }}>
+                            <Typography variant="body2" sx={{ ...textRole.mono }}>
                                 Developer → Configure third-party inference
                             </Typography>
                         </Box>
@@ -241,7 +242,7 @@ const ClaudeDesktopConfigModal: React.FC<ClaudeDesktopConfigModalProps> = ({
                                     direction="row"
                                     spacing={1}
                                     sx={{ alignItems: 'center', bgcolor: 'background.default', borderRadius: radius.row, px: 1.5, py: 0.5 }}>
-                                    <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.md, flex: 2, minWidth: 0 }}>
+                                    <Typography sx={{ ...textRole.mono, flex: 2, minWidth: 0 }}>
                                         {rule.request_model}
                                     </Typography>
                                     <TextField

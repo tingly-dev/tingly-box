@@ -1,4 +1,5 @@
 import { ContentPaste as PasteIcon, Upload as UploadIcon, Code as CodeIcon, CheckCircle as CheckIcon, Edit as EditIcon } from '@/components/icons';
+import { textRole } from '@tingly/ui/theme/text';
 import {
     Box,
     Button,
@@ -18,7 +19,6 @@ import {
     IconButton,
 } from '@mui/material';
 import { useState } from 'react';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 
 export interface ImportResultItem {
     uuid: string;
@@ -173,7 +173,7 @@ export const ImportModal = ({
                             value={base64Data}
                             onChange={(e) => setBase64Data(e.target.value)}
                             disabled={loading}
-                            sx={{ fontFamily: fontMono, fontSize: fontSizes.md }}
+                            sx={{ ...textRole.mono }}
                         />
                     </TabPanel>
 
@@ -194,7 +194,7 @@ export const ImportModal = ({
                             value={jsonlData}
                             onChange={(e) => setJsonlData(e.target.value)}
                             disabled={loading}
-                            sx={{ fontFamily: fontMono, fontSize: fontSizes.md }}
+                            sx={{ ...textRole.mono }}
                         />
                     </TabPanel>
 

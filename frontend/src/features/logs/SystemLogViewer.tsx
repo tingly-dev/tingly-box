@@ -1,4 +1,5 @@
 import LogSplitView from './LogSplitView';
+import { textRole } from '@tingly/ui/theme/text';
 import LogLimitSelect from './LogLimitSelect';
 import {
     Alert,
@@ -27,7 +28,7 @@ import { Refresh as RefreshIcon } from '@/components/icons';
 import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { useTableSort } from '@tingly/ui/hooks/useTableSort';
 import { formatLogTime } from '@/utils/datetime';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { alpha, useTheme } from '@mui/material/styles';
 import { getStatusColor, logLevelTone, httpStatusTone } from '@tingly/ui/theme/status';
 import { tableEmptySx, tableToolbarSx } from '@tingly/ui/theme/table';
@@ -57,7 +58,7 @@ const fieldOrder = (key: string) => key === 'error' ? 0 : key === 'error_type' ?
 
 const SystemLogDetail = ({ log }: { log: SystemLogEntry }) => (
     <>
-        <Typography component="pre" sx={{ m: 0, mb: 1, fontFamily: fontMono, fontSize: fontSizes.sm, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{log.message}</Typography>
+        <Typography component="pre" sx={{ m: 0, mb: 1, ...textRole.monoSmall, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{log.message}</Typography>
         {log.fields && Object.keys(log.fields).length > 0 ? (
             <Stack spacing={1}>
                 {Object.entries(log.fields)
@@ -67,7 +68,7 @@ const SystemLogDetail = ({ log }: { log: SystemLogEntry }) => (
                             key={key}
                             variant="body2"
                             sx={{
-                                fontFamily: fontMono, fontSize: fontSizes.sm, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
+                                ...textRole.monoSmall, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
                                 bgcolor: theme => key === 'error' ? alpha(theme.palette.error.main, 0.13) : 'transparent',
                             }}
                         >

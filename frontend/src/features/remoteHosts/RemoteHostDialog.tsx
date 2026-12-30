@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import {
     Alert,
     Autocomplete,
@@ -18,7 +19,6 @@ import {
 import { useTranslation } from 'react-i18next';
 import DialogHeader from '@tingly/ui/components/DialogHeader';
 import Surface from '@tingly/ui/components/Surface';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { remoteHostsApi } from './api';
 import type {
     RemoteAuth,
@@ -300,7 +300,7 @@ export default function RemoteHostDialog({ open, host, onClose, onSaved }: Props
                         <>
                             <Surface variant="soft" padding={1.5}>
                                 <Stack spacing={0.5}>
-                                    <Typography variant="body2" sx={{ fontFamily: fontMono, fontSize: fontSizes.sm }}>
+                                    <Typography variant="body2" sx={{ ...textRole.monoSmall }}>
                                         {picked.error
                                             ? picked.error
                                             : `${picked.user ?? ''}@${picked.host_name ?? picked.alias}:${picked.port ?? 22}`}
@@ -406,7 +406,7 @@ export default function RemoteHostDialog({ open, host, onClose, onSaved }: Props
                             <Stack spacing={0.75}>
                                 <RemoteStateLabel state={test.state} size="body2" />
                                 {test.fingerprint && (
-                                    <Typography variant="caption" color="text.secondary" sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, wordBreak: 'break-all' }}>
+                                    <Typography variant="caption" color="text.secondary" sx={{ ...textRole.monoSmall, wordBreak: 'break-all' }}>
                                         {test.fingerprint}
                                     </Typography>
                                 )}

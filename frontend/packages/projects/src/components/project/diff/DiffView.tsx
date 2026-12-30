@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, IconButton, InputAdornment, Skeleton, TextField, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { api, unwrap, type Diff, type DiffFile, type FileDiff } from '../../../client';
 import { ArrowForward, KeyboardArrowDown, KeyboardArrowUp, Search } from '../../icons';
@@ -191,13 +192,13 @@ export function DiffView({ threadId, number, repo, diff }: { threadId: string; n
                     <>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.5, minHeight: 40, borderBottom: 1, borderColor: 'divider' }}>
                             <Box sx={{ flex: 1, minWidth: 0 }}>
-                                <Typography noWrap title={selected.path} sx={{ fontFamily: fontMono, fontSize: fontSizes.md, fontWeight: 600 }}>
+                                <Typography noWrap title={selected.path} sx={{ ...textRole.mono, fontWeight: 600 }}>
                                     {selected.old_path && <><Box component="span" sx={{ color: 'text.secondary', fontWeight: 400 }}>{splitPath(selected.old_path).name}</Box> <ArrowForward sx={{ fontSize: iconSize.xs, verticalAlign: 'middle' }} /> </>}
                                     {selected.path}
                                 </Typography>
                                 {selected.old_path && <Typography noWrap sx={{ fontSize: fontSizes.micro, color: 'text.secondary' }}>{t('thread.diff.renamedFrom', { path: selected.old_path })}</Typography>}
                             </Box>
-                            <Typography component="span" sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, whiteSpace: 'nowrap' }}>
+                            <Typography component="span" sx={{ ...textRole.monoSmall, whiteSpace: 'nowrap' }}>
                                 <Box component="span" sx={{ color: 'success.main' }}>+{fmt(selected.additions)}</Box> <Box component="span" sx={{ color: 'error.main' }}>−{fmt(selected.deletions)}</Box>
                             </Typography>
                             <FormControlLabel sx={{ m: 0, '& .MuiFormControlLabel-label': { fontSize: fontSizes.sm } }} label={t('thread.diff.viewed')}

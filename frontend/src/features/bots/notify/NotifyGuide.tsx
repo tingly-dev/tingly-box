@@ -1,4 +1,5 @@
 import CodeBlock from '@/components/CodeBlock';
+import { textRole } from '@tingly/ui/theme/text';
 import {CheckCircle, Send as SendIcon} from '@/components/icons';
 import {
     BOT_PLACEHOLDER,
@@ -344,7 +345,7 @@ const NotifyGuide: React.FC<NotifyGuideProps> = ({bots, target: selectedTarget})
                         {fields.map((field) => (
                             <Box key={field.name} sx={{pt: 0.25}}>
                                 <Stack direction="row" spacing={1} sx={{alignItems: 'baseline', flexWrap: 'wrap', columnGap: 1}}>
-                                    <Typography component="code" sx={{fontFamily: fontMono, fontSize: fontSizes.sm, fontWeight: 600}}>
+                                    <Typography component="code" sx={{...textRole.monoSmall, fontWeight: 600}}>
                                         {field.name}
                                     </Typography>
                                     <Typography variant="caption" sx={{color: 'text.secondary', fontFamily: fontMono}}>{field.type}</Typography>

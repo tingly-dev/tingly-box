@@ -14,6 +14,7 @@ import {
     useMediaQuery,
     useTheme,
 } from '@mui/material';
+import { textRole } from '@tingly/ui/theme/text';
 import { Close as CloseIcon } from '@/components/icons';
 import React, { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -21,7 +22,7 @@ import { AGENT_APPLY_STEP, AGENT_INSTALL_STEP, AGENT_VERIFY_STEP, ROUTING_GUIDE_
 import { StaticGraphViewer } from './StaticGraphViewer';
 import { GuideToolbarPreview } from './GuideToolbarPreview';
 import { GuideLanguageToggle } from './GuideLanguageToggle';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { overlay } from '@tingly/ui/theme/overlay';
 import { space } from '@tingly/ui/theme/space';
@@ -260,7 +261,7 @@ export const EntryGuideDialog: React.FC<EntryGuideDialogProps> = ({
                                         ].filter((row) => row.command).map((row) => (
                                             <Box key={row.label}>
                                                 <Typography variant="caption" sx={{ color: 'text.secondary' }}>{row.label}</Typography>
-                                                <Box sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, p: 1, borderRadius: radius.row, bgcolor: 'action.hover', wordBreak: 'break-all' }}>
+                                                <Box sx={{ ...textRole.monoSmall, p: 1, borderRadius: radius.row, bgcolor: 'action.hover', wordBreak: 'break-all' }}>
                                                     {row.command}
                                                 </Box>
                                             </Box>

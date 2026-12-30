@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import {
@@ -216,7 +217,7 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
                                         const ratio = total > 0 ? (cacheTokens / total) * 100 : 0;
                                         return (
                                             <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 0.5, lineHeight: 1.2, whiteSpace: 'nowrap' }}>
-                                                <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, color: cacheTokens > 0 ? 'text.primary' : 'text.disabled' }}>
+                                                <Typography sx={{ ...textRole.monoSmall, color: cacheTokens > 0 ? 'text.primary' : 'text.disabled' }}>
                                                     {cacheTokens > 0 ? fmtTokens(cacheTokens) : '-'}
                                                 </Typography>
                                                 {cacheTokens > 0 && total > 0 && (
@@ -231,18 +232,18 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
 
                                 {showCacheWrite && (
                                     <TableCell align="right">
-                                        <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, color: (r.cache_write_tokens || 0) > 0 ? 'text.primary' : 'text.disabled' }}>
+                                        <Typography sx={{ ...textRole.monoSmall, color: (r.cache_write_tokens || 0) > 0 ? 'text.primary' : 'text.disabled' }}>
                                             {(r.cache_write_tokens || 0) > 0 ? fmtTokens(r.cache_write_tokens || 0) : '-'}
                                         </Typography>
                                     </TableCell>
                                 )}
                                 <TableCell align="right">
-                                    <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, color: 'text.primary' }}>
+                                    <Typography sx={{ ...textRole.monoSmall, color: 'text.primary' }}>
                                         {fmtTokens(r.input_tokens)}
                                     </Typography>
                                 </TableCell>
                                 <TableCell align="right">
-                                    <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, color: 'text.primary' }}>
+                                    <Typography sx={{ ...textRole.monoSmall, color: 'text.primary' }}>
                                         {fmtTokens(r.output_tokens)}
                                     </Typography>
                                 </TableCell>
@@ -250,21 +251,21 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
                                 {/* Reasoning (thinking) tokens — a subset of output, absent/zero shown as
                                     "-" rather than 0 (Anthropic doesn't always report it separately). */}
                                 <TableCell align="right">
-                                    <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, color: (r.reasoning_tokens || 0) > 0 ? 'text.primary' : 'text.disabled' }}>
+                                    <Typography sx={{ ...textRole.monoSmall, color: (r.reasoning_tokens || 0) > 0 ? 'text.primary' : 'text.disabled' }}>
                                         {(r.reasoning_tokens || 0) > 0 ? fmtTokens(r.reasoning_tokens || 0) : '-'}
                                     </Typography>
                                 </TableCell>
 
                                 {/* Latency */}
                                 <TableCell align="right">
-                                    <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, color: r.latency_ms > 0 ? 'text.primary' : 'text.disabled' }}>
+                                    <Typography sx={{ ...textRole.monoSmall, color: r.latency_ms > 0 ? 'text.primary' : 'text.disabled' }}>
                                         {r.latency_ms > 0 ? formatLatency(r.latency_ms) : '-'}
                                     </Typography>
                                 </TableCell>
 
                                 {/* TTFT */}
                                 <TableCell align="right">
-                                    <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, color: (r.ttft_ms ?? 0) > 0 ? getTtftColor(r.ttft_ms!, theme) : 'text.disabled' }}>
+                                    <Typography sx={{ ...textRole.monoSmall, color: (r.ttft_ms ?? 0) > 0 ? getTtftColor(r.ttft_ms!, theme) : 'text.disabled' }}>
                                         {(r.ttft_ms ?? 0) > 0 ? formatLatency(r.ttft_ms!) : '-'}
                                     </Typography>
                                 </TableCell>
@@ -272,7 +273,7 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
                                 {/* Per-request output TPS after TTFT */}
                                 <TableCell align="right">
                                     <Tooltip title={getTPSFormula(r, t)} placement="top">
-                                        <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, color: getTokensPerSecond(r) > 0 ? 'text.primary' : 'text.disabled', cursor: getTokensPerSecond(r) > 0 ? 'help' : 'default' }}>
+                                        <Typography sx={{ ...textRole.monoSmall, color: getTokensPerSecond(r) > 0 ? 'text.primary' : 'text.disabled', cursor: getTokensPerSecond(r) > 0 ? 'help' : 'default' }}>
                                             {getTokensPerSecond(r) > 0 ? getTokensPerSecond(r).toFixed(1) : '-'}
                                         </Typography>
                                     </Tooltip>

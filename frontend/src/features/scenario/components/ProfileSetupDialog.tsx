@@ -1,8 +1,9 @@
 import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
+import { textRole } from '@tingly/ui/theme/text';
 import { CheckCircle as CheckCircleIcon } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 import CopyIconButton from '@tingly/ui/components/CopyIconButton';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 
@@ -72,7 +73,7 @@ export const ProfileSetupDialog: React.FC<ProfileSetupDialogProps> = ({ open, on
                         <Box sx={{ pl: 4, mt: 0.75 }}>
                             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.75 }}>{t('agentSetup.profile.step2Hint')}</Typography>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, maxWidth: 640, px: 1.5, py: 0.5, borderRadius: radius.card, bgcolor: 'action.hover' }}>
-                                <Typography variant="body2" sx={{ fontFamily: fontMono, fontSize: fontSizes.md, flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{command}</Typography>
+                                <Typography variant="body2" sx={{ ...textRole.mono, flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{command}</Typography>
                                 <CopyIconButton value={command} label={t('agentSetup.profile.copy')} copiedLabel={t('common.copied', { defaultValue: 'Copied' })} />
                             </Box>
                         </Box>

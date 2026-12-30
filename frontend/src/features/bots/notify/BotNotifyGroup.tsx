@@ -1,9 +1,9 @@
 import {ContentCopy as CopyIcon, Edit as CustomIcon, Close as CloseIcon, Code as CodeIcon, Refresh as RefreshIcon, Block as BlockIcon, Delete as DeleteIcon} from '@/components/icons';
+import { textRole } from '@tingly/ui/theme/text';
 import {api} from '@/services/api';
 import {notify} from '@/utils/notify';
 import {capabilityEnabled, isPairingRequired} from '@/types/bot';
 import type {BotSettings, NotifyTarget} from '@/types/bot';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import {loadNotifyTargets} from './notifyTargets';
 import NotifyTestDialog from './NotifyTestDialog';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
@@ -109,7 +109,7 @@ const ProbeResultLine: React.FC<{result: ChatProbeResult; onDismiss: () => void}
                 </Tooltip>
             </Box>
             <Collapse in={showRaw}>
-                <Box sx={{mt: 1, p: 1, bgcolor: 'action.hover', borderRadius: radius.row, fontFamily: fontMono, fontSize: fontSizes.sm, whiteSpace: 'pre-wrap', wordBreak: 'break-all'}}>
+                <Box sx={{mt: 1, p: 1, bgcolor: 'action.hover', borderRadius: radius.row, ...textRole.monoSmall, whiteSpace: 'pre-wrap', wordBreak: 'break-all'}}>
                     {JSON.stringify(result.raw ?? result, null, 2)}
                 </Box>
             </Collapse>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import { Alert, Box, Button, Chip, Dialog, DialogContent, List, ListItemButton, ListItemText, MenuItem, Skeleton, TextField, Typography } from '@mui/material';
 import { DialogHeader, EmptyState } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
@@ -125,10 +126,10 @@ export function LocalSessionsDialog({ open, onClose, projectId, dirs, primary, o
                 <Typography color="text.secondary" sx={{ fontSize: fontSizes.sm }}>{t('session.localHint')}</Typography>
                 {dirs && dirs.length > 0 && (
                     <TextField select size="small" label={t('session.localDir')} value={dir} onChange={(e) => { setDir(e.target.value); setConfirm(null); }}
-                        slotProps={{ select: { renderValue: (v) => <Box component="span" sx={{ fontFamily: fontMono, fontSize: fontSizes.sm }}>{String(v)}</Box> } }}>
+                        slotProps={{ select: { renderValue: (v) => <Box component="span" sx={{ ...textRole.monoSmall }}>{String(v)}</Box> } }}>
                         {dirs.map((d) => (
                             <MenuItem key={d.path} value={d.path} disabled={!shared(d)} sx={{ display: 'block' }}>
-                                <Box sx={{ fontFamily: fontMono, fontSize: fontSizes.sm }}>{d.path}</Box>
+                                <Box sx={{ ...textRole.monoSmall }}>{d.path}</Box>
                                 {!shared(d) && <Typography variant="caption" color="text.secondary">{t('session.localWorktreeDir')}</Typography>}
                             </MenuItem>
                         ))}

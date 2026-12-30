@@ -107,6 +107,8 @@
 
 `fontSizes` 与上表同一套步进：`micro 11 / sm 12 / md 13 / base 14 / title 16 / lead 18 / heading 20 / display 24`，另有相对单位的 `inlineCode`（0.85em，行内代码）；旧别名 `xs`、`lg` 已删除（第二轮 R4）。图标尺寸取 `iconSize`（§2.5），不算字号。
 
+这些步进被收成语义角色（pageTitle、cardTitle、caption、eyebrow、mono 等），见 [`text-roles.md`](./text-roles.md)。
+
 ### 2.2 颜色（语义 token，每套主题只填这一张表）
 
 | Token | Light | Dark | 说明 |

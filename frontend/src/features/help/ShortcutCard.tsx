@@ -1,4 +1,5 @@
 import { Check as IconCheck, Computer as IconComputer } from '@/components/icons';
+import { textRole } from '@tingly/ui/theme/text';
 import { Box, Button, CircularProgress, Divider, Paper, Stack, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -6,7 +7,7 @@ import { CopyIconButton } from '@tingly/ui/components/CopyIconButton';
 import { useNotify } from '@/hooks/useNotify';
 import { api } from '@/services/api';
 import { host } from '@/host';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { fontMono } from '@tingly/ui/theme/fonts';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /**
@@ -120,7 +121,7 @@ export const ShortcutCard = () => {
                             >
                                 <Typography
                                     variant="body2"
-                                    sx={{ fontFamily: fontMono, fontSize: fontSizes.md, pr: 5, wordBreak: 'break-all' }}
+                                    sx={{ ...textRole.mono, pr: 5, wordBreak: 'break-all' }}
                                 >
                                     $ {shortcutStatus.scriptPath}
                                 </Typography>

@@ -1,4 +1,5 @@
 import { Box, Tooltip, Typography, tooltipClasses } from '@mui/material';
+import { textRole } from '@tingly/ui/theme/text';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatNumber } from '@/utils/formatNumber';
@@ -478,7 +479,7 @@ export const TokenHeatmap = ({ data }: TokenHeatmapProps) => {
 
                     {/* Legend */}
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                        <Typography sx={{ fontSize: fontSizes.micro, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.4px', color: 'text.secondary' }}>
+                        <Typography sx={{ ...textRole.eyebrow, color: 'text.secondary' }}>
                             {t('dashboard.heatmap.less', { defaultValue: 'Less' })}
                         </Typography>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -495,7 +496,7 @@ export const TokenHeatmap = ({ data }: TokenHeatmapProps) => {
                                 />
                             ))}
                         </Box>
-                        <Typography sx={{ fontSize: fontSizes.micro, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.4px', color: 'text.secondary' }}>
+                        <Typography sx={{ ...textRole.eyebrow, color: 'text.secondary' }}>
                             {t('dashboard.heatmap.more', { defaultValue: 'More' })}
                         </Typography>
                     </Box>

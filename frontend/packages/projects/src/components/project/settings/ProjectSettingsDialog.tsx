@@ -1,4 +1,5 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import {
     Alert, Autocomplete, Box, Button, Chip, CircularProgress, Dialog, DialogContent, DialogTitle, Divider, IconButton, MenuItem, Stack, Switch,
     TableHead, TableRow, TextField, Tooltip, Typography, useMediaQuery, useTheme,
@@ -948,7 +949,7 @@ function SkillsTab({ project, patch, onDirtyChange }: {
                 {sources?.map((s) => (
                     <Box key={`${s.scope}|${s.path}`} data-testid="skill-source" sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr auto', sm: '64px minmax(0, 1fr) auto' }, alignItems: 'baseline', columnGap: 1, opacity: effective(s) ? 1 : 0.55 }}>
                         <Typography variant="caption" color="text.secondary">{t(`projectSettings.skills.scope.${s.scope}`)}</Typography>
-                        <Typography title={s.path} sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, gridColumn: { xs: '1 / -1', sm: 'auto' }, gridRow: { xs: 2, sm: 'auto' }, overflowWrap: 'anywhere' }}>{s.path}</Typography>
+                        <Typography title={s.path} sx={{ ...textRole.monoSmall, gridColumn: { xs: '1 / -1', sm: 'auto' }, gridRow: { xs: 2, sm: 'auto' }, overflowWrap: 'anywhere' }}>{s.path}</Typography>
                         <Typography variant="caption" color="text.secondary">
                             {effective(s) ? t('projectSettings.skills.count', { count: s.count }) : t('projectSettings.skills.off')}
                         </Typography>

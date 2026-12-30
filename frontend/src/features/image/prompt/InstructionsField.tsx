@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { Button, ListItemText, Menu, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { Check, RestartAlt } from '@/components/icons';
@@ -59,7 +60,7 @@ function InstructionsField<K extends string>({ value, onChange, starters, defaul
                     flex: { lg: 1 },
                     minHeight: 0,
                     display: 'flex',
-                    '& .MuiInputBase-root': { flex: 1, alignItems: 'flex-start', overflow: 'auto', fontSize: 13, lineHeight: 1.55 },
+                    '& .MuiInputBase-root': { flex: 1, alignItems: 'flex-start', overflow: 'auto', fontSize: fontSizes.md, lineHeight: 1.55 },
                 }}
             />
             <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>

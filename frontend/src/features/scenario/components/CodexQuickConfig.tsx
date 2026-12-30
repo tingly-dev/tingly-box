@@ -11,6 +11,7 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
+import { textRole } from '@tingly/ui/theme/text';
 import { InfoOutlined as InfoOutlinedIcon } from '@/components/icons';
 import React from 'react';
 import { type AppLanguage } from '@/i18n';
@@ -370,7 +371,7 @@ const FieldRow: React.FC<FieldRowProps> = ({ field, text, unsetLabel, prefs, set
                             }}>{unsetLabel}</Typography>
                         </MenuItem>
                         {field.enumValues!.map((v) => (
-                            <MenuItem key={v} value={v} sx={{ fontFamily: fontMono, fontSize: fontSizes.md }}>{v}</MenuItem>
+                            <MenuItem key={v} value={v} sx={{ ...textRole.mono }}>{v}</MenuItem>
                         ))}
                     </Select>
                 )}

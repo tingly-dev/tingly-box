@@ -80,7 +80,7 @@ const TileSourceBadge: React.FC<{ sources: string[]; onOpen: (index: number) => 
                     </ButtonBase>
                 ))}
                 {sources.length > shown.length && (
-                    <Typography variant="caption" sx={{ px: 0.25, color: 'common.white', fontSize: 10 }}>
+                    <Typography variant="caption" sx={{ px: 0.25, color: 'common.white', fontSize: fontSizes.micro }}>
                         +{sources.length - shown.length}
                     </Typography>
                 )}

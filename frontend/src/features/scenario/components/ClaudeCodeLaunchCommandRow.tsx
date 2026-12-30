@@ -1,4 +1,5 @@
 import React from 'react';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { Box, IconButton, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import ConfigRow from '@tingly/ui/components/ConfigRow';
@@ -31,7 +32,7 @@ export const LaunchCommandActions: React.FC<{
                         value: 'npx', label: 'NPX', tooltip: 'Use npx command',
                         // The same green "n" disc the old icon-only switch used for npx.
                         icon: (
-                            <Box component="span" sx={{ width: 16, height: 16, borderRadius: '50%', bgcolor: 'success.main', color: 'background.paper', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 600, lineHeight: 1 }}>
+                            <Box component="span" sx={{ width: 16, height: 16, borderRadius: '50%', bgcolor: 'success.main', color: 'background.paper', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: fontSizes.micro, fontWeight: 600, lineHeight: 1 }}>
                                 n
                             </Box>
                         ),

@@ -3,6 +3,7 @@
 // (Paper on a divider border, radius 2, header bar with title + count chip,
 // right-aligned tabular numbers), so a usage table reads as one family whether
 // it lives in the dashboard or in a project's settings.
+import { textRole } from '@tingly/ui/theme/text';
 import Chip from '@mui/material/Chip';
 import Paper from '@mui/material/Paper';
 import Table from '@mui/material/Table';
@@ -15,12 +16,12 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { alpha, useTheme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import type { UsageEntry } from './usageData';
 import { radius } from '@tingly/ui/theme/radius';
 import { tableCardSx, tableHeaderBarSx, tableTitleSx } from '@tingly/ui/theme/table';
 
-const mono = { fontFamily: fontMono, fontSize: fontSizes.sm } as const;
+const mono = { ...textRole.monoSmall } as const;
 
 /** A headline number: label on top, the value under it. Values are compact
  * ("305M") and keep the font's proportional figures — tabular digits loosen a

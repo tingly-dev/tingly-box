@@ -15,6 +15,7 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
+import { textRole } from '@tingly/ui/theme/text';
 import { InfoOutlined as InfoOutlinedIcon } from '@/components/icons';
 import { ExpandMore as ExpandMoreIcon } from '@/components/icons';
 import { AdvancedSection } from '@tingly/ui/components/AdvancedSection';
@@ -977,7 +978,7 @@ const FieldRow: React.FC<FieldRowProps> = ({ field, text, oneMTooltip, modelFrom
                             slotProps={{
                                 input: {
                                     readOnly: true,
-                                    sx: { fontFamily: fontMono, fontSize: fontSizes.md, color: 'text.secondary' },
+                                    sx: { ...textRole.mono, color: 'text.secondary' },
                                 },
                             }}
                         />

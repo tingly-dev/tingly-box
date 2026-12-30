@@ -77,7 +77,7 @@ const AssetPickerDialog: React.FC<Props> = ({ open, remaining, onClose, onPick }
                 </Box>
             </DialogContent>
             <DialogActions sx={{ px: 3, py: 1.5 }}>
-                <Typography sx={{ mr: 'auto', fontSize: 13, color: 'text.secondary' }}>
+                <Typography sx={{ mr: 'auto', fontSize: fontSizes.md, color: 'text.secondary' }}>
                     {t('imageLibrary.pickRemaining', { defaultValue: '{{count}} more can be added', count: remaining - picked.length })}
                 </Typography>
                 <Button onClick={onClose}>{t('common.cancel', { defaultValue: 'Cancel' })}</Button>

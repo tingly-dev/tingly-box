@@ -1,10 +1,11 @@
 import {BookmarkButton} from '../components/MessageBookmarks';
+import { textRole } from '@tingly/ui/theme/text';
 import {Block, Build, Cancel, Check, CheckCircle, Close, ContentCopy, ErrorOutline, Help, Info, OpenInFull, Psychology, Robot, Terminal} from '@tingly/ui/icons';
 import {Alert, Box, Button, ButtonBase, Chip, CircularProgress, Collapse, Dialog, DialogContent, DialogTitle, IconButton, Paper, Stack, Tooltip, Typography} from '@mui/material';
 import type {Theme} from '@mui/material/styles';
 import {useCopyFeedback} from '@tingly/ui';
 import {getReadableAccent} from '@tingly/ui/theme/status';
-import {fontMono, fontSizes} from '@tingly/ui/theme/fonts';
+import {fontSizes} from '@tingly/ui/theme/fonts';
 import {usePhoneShell} from '@tingly/ui/hooks/usePhoneShell';
 import type {TFunction} from 'i18next';
 import type {ReactNode} from 'react';
@@ -77,7 +78,7 @@ interface TranscriptProps {
     onStopPending?: (message: TranscriptEntry) => void;
 }
 
-const mono = {fontFamily: fontMono, fontSize: fontSizes.sm};
+const mono = {...textRole.monoSmall};
 
 const preBox = {
     ...mono, m: 0, p: 1, borderRadius: radius.row, maxHeight: 220, overflow: 'auto',
