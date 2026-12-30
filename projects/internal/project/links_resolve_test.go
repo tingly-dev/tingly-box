@@ -246,7 +246,7 @@ func TestAGitHubCallIsFollowedByAReadingOfTheUnsettledPRs(t *testing.T) {
 	// The thread pushes the fix with create_pr; GitHub has not worked it out yet.
 	f.setMerge(11, "unknown")
 	f.advance(time.Minute)
-	out, isErr = f.call(t, cs, "create_pr", map[string]any{"title": "Add a"})
+	out, isErr = f.call(t, cs, "create_pr", map[string]any{"title": "Add a", "force": true})
 	require.False(t, isErr, out)
 	assert.Equal(t, "conflicts", f.link(t, 11).MergeState, "unknown keeps the last answer")
 	due := f.links.FollowUpsDue()[f.worker.ID]

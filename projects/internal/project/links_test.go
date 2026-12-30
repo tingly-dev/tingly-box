@@ -54,16 +54,54 @@ func TestCreatePRIsIdempotentForABranchThatHasAPR(t *testing.T) {
 	cs, _ := f.client(t, f.worker.ID)
 
 	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Add a"})
-	require.False(t, isErr, out)
-	assert.Contains(t, out, "already open")
+	require.True(t, isErr, out)
+	assert.Contains(t, out, "already has an open PR")
+	assert.Contains(t, out, "acme/widgets#"+itoa(existing.Number), "names the PR")
+	assert.Contains(t, out, `"Already"`)
+	assert.Contains(t, out, existing.URL)
+	assert.Contains(t, out, "update tool")
 	for _, c := range f.gh.called() {
 		assert.NotContains(t, c, "create-pr", "no second PR")
 	}
-	assert.Contains(t, out, "pushed again")
-	assert.True(t, f.remoteHas(t, "tp/work"), "the PR is its branch: the latest commits are pushed even though the PR exists")
-	links, _ := f.store.ThreadLinks(f.worker.ID)
-	require.Len(t, links, 1)
-	assert.Equal(t, existing.Number, links[0].Number)
+	assert.False(t, f.remoteHas(t, "tp/work"), "refused before anything is pushed")
+}
+
+// A PR that appears between the lookup and the create (GitHub answers 422) gets
+// the same error.
+func TestCreatePRMapsGitHubsAlreadyExistsToTheSameError(t *testing.T) {
+	f := newLinksFixture(t)
+	existing := f.gh.add(db.LinkPR, "Raced", nil)
+	f.gh.afterLookup = &existing
+	cs, _ := f.client(t, f.worker.ID)
+
+	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Add a"})
+	require.True(t, isErr, out)
+	assert.Contains(t, out, "acme/widgets#"+itoa(existing.Number))
+	assert.Contains(t, out, "update tool")
+}
+
+// A closed or merged PR for the branch does not block a new one, and a PR of the
+// same branch name in another repository is not this repository's PR.
+func TestCreatePRIsNotBlockedByAClosedPR(t *testing.T) {
+	f := newLinksFixture(t)
+	cs, _ := f.client(t, f.worker.ID)
+	_, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "First"})
+	require.False(t, isErr)
+	f.gh.set(11, func(it *github.Item) { it.State = "merged" })
+	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Second"})
+	require.False(t, isErr, out)
+	assert.Contains(t, out, "opened PR #12")
+}
+
+func TestCreatePRIsNotBlockedByAPROfAnotherRepo(t *testing.T) {
+	f := newLinksFixture(t)
+	other := f.gh.add(db.LinkPR, "Elsewhere", nil)
+	f.gh.existingRepo = "acme/other"
+	f.gh.existing = &other
+	cs, _ := f.client(t, f.worker.ID)
+	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Add a"})
+	require.False(t, isErr, out)
+	assert.Contains(t, out, "opened PR")
 }
 
 func TestCreatePRRefusals(t *testing.T) {
