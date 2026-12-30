@@ -15,7 +15,7 @@ import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { content } from '@tingly/ui/theme/content';
 import { tableCardSx, tableHeaderBarSx, tableTitleSx } from '@tingly/ui/theme/table';
 import SharingKeysList from '@/features/team/SharingKeysList';
-import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
+import { useNarrow } from '@tingly/ui/hooks/useNarrow';
 
 /**
  * Every Sharing Key on this instance, grouped by the Team it belongs to.
@@ -25,7 +25,7 @@ import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
  */
 const TeamKeysPage = () => {
     const { t } = useTranslation();
-    const phone = usePhoneShell();
+    const narrow = useNarrow();
     const notify = useNotify();
     const { teams, loading: teamsLoading } = useTeamContext();
     const [keys, setKeys] = useState<SharingKey[]>([]);
@@ -73,8 +73,12 @@ const TeamKeysPage = () => {
                 <Stack spacing={2}>
                     {groups.map(({ team, items: teamKeys }) => (
                         <Paper key={team.id} elevation={0} sx={tableCardSx}>
-                            <Box sx={{ ...tableHeaderBarSx, gap: 1, rowGap: 1 }}>
-                                <Typography variant="h6" sx={tableTitleSx}>
+                            <Box sx={{ ...tableHeaderBarSx, justifyContent: 'flex-start', gap: 1, rowGap: 1 }}>
+                                <Typography
+                                    variant="h6"
+                                    sx={narrow ? { ...tableTitleSx, color: 'primary.main', textDecoration: 'none', '&:hover': { textDecoration: 'underline' } } : tableTitleSx}
+                                    {...(narrow ? { component: Link, to: teamPath(team), 'aria-label': `${t('sharingKeys.openTeam')}: ${team.name}` } : {})}
+                                >
                                     {team.name}
                                 </Typography>
                                 <Typography variant="caption" sx={{ fontFamily: fontMono, color: 'text.secondary' }}>
@@ -84,11 +88,13 @@ const TeamKeysPage = () => {
                                 {!team.enabled && (
                                     <Chip label={t('teams.inactive')} size="small" color="warning" variant="outlined" sx={{ height: content.chipHeight.md, fontSize: fontSizes.micro }} />
                                 )}
-                                {/* Phone shell: the Team's actions get their own line, the same in every group. */}
-                                <Box sx={phone ? { flexBasis: '100%', height: 0 } : { flex: 1 }} />
-                                <Button component={Link} to={teamPath(team)} size="small">
-                                    {t('sharingKeys.openTeam')}
-                                </Button>
+                                <Box sx={{ flex: 1 }} />
+                                {/* Narrow: the Team's name is the link (no separate Open Team button), so the row keeps just Create. */}
+                                {!narrow && (
+                                    <Button component={Link} to={teamPath(team)} size="small">
+                                        {t('sharingKeys.openTeam')}
+                                    </Button>
+                                )}
                                 <CreateSharingKeyButton team={team} variant="outlined" size="small" onClick={() => openCreate(team)} />
                             </Box>
                             {!team.enabled && teamKeys.length > 0 && (
@@ -97,7 +103,7 @@ const TeamKeysPage = () => {
                                 </Typography>
                             )}
                             {teamKeys.length > 0 ? (
-                                phone
+                                narrow
                                     ? <SharingKeysList tokens={teamKeys} {...tableProps} plain />
                                     : <SharingKeysTable tokens={teamKeys} {...tableProps} />
                             ) : (

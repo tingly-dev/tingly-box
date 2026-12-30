@@ -28,7 +28,7 @@ import type {Provider} from '@/types/provider';
 import type {ConfigRecord} from './RoutingGraphTypes';
 import {useResponsesToggle} from './useResponsesToggle';
 import { overlay } from '@tingly/ui/theme/overlay';
-import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
+import { useNarrow } from '@tingly/ui/hooks/useNarrow';
 import { PhoneRuleTargets } from './rule-card/PhoneRuleTargets';
 import { transitions } from '@tingly/ui/theme/motion';
 
@@ -212,7 +212,7 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
     const {t} = useTranslation();
     const isExpanded = !collapsible || expanded;
     // Phone shell: no room for the graph — the rule's targets are a list.
-    const phone = usePhoneShell();
+    const narrow = useNarrow();
 
     // Ref for the scrollable container
     const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -652,7 +652,7 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
 
             {/* Graph Content */}
             <Collapse in={isExpanded} timeout="auto" unmountOnExit>
-                {phone ? (
+                {narrow ? (
                     <PhoneRuleTargets
                         record={record}
                         providers={providers}

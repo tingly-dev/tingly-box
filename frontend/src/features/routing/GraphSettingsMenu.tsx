@@ -9,6 +9,7 @@ import {
     Pin as PinToTopIcon,
     PlayArrow as ProbeIcon,
     Decisions as SmartIcon,
+    Bolt as BoltIcon,
 } from '@/components/icons';
 import { Box, IconButton, Menu, MenuItem, Tooltip, Divider } from '@mui/material';
 import { useState } from 'react';
@@ -34,6 +35,8 @@ export interface GraphSettingsMenuProps {
     smartCondition?: { state: 'none' | 'on' | 'off'; onToggle: () => void };
     /** "Pin to top" item (the rest of the ordering is drag and drop); hidden when omitted. */
     pin?: { onPin: () => void; canPin: boolean };
+    /** Narrow layouts: the ⚡ quick test moves into this menu. */
+    onQuickTest?: () => void;
     // Probe props
     ruleUuid?: string;
     ruleName?: string;
@@ -52,6 +55,7 @@ export const GraphSettingsMenu = ({
     onToggleActive,
     onEditFlags,
     onOpenPlugins,
+    onQuickTest,
     pluginsCount = 0,
     smartCondition,
     pin,
@@ -86,6 +90,12 @@ export const GraphSettingsMenu = ({
                 anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
                 transformOrigin={{ vertical: 'top', horizontal: 'right' }}
             >
+                {onQuickTest && (
+                    <MenuItem onClick={() => { closeMenu(); onQuickTest(); }}>
+                        <BoltIcon fontSize="small" sx={{ mr: 1 }} />{t('probe.quickTest')}
+                    </MenuItem>
+                )}
+
                 {onOpenPlugins && (
                     <MenuItem onClick={() => { closeMenu(); onOpenPlugins(); }}>
                         <PluginsIcon fontSize="small" sx={{ mr: 1 }} />{t('ruleHeader.plugins')}

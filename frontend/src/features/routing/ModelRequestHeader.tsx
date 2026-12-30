@@ -28,6 +28,7 @@ import type {OpenAIEndpointSelection} from './useResponsesToggle';
 import {LimitsChip, type LimitField} from './rule-card/LimitsChip';
 import { radius } from '@tingly/ui/theme/radius';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
+import { useNarrow } from '@tingly/ui/hooks/useNarrow';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { transition } from '@tingly/ui/theme/motion';
 
@@ -74,12 +75,17 @@ const HeaderContainer = styled(Box, {
 })<{ collapsible?: boolean; phone?: boolean }>(({ collapsible, phone, theme }) => ({
     display: 'flex',
     // The actions stay at the right of the first row; at narrow widths it is
-    // the title section that wraps (its controls drop to a second row).
+    // the title section that wraps (its chips drop to a second line) and the
+    // actions collapse into the ⋯ menu, so the row stays one compact line.
     flexWrap: 'nowrap' as const,
+    [theme.breakpoints.up('sm')]: phone ? {} : {
+        paddingLeft: HEADER_PADDING_X,
+        paddingRight: HEADER_PADDING_X,
+    },
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     // The phone shell keeps the width for the name and its chips.
-    padding: `${HEADER_PADDING_Y}px ${phone ? HEADER_PADDING_X_PHONE : HEADER_PADDING_X}px`,
+    padding: `${HEADER_PADDING_Y}px ${HEADER_PADDING_X_PHONE}px`,
     gap: 4,
     cursor: collapsible ? 'pointer' : 'default',
     ...(collapsible && {
@@ -180,6 +186,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
 }) => {
     const { t } = useTranslation();
     const phone = usePhoneShell();
+    const narrow = useNarrow();
     const [editMode, setEditMode] = useState(false);
     const [tempValue, setTempValue] = useState(modelName);
     const [contextMenuAnchor, setContextMenuAnchor] = useState<HTMLElement | null>(null);
@@ -267,7 +274,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
 
         return (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, flexWrap: 'wrap', rowGap: 0.5 }} onClick={(e) => e.stopPropagation()}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, width: NAME_SLOT_WIDTH, flexShrink: 0 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, width: NAME_SLOT_WIDTH, maxWidth: '100%', minWidth: 0, flexShrink: 1 }}>
                     <Tooltip
                         title={modelName ? `${modelName} (click to copy)` : 'No model specified'}
                         placement="top"
@@ -446,7 +453,8 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                     />
                 )}
 
-                {pluginsCount > 0 && onPluginsClick && (
+                {/* Narrow: the plugins list is the ⋯ menu's Plugins item instead of a chip. */}
+                {pluginsCount > 0 && onPluginsClick && !narrow && (
                     <Box sx={{ml: 0.5}} onClick={(e) => e.stopPropagation()}>
                         <Tooltip title={t('ruleHeader.pluginsTooltip')}>
                             <Button

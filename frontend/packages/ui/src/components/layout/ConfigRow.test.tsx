@@ -39,8 +39,10 @@ describe('ConfigRow', () => {
         expect(onTabChange).toHaveBeenCalledWith('settings');
     });
 
-    it('keeps label | value | actions on the desktop', () => {
+    it('uses the same markup outside the phone shell; the grid, not the DOM order, places the value', () => {
+        // Below `sm` the label and actions share line one and the value gets line two;
+        // from `sm` up the grid puts the value between them (CSS, so jsdom can't see it).
         render(row);
-        expect(follows(screen.getByText(/^http:/), screen.getByRole('button', { name: 'copy' }))).toBe(true);
+        expect(follows(screen.getByRole('button', { name: 'copy' }), screen.getByText(/^http:/))).toBe(true);
     });
 });

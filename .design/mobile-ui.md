@@ -173,6 +173,53 @@ A sheet, not a page: it is opened from a dozen places, each with its own context
 
 Editing and reordering smart conditions, dragging rules, the rule flags raw editor, provider bulk editing, the routing guide animations. Their entry points stay visible where they are cheap (they open as sheets and work, just not tuned), and the rule card tells you where to go for conditions.
 
+## Narrow layout and mobile tokens
+
+Two things are "mobile": the **phone shell** (`?ui=mobile`, `usePhoneShell()`) and the **narrow layout** — the desktop app in a window or browser narrower than MUI's `sm` (600px), which is what a real phone browser shows by default (`MOBILE_AUTO` is off). Both obey one rule, so the narrow layout never needs a second copy of a page.
+
+### The principle: keep the row, fold the actions into a menu
+
+The user's direction (2026-12-30): mobile is special only in that its secondary actions are *collapsed*, not re-laid-out as a second design. A row keeps the shape it has on the desktop — name (and its chips) on the left, one primary control at the right — and every other action moves into a single ⋯ menu. No page grows a "controls on their own line" row.
+
+Below `sm` (and in the phone shell, whatever the window width):
+
+1. **The row stays one row.** Name and chips wrap *within the title area* (a chip line under the name is fine); the actions never share that wrap, so nothing overlaps.
+2. **Visible: only what the row is for** — the primary action (Create token), a state switch (bot on/off), the expand arrow.
+3. **Folded into ⋯ (`useNarrow()`):** test, plugins, restart, settings, delete, and the like. The menu is the one that already exists on the desktop (`GraphSettingsMenu`) or a small one built from the same items; a result that used to appear as a pill opens in the details dialog instead.
+4. **A value gets the full width** under its label (`ConfigRow`): label and its actions share line one and the value wraps on line two instead of being cut to `http://l…` — a long value genuinely needs the line; its copy / mode controls are the value's own, not secondary actions.
+5. **A different structure beats a squeezed one:** a table becomes a list, the rule graph becomes `PhoneRuleTargets`.
+
+From `sm` up nothing changes: all actions inline.
+
+### Tokens
+
+| Token | Where | Decision |
+|---|---|---|
+| Narrow breakpoint | MUI `sm` (600px); `PHONE_QUERY` = `sm` + touch for the shell default | Kept. Rail/sidebar geometry keeps its own 900/1200 (`layout-tokens.md`); there is no separate "phone" breakpoint in layout code. |
+| `useNarrow()` | `@tingly/ui/hooks/useNarrow` | Phone shell or viewport < `sm`. This is *the* switch for "collapse into the menu" and for list-vs-table structure; `usePhoneShell()` stays for things only true in the shell (bottom sheets, 44px targets, safe area). |
+| Card header | `UnifiedCard` | Wraps below `sm` (title line, page actions line); page-level actions stay visible. |
+| Rule header | `ModelRequestHeader` + `GraphSettingsMenu` | One row: name · ⋯ · expand; chips (1M / Endpoint) on a line under the name; Plugins chip, ⚡ test and the drag handle fold into ⋯ (Quick test, Plugins, Pin to top). |
+| Touch target | `mobile.tapMin` 44 / `tapPrimary` 48 | 44px minimum for buttons, icon buttons, tabs, menu items when the pointer is coarse and the width is below `sm` (`narrowTouchStyles`, `PHONE_QUERY`) — in the shell and in a phone browser alike; a mouse keeps compact controls. Sheets and 16px fields remain shell-only. |
+| Tab bar | `tabBarActionSx` in `theme/mobile.ts` | Height (`bottomNavHeight`), label (`micro`, semibold when selected) and keyboard focus (`navFocusSx`) are one token, not written in `MobileTabBar`. Selected = primary text/icon colour, not the rail's solid fill (decided). |
+
+### Inventory (390px, narrow layout and phone shell)
+
+Fixed through the principle: **Model Rules rows** (name and controls overlapped → one row, actions in ⋯); **Bot rows** (switch + name stay, restart / settings / delete fold into ⋯); **Team keys** (wide table → list; the Team's name is the link, so "Open Team" goes, and "Create token" stays); **ConfigRow** on the narrow layout (value cut to `http://l…` → wraps on its own line).
+
+Checked, fine: Credentials rows, Dashboard header and stat cards, MCP tool headers (wrap acceptably), UnifiedCard headers (Claude Code, VModel), System preferences.
+
+Not changed: the Credentials, Guardrails and Logs tables scroll sideways inside their frame (a known, accepted table behaviour; list variants are a later per-table decision).
+
+### Entering the phone shell
+
+Today only `?ui=mobile` or 界面 → 手机版 enters it. Recommendation: **do not auto-enter yet.** The narrow layout is now usable on its own, so a phone browser works without a mode switch, and `MOBILE_AUTO` should wait until the workspace screens (rollout 2–3) exist. When it is turned on, `PHONE_QUERY` (≤ 599px **and** coarse pointer) is the trigger, with the 界面 switch still overriding it.
+
+### Decisions (user, 2026-12-30: "按你推荐来")
+
+1. **Touch minimum outside the shell: yes**, for a coarse pointer below `sm` (`narrowTouchStyles`); a mouse in a narrow window keeps compact controls.
+2. **Tab bar selected tab: quiet colour change**, not the rail's solid fill.
+3. **Phone shell stays opt-in** (`?ui=mobile` / 界面 switch); revisit auto-entering (`MOBILE_AUTO`, `PHONE_QUERY`) when the workspace screens (rollout 2–3) land.
+
 ## Rollout
 
 0. Foundations: mobile tokens, `useIsPhone`, the shell switch (an explicit `?ui=mobile`; `auto` stays desktop until `MOBILE_AUTO` is turned on in `src/shell/uiShell.ts`), the viewport screenshot script. No change by default. *Tokens (`@tingly/ui/theme/mobile`), `useIsPhone` and the switch (`src/shell/uiShell.ts`) are in; the script is next.*
