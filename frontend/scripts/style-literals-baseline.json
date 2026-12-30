@@ -290,9 +290,6 @@
   "src/features/image/components/ImportedImageCard.tsx": {
     "fontWeightLit": 1
   },
-  "src/features/image/components/SvgEditor.tsx": {
-    "letterSpacingLit": 1
-  },
   "src/features/image/prompt/InstructionsField.tsx": {
     "lineHeightLit": 1
   },

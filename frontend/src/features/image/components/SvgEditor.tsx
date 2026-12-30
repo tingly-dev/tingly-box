@@ -43,7 +43,7 @@ function SourceField({ text, change, zh, errorLine }: { errorLine?: number; text
                 if (layer.current) layer.current.style.transform = `translate(${-e.currentTarget.scrollLeft}px,${-e.currentTarget.scrollTop}px)`;
             }}
             sx={{ ...style, position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0, resize: 'none',
-                bgcolor: 'transparent', color: highlight ? 'transparent' : 'common.white', caretColor: 'white',
+                bgcolor: 'transparent', color: highlight ? 'transparent' : 'common.white', caretColor: 'common.white',
                 '&:focus': { outline: 'none' }, '&::selection': { bgcolor: overlay.onDark.fillHover } }} />
     </Box>;
 }

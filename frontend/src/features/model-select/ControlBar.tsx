@@ -2,7 +2,7 @@ import { Box } from '@mui/material';
 import React from 'react';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { transition } from '@tingly/ui/theme/motion';
-import { radius } from '@tingly/ui/theme/radius';
+import { radiusPx } from '@tingly/ui/theme/radius';
 
 interface ControlBarProps {
     children: React.ReactNode;
@@ -25,7 +25,7 @@ export function ControlBar({ children }: ControlBarProps) {
                 height: 20,
                 backgroundColor: 'grey.50',
                 borderTop: 1,
-                borderTopLeftRadius: radius.card,
+                borderTopLeftRadius: radiusPx.chip,
                 borderColor: 'grey.200',
                 display: 'flex',
                 alignItems: 'center',

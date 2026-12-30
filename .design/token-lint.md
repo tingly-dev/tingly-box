@@ -14,9 +14,9 @@
 | 规则 | 级别 | 检查什么 | 应使用 | 文档 |
 |---|---|---|---|---|
 | `colour` | 严格 | 十六进制、`rgb()/rgba()` | palette / `theme/tone.ts` / 命名 token | visual-system §2 |
-| `namedColour` | 严格 | `color: 'white'`、`fill="red"` 等命名 CSS 颜色（`grey.100` 这类 palette key 不算） | `*.contrastText`、palette key、`overlay.badgeInk` 等 | 本文 |
+| `namedColour` | 严格 | `color` / `bgcolor` / `border*Color` / `outlineColor` 等属性上的 `'white'`、三元的第一支，以及 `fill="red"` 等命名 CSS 颜色（`grey.100` 这类 palette key 不算） | `*.contrastText`、palette key、`overlay.badgeInk` 等 | 本文 |
 | `radius` | 严格 | `borderRadius` 数字、`'8px'`、`'8px !important'`、`'0 4px 4px 0'`（`0`、`'50%'` 允许） | `radius.*`（sx）/ `radiusPx.*`（模板字符串、inline style） | visual-system §2 |
-| `cornerRadius` | 严格 | `borderTopLeftRadius` 等单角圆角的数字 / px | `radius.*`；多值写 `` `0 ${radiusPx.chip}px …` `` | 本文 |
+| `cornerRadius` | 严格 | `borderTopLeftRadius` 等单角圆角的数字 / px（MUI 不缩放单角，数字就是 px） | `radiusPx.*`；多值写 `` `0 ${radiusPx.chip}px …` `` | 本文 |
 | `weight` | 严格 | `fontWeight` 700/800/900/650/`bold` | `fontWeights.*` | `theme/text.ts` |
 | `shadow` | 严格 | 数字 `boxShadow`、`theme.shadows[n]` | `elevation.*` | card-tokens |
 | `zIndex` | 严格 | 11+ 的 `zIndex`、`theme.zIndex.modal` 等 | `Z_INDEX` | overlay-tokens |
@@ -27,9 +27,9 @@
 | `chart` | 严格 | recharts 文件里的字面 `margin` / `tick` / `strokeDasharray` / 容器高度 | `chartMargin` / `chartTick` / `chartLine` / `chartHeight` | chart-tokens |
 | `chip` | 严格 | `<Chip` 出现在 `Tag.tsx` 之外 | `<Tag>` | chip-tokens |
 | `textSize` | 基线（仅 `Markdown.tsx` 3 处） | `fontSize: '0.85rem'` / `'13px'` | `fontSizes.*` / `textRole.*` | `theme/text.ts` |
-| `fontWeightLit` | 基线 | `fontWeight: 400/500/600` | `fontWeights.regular/medium/semibold` 或 `textRole.*` | `theme/text.ts` |
-| `lineHeightLit` | 基线 | `lineHeight: 1.4` 之类的小数 | `textRole.*` / typography variant | `theme/text.ts` |
-| `letterSpacingLit` | 基线 | `letterSpacing` 数值 | `textRole.eyebrow` / `badge` | `theme/text.ts` |
+| `fontWeightLit` | 基线 | `fontWeight: 400/500/600`（含带引号的 `'600'`） | `fontWeights.regular/medium/semibold` 或 `textRole.*` | `theme/text.ts` |
+| `lineHeightLit` | 基线 | `lineHeight: 1.4` / `'1.4'` 这类小数（`0`、`1`、整数视为重置，不计） | `textRole.*` / typography variant | `theme/text.ts` |
+| `letterSpacingLit` | 基线 | `letterSpacing` 数值（`0` 重置不计） | `textRole.eyebrow` / `badge` | `theme/text.ts` |
 
 ### 新增规则（2026-12-30）与处理方式
 

@@ -1,10 +1,11 @@
+import { mobile } from '@tingly/ui/theme/mobile';
+
 // Chat tokens (`.design/chat-tokens.md`). Feature-level sizes the conversation
 // surface and the composer share: line heights, reading widths, scroll caps of
 // the blocks inside a message, small marks, touch rows and fades. Spacing,
 // text roles, radii, icon sizes, motion and shadows are not repeated here: they
 // come from `@tingly/ui/theme` (space, text, radius, iconSize, motion,
 // elevation). Colours come from the palette.
-import { mobile } from '@tingly/ui/theme/mobile';
 
 /** Line heights unitless, one per kind of text. */
 export const chatLeading = {
