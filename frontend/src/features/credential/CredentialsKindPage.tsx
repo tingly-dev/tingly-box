@@ -33,6 +33,7 @@ import { remoteHostsApi } from '@/features/remoteHosts/api';
 import { CredentialEditor, type EditTarget } from './CredentialEditors';
 import { space } from '@tingly/ui/theme/space';
 import { iconButtonPadding } from '@tingly/ui/theme/buttons';
+import ErrorState from '@tingly/ui/components/ErrorState';
 
 const GROUPS: Record<CredentialKind, string[]> = {
     system: ['access', 'sharing', 'remote', 'signing'],
@@ -285,12 +286,12 @@ export default function CredentialsKindPage({ kind }: { kind: CredentialKind }) 
     const count = rows.length;
     return (
         <PageLayout loading={loading}>
-            <Stack spacing={2.5}>
+            <Stack spacing={space.stack}>
                 <PageHeader
                     title={k(`${kind}.title`)}
                     subtitle={count === 0 ? k(`${kind}.subtitle`) : `${k(`${kind}.subtitle`)} · ${k('count', { count })}`}
                 />
-                {error && <Alert severity="error">{error}</Alert>}
+                {error && <ErrorState onRetry={() => void load()}>{error}</ErrorState>}
                 {rotated && (
                     <TokenResetSuccessAlert
                         title={k('rotated.title', { name: name(rotated.row) })}

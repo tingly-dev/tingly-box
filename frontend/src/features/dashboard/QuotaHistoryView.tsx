@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Box, CircularProgress, Paper, Stack, Typography } from '@mui/material';
+import { Alert, Box, Paper, Stack, Typography } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import type { Theme } from '@mui/material/styles';
 import { useTranslation } from 'react-i18next';
@@ -33,6 +33,8 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { chartAxis, chartHeight, chartLine, chartMargin, chartTick, chartTooltipSx, getChartColors } from '@tingly/ui/theme/chart';
 import { radius } from '@tingly/ui/theme/radius';
 import { cardPanelSx } from '@tingly/ui/theme/card';
+import ErrorState from '@tingly/ui/components/ErrorState';
+import LoadingState from '@tingly/ui/components/LoadingState';
 import {
     dayBands,
     gapThreshold,
@@ -496,8 +498,8 @@ export default function QuotaHistoryView({ startTime, endTime, provider, daily, 
         [providers],
     );
 
-    if (loading) return <Paper variant="outlined" sx={{ display: 'grid', placeItems: 'center', minHeight: 220 }}><CircularProgress size={28} /></Paper>;
-    if (error) return <Alert severity="warning">{t('dashboard.quotaHistory.loadError', { defaultValue: 'Quota history could not be loaded.' })}</Alert>;
+    if (loading) return <Paper variant="outlined"><LoadingState variant="block" /></Paper>;
+    if (error) return <ErrorState severity="warning">{t('dashboard.quotaHistory.loadError', { defaultValue: 'Quota history could not be loaded.' })}</ErrorState>;
     if (providers.length === 0) return (
         <Paper variant="outlined" sx={{ display: 'grid', placeItems: 'center', textAlign: 'center', minHeight: 220, p: 2 }}>
             <Box>

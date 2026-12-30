@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-    Alert,
     Box,
     Button,
     Chip,
@@ -24,6 +23,8 @@ import {
     LockOutlined,
 } from '@/components/icons';
 import PageLayout from '@tingly/ui/components/PageLayout';
+import { space } from '@tingly/ui/theme/space';
+import ErrorState from '@tingly/ui/components/ErrorState';
 import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
@@ -262,8 +263,8 @@ const GuardrailsGroupsPage = () => {
                 </Button>
             }
         >
-            <Stack spacing={3}>
-                {loadError && <Alert severity="error">{loadError}</Alert>}
+            <Stack spacing={space.stack}>
+                {loadError && <ErrorState onRetry={() => void loadConfig()}>{loadError}</ErrorState>}
 
                 <UnifiedCard title={`Groups (${groups.length})`} size="full">
                     <List dense sx={{ border: '1px solid', borderColor: 'divider', borderRadius: radius.card, py: 0, overflow: 'hidden' }}>
