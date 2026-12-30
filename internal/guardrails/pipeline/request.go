@@ -44,13 +44,28 @@ func processAnthropicRequest(
 	initialInput := refresh(input)
 
 	// ------------------------------------------------------------------
-	// Stage 2: auto-detect and mask PII/secrets in the latest raw request
+	// Stage 2: auto-detect and mask PII/secrets in the latest raw request.
+	//
+	// The mask stage is part of the guardrails feature and only runs while
+	// guardrails are *active* for the scenario, i.e. the runtime reports at
+	// least one enabled group with an enabled policy (HasActivePolicies,
+	// refreshed on every guardrails config write via GuardrailsState.Set →
+	// refreshActivationState). This makes the group/rule "enabled" switches
+	// actually turn the PII masker off — previously it rewrote requests even
+	// with every group/rule disabled, as long as the extension flag was on.
+	// The extension flag (scenario/_global `guardrails`) remains the master
+	// gate above this; when it is off the pipeline is never entered.
 	// ------------------------------------------------------------------
 	maskState := initialInput.SensitiveMaskState()
 	if maskState == nil {
 		maskState = spii.NewMapping()
 	}
-	maskChanged, latestTurnChanged := applyMask(maskState)
+	maskChanged, latestTurnChanged := false, false
+	if runtime != nil && runtime.IsActive() {
+		maskChanged, latestTurnChanged = applyMask(maskState)
+	} else {
+		logrus.Debugf("Guardrails sensitive-data mask skipped (%s): guardrails inactive (no enabled group/policy)", protocolLabel)
+	}
 	initialInput.State.SensitiveMask = maskState
 
 	// ------------------------------------------------------------------
