@@ -130,7 +130,6 @@ const SystemLogViewer = ({ getLogs, active }: SystemLogViewerProps) => {
         setSelectedLevels(next);
     };
 
-
     const logs = useMemo(() => {
         const query = search.trim().toLowerCase();
         return allLogs.filter(log => {

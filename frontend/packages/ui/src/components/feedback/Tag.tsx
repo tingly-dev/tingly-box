@@ -27,7 +27,7 @@ export default function Tag({ tone = 'neutral', size = 'md', look = 'soft', sx, 
       {...rest}
       onClick={onClick}
       sx={[
-        (theme) => chipSx(theme, { tone, size, look, interactive: Boolean(onClick) }),
+        (theme) => chipSx(theme, { tone, size, look, interactive: Boolean(onClick || rest.clickable || (rest as { href?: string }).href) }),
         ...(Array.isArray(sx) ? sx : [sx]),
       ]}
     />

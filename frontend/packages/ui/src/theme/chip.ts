@@ -55,7 +55,7 @@ export const chipSx = (theme: Theme, opts: ChipStyleOptions = {}) => {
   let bgHover: string;
   if (look === 'solid') {
     bg = neutral ? theme.palette.text.secondary : tone === 'primary' ? theme.palette.primary.main : getStatusColor(theme, tone);
-    ink = theme.palette.common.white;
+    ink = neutral ? theme.palette.getContrastText(bg) : theme.palette.common.white;
     line = 'transparent';
     bgHover = bg;
   } else if (look === 'outline') {

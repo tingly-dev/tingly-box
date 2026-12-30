@@ -50,7 +50,7 @@ const AccountPermissionChips: React.FC<AccountPermissionChipsProps> = ({
             })}
             {unknown.map((key) => (
                 <Tooltip key={key} title={t('sharingKeys.permission.unknownHint')} placement="top">
-                    <Tag label={key} look="outline" aria-label={`${accountName} ${key}`} sx={{ opacity: 0.6 }} />
+                    <Tag label={key} look="outline" aria-label={`${accountName} ${key}`} sx={{ color: 'text.disabled' }} />
                 </Tooltip>
             ))}
         </Stack>
