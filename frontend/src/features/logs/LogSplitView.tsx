@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Close } from '@/components/icons';
 import { useBackToClose } from '@tingly/ui/hooks/useBackToClose';
 import { radius } from '@tingly/ui/theme/radius';
+import { container, containerRoot } from '@tingly/ui/theme/responsive';
 
 interface LogSplitViewProps {
     active?: boolean;
@@ -14,7 +15,7 @@ interface LogSplitViewProps {
 }
 
 // Keep the table and its scroll container mounted, including in narrow Agent dialogs.
-const narrow = '@container (max-width: 899px)';
+const narrow = container.below('lg');
 
 export default function LogSplitView({ children, selection, detail, onClose, active = true }: LogSplitViewProps) {
     const { t } = useTranslation();
@@ -31,18 +32,18 @@ export default function LogSplitView({ children, selection, detail, onClose, act
             >
                 <Close fontSize="small" />
             </IconButton>
-            <Box key={selection} sx={{ flex: 1, minHeight: 0, overflow: 'auto', overflowWrap: 'anywhere', containerType: 'inline-size', px: 1.5, pb: 1.5 }}>
+            <Box key={selection} sx={{ flex: 1, minHeight: 0, overflow: 'auto', overflowWrap: 'anywhere', ...containerRoot, px: 1.5, pb: 1.5 }}>
                 {detail}
             </Box>
         </>
     );
     return (
-        <Box sx={{ flex: 1, minHeight: 0, display: 'flex', gap: 1.5, containerType: 'inline-size', position: 'relative' }}>
+        <Box sx={{ flex: 1, minHeight: 0, display: 'flex', gap: 1.5, ...containerRoot, position: 'relative' }}>
             <Box sx={{
                 flex: 1, minWidth: 0, display: 'flex',
                 // Shrinking the list must not reflow earlier rows above the user's scroll position.
                 '& td': { whiteSpace: 'nowrap' },
-                '@container (max-width: 1350px)': {
+                [container.below('xl')]: {
                     '& th, & td': { px: 1 },
                 },
                 [narrow]: { visibility: detail ? 'hidden' : 'visible' },

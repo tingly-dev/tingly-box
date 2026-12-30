@@ -33,6 +33,7 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { grid, gridMin } from '@tingly/ui/theme/responsive';
 
 type Tab = 'images' | 'snippets';
 
@@ -130,7 +131,7 @@ const ImageLibraryPage: React.FC = () => {
                             {t('imageLibrary.emptyImages', { defaultValue: 'Nothing kept yet. Open any image in the Playground and choose “Keep in library”.' })}
                         </Typography>
                     ) : (
-                        <Box sx={{ display: 'grid', gridTemplateColumns: phone ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fill, minmax(168px, 1fr))', gap: phone ? 1.5 : 2 }}>
+                        <Box sx={{ display: 'grid', gridTemplateColumns: phone ? 'repeat(2, minmax(0, 1fr))' : grid.fill(gridMin.thumb), gap: phone ? 1.5 : 2 }}>
                             {assets.map((asset) => (
                                 <ButtonBase
                                     key={asset.id}

@@ -34,6 +34,7 @@ import {
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { grid } from '@tingly/ui/theme/responsive';
 
 // Up to three of a run's reference images, in the corner of its tile. In a
 // grid of finished pictures there is otherwise nothing to say a tile came from
@@ -291,7 +292,7 @@ const ImageGenGalleryDialog: React.FC<ImageGenGalleryDialogProps> = ({
                         data-testid="imagegen-gallery-grid"
                         sx={{
                             display: 'grid',
-                            gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 190px), 1fr))',
+                            gridTemplateColumns: grid.fill(190),
                             gap: 1.5,
                             alignContent: 'start',
                         }}

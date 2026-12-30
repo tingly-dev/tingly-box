@@ -7,6 +7,7 @@ import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { alpha } from '@mui/material/styles';
 import { radius } from '@tingly/ui/theme/radius';
 import { DisclosureChevron } from '@tingly/projects/disclosure';
+import { container } from '@tingly/ui/theme/responsive';
 
 // RequestJourney is the single answer to "how did this request go".
 //
@@ -311,7 +312,7 @@ const RequestJourney = ({ request, events, traceId, getTrace }: RequestJourneyPr
                 // whole journey so every row, and every opened panel, lines up
                 // on the same edges.
                 gridTemplateColumns: 'auto 92px minmax(0, 1fr) fit-content(20%) 64px 16px',
-                '@container (max-width: 480px)': {
+                [container.below('sm')]: {
                     gridTemplateColumns: 'auto minmax(0, 1fr) fit-content(18%) 52px 16px',
                     columnGap: 0.5,
                 },
@@ -377,7 +378,7 @@ const RequestJourney = ({ request, events, traceId, getTrace }: RequestJourneyPr
                         </Box>
                         <Box {...cell} sx={{
                             ...cellSx, minWidth: 0,
-                            '@container (max-width: 480px)': { gridColumn: '1 / -1', order: 1 },
+                            [container.below('sm')]: { gridColumn: '1 / -1', order: 1 },
                         }}>
                             <Typography
                                 title={row.detail}
@@ -388,7 +389,7 @@ const RequestJourney = ({ request, events, traceId, getTrace }: RequestJourneyPr
                                     ...(row.wrapDetail
                                         ? { whiteSpace: 'normal', overflowWrap: 'anywhere' }
                                         : { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }),
-                                    '@container (max-width: 700px)': { whiteSpace: 'normal', overflowWrap: 'anywhere' },
+                                    [container.below('md')]: { whiteSpace: 'normal', overflowWrap: 'anywhere' },
                                 }}
                             >
                                 {row.detail}
@@ -421,7 +422,7 @@ const RequestJourney = ({ request, events, traceId, getTrace }: RequestJourneyPr
 
                         {/* One detail panel shape for every row, aligned under
                             the detail column rather than starting a new indent. */}
-                        <Box sx={{ gridColumn: '3 / -1', '@container (max-width: 480px)': { gridColumn: '1 / -1', order: 2 } }}>
+                        <Box sx={{ gridColumn: '3 / -1', [container.below('sm')]: { gridColumn: '1 / -1', order: 2 } }}>
                             <Collapse in={open} timeout="auto" unmountOnExit>
                                 <Stack spacing={0} sx={{ py: 0.5 }}>
                                     {row.rules && <RoutingRules rules={row.rules} matched={row.matchedRule ?? -1} />}

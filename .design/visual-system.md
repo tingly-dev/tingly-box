@@ -142,7 +142,7 @@
 5. **保留卡片嵌套，不再去掉外层卡片。**（第二轮修订，见 §5 决定 6）页面 = 页头 + 卡片；页头是唯一不在卡片里的东西。卡片里再放带边框的卡片或表格是有意的设计（凭证页的外层卡片 + 带框表格、模型规则的外层卡片 + 每条规则一张卡 + 路由节点），不要压平；统一的是卡片本身的样子（圆角、边框、无阴影），不是层数。
 6. **每页都有页头。** `PageHeader`（20/600 标题、可选副标题、右侧操作）。Dashboard（第一行是工具栏）与 Agent 页的页头是 `ux-review.md` 定下的方案，保持不动（§6）。
 7. **不在调用处写颜色和字号。** 颜色用 palette / token，字号用变体或 `fontSizes`，圆角用 `radius`。主题目录（`packages/ui/src/theme/`、`src/theme/`）以外一律不许写 hex / rgba 颜色、圆角和 400/500/600 以外的字重，lint 直接拦下，没有存量基线；字号只有一个冻结的例外（Projects 详情 Markdown 标题，有测试钉着）。真正固定的颜色放进有名字的模块：品牌色 `brand.ts`、图表 / 热力图 / 二维码 `dataviz.ts`、路由图 `routeGraph.ts`、图片和暗色面上的遮罩 `overlay.ts`、阴影 `elevation.ts`、tint + 墨色的组合 `tone.ts`；画布包（`@tingly/vision`、`@tingly/mannequin`）各有一个自己的 `colors.ts`；mock 示例数据放 `src/mocks/`。
-8. **表格即卡片。**（2026-12-29 修订，`.design/table-flattening.md`）表格默认以 `tableCardSx` 出现：卡片边框就是表格边框，标题、计数、过滤、说明各占卡内一条带内边距的横条（`tableHeaderBarSx` / `tableToolbarSx` / `tableFooterSx`），表格铺到卡片边缘——仪表盘、用量、日志、凭证、Team keys、护栏历史、虚拟模型、Projects 用量都是这种。表格和别的内容共享一张卡时（Bots 的 bot 卡：卡里还有设置）才保留外卡，表格直接铺在卡面；不在卡片里再套一层 `tableFrameSx` 内框。非表格的卡片嵌套（规则 5 / 决定 6）不变。 两种形状共用的尺寸与外壳 token 见 `table-tokens.md`（`tableCardSx`、`tableHeaderBarSx`、`tableCell`、`tableEmptySx`）。
+8. **表格即卡片。**（2026-12-29 修订，`.design/table-flattening.md`）表格默认以 `tableCardSx` 出现：卡片边框就是表格边框，标题、计数、过滤、说明各占卡内一条带内边距的横条（`tableHeaderBarSx` / `tableToolbarSx` / `tableFooterSx`），表格铺到卡片边缘——仪表盘、用量、日志、凭证、Team keys、护栏历史、虚拟模型、Projects 用量都是这种。表格和别的内容共享一张卡时（Bots 的 bot 卡：卡里还有设置）才保留外卡，表格直接铺在卡面；不在卡片里再套一层 `tableFrameSx` 内框。非表格的卡片嵌套（规则 5 / 决定 6）不变。 两种形状共用的尺寸与外壳 token 见 `table-tokens.md`（`tableCardSx`、`tableHeaderBarSx`、`tableCell`、`tableEmptySx`）。 响应式断点、容器查询档位与网格列数规则见 `responsive-tokens.md`（`theme/responsive.ts`）。
 
 ---
 

@@ -33,6 +33,7 @@ import {useDeleteConfirm} from '@/hooks/useDeleteConfirm';
 import {useRowOverflowMenu} from "@tingly/ui/hooks/useRowOverflowMenu";
 import api from '@/services/api';
 import type {Provider} from '@/types/provider';
+import { containerRoot } from '@tingly/ui/theme/responsive';
 
 interface ApiKeyTableProps {
     providers: Provider[];
@@ -171,7 +172,7 @@ const ApiKeyTable = ({
             sx={{
                 // The table card around this (`.design/table-flattening.md`) is the frame; the
                 // container query still measures this box.
-                ...(view === "table" && { containerType: "inline-size" }),
+                ...(view === "table" && containerRoot),
                 overflowX: "auto",
             }}
         >

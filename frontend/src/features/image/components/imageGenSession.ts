@@ -13,6 +13,7 @@ import type {
     Quality,
     SelectedImage,
 } from '../ImageGenPlayground.types';
+import { container, grid } from '@tingly/ui/theme/responsive';
 
 export const formatBytes = (bytes: number): string => (bytes >= 1024 * 1024
     ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
@@ -288,7 +289,7 @@ export const WRAP_COLUMN_MIN = 260;
 export const WRAP_GRID_GAP = 12;
 
 /** gridTemplateColumns of the results strip on the wrapping workbench. */
-export const WRAP_GRID_COLUMNS = `repeat(auto-fill, minmax(min(100%, ${WRAP_COLUMN_MIN}px), 1fr))`;
+export const WRAP_GRID_COLUMNS = grid.fill(WRAP_COLUMN_MIN);
 
 /**
  * Container-query styles letting a run card with `cols` image columns span up
@@ -298,7 +299,7 @@ export const WRAP_GRID_COLUMNS = `repeat(auto-fill, minmax(min(100%, ${WRAP_COLU
 export const wrapCardSpanSx = (cols: number): Record<string, { gridColumn: string }> => {
     const sx: Record<string, { gridColumn: string }> = {};
     for (let k = 2; k <= cols; k += 1) {
-        sx[`@container (min-width: ${k * WRAP_COLUMN_MIN + (k - 1) * WRAP_GRID_GAP}px)`] = { gridColumn: `span ${k}` };
+        sx[container.min(k * WRAP_COLUMN_MIN + (k - 1) * WRAP_GRID_GAP)] = { gridColumn: `span ${k}` };
     }
     return sx;
 };

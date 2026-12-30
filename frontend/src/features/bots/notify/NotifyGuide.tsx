@@ -37,6 +37,7 @@ import {
 import type {ReactNode} from 'react';
 import {useEffect, useMemo, useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import { container, containerRoot } from '@tingly/ui/theme/responsive';
 
 // NotifyGuide teaches an operator how to call POST /api/v1/bots/{bot}/notify,
 // built around the one decision that is theirs — where to deliver — instead of
@@ -194,7 +195,7 @@ const NotifyGuide: React.FC<NotifyGuideProps> = ({bots, target: selectedTarget})
     return (
         // Container-type makes the two-column switch follow the width this
         // guide is given (dialog vs drawer), not the window's.
-        <Box sx={{containerType: 'inline-size', minWidth: 0}}>
+        <Box sx={{...containerRoot, minWidth: 0}}>
             <Box
                 sx={{
                     display: 'grid',
@@ -202,7 +203,7 @@ const NotifyGuide: React.FC<NotifyGuideProps> = ({bots, target: selectedTarget})
                     minWidth: 0,
                     gridTemplateColumns: 'minmax(0, 1fr)',
                     gridTemplateAreas: `"${STEP_AREAS.enable}" "${STEP_AREAS.target}" "${STEP_AREAS.send}" "${STEP_AREAS.fields}"`,
-                    '@container (min-width: 760px)': {
+                    [container.atLeast('md')]: {
                         gridTemplateColumns: 'minmax(0, 5fr) minmax(0, 7fr)',
                         gridTemplateRows: 'auto auto 1fr',
                         gridTemplateAreas: `"${STEP_AREAS.enable} ${STEP_AREAS.send}" "${STEP_AREAS.target} ${STEP_AREAS.send}" "${STEP_AREAS.fields} ${STEP_AREAS.send}"`,
