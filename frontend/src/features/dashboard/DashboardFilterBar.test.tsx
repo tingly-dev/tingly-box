@@ -71,8 +71,9 @@ describe('DashboardFilterBar', () => {
     it('shows today, yesterday and 7 days as segments; the rest sit behind More', () => {
         const onTimeRangeChange = vi.fn();
         renderBar({ onTimeRangeChange });
-        expect(screen.getByRole('button', { name: 'dashboard.overview.range.today' })).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'dashboard.overview.range.yesterday' })).toBeTruthy();
+        for (const key of ['range.today', 'range.yesterday', 'rangeShort.7d']) {
+            expect(screen.getByRole('button', { name: `dashboard.overview.${key}` })).toBeTruthy();
+        }
         expect(screen.queryByRole('button', { name: 'dashboard.overview.rangeShort.30d' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: /More/ }));
         const menu = within(screen.getByRole('menu'));
@@ -87,7 +88,12 @@ describe('DashboardFilterBar', () => {
 
     it('labels More with the chosen range when it is not a segment', () => {
         renderBar({ timeRange: '90d' });
-        expect(screen.getByRole('button', { name: 'dashboard.overview.rangeShort.90d' }).getAttribute('aria-haspopup')).toBe('menu');
+        const moreButton = screen.getByRole('button', { name: 'dashboard.overview.rangeShort.90d' });
+        expect(moreButton.getAttribute('aria-haspopup')).toBe('menu');
+        expect(moreButton.getAttribute('aria-pressed')).toBe('true');
+        for (const key of ['range.today', 'range.yesterday', 'rangeShort.7d']) {
+            expect(screen.getByRole('button', { name: `dashboard.overview.${key}` }).getAttribute('aria-pressed')).toBe('false');
+        }
     });
 });
 
