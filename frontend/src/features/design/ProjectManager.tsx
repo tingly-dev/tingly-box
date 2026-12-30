@@ -17,6 +17,8 @@ import { useTheme } from '@mui/material/styles';
 import { useTranslation } from 'react-i18next';
 import { kinds, type Kind, type Project } from '@/services/designProjects';
 import { Z_INDEX } from '@tingly/ui/theme/zIndex';
+import { fontMono } from '@tingly/ui/theme/fonts';
+import { radiusPx } from '@tingly/ui/theme/radius';
 
 const projectIcon = (kind: Kind, size: number) => <ProjectIcon kind={kind} size={size} />;
 
@@ -103,7 +105,7 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
         bg: theme.palette.background.paper, paper: theme.palette.background.paper, hover: theme.palette.action.hover,
         text: theme.palette.text.primary, 'text-2': theme.palette.text.secondary, 'text-3': theme.palette.text.disabled, line: theme.palette.divider,
         primary: theme.palette.primary.main, danger: theme.palette.error.main, focus: theme.palette.primary.main,
-        radius: `${theme.shape.borderRadius}px`, font: theme.typography.fontFamily, mono: 'ui-monospace, SFMono-Regular, Menlo, monospace', 'font-size': String(theme.typography.body2.fontSize),
+        radius: `${radiusPx.row}px`, font: theme.typography.fontFamily, mono: fontMono, 'font-size': String(theme.typography.body2.fontSize),
         z: String(Z_INDEX.modal),
     }), [theme]);
     const look = { locale, tokens, icon: projectIcon };
