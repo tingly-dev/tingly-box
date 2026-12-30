@@ -248,3 +248,7 @@ PR 依次堆叠（每个 PR 以前一个的分支为 base），评审和合并�
 按钮尺寸 token 见 `button-tokens.md`。
 
 hover 只用背景状态层（`action.hover`），裸图标字深一档到 `text.primary`，不加边框、不变主色；disabled 用 `text.disabled` / `action.disabled*`，不用 opacity。token 在 `ui/theme/states.ts`，决定表见 `layout-tokens.md` §7。
+
+## 表单控件
+
+字段高度（32 / 36 / 40）、菜单项、标签、勾选尺寸都在 `ui/theme/forms.ts`，盘点和取值依据见 `form-tokens.md`。

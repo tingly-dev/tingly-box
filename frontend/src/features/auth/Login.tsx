@@ -115,6 +115,7 @@ const Login: React.FC = () => {
 
                     <Box component="form" onSubmit={handleSubmit} sx={{ mt: 3 }}>
                         <TextField
+                            size="medium"
                             margin="normal"
                             required
                             fullWidth

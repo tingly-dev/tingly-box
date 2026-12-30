@@ -33,6 +33,7 @@ import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { buttonMinWidth, iconButtonPadding } from '@tingly/ui/theme/buttons';
+import { form } from '@tingly/ui/theme/forms';
 
 // Keep the runtime ID for existing ?settings=runtime links. Defaults use the
 // same order, omitting tabs whose contents belong to a single project.
@@ -117,7 +118,7 @@ const sameGroups = (a: readonly string[], b: readonly string[]) => [...a].sort()
 
 // One control height and one numeric width for the whole dialog, so inputs in
 // 基本 and 运行 line up instead of sizing to their value.
-const CONTROL_HEIGHT = 40;
+const CONTROL_HEIGHT = form.height.regular;
 const NUMERIC_WIDTH = 200;
 // The two switch columns of the notification settings.
 const CHANNEL_WIDTH = 72;
