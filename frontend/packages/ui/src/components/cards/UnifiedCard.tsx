@@ -178,7 +178,12 @@ export const UnifiedCard = forwardRef<HTMLDivElement, UnifiedCardProps>(({
       titleComponent={titleComponent}
       count={leftAction}
       actions={rightAction}
-      description={subtitle}
+      description={typeof subtitle === 'string' || typeof subtitle === 'number' ? (
+        // A plain-text subtitle stays two lines at most, as before.
+        <Box sx={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.5 }}>
+          {subtitle}
+        </Box>
+      ) : subtitle}
       padded
       headerSx={[phone ? { px: cardPadding.pagePhone } : {}, ...asArray(headerSx)]}
       bodySx={[
