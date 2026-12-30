@@ -7,7 +7,8 @@ import { Logout, Refresh as RefreshIcon, CheckCircle as IconCircleCheck, Cancel 
 import { IconPalette } from '@tabler/icons-react';
 import { UpdatePanelDialog } from '@/components/UpdatePanelDialog';
 import { CopyIconButton } from '@tingly/ui/components/CopyIconButton';
-import { Box, Button, CircularProgress, Divider, IconButton, InputAdornment, Link, Stack, Switch, TextField, Tooltip, Typography, Chip, type SxProps, type Theme } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
+import { Box, Button, CircularProgress, Divider, IconButton, InputAdornment, Link, Stack, Switch, TextField, Tooltip, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -19,7 +20,6 @@ import { useThemeMode } from '@/contexts/ThemeContext';
 import { useNotify } from '@/hooks/useNotify';
 import { api } from '@/services/api';
 import { getThemeOptions } from '@tingly/ui/theme/options';
-import { softSelectedSx } from '@tingly/ui/theme/selection';
 import { SUPPORTED_LANGUAGES, resolveLanguage } from '@/i18n';
 import { setShellPref, shellChoices, shownChoice, useUiShell } from '@/shell/uiShell';
 import { radius } from '@tingly/ui/theme/radius';
@@ -66,19 +66,6 @@ const SettingsRow = ({
         {action}
     </Box>
 );
-
-/**
- * chipSx — one selected/unselected Chip style, shared by Language + Theme.
- */
-const chipSx = (selected: boolean): SxProps<Theme> => (theme) => ({
-    border: '1px solid',
-    borderColor: selected ? 'transparent' : 'divider',
-    cursor: 'pointer',
-    '& .MuiChip-icon': { color: 'inherit' },
-    ...(selected
-        ? softSelectedSx(theme)
-        : { bgcolor: 'action.hover', color: 'text.primary', fontWeight: 400, '&:hover': { bgcolor: 'action.selected' } }),
-});
 
 /**
  * ThemePalettePreview — swatches for the *currently active* theme, so
@@ -342,12 +329,10 @@ const System = () => {
                     <Stack spacing={1.5}>
                         <SettingsRow icon={<IconLanguage sx={{ fontSize: iconSize.sm }} />} label={t('system.language.title')}>
                             {SUPPORTED_LANGUAGES.map(({ code, labelKey }) => (
-                                <Chip
+                                <Tag
                                     key={code}
                                     label={t(labelKey)}
-                                    onClick={() => changeLanguage(code)}
-                                    size="small"
-                                    sx={chipSx(resolveLanguage(i18n.language) === code)}
+                                    onClick={() => changeLanguage(code)} size="lg" tone={resolveLanguage(i18n.language) === code ? 'primary' : 'neutral'} look={resolveLanguage(i18n.language) === code ? 'soft' : 'outline'}
                                 />
                             ))}
                         </SettingsRow>
@@ -355,13 +340,11 @@ const System = () => {
                         <SettingsRow icon={<IconBrush sx={{ fontSize: iconSize.sm }} />} label={t('common.theme')}>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                                 {themeOptions.map(({ value, label, renderIcon }) => (
-                                    <Chip
+                                    <Tag
                                         key={value}
                                         icon={renderIcon({ size: 14 })}
                                         label={label}
-                                        onClick={() => setTheme(value)}
-                                        size="small"
-                                        sx={chipSx(themeMode === value)}
+                                        onClick={() => setTheme(value)} size="lg" tone={themeMode === value ? 'primary' : 'neutral'} look={themeMode === value ? 'soft' : 'outline'}
                                     />
                                 ))}
                             </Box>
@@ -370,12 +353,10 @@ const System = () => {
                             <Box>
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                                     {shellChoices().map((choice) => (
-                                        <Chip
+                                        <Tag
                                             key={choice}
                                             label={t(`mobile.shell.${choice}`)}
-                                            onClick={() => setShellPref(choice)}
-                                            size="small"
-                                            sx={chipSx(shownChoice(shellPref) === choice)}
+                                            onClick={() => setShellPref(choice)} size="lg" tone={shownChoice(shellPref) === choice ? 'primary' : 'neutral'} look={shownChoice(shellPref) === choice ? 'soft' : 'outline'}
                                         />
                                     ))}
                                 </Box>

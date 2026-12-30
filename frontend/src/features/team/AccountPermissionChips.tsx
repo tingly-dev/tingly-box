@@ -1,9 +1,8 @@
-import { content } from '@tingly/ui/theme/content';
 import { iconSize } from '@tingly/ui/theme/iconSize';
-import { Chip, Stack, Tooltip } from '@mui/material';
+import { Stack, Tooltip } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { useTranslation } from 'react-i18next';
 import { Check as IconCheck } from '@/components/icons';
-import { fontSizes } from '@tingly/ui/theme/fonts';
 import { ACCOUNT_PERMISSIONS, type AccountPermissionDescriptor } from './accountPermissions';
 
 interface AccountPermissionChipsProps {
@@ -45,30 +44,13 @@ const AccountPermissionChips: React.FC<AccountPermissionChipsProps> = ({
                 const on = granted.has(descriptor.key);
                 return (
                     <Tooltip key={descriptor.key} title={t(descriptor.hintKey)} placement="top">
-                        <Chip
-                            size="small"
-                            label={t(descriptor.labelKey)}
-                            color={on ? 'primary' : 'default'}
-                            variant={on ? 'filled' : 'outlined'}
-                            icon={on ? <IconCheck sx={{ fontSize: iconSize.xs }} /> : undefined}
-                            onClick={readOnly || !onToggle ? undefined : () => onToggle(descriptor.key)}
-                            disabled={!readOnly && busy}
-                            aria-pressed={on}
-                            aria-label={`${accountName} ${t(descriptor.labelKey)}`}
-                            sx={{ height: content.chipHeight.md, fontSize: fontSizes.micro, cursor: readOnly ? 'default' : 'pointer' }}
-                        />
+                        <Tag label={t(descriptor.labelKey)} tone={on ? 'primary' : 'neutral'} look={on ? 'soft' : 'outline'} icon={on ? <IconCheck sx={{ fontSize: iconSize.xs }} /> : undefined} onClick={readOnly || !onToggle ? undefined : () => onToggle(descriptor.key)} disabled={!readOnly && busy} aria-pressed={on} aria-label={`${accountName} ${t(descriptor.labelKey)}`} sx={{ cursor: readOnly ? 'default' : 'pointer' }} />
                     </Tooltip>
                 );
             })}
             {unknown.map((key) => (
                 <Tooltip key={key} title={t('sharingKeys.permission.unknownHint')} placement="top">
-                    <Chip
-                        size="small"
-                        label={key}
-                        variant="outlined"
-                        aria-label={`${accountName} ${key}`}
-                        sx={{ height: content.chipHeight.md, fontSize: fontSizes.micro, opacity: 0.6 }}
-                    />
+                    <Tag label={key} look="outline" aria-label={`${accountName} ${key}`} sx={{ color: 'text.disabled' }} />
                 </Tooltip>
             ))}
         </Stack>

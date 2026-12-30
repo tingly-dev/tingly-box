@@ -1,3 +1,4 @@
+import Tag from '@tingly/ui/components/Tag';
 import { BookmarkList } from '../BookmarkList';
 import { useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { Box, IconButton, Tab, Tabs } from '@mui/material';
@@ -16,8 +17,6 @@ import { useNotify } from '../../hooks/useNotify';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { NeedsYouView, needsYouCount } from './NeedsYouView';
 import { useThreadRequestsContext } from '../../hooks/threadRequests';
-import { fontSizes } from '@tingly/ui/theme/fonts';
-import { radius } from '@tingly/ui/theme/radius';
 
 export type OverviewTab = 'needs' | 'threads' | 'library' | 'files' | 'bookmarks';
 /** What a band window opens on: a tab, or the Threads tab's issues and PRs. */
@@ -62,7 +61,7 @@ export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, 
     const [bulk, setBulk] = useState<{ action: 'resolve' | 'archive'; ids: string[] } | null>(null);
     const [acting, setActing] = useState(false);
     const countBadge = waiting > 0 && (
-        <Box component="span" aria-hidden sx={{ px: 0.75, minWidth: 18, borderRadius: radius.pill, bgcolor: 'warning.main', color: 'warning.contrastText', fontSize: fontSizes.micro, fontWeight: 600, lineHeight: '18px', textAlign: 'center' }}>{waiting}</Box>
+        <Tag component="span" aria-hidden tone="warning" look="solid" label={waiting} />
     );
     const openLinks = useMemo(() => projectLinks(threads, coordinator).filter(isOpenLink).length, [threads, coordinator]);
     const bySwitch = <BySwitch by={by} onChange={setBy} threads={threads.length} links={openLinks} />;

@@ -1,11 +1,10 @@
-import { Box, Chip, Collapse, Stack, Typography } from '@mui/material';
+import { Box, Collapse, Stack, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import CopyIconButton from '@tingly/ui/components/CopyIconButton';
 import type { ModelRequestDetail, ModelRequestEvent } from './AILogViewer';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import { alpha } from '@mui/material/styles';
-import { radius } from '@tingly/ui/theme/radius';
 import { DisclosureChevron } from '@tingly/projects/disclosure';
 import { container } from '@tingly/ui/theme/responsive';
 
@@ -212,26 +211,7 @@ const toneColor = (tone: RowTone): string =>
     tone === 'error' ? 'error.main' : tone === 'warning' ? 'warning.main' : 'text.secondary';
 
 const KindBadge = ({ kind, tone }: { kind: JourneyRow['kind']; tone: RowTone }) => (
-    <Chip
-        size="small"
-        label={kind}
-        sx={{
-            width: 64,
-            height: 17,
-            fontSize: fontSizes.micro,
-            fontWeight: 600,
-            letterSpacing: '0.05em',
-            textTransform: 'uppercase',
-            borderRadius: radius.chip,
-            color: tone === 'error' ? 'error.main' : kind !== 'log' ? 'primary.main' : 'text.disabled',
-            backgroundColor: (theme) => tone === 'error'
-                ? alpha(theme.palette.error.main, 0.1)
-                : kind !== 'log'
-                    ? alpha(theme.palette.primary.main, 0.1)
-                    : theme.palette.action.hover,
-            '& .MuiChip-label': { px: 0 },
-        }}
-    />
+    <Tag label={kind} size="sm" tone={tone === 'error' ? 'error' : kind !== 'log' ? 'primary' : 'neutral'} sx={{ width: 64, letterSpacing: '0.05em', textTransform: 'uppercase' }} />
 );
 
 // The rule-by-rule evaluation is the one payload with real structure. It stays

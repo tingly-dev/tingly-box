@@ -1,4 +1,5 @@
-import { Box, Chip, CircularProgress, IconButton, Stack, Switch, Tooltip, Typography } from '@mui/material';
+import { Box, CircularProgress, IconButton, Stack, Switch, Tooltip, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import {
     CompareArrows as IconMove,
     ContentCopy as IconCopy,
@@ -21,7 +22,6 @@ import { radius } from '@tingly/ui/theme/radius';
 import { useNarrow } from '@tingly/ui/hooks/useNarrow';
 import CollapsibleSectionCard, { useChevronGutter } from '@tingly/ui/components/CollapsibleSectionCard';
 import { iconSize } from '@tingly/ui/theme/iconSize';
-import { content } from '@tingly/ui/theme/content';
 import { iconActionSx, quietDangerIconSx } from '@tingly/ui/theme/selection';
 import SharingKeysList from '@/features/team/SharingKeysList';
 import AccountPermissionsButton from '@/features/team/AccountPermissionsButton';
@@ -161,7 +161,7 @@ export const TeamKeysOverview: React.FC<TeamKeysOverviewProps> = ({
                                                     {key.display_name}
                                                 </Typography>
                                                 {!key.enabled && (
-                                                    <Chip label={t('sharingKeys.table.inactive')} size="small" variant="outlined" sx={{ height: content.chipHeight.sm, fontSize: fontSizes.micro }} />
+                                                    <Tag label={t('sharingKeys.table.inactive')} look="outline" size="sm" />
                                                 )}
                                             </Stack>
                                             <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', minWidth: 0 }}>

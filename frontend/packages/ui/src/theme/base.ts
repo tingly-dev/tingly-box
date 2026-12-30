@@ -1,7 +1,9 @@
 import type { ThemeOptions } from '@mui/material/styles';
 import { fontSans } from './fonts';
 import { iconSize } from './iconSize';
-import { typeVariants } from './text';
+import { textRole, typeVariants } from './text';
+import { chip as chipTokens } from './chip';
+import { radiusPx } from './radius';
 import { formComponents } from './forms';
 
 // One type scale, 14px-based, three weights (400 / 500 / 600). See
@@ -33,10 +35,14 @@ export const baseComponents: ThemeOptions['components'] = {
   },
   MuiChip: {
     styleOverrides: {
+      // A bare MUI chip lands on the `lg` step of `chip.ts` (24 high, 12px /
+      // 500 label, radius.chip); `<Tag>` / `chipSx` set the other steps.
       root: {
-        fontWeight: 500,
-        borderRadius: 6,
+        ...textRole.label,
+        borderRadius: radiusPx.chip,
       },
+      sizeSmall: { height: chipTokens.height.lg },
+      label: { paddingLeft: chipTokens.padding.lg, paddingRight: chipTokens.padding.lg },
     },
   },
   // Icon sizes come from `iconSize` (`.design/visual-system.md` §2.5): MUI's

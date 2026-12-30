@@ -36,6 +36,7 @@
     "./components/SearchField": "./src/components/inputs/SearchField.tsx",
     "./components/SelectWithCustom": "./src/components/inputs/SelectWithCustom.tsx",
     "./components/SidebarGroupHeader": "./src/components/navigation/SidebarGroupHeader.tsx",
+    "./components/Tag": "./src/components/feedback/Tag.tsx",
     "./components/StatusDot": "./src/components/feedback/StatusDot.tsx",
     "./components/StatusDots": "./src/components/feedback/StatusDots.tsx",
     "./components/StepGuide": "./src/components/feedback/StepGuide.tsx",

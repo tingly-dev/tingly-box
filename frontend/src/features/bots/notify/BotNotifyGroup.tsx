@@ -18,7 +18,6 @@ import {
     Alert,
     Box,
     Button,
-    Chip,
     CircularProgress,
     Collapse,
     IconButton,
@@ -28,6 +27,7 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import {useCallback, useEffect, useState} from 'react';
 import {PLATFORM_BRAND_ICONS} from '@/constants/platformGuides';
 import {writeToClipboard} from '@tingly/ui/utils/clipboard';
@@ -89,7 +89,7 @@ const ProbeResultLine: React.FC<{result: ChatProbeResult; onDismiss: () => void}
             sx={{py: 0.5, borderRadius: radius.row, '& .MuiAlert-message': {width: '100%'}}}
         >
             <Box sx={{display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap'}}>
-                <Chip label={result.capability} size="small" sx={{textTransform: 'capitalize', fontWeight: 600}} />
+                <Tag label={result.capability} size="lg" sx={{ textTransform: 'capitalize' }} />
                 <Typography variant="body2" sx={{fontWeight: 600, color: v.severity === 'success' ? 'success.main' : v.severity === 'error' ? 'error.main' : 'warning.main'}}>
                     {v.label}
                 </Typography>

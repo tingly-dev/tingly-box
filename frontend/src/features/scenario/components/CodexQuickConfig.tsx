@@ -1,3 +1,4 @@
+import Tag from '@tingly/ui/components/Tag';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import {
     Alert,
@@ -439,16 +440,7 @@ export const CodexSwitchRow: React.FC<CodexSwitchRowProps> = ({ label, purpose, 
             </Tooltip>
         </Box>
         <Box sx={{ flex: '0 0 320px', minWidth: 0 }}>
-            <Box
-                component="span"
-                sx={{
-                    px: 0.75, py: 0.25, borderRadius: radius.chip,
-                    bgcolor: 'action.hover', fontFamily: fontMono,
-                    fontSize: fontSizes.micro, color: 'text.secondary', whiteSpace: 'nowrap',
-                }}
-            >
-                {badge}
-            </Box>
+            <Tag component="span" label={badge} sx={{ fontFamily: fontMono, '& .MuiChip-label': { fontFamily: fontMono } }} />
         </Box>
         <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
             <Switch

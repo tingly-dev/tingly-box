@@ -40,6 +40,7 @@ export { StepGuide, GuideButton, useStepGuide, type GuideStep } from './componen
 // Labels, status and notifications
 export { EntityLabel, type EntityLabelProps } from './components/feedback/EntityLabel';
 export { default as StatusDot, type StatusDotProps } from './components/feedback/StatusDot';
+export { default as Tag, type TagProps } from './components/feedback/Tag';
 export { StatusDots, type StatusDotsProps } from './components/feedback/StatusDots';
 export { NotificationProvider } from './components/feedback/NotificationProvider';
 export { notify, type NotifyNavigation, type NotifyOptions, type NotifySeverity } from './utils/notify';

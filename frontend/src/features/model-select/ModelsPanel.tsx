@@ -7,12 +7,12 @@ import { ArrowBack as ArrowBackIcon } from '@/components/icons';
 import {
     Box,
     Button,
-    Chip,
     CircularProgress,
     IconButton,
     Stack,
     Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Provider } from '@/types/provider';
 import type { ProviderQuota, ProviderUsage } from '@/types/quota';
@@ -395,15 +395,7 @@ export function ModelsPanel({
                             Recent searches
                         </Typography>
                         {searchHistory.map((term) => (
-                            <Chip
-                                key={term}
-                                label={term}
-                                size="small"
-                                variant="outlined"
-                                onClick={() => handleSearchChange(provider.uuid, term)}
-                                onDelete={() => forgetSearch(term)}
-                                sx={{ fontFamily: fontMono, maxWidth: 220 }}
-                            />
+                            <Tag key={term} label={term} look="outline" onClick={() => handleSearchChange(provider.uuid, term)} onDelete={() => forgetSearch(term)} size="lg" sx={{ fontFamily: fontMono, maxWidth: 220 }} />
                         ))}
                     </Stack>
                 )}

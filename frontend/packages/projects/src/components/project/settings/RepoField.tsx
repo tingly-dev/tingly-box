@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Box, Button, Chip, IconButton, Tooltip, Typography } from '@mui/material';
+import { Box, Button, IconButton, Tooltip, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { useTranslation } from 'react-i18next';
 import { api, onHost, unwrap, type components, type Project } from '../../../client';
 import { Branch, Close, OpenInNew, Warning } from '../../icons';
@@ -93,8 +94,8 @@ export function RepoField({ value, onChange, primary = value[0]?.root ?? '', onP
                     </Typography>
                     {r.kind === 'git' && <Box sx={{ width: { xs: 'auto', sm: 116 }, maxWidth: { xs: 120, sm: 'none' }, flexShrink: 0, minWidth: 0, display: 'flex', alignItems: 'center', gap: 0.5 }}>
                         <Tooltip title={branchURL(r.remote_url, r.branch) ? t('repo.baseOnRemote', { host: 'GitHub' }) : t('repo.baseHint')}>
-                            <Chip size="small" variant="outlined" icon={<Branch sx={{ fontSize: iconSize.xs }} />} label={r.branch} title={r.branch} {...newTab(branchURL(r.remote_url, r.branch))}
-                                sx={{ ...mono, fontSize: fontSizes.sm, minWidth: 0, maxWidth: '100%', '& .MuiChip-label': { overflow: 'hidden', textOverflow: 'ellipsis', px: 0.75 } }} />
+                            <Tag look="outline" size="lg" icon={<Branch sx={{ fontSize: iconSize.xs }} />} label={r.branch} title={r.branch} {...newTab(branchURL(r.remote_url, r.branch))}
+                                sx={{ ...mono, fontSize: fontSizes.sm, minWidth: 0, maxWidth: '100%', '& .MuiChip-label': { overflow: 'hidden', textOverflow: 'ellipsis' } }} />
                         </Tooltip>
                         {r.remote_url && (
                             <Tooltip title={r.remote_url}>
@@ -112,7 +113,7 @@ export function RepoField({ value, onChange, primary = value[0]?.root ?? '', onP
                     )}
                     {r.empty && (
                         <Tooltip title={t('repo.emptyHint')}>
-                            <Chip size="small" variant="outlined" color="warning" label={t('repo.noCommits')} sx={{ fontSize: fontSizes.sm }} />
+                            <Tag look="outline" tone="warning" label={t('repo.noCommits')} size="lg" />
                         </Tooltip>
                     )}
                     <WorkspaceModeSwitcher value={r.workspace_mode} disabled={r.kind !== 'git'} label={`${t('repo.mode')} ${r.root}`}

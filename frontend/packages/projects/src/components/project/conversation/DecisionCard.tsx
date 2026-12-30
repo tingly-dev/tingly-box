@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { Box, Button, Chip, IconButton, Menu, MenuItem, Paper, TextField, Typography } from '@mui/material';
+import { Box, Button, IconButton, Menu, MenuItem, Paper, TextField, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
@@ -140,7 +141,7 @@ export function DecisionCard({ message, threads, here, auto, onChoose, onDismiss
             {d.context && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, whiteSpace: 'pre-wrap' }}>{d.context}</Typography>}
             {closed && (
                 <Box data-testid="decision-closed" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.75, minWidth: 0 }}>
-                    <Chip size="small" variant="outlined" label={t('conversation.decisionClosedLabel')} sx={{ height: 20, flexShrink: 0 }} />
+                    <Tag look="outline" label={t('conversation.decisionClosedLabel')} sx={{ flexShrink: 0 }} />
                     <Typography variant="body2" color="text.secondary" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }} title={closed}>{closed}</Typography>
                     {d.options.length > 0 && (
                         <Button size="small" color="inherit" aria-expanded={showOptions} onClick={() => setShowOptions((v) => !v)}
@@ -160,14 +161,14 @@ export function DecisionCard({ message, threads, here, auto, onChoose, onDismiss
                             <Box sx={{ flex: 1, minWidth: 0 }}>
                                 <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>
                                     {o.label}
-                                    {recommended && <Chip size="small" label={t('conversation.recommended')} sx={{ ml: 1, height: 18 }} />}
+                                    {recommended && <Tag label={t('conversation.recommended')} size="sm" sx={{ ml: 1 }} />}
                                 </Typography>
                                 {o.consequence && <Typography variant="body2" color="text.secondary">{o.consequence}</Typography>}
                                 {recommended && d.reason && <Typography variant="caption" color="text.secondary">{d.reason}</Typography>}
                             </Box>
                             {picked ? (
                                 d.auto
-                                    ? <Chip size="small" label={t('conversation.autoAnswered')} aria-label={t('conversation.autoAnswered')} sx={{ height: 18 }} />
+                                    ? <Tag label={t('conversation.autoAnswered')} aria-label={t('conversation.autoAnswered')} size="sm" />
                                     : <Check fontSize="small" color="primary" aria-label={t('conversation.chosen')} />
                             ) : !answered && (
                                 <Button size="small" variant={recommended ? 'contained' : 'outlined'} disabled={busy || disabled} onClick={() => void choose(i)}>{t('conversation.choose')}</Button>

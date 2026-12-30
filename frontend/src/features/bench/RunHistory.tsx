@@ -1,5 +1,6 @@
 import React from 'react';
-import { Box, Chip, Typography } from '@mui/material';
+import { Box, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { useTranslation } from 'react-i18next';
 import { formatLatency } from '@/features/probe/runProbe';
 import type { RunRecord } from './benchState';
@@ -27,16 +28,7 @@ export const RunHistory: React.FC<{
                 const ms = run.result.data?.latency_ms;
                 const head = ok ? (ms ? formatLatency(ms) : t('probe.success')) : run.result.error?.message?.slice(0, 32) || t('probe.failed');
                 return (
-                    <Chip
-                        key={run.id}
-                        size="small"
-                        variant={run.id === activeId ? 'filled' : 'outlined'}
-                        color={run.id === activeId ? 'primary' : 'default'}
-                        onClick={() => onSelect(run)}
-                        icon={<Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: ok ? 'success.main' : 'error.main', ml: '6px !important' }} />}
-                        label={`${head} · ${run.label}`}
-                        sx={{ fontFamily: fontMono, fontSize: fontSizes.micro, flexShrink: 0 }}
-                    />
+                    <Tag key={run.id} look={run.id === activeId ? 'soft' : 'outline'} tone={run.id === activeId ? 'primary' : 'neutral'} onClick={() => onSelect(run)} icon={<Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: ok ? 'success.main' : 'error.main', ml: '6px !important' }} />} label={`${head} · ${run.label}`} sx={{ fontFamily: fontMono, flexShrink: 0 }} />
                 );
             })}
         </Box>

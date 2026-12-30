@@ -1,4 +1,5 @@
-import {Box, ButtonBase, Chip, Stack, Tooltip, Typography} from '@mui/material';
+import { Box, ButtonBase, Stack, Tooltip, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { textRole } from '@tingly/ui/theme/text';
 import type {Theme} from '@mui/material/styles';
 import {Fragment, useMemo, useState} from 'react';
@@ -101,14 +102,7 @@ const Trajectory = ({blocks, working, pendingRequestId, project, onOpen}: Trajec
                     {chips.filter((c) => c.count > 0).map((c) => {
                         const active = filter === c.filter;
                         const chip = (
-                            <Chip
-                                size="small"
-                                variant={active ? 'filled' : 'outlined'}
-                                color={active ? 'primary' : 'default'}
-                                label={`${c.label} ${c.count}`}
-                                onClick={() => setFilter(active ? null : c.filter)}
-                                aria-pressed={active}
-                            />
+                            <Tag look={active ? 'soft' : 'outline'} tone={active ? 'primary' : 'neutral'} label={`${c.label} ${c.count}`} onClick={() => setFilter(active ? null : c.filter)} aria-pressed={active} size="lg" />
                         );
                         return c.hint ? <Tooltip key={c.filter} title={c.hint}>{chip}</Tooltip> : <Fragment key={c.filter}>{chip}</Fragment>;
                     })}

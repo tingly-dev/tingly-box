@@ -4,7 +4,6 @@ import LogLimitSelect from './LogLimitSelect';
 import {
     Alert,
     Box,
-    Chip,
     FormControlLabel,
     Stack,
     Switch,
@@ -20,6 +19,8 @@ import {
     Tooltip,
     TextField,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
+import { chipTone } from '@tingly/ui/theme/chip';
 import { useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { KeyboardArrowDown as KeyboardArrowDownIcon } from '@/components/icons';
@@ -29,8 +30,8 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { useTableSort } from '@tingly/ui/hooks/useTableSort';
 import { formatLogTime } from '@/utils/datetime';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-import { alpha, useTheme } from '@mui/material/styles';
-import { getStatusColor, logLevelTone, httpStatusTone } from '@tingly/ui/theme/status';
+import { alpha } from '@mui/material/styles';
+import { logLevelTone, httpStatusTone } from '@tingly/ui/theme/status';
 import { tableEmptySx, tableToolbarSx } from '@tingly/ui/theme/table';
 
 export interface SystemLogEntry {
@@ -129,10 +130,6 @@ const SystemLogViewer = ({ getLogs, active }: SystemLogViewerProps) => {
         setSelectedLevels(next);
     };
 
-    const theme = useTheme();
-    const getLevelColor = (level: string): string => getStatusColor(theme, logLevelTone(level));
-    const getStatusCodeColor = (statusCode?: number): string => getStatusColor(theme, httpStatusTone(statusCode));
-
     const logs = useMemo(() => {
         const query = search.trim().toLowerCase();
         return allLogs.filter(log => {
@@ -200,45 +197,11 @@ const SystemLogViewer = ({ getLogs, active }: SystemLogViewerProps) => {
                         alignContent: 'center',
                     }}
                 >
-                    <Chip
-                        label={t('logViewer.allLevels', { defaultValue: 'All' })}
-                        size="small"
-                        clickable
-                        color={selectedLevels.size === 0 ? 'primary' : 'default'}
-                        variant={selectedLevels.size === 0 ? 'filled' : 'outlined'}
-                        onClick={() => setSelectedLevels(new Set())}
-                        sx={{
-                            fontWeight: 600,
-                            fontSize: fontSizes.micro,
-                            height: 24,
-                        }}
-                    />
+                    <Tag label={t('logViewer.allLevels', { defaultValue: 'All' })} tone={selectedLevels.size === 0 ? 'primary' : 'neutral'} look={selectedLevels.size === 0 ? 'soft' : 'outline'} onClick={() => setSelectedLevels(new Set())} size="lg" />
                     {LOG_LEVELS.map((level) => {
                         const active = selectedLevels.has(level);
                         return (
-                            <Chip
-                                key={level}
-                                label={level.toUpperCase()}
-                                size="small"
-                                clickable
-                                onClick={() => toggleLevel(level)}
-                                sx={{
-                                    backgroundColor: active ? getLevelColor(level) : 'transparent',
-                                    color: active ? 'white' : 'text.secondary',
-                                    border: active ? `1px solid ${getLevelColor(level)}` : '1px solid',
-                                    borderColor: active ? getLevelColor(level) : 'divider',
-                                    fontWeight: 600,
-                                    fontSize: fontSizes.micro,
-                                    height: 24,
-                                    '&:hover': {
-                                        backgroundColor: active
-                                            ? getLevelColor(level)
-                                            : alpha(getLevelColor(level), 0.13),
-                                        borderColor: getLevelColor(level),
-                                        color: active ? 'white' : getLevelColor(level),
-                                    },
-                                }}
-                            />
+                            <Tag key={level} label={level.toUpperCase()} onClick={() => toggleLevel(level)} size="lg" tone={chipTone(logLevelTone(level))} look={active ? 'solid' : 'outline'} />
                         );
                     })}
                 </Stack>
@@ -362,31 +325,11 @@ const SystemLogViewer = ({ getLogs, active }: SystemLogViewerProps) => {
                                                     {formatLogTime(log.time)}
                                                 </TableCell>
                                                 <TableCell>
-                                                    <Chip
-                                                        label={log.level.toUpperCase()}
-                                                        size="small"
-                                                        sx={{
-                                                            backgroundColor: getLevelColor(log.level),
-                                                            color: 'white',
-                                                            fontSize: fontSizes.micro,
-                                                            height: 20,
-                                                            fontWeight: 600,
-                                                        }}
-                                                    />
+                                                    <Tag label={log.level.toUpperCase()} tone={chipTone(logLevelTone(log.level))} look="solid" />
                                                 </TableCell>
                                                 <TableCell>
                                                     {log.fields?.status !== undefined ? (
-                                                        <Chip
-                                                            label={log.fields.status as number}
-                                                            size="small"
-                                                            sx={{
-                                                                backgroundColor: getStatusCodeColor(log.fields.status as number),
-                                                                color: 'white',
-                                                                fontSize: fontSizes.micro,
-                                                                height: 20,
-                                                                fontWeight: 600,
-                                                            }}
-                                                        />
+                                                        <Tag label={log.fields.status as number} tone={chipTone(httpStatusTone(log.fields.status as number))} look="solid" />
                                                     ) : (
                                                         <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>-</Typography>
                                                     )}

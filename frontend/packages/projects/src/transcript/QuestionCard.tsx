@@ -1,5 +1,6 @@
 import {Check, CheckCircle, Close, Help} from '@tingly/ui/icons';
-import {Alert, Box, Button, Chip, Paper, Stack, TextField, Typography} from '@mui/material';
+import { Alert, Box, Button, Paper, Stack, TextField, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import {alpha} from '@mui/material/styles';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -63,7 +64,7 @@ const OptionButton = ({option, selected, multi, disabled, onClick}: {
                 <Stack direction="row" spacing={0.75} sx={{alignItems: 'center', minWidth: 0}}>
                     <Typography variant="body2" sx={{fontWeight: 600, color: 'inherit', fontSize: fontSizes.base, wordBreak: 'break-word'}}>{option.text}</Typography>
                     {option.recommended && (
-                        <Chip size="small" color="primary" variant="outlined" label={t('projects.transcript.recommended', {defaultValue: 'Recommended'})} sx={{height: 18, fontSize: fontSizes.micro}}/>
+                        <Tag tone="primary" look="outline" label={t('projects.transcript.recommended', {defaultValue: 'Recommended'})} size="sm" />
                     )}
                 </Stack>
                 {option.description && (

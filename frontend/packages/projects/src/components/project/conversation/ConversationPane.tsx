@@ -1,6 +1,7 @@
 import { MessageBookmarks } from '../../MessageBookmarks';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Button, Chip, Collapse, Paper, Stack, Typography } from '@mui/material';
+import { Box, Button, Collapse, Paper, Stack, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { ConfirmDialog } from '@tingly/ui';
 import { useTranslation } from 'react-i18next';
@@ -356,7 +357,7 @@ export function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, o
                                 <Typography sx={{ display: 'flex', alignItems: 'center', gap: 0.75, fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>
                                     <ThreadNumber seq={s.seq ?? 0} />
                                     {s.title}
-                                    {expired && <Chip size="small" label={t('conversation.expired')} sx={{ height: 18 }} />}
+                                    {expired && <Tag label={t('conversation.expired')} size="sm" />}
                                 </Typography>
                                 <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-wrap', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{s.task}</Typography>
                             </Box>
@@ -677,7 +678,7 @@ export function ConversationPane({ bookmark, locateMessage, projectId, messages,
                             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 3, mb: 1 }}>{t('conversation.tryExample')}</Typography>
                             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
                                 {EXAMPLES.map((k) => (
-                                    <Chip key={k} label={t(k)} variant="outlined" onClick={() => setSeed(t(k))} sx={{ height: 'auto', py: 0.75, '& .MuiChip-label': { whiteSpace: 'normal' } }} />
+                                    <Tag key={k} label={t(k)} look="outline" onClick={() => setSeed(t(k))} sx={{ height: 'auto', py: 0.75, '& .MuiChip-label': { whiteSpace: 'normal' } }} />
                                 ))}
                             </Box>
                         </Box>

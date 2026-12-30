@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { Alert, Box, Button, Chip, List, ListItem, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, List, ListItem, Stack, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { ArticleOutlined, Refresh } from '@/components/icons';
 import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import type { GuardrailsPolicy, RegistryPolicyEntry } from './types';
@@ -113,7 +114,7 @@ const RegistryCard = ({
                                         </Box>
                                         <Box sx={{ width: { xs: '100%', md: 'auto' }, display: 'flex', justifyContent: { xs: 'flex-start', md: 'flex-end' }, alignItems: 'center', alignSelf: 'center' }}>
                                             {isInstalled && isEnabled && (
-                                                <Chip size="small" color="success" label="Enabled" sx={{ mr: 1 }} />
+                                                <Tag tone="success" label="Enabled" size="lg" sx={{ mr: 1 }} />
                                             )}
                                             <Button
                                                 variant={isInstalled ? 'outlined' : 'contained'}

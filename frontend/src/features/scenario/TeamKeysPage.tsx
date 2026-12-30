@@ -1,4 +1,5 @@
-import { Alert, Box, Button, Chip, Paper, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Paper, Stack, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -11,7 +12,7 @@ import { useNotify } from '@/hooks/useNotify';
 import { useSharingKeyActions } from './hooks/useSharingKeyActions';
 import { api } from '@/services/api';
 import { groupByTeam, teamPath } from '@/utils/team';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { fontMono } from '@tingly/ui/theme/fonts';
 import { content } from '@tingly/ui/theme/content';
 import { tableCardSx, tableHeaderBarSx, tableTitleSx } from '@tingly/ui/theme/table';
 import SharingKeysList from '@/features/team/SharingKeysList';
@@ -84,9 +85,9 @@ const TeamKeysPage = () => {
                                 <Typography variant="caption" sx={{ fontFamily: fontMono, color: 'text.secondary' }}>
                                     {team.origin ? `${team.origin.host_name} · ${team.slug}` : team.slug}
                                 </Typography>
-                                <Chip label={teamKeys.length} size="small" color="primary" variant="outlined" sx={{ height: content.chipHeight.md, minWidth: content.chipHeight.md, fontSize: fontSizes.micro }} />
+                                <Tag label={teamKeys.length} tone="primary" look="outline" sx={{ minWidth: content.chipHeight.md }} />
                                 {!team.enabled && (
-                                    <Chip label={t('teams.inactive')} size="small" color="warning" variant="outlined" sx={{ height: content.chipHeight.md, fontSize: fontSizes.micro }} />
+                                    <Tag label={t('teams.inactive')} tone="warning" look="outline" />
                                 )}
                                 <Box sx={{ flex: 1 }} />
                                 {/* Narrow: the Team's name is the link (no separate Open Team button), so the row keeps just Create. */}

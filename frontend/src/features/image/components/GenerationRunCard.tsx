@@ -1,3 +1,4 @@
+import Tag from '@tingly/ui/components/Tag';
 import {
     Box,
     Button,
@@ -222,9 +223,7 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
                                 <Typography variant="caption" noWrap title={runMeta} sx={{ maxWidth: '45%', color: 'text.secondary' }}>
                                     {run.model} · {run.size}
                                 </Typography>
-                                <Typography variant="caption" sx={{ color: 'primary.main', bgcolor: 'action.selected', px: 1, borderRadius: radius.chip }}>
-                                    {countLabel}
-                                </Typography>
+                                <Tag component="span" tone="primary" label={countLabel} />
                                 <Stack direction="row" sx={{ ml: 'auto', alignItems: 'center', gap: 0.5 }}>
                                     {slotCount > 1 && returned > 0 && (
                                         <Button size="small" onClick={() => onCompare(run.id)}>

@@ -1,3 +1,4 @@
+import Tag from '@tingly/ui/components/Tag';
 import type { ReactNode } from 'react';
 import { Box, ButtonBase, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
@@ -48,9 +49,7 @@ export function ChoiceList({ items, value, onChange, label }: { items: Choice[];
                             {c.subtitle && <Typography noWrap color="text.secondary" sx={{ fontSize: fontSizes.sm, lineHeight: 1.4 }}>{c.subtitle}</Typography>}
                         </Box>
                         {c.chip && (
-                            <Box component="span" sx={{ flexShrink: 0, px: 1, py: 0.25, borderRadius: radius.chip, fontSize: fontSizes.micro, fontWeight: 600, color: 'text.secondary', border: 1, borderColor: 'divider' }}>
-                                {c.chip}
-                            </Box>
+                            <Tag component="span" look="outline" label={c.chip} sx={{ flexShrink: 0 }} />
                         )}
                     </ButtonBase>
                 );

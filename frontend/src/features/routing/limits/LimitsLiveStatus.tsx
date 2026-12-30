@@ -1,4 +1,5 @@
-import {Chip, Stack, Typography} from '@mui/material';
+import { Stack, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import {useTranslation} from 'react-i18next';
 import {shortCount} from './amount';
 import type {LimitStatusEntry} from './LimitsEditor';
@@ -13,7 +14,7 @@ export default function LimitsLiveStatus({entry}: {entry?: LimitStatusEntry}) {
     return (
         <Stack direction="row" spacing={1} sx={{alignItems: "center", flexWrap: "wrap"}} data-testid="limits-live">
             <Typography variant="caption" color="text.secondary">{t('limits.live')}</Typography>
-            <Chip size="small" color={STATE_COLOR[state]} variant="outlined" label={t(`limits.state.${state}`)}/>
+            <Tag tone={STATE_COLOR[state]} look="outline" label={t(`limits.state.${state}`)} size="lg" />
             <Typography variant="caption">{t('limits.liveInflight', {count: entry.inflight})}</Typography>
             {(entry.requests > 0 || entry.tokens > 0) && (
                 // Short form to read at a glance, the exact figures on hover.

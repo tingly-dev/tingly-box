@@ -2,7 +2,6 @@ import {
     Autocomplete,
     Box,
     Button,
-    Chip,
     Dialog,
     DialogActions,
     DialogContent,
@@ -17,6 +16,7 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import {
     Add as AddIcon,
     Delete as DeleteIcon,
@@ -41,7 +41,6 @@ import {
     timezoneOptions,
 } from './timeRange';
 import { makeCategoryMeta, type CategoryMeta } from './catalogGrouping';
-import { fontSizes } from '@tingly/ui/theme/fonts';
 import { alpha } from '@mui/material/styles';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
@@ -386,17 +385,7 @@ export const SmartRuleCatalogDialog: React.FC<SmartRuleCatalogDialogProps> = ({
                             const meta = categoryMeta(cat);
                             const valid = isOpValid(op);
                             return (
-                                <Chip
-                                    key={op.uuid}
-                                    size="small"
-                                    icon={meta.icon}
-                                    label={opSummary(op)}
-                                    onClick={() => setActiveCategory(cat || 'agent')}
-                                    onDelete={() => handleRemoveOp(op.uuid)}
-                                    deleteIcon={<CloseIcon />}
-                                    color={valid ? 'default' : 'warning'}
-                                    sx={{ maxWidth: 240 }}
-                                />
+                                <Tag key={op.uuid} icon={meta.icon} label={opSummary(op)} onClick={() => setActiveCategory(cat || 'agent')} onDelete={() => handleRemoveOp(op.uuid)} deleteIcon={<CloseIcon />} tone={valid ? 'neutral' : 'warning'} size="lg" sx={{ maxWidth: 240 }} />
                             );
                         })}
                     </Stack>
@@ -452,13 +441,7 @@ export const SmartRuleCatalogDialog: React.FC<SmartRuleCatalogDialogProps> = ({
                                     {meta.label}
                                 </Typography>
                                 {count > 0 && (
-                                    <Chip
-                                        size="small"
-                                        label={count}
-                                        color={invalidByCategory[cat] ? 'warning' : 'primary'}
-                                        variant="filled"
-                                        sx={{ height: 18, fontSize: fontSizes.micro }}
-                                    />
+                                    <Tag label={count} tone={invalidByCategory[cat] ? 'warning' : 'primary'} look="soft" size="sm" />
                                 )}
                             </Box>
                         );
@@ -555,24 +538,17 @@ export const SmartRuleCatalogDialog: React.FC<SmartRuleCatalogDialogProps> = ({
                                                                                 title={opt.description}
                                                                                 placement="top"
                                                                             >
-                                                                                <Chip
-                                                                                    size="small"
-                                                                                    label={opt.label}
-                                                                                    onClick={() =>
+                                                                                <Tag label={opt.label} onClick={() =>
                                                                                         updateOp(op.uuid, { operation: opt.value })
-                                                                                    }
-                                                                                    color={
+                                                                                    } tone={
                                                                                         op.operation === opt.value
                                                                                             ? 'primary'
-                                                                                            : 'default'
-                                                                                    }
-                                                                                    variant={
+                                                                                            : 'neutral'
+                                                                                    } look={
                                                                                         op.operation === opt.value
-                                                                                            ? 'filled'
-                                                                                            : 'outlined'
-                                                                                    }
-                                                                                    sx={{ cursor: 'pointer' }}
-                                                                                />
+                                                                                            ? 'soft'
+                                                                                            : 'outline'
+                                                                                    } size="lg" sx={{ cursor: 'pointer' }} />
                                                                             </Tooltip>
                                                                         ))}
                                                                     </Stack>

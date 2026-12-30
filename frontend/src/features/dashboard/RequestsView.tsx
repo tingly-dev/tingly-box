@@ -6,7 +6,6 @@ import {
     Box,
     Paper,
     Typography,
-    Chip,
     Tooltip,
     Table,
     TableBody,
@@ -21,13 +20,13 @@ import {
     useTheme,
     alpha,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { ProviderLabel } from '@/components/ProviderLogo';
 import { WaveSine as StreamIcon } from '@/components/icons';
 import { hasCacheWrites } from './chartStyles';
 import { formatNumber } from '@/utils/formatNumber';
 import { scopedUsage } from './usageScope';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import { getStatusColor } from '@tingly/ui/theme/status';
 import { tableCardSx, tableEmptySx, tableHeaderBarSx, tableTitleSx } from '@tingly/ui/theme/table';
 import { formatLatency } from '@/utils/formatLatency';
 import { identityQuery } from './identityScope';
@@ -282,10 +281,10 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
                                 {/* Status */}
                                 <TableCell align="center">
                                     {r.status === 'success' ? (
-                                        <Chip label={t('dashboard.requestsView.ok', { defaultValue: 'OK' })} size="small" sx={{ height: 18, fontSize: fontSizes.micro, fontWeight: 600, backgroundColor: getStatusColor(theme, 'success'), color: 'common.white', '& .MuiChip-label': { px: 0.75 } }} />
+                                        <Tag label={t('dashboard.requestsView.ok', { defaultValue: 'OK' })} tone="success" look="solid" size="sm" />
                                     ) : (
                                         <Tooltip title={r.error_code || r.status} placement="top">
-                                            <Chip label={t('dashboard.requestsView.err', { defaultValue: 'ERR' })} size="small" sx={{ height: 18, fontSize: fontSizes.micro, fontWeight: 600, backgroundColor: getStatusColor(theme, 'error'), color: 'common.white', '& .MuiChip-label': { px: 0.75 } }} />
+                                            <Tag label={t('dashboard.requestsView.err', { defaultValue: 'ERR' })} tone="error" look="solid" size="sm" />
                                         </Tooltip>
                                     )}
                                 </TableCell>

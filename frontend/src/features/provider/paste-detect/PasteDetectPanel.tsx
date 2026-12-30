@@ -5,7 +5,6 @@ import {
     Alert,
     Box,
     Button,
-    Chip,
     CircularProgress,
     List,
     ListItemButton,
@@ -15,13 +14,14 @@ import {
     TextField,
     Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { AutoFixHigh as AutoFixHighIcon } from '@/components/icons';
 import { Link as LinkIcon } from '@/components/icons';
 import { VpnKey as VpnKeyIcon } from '@/components/icons';
 import {extractOnboardingCandidates, type OnboardingTokenCandidate} from '../onboardingExtract';
 import type {EnhancedProviderFormData} from '../ProviderFormDialog';
 import {emptyForm} from '../useProviderDialog';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { fontMono } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
 // Shell-agnostic core of the "Paste & detect" experience: a paste textarea, a
@@ -163,7 +163,7 @@ const PasteDetectPanel: React.FC<PasteDetectPanelProps> = ({onPick, onManualFill
                                         }}>
                                             {t('onboarding.paste.urlsTitle', {defaultValue: 'Detected URLs'})}
                                         </Typography>
-                                        <Chip label={urls!.length} size="small" sx={{height: 18, fontSize: fontSizes.micro}}/>
+                                        <Tag label={urls!.length} size="sm" />
                                     </Stack>
                                     {urls!.length === 0 ? (
                                         <Typography variant="caption" sx={{
@@ -210,7 +210,7 @@ const PasteDetectPanel: React.FC<PasteDetectPanelProps> = ({onPick, onManualFill
                                         }}>
                                             {t('onboarding.paste.tokensTitle', {defaultValue: 'Detected tokens'})}
                                         </Typography>
-                                        <Chip label={tokens!.length} size="small" sx={{height: 18, fontSize: fontSizes.micro}}/>
+                                        <Tag label={tokens!.length} size="sm" />
                                     </Stack>
                                     {tokens!.length === 0 ? (
                                         <Typography variant="caption" sx={{

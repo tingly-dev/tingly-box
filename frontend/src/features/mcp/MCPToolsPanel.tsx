@@ -1,12 +1,10 @@
 import { useState } from 'react';
 import { textRole } from '@tingly/ui/theme/text';
-import { fontSizes } from '@tingly/ui/theme/fonts';
 import { useTranslation } from 'react-i18next';
 import {
     Alert,
     Box,
     Button,
-    Chip,
     CircularProgress,
     FormControlLabel,
     Menu,
@@ -15,6 +13,7 @@ import {
     Switch,
     Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { triStateOf } from '@tingly/ui/components/TriStateSwitch';
 import MCPToolGroup from './MCPToolGroup';
 import MCPToolList from './MCPToolList';
@@ -201,25 +200,10 @@ export default function MCPToolsPanel({
                                     {summary.target || workspace('notSet', 'Not set')}
                                 </Typography>
                                 {summary.details.map(({ key, count }) => (
-                                    <Chip
-                                        key={key}
-                                        size="small"
-                                        variant="outlined"
-                                        sx={{ fontSize: fontSizes.micro, height: 22 }}
-                                        label={`${workspace(`detail_${key}`, key)}${key === 'proxy' ? '' : ` · ${count}`}`}
-                                    />
+                                    <Tag key={key} look="outline" label={`${workspace(`detail_${key}`, key)}${key === 'proxy' ? '' : ` · ${count}`}`} />
                                 ))}
                                 {summary.missing.map((key) => (
-                                    <Chip
-                                        key={key}
-                                        size="small"
-                                        color="warning"
-                                        variant="outlined"
-                                        clickable
-                                        sx={{ fontSize: fontSizes.micro, height: 22 }}
-                                        onClick={() => onConfigureSource(source.id!)}
-                                        label={workspace(`missing_${key}`, `Needs ${key}`)}
-                                    />
+                                    <Tag key={key} tone="warning" look="outline" onClick={() => onConfigureSource(source.id!)} label={workspace(`missing_${key}`, `Needs ${key}`)} />
                                 ))}
                             </Stack>
                         )}

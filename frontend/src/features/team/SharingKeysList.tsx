@@ -1,5 +1,5 @@
-import { content } from '@tingly/ui/theme/content';
-import { Box, Chip, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Switch, Typography } from '@mui/material';
+import { Box, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Switch, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -14,7 +14,7 @@ import {
 import type { SharingKey } from './SharingKeysTable';
 import { keyRef } from '@/utils/sharingKey';
 import AccountPermissionsButton from './AccountPermissionsButton';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { fontMono } from '@tingly/ui/theme/fonts';
 import { mobile } from '@tingly/ui/theme/mobile';
 import { radius } from '@tingly/ui/theme/radius';
 
@@ -71,7 +71,7 @@ function KeyRow({ sharingKey: key, actions }: { sharingKey: SharingKey; actions:
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
                         <Typography noWrap sx={{ fontWeight: 500, minWidth: 0 }}>{key.display_name}</Typography>
                         {!key.enabled && (
-                            <Chip label={t('sharingKeys.table.inactive')} size="small" variant="outlined" sx={{ height: content.chipHeight.sm, fontSize: fontSizes.micro }} />
+                            <Tag label={t('sharingKeys.table.inactive')} look="outline" size="sm" />
                         )}
                     </Box>
                     <Typography variant="caption" component="p" sx={{ color: 'text.secondary', fontFamily: fontMono, overflowWrap: 'anywhere' }}>

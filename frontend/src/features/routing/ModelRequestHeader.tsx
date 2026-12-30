@@ -1,7 +1,6 @@
 import {
     Box,
     Typography,
-    Chip,
     CircularProgress,
     Button,
     IconButton,
@@ -9,6 +8,7 @@ import {
     Tooltip,
     TextField,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { alpha, styled, type Theme } from '@mui/material/styles';
 import { MenuChoiceItem } from '@tingly/ui';
 import React, { useState } from 'react';
@@ -281,26 +281,11 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                         placement="top"
                     >
                         {isWildcard ? (
-                            <Chip
-                                label={
+                            <Tag label={
                                     <Typography variant="body2" sx={{ fontWeight: 600, fontSize: fontSizes.md }}>
                                         {modelName}
                                     </Typography>
-                                }
-                                size="small"
-                                variant="outlined"
-                                onClick={(e) => { e.stopPropagation(); handleCopy(); }}
-                                sx={{
-                                    '& .MuiChip-label': { fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' },
-                                    height: 22,
-                                    minWidth: 0,
-                                    flex: '0 1 auto',
-                                    cursor: 'pointer',
-                                    '&:hover': {
-                                        backgroundColor: 'action.hover',
-                                    },
-                                }}
-                            />
+                                } look="outline" size="lg" onClick={(e) => { e.stopPropagation(); handleCopy(); }} sx={{ '& .MuiChip-label': { fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }, minWidth: 0, flex: '0 1 auto' }} />
                         ) : (
                             <ModelNameText
                                 onClick={(e) => { e.stopPropagation(); handleCopy(); }}

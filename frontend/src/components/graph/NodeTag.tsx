@@ -1,7 +1,6 @@
-import {Chip} from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import {alpha} from '@mui/material/styles';
 import {getRouteGraphActiveColor} from './styles';
-import { fontSizes } from '@tingly/ui/theme/fonts';
 
 interface NodeTagProps {
     label: string;
@@ -22,18 +21,14 @@ interface NodeTagProps {
 // color means something again: warning appears only when a node needs
 // attention.
 const NodeTag = ({label, tone = 'default', outlined = false, active = true}: NodeTagProps) => (
-    <Chip
+    <Tag
         label={label}
-        size="small"
-        variant={outlined ? 'outlined' : 'filled'}
+        look={outlined ? 'outline' : 'soft'}
         sx={(theme) => {
             const accent = !active
                 ? theme.palette.text.disabled
                 : tone === 'warning' ? theme.palette.warning.main : getRouteGraphActiveColor(theme);
             return {
-                height: 22,
-                fontSize: fontSizes.micro,
-                fontWeight: 500,
                 color: accent,
                 bgcolor: outlined ? 'transparent' : alpha(accent, theme.palette.mode === 'dark' ? 0.16 : 0.1),
                 borderColor: outlined ? alpha(accent, 0.35) : 'transparent',

@@ -2,10 +2,10 @@ import {
     Alert,
     Box,
     Button,
-    Chip,
     Stack,
     Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {type UniqueProvider, useProviderCatalogs} from '@/services/serviceProviders';
@@ -612,27 +612,12 @@ const ProviderFormDialog = ({
                     }}
                 >
                     {selectedProvider && (
-                        <Chip
-                            icon={<ProviderIcon identifier={selectedProvider.icon || selectedProvider.id} size={16}/>}
-                            label={selectedProvider.alias || selectedProvider.name}
-                            size="small"
-                            variant="outlined"
-                            onClick={() => handleSelectProvider(selectedProvider)}
-                            sx={{cursor: 'pointer'}}
-                        />
+                        <Tag icon={<ProviderIcon identifier={selectedProvider.icon || selectedProvider.id} size={16}/>} label={selectedProvider.alias || selectedProvider.name} look="outline" onClick={() => handleSelectProvider(selectedProvider)} size="lg" sx={{ cursor: 'pointer' }} />
                     )}
                     {urlCandidates
                         .filter(p => p.id !== selectedProvider?.id)
                         .map(p => (
-                            <Chip
-                                key={p.id}
-                                icon={<ProviderIcon identifier={p.icon || p.id} size={14}/>}
-                                label={p.alias || p.name}
-                                size="small"
-                                variant="outlined"
-                                onClick={() => handleSelectProvider(p)}
-                                sx={{cursor: 'pointer'}}
-                            />
+                            <Tag key={p.id} icon={<ProviderIcon identifier={p.icon || p.id} size={14}/>} label={p.alias || p.name} look="outline" onClick={() => handleSelectProvider(p)} size="lg" sx={{ cursor: 'pointer' }} />
                         ))}
                 </Box>
             )}

@@ -11,7 +11,6 @@ import {
     Card,
     CardContent,
     Checkbox,
-    Chip,
     CircularProgress,
     Dialog,
     DialogActions,
@@ -21,12 +20,12 @@ import {
     TextField,
     Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { useState, useEffect } from 'react';
 import { type SkillLocation, type DiscoveryResult } from '@/types/prompt';
 import { getIdeSourceLabel } from './ideSources';
 import { api } from '@/services/api';
 import DialogHeader from '@tingly/ui/components/DialogHeader';
-import { fontSizes } from '@tingly/ui/theme/fonts';
 
 interface AutoDiscoveryDialogProps {
     open: boolean;
@@ -298,12 +297,7 @@ const AutoDiscoveryDialog = ({ open, onClose, onImport }: AutoDiscoveryDialogPro
                                                     minWidth: 0,
                                                 }}
                                             >
-                                                <Chip
-                                                    size="small"
-                                                    label={getIdeSourceLabel(location.ide_source)}
-                                                    variant="outlined"
-                                                    sx={{ height: 24, fontSize: fontSizes.sm }}
-                                                />
+                                                <Tag label={getIdeSourceLabel(location.ide_source)} look="outline" size="lg" />
                                                 <Box sx={{ minWidth: 0, flex: 1 }}>
                                                     <Typography
                                                         variant="subtitle2"

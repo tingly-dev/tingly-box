@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { textRole } from '@tingly/ui/theme/text';
-import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, IconButton, InputAdornment, Skeleton, TextField, Tooltip, Typography } from '@mui/material';
+import { Alert, Box, Button, Checkbox, FormControlLabel, IconButton, InputAdornment, Skeleton, TextField, Tooltip, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
@@ -173,8 +174,8 @@ export function DiffView({ threadId, number, repo, diff }: { threadId: string; n
                     </Box>
                     {!!diff.files_omitted && <Typography sx={{ fontSize: fontSizes.sm, color: 'warning.main' }}>{t('thread.diff.omitted', { count: diff.files_omitted })}</Typography>}
                     <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap' }}>
-                        <Chip size="small" clickable variant={hideGenerated ? 'filled' : 'outlined'} color={hideGenerated ? 'primary' : 'default'} label={t('thread.diff.hideGenerated')} onClick={() => setHideGenerated((v) => !v)} />
-                        <Chip size="small" clickable variant={unviewedOnly ? 'filled' : 'outlined'} color={unviewedOnly ? 'primary' : 'default'} label={t('thread.diff.unviewedOnly')} onClick={() => setUnviewedOnly((v) => !v)} />
+                        <Tag look={hideGenerated ? 'soft' : 'outline'} tone={hideGenerated ? 'primary' : 'neutral'} label={t('thread.diff.hideGenerated')} onClick={() => setHideGenerated((v) => !v)} size="lg" />
+                        <Tag look={unviewedOnly ? 'soft' : 'outline'} tone={unviewedOnly ? 'primary' : 'neutral'} label={t('thread.diff.unviewedOnly')} onClick={() => setUnviewedOnly((v) => !v)} size="lg" />
                     </Box>
                 </Box>
                 {indexes.length === 0
