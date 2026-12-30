@@ -85,6 +85,15 @@ var KnownExtensionBoolFlags = map[string]bool{
 	ExtensionDesign:          true,
 }
 
+// DefaultOnExtensionFlags are the power-ups that read as on in the _global
+// scenario until someone sets them. The default is not written to the
+// config, so a saved choice, off included, always wins, and turning the
+// default back off later would not override anyone. Design is on by default
+// and switched off in System → Experimental (.design/power-ups.md).
+var DefaultOnExtensionFlags = map[string]bool{
+	ExtensionDesign: true,
+}
+
 // IsScenarioBoolFlag reports whether the scenario flag API accepts name.
 func IsScenarioBoolFlag(name string) bool {
 	return name == FlagSkipUsage || KnownExtensionBoolFlags[name]
