@@ -7,6 +7,7 @@ import {useTranscriptHost} from './context';
 import type {TranscriptEntry} from './model';
 import {citeKey, type QuotedMessage} from './citedQuote';
 import {exactLabel, metaTime} from './timeMarks';
+import { chatRule } from './chatTokens';
 
 // A quote longer than this reads folded to its first lines; a click opens it.
 const FOLD_CHARS = 240;
@@ -30,7 +31,7 @@ export const MessageQuote = ({id, text: raw, at, source, note}: {id: string; tex
     const shortId = citeKey(id).slice(0, 8);
     const toggle = () => long && setOpen((v) => !v);
     return (
-        <Box data-cited={shortId} sx={{pl: 1.5, borderLeft: 3, borderColor: 'divider', '& + &': {mt: 0.75}}}>
+        <Box data-cited={shortId} sx={{pl: 1.5, borderLeft: chatRule.quote, borderColor: 'divider', '& + &': {mt: 0.75}}}>
             <Box sx={{display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 0.75, color: 'text.secondary', fontSize: fontSizes.sm}}>
                 <Box component="span" sx={{fontFamily: fontMono}}>m:{shortId}</Box>
                 {time && <><span aria-hidden>·</span><Box component="time" dateTime={at} title={exactLabel(at ?? '', i18n.language)}>{time}</Box></>}

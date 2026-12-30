@@ -20,6 +20,8 @@ import { useInputHistory, type HistoryItem } from '@tingly/ui/hooks/useInputHist
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { transitions } from '@tingly/ui/theme/motion';
 import { iconButtonPadding } from '@tingly/ui/theme/buttons';
+import { fontWeights } from '@tingly/ui/theme/text';
+import { chatColumn, chatFocusRing, chatLeading, chatMark } from '../transcript/chatTokens';
 
 /** The command lists show about eight rows, less when the window is short,
  * and scroll inside; a row's description is one line, the full text on hover. */
@@ -233,7 +235,7 @@ const SendButton = memo(function SendButton({ title, label, disabled, sending, o
                         '&.Mui-disabled': { bgcolor: 'action.selected', color: 'text.disabled' },
                     }}
                 >
-                    {sending ? <CircularProgress size={18} color="inherit" /> : <ArrowUpward fontSize="small" />}
+                    {sending ? <CircularProgress size={chatMark.spinner.button} color="inherit" /> : <ArrowUpward fontSize="small" />}
                 </IconButton>
             </span>
         </ControlTooltip>
@@ -598,7 +600,7 @@ export function Composer({
                     aria-label={t('composer.stop')}
                     sx={{ bgcolor: 'text.primary', color: 'background.paper', '&:hover': { bgcolor: 'text.secondary' } }}
                 >
-                    {stopping ? <CircularProgress size={18} color="inherit" /> : <Stop fontSize="small" />}
+                    {stopping ? <CircularProgress size={chatMark.spinner.button} color="inherit" /> : <Stop fontSize="small" />}
                 </IconButton>
             </span>
         </ControlTooltip>
@@ -650,17 +652,17 @@ export function Composer({
                     {files.map((f) => (
                         <Box
                             key={f.key}
-                            sx={{ display: 'flex', alignItems: 'center', gap: 0.75, pl: f.preview ? 0.5 : 1, pr: 0.5, py: 0.5, borderRadius: radius.row, border: 1, borderColor: 'divider', maxWidth: 240 }}
+                            sx={{ display: 'flex', alignItems: 'center', gap: 0.75, pl: f.preview ? 0.5 : 1, pr: 0.5, py: 0.5, borderRadius: radius.row, border: 1, borderColor: 'divider', maxWidth: chatColumn.attachmentChip }}
                         >
                             {f.preview
-                                ? <Box component="img" src={f.preview} alt="" sx={{ width: 28, height: 28, borderRadius: radius.chip, objectFit: 'cover' }} />
+                                ? <Box component="img" src={f.preview} alt="" sx={{ width: chatMark.thumb, height: chatMark.thumb, borderRadius: radius.chip, objectFit: 'cover' }} />
                                 : <Description fontSize="small" sx={{ color: 'text.secondary', flexShrink: 0 }} />}
                             <Typography variant="caption" noWrap sx={{ minWidth: 0 }}>
                                 {f.lines !== undefined ? t('composer.pastedText', { count: f.lines }) : f.name}
                             </Typography>
                             {f.done
                                 ? <IconButton size="small" onClick={() => removeFile(f.key)} aria-label={t('composer.removeAttachment', { name: f.name })} sx={{ p: iconButtonPadding.inline }}><Close sx={{ fontSize: iconSize.xs }} /></IconButton>
-                                : <CircularProgress size={14} sx={{ mx: 0.5 }} />}
+                                : <CircularProgress size={chatMark.spinner.inline} sx={{ mx: 0.5 }} />}
                         </Box>
                     ))}
                 </Box>
@@ -733,7 +735,7 @@ export function Composer({
                     void submit(modesAvailable && (e.altKey || !insertable) ? 'next_turn' : undefined);
                 }
             }}
-            sx={{ fontSize: fontSizes.base, lineHeight: 1.65, color: 'text.primary', ...(inline && { py: 0.5 }) }}
+            sx={{ fontSize: fontSizes.base, lineHeight: chatLeading.reading, color: 'text.primary', ...(inline && { py: 0.5 }) }}
         />
     );
 
@@ -756,7 +758,7 @@ export function Composer({
                     sx={{ display: 'flex', alignItems: 'baseline', gap: 1, px: 1.5, py: 0.75, cursor: 'pointer', bgcolor: i === slashActive ? 'action.selected' : 'transparent' }}
                 >
                     <Typography component="span" variant="caption" color="text.disabled" sx={{ flex: `0 0 ${KIND_COL}` }}>{kindKey(c) && t(kindKey(c))}</Typography>
-                    <Typography component="span" title={`/${c.name}`} sx={{ fontFamily: fontMono, fontSize: fontSizes.base, fontWeight: 600, flexShrink: 0.3, maxWidth: '40%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>/{c.name}</Typography>
+                    <Typography component="span" title={`/${c.name}`} sx={{ fontFamily: fontMono, fontSize: fontSizes.base, fontWeight: fontWeights.semibold, flexShrink: 0.3, maxWidth: '40%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>/{c.name}</Typography>
                     {c.hint && <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ flexShrink: 2, minWidth: 0 }}>{t(c.hint)}</Typography>}
                     <Typography component="span" variant="body2" color="text.secondary" noWrap sx={{ ml: 'auto', textAlign: 'right', flex: '1 1 0', minWidth: '10ch' }}>{c.literal ? c.description : t(c.description)}</Typography>
                     <Typography component="span" variant="caption" color="text.disabled" sx={{ flex: `0 0 ${SOURCE_COL}`, textAlign: 'right' }}>{sourceKey(c) && t(sourceKey(c))}</Typography>
@@ -773,7 +775,7 @@ export function Composer({
             sx={{ position: 'absolute', left: 0, right: 0, bottom: '100%', mb: 0.75, px: 1.5, py: 1.25, borderRadius: radius.row, zIndex: 2, border: 1, borderColor: 'divider', bgcolor: 'background.paper' }}
         >
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Typography component="span" variant="caption" sx={{ fontFamily: fontMono, fontWeight: 600, color: 'text.secondary', whiteSpace: 'nowrap' }}>
+                <Typography component="span" variant="caption" sx={{ fontFamily: fontMono, fontWeight: fontWeights.semibold, color: 'text.secondary', whiteSpace: 'nowrap' }}>
                     {t('composer.btwLabel')}
                 </Typography>
                 {btw.kind !== 'hint' && (
@@ -791,7 +793,7 @@ export function Composer({
             )}
             {btw.kind === 'loading' && (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
-                    <CircularProgress size={14} />
+                    <CircularProgress size={chatMark.spinner.inline} />
                     <Typography variant="body2" color="text.secondary">{t('composer.btwAsking')}</Typography>
                     <Button size="small" color="inherit" onClick={closeBtw} sx={{ ml: 'auto', color: 'text.secondary' }}>{t('composer.btwCancel')}</Button>
                 </Box>
@@ -824,7 +826,7 @@ export function Composer({
                 bgcolor: 'background.paper',
                 boxShadow: elevation.faint,
                 transition: transitions({ fast: ['border-color'], base: ['box-shadow'] }),
-                '&:focus-within': { borderColor: 'primary.main', boxShadow: (theme) => `0 0 0 3px ${theme.palette.action.selected}` },
+                '&:focus-within': { borderColor: 'primary.main', boxShadow: (theme) => `0 0 0 ${chatFocusRing.composer}px ${theme.palette.action.selected}` },
                 ...(dragging && { borderColor: 'primary.main', borderStyle: 'dashed' }),
             }}
             onDragOver={attach && !attachBlocked ? (e) => {

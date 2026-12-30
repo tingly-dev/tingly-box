@@ -10,6 +10,7 @@ import type {TranscriptBlock} from './model';
 import type {TrajectoryAnchor, TrajectoryFilter, TrajectoryKind} from './trajectoryRows';
 import {matchesFilter, trajectoryRows, trajectorySummary} from './trajectoryRows';
 import { radius } from '@tingly/ui/theme/radius';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 interface TrajectoryProps {
     blocks: TranscriptBlock[];
@@ -133,11 +134,11 @@ const Trajectory = ({blocks, working, pendingRequestId, project, onOpen}: Trajec
                                     '&:hover': {bgcolor: 'action.hover'},
                                 }}
                             >
-                                <Typography component="span" sx={{fontFamily: fontMono, fontSize: fontSizes.micro, fontWeight: 600, textTransform: 'uppercase', color: (theme) => kindColor(theme, r.kind), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'}}>
+                                <Typography component="span" sx={{fontFamily: fontMono, fontSize: fontSizes.micro, fontWeight: fontWeights.semibold, textTransform: 'uppercase', color: (theme) => kindColor(theme, r.kind), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'}}>
                                     {kindLabel[r.kind]}
                                 </Typography>
                                 <Typography component="span" variant="body2" noWrap sx={{color: r.kind === 'note' || r.kind === 'system' ? 'text.secondary' : 'text.primary', minWidth: 0}}>
-                                    {r.kind === 'tool' || r.kind === 'agent' ? <Box component="span" sx={{fontWeight: 600}}>{r.title}</Box> : r.title}
+                                    {r.kind === 'tool' || r.kind === 'agent' ? <Box component="span" sx={{fontWeight: fontWeights.semibold}}>{r.title}</Box> : r.title}
                                     {r.detail && (
                                         <Box component="span" sx={{...textRole.monoSmall, color: 'text.secondary', ml: 1}}>{relative(r.detail, project)}</Box>
                                     )}

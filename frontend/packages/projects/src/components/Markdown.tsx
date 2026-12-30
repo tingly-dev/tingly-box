@@ -5,6 +5,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import { conversationMarkdown } from '../transcript/conversationStyles';
 import { MarkdownView, preloadMarkdown as preloadMarkdownView } from '../transcript/Markdown';
 import { lazyView } from '../utils/lazyView';
+import { chatLeading } from '../transcript/chatTokens';
 
 // The parser (transcript/MarkdownView, the one engine the transcript renders
 // with too) and the highlighter (CodeBlockView) are chunks of their own,
@@ -15,7 +16,7 @@ const { View: CodeBlockView, preload: preloadCodeBlock } = lazyView(() => import
 
 export const preloadMarkdown = () => Promise.all([preloadMarkdownView(), preloadCodeBlock()]);
 
-const plainCode = { m: 0, my: 1.5, p: 1.5, borderRadius: radius.row, border: 1, borderColor: 'divider', overflowX: 'auto', fontFamily: fontMono, fontSize: fontSizes.base, lineHeight: 1.55 } as const;
+const plainCode = { m: 0, my: 1.5, p: 1.5, borderRadius: radius.row, border: 1, borderColor: 'divider', overflowX: 'auto', fontFamily: fontMono, fontSize: fontSizes.base, lineHeight: chatLeading.code } as const;
 const plainText = { whiteSpace: 'pre-wrap', wordBreak: 'break-word' } as const;
 
 /** A fenced code block: highlighted, with a copy button (CodeBlockView). */

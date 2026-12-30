@@ -11,6 +11,7 @@ import type {AskOption, AskQuestion} from './model';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 // QuestionDraft is a question card's state: what is picked and typed for
 // each question (by index), and whether the answer went out.
@@ -62,7 +63,7 @@ const OptionButton = ({option, selected, multi, disabled, onClick}: {
         >
             <Box sx={{flex: 1, minWidth: 0}}>
                 <Stack direction="row" spacing={0.75} sx={{alignItems: 'center', minWidth: 0}}>
-                    <Typography variant="body2" sx={{fontWeight: 600, color: 'inherit', fontSize: fontSizes.base, wordBreak: 'break-word'}}>{option.text}</Typography>
+                    <Typography variant="body2" sx={{fontWeight: fontWeights.semibold, color: 'inherit', fontSize: fontSizes.base, wordBreak: 'break-word'}}>{option.text}</Typography>
                     {option.recommended && (
                         <Tag tone="primary" look="outline" label={t('projects.transcript.recommended', {defaultValue: 'Recommended'})} size="sm" />
                     )}
@@ -178,7 +179,7 @@ const QuestionCard = ({requestId, title, questions, autoAt, at, onRespond}: {
                             <Help sx={{fontSize: iconSize.sm, color: 'primary.main', mt: 0.25, flexShrink: 0}}/>
                             <Box sx={{minWidth: 0}}>
                                 {q.header && <Typography variant="caption" sx={{color: 'text.secondary', display: 'block'}}>{q.header}</Typography>}
-                                <Typography variant="body2" sx={{fontWeight: 600, color: 'text.primary', fontSize: fontSizes.base, wordBreak: 'break-word'}}>{q.question}</Typography>
+                                <Typography variant="body2" sx={{fontWeight: fontWeights.semibold, color: 'text.primary', fontSize: fontSizes.base, wordBreak: 'break-word'}}>{q.question}</Typography>
                                 {q.multiSelect && (
                                     <Typography variant="caption" sx={{color: 'text.secondary'}}>{t('projects.transcript.pickSeveral', {defaultValue: 'Pick any that apply'})}</Typography>
                                 )}
