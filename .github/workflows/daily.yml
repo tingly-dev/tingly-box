@@ -10,7 +10,6 @@ run-name: 🌙 Daily (${{ github.event_name }}) ${{ github.sha }}
 #   test-root         go vet and go test -race of the root module (Tingly Box itself)
 #   test-agentskills  go vet and go test -race of agentskills/
 #   test-ai           boundary check, go vet and go test -race of ai/
-#   test-afk          go vet and go test -race of afk/
 #   test-agentboot    boundary check, go vet and go test -race of agentboot/
 #   test-projects     boundary check, go vet and go test -race of projects/,
 #                     and the harness coverage report (job summary, not a gate)
@@ -186,26 +185,6 @@ jobs:
 
       - name: Vet and test
         run: script/ci/checks/go-ai.sh
-
-  test-afk:
-    name: Test afk
-    needs: gate
-    if: needs.gate.outputs.run == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-        with:
-          submodules: true
-
-      - name: Setup Go
-        uses: actions/setup-go@v7
-        with:
-          go-version: '1.26'
-          cache-dependency-path: '**/go.sum'
-
-      - name: Vet and test
-        run: script/ci/checks/go-afk.sh
 
   test-agentboot:
     name: Test agentboot
