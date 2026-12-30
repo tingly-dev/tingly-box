@@ -100,10 +100,11 @@
 
 | 形态 | 写法 | 折叠态 | 展开态 |
 |---|---|---|---|
-| 有头部条 | `header`（自定义行，如 `ConfigRow`）+ `collapsible` | 头部条整条是按钮（箭头只是图标，`title` / `aria-label` 命名），无分割线 | 头部条 + 分割线 + 内容；箭头是唯一的开关，`actions`（如 Create Token）可点 |
+| 有头部条 | `title` / `count` / `actions`（或自定义 `header` 行）+ `collapsible` | 头部条整条是按钮（箭头只是图标，`title` / `aria-label` 命名），无分割线 | 头部条 + 分割线 + 内容；箭头是唯一的开关，`actions`（如 Create Token）可点 |
 | 无头部条 | `collapsible.foldedContent`（一行）+ `foldedFooter` | 那一行是按钮，箭头浮在右上角；`foldedFooter`（插件行）在按钮外，自己的控件可点 | 内容的第一行与折叠行是同一行，箭头浮在右上角（`useChevronGutter` 给行右侧留位） |
 
-- **ConfigRow 对齐**：Team 的头部行放进头部条（`headerSx: pl 0, pr 2.5, py 1`），行外包层与内容行相同（`maxWidth` + `px 2` + `.config-row` 44px），所以标签列、值列、右侧操作与下面的 key 行逐列对齐；Agent 的行布局没动，折叠 / 展开时第一行位置不变。
+- **Team 密钥卡 = Team Keys 总览页的同一张表**：头部条是标题「Team Keys」+ 数量 Tag + Create Token（展开时）+ 箭头，内容直接是 `SharingKeysTable`（贴边；手机壳是 `SharingKeysList plain`），与 `/agent/team/keys` 总览页每个 Team 卡里的表同一个组件、同一套列（Name / User / Token / Permission / Created / Last used / Actions），不再有 Team 页专用的 `ConfigRow` 行变体。表的末行线由 `tableLastRowSx` 去掉（`tableCardSx` 也用它）。保留折叠（默认折叠，选择记在本机）：折叠时只有头部条；总览页的表不折叠。
+- **Agent 连接卡**：行布局没动（`ConfigRow` 对齐），折叠 / 展开时第一行位置不变。
 - **一行标签 / 值（#3472）不变**：折叠态仍是一行 `ConfigRow`。
 - **观感变化**：Team 展开后，头部行与 key 列表之间多一条分割线（头部条规则）；箭头在手机壳下垂直居中于头部行（原为浮在右上角）。Agent 卡无变化。
 - 折叠、焦点、`aria-expanded`、命名方式（`aria-label` / `title`）与旧组件一致；`keepMounted` 可保留折叠后的内容状态。

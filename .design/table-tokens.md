@@ -60,3 +60,7 @@
   - 外形用 `tableCardSx`，内边距取 `tableCell.regular`，hover 是表格同款的 `action.hover` 背景；宽屏两列（每张 ≥ 460px）。
   - 信息与表格逐格对应：24px 徽标 + 名字 `body2` 600 + 灰色副标题（OAuth 的 issuer / API Key 的 base URL，双端点写 "2 endpoints"，悬停看完整信息与 UUID）；API Style 徽标；详情列直接复用表格的 `renderDetail`（OAuth 到期时间 / API Key 掩码与查看、复制）；Quota；状态开关；操作按钮与表格同序（代理、编辑、模型、更多）。
   - 去掉了旧卡片的 42px 徽标、「API Key」类型标签、蓝色 Endpoint 下划线链接和另一套按钮顺序。
+
+## Team 页的 Team Keys（2026-12-30）
+
+Team 页的密钥卡与 Team Keys 总览页共用 `SharingKeysTable` / `SharingKeysList`；Team 页把它放进 `SectionCard`（头部条 + 折叠），用 `tableLastRowSx`（`theme/table.ts`，`tableCardSx` 同款的「去末行线」规则）。见 `section-card.md`。

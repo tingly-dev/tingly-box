@@ -19,13 +19,19 @@ export const tableFrameSx = {
     '& .MuiTableBody-root .MuiTableRow-root:last-of-type > .MuiTableCell-root': { borderBottom: 0 },
 } as const;
 
+/** The rule that drops the last body row's line, for a section card whose content is a
+ *  table (`tableCardSx` includes it). */
+export const tableLastRowSx = {
+    '& .MuiTableBody-root > .MuiTableRow-root:last-of-type > .MuiTableCell-root': { borderBottom: 0 },
+} as const;
+
 /** The card that is itself the table (rule 8, second shape): no padding, its border is
  *  the table's frame. A header bar (below) may sit above the table. It is the section
  *  card (`section.ts`) plus the rule that drops the last row's line. */
 export const tableCardSx = {
     ...sectionCardSx,
     // The card is the frame: the last row drops its rule so it doesn't double the bottom edge.
-    '& .MuiTableBody-root > .MuiTableRow-root:last-of-type > .MuiTableCell-root': { borderBottom: 0 },
+    ...tableLastRowSx,
 } as const;
 
 /** The strip above a tableCardSx's table: a title, a count, a toolbar. Same height on
