@@ -55,7 +55,7 @@ describe('TeamKeysOverview', () => {
         const onLimits = vi.fn();
         const actions = { ...makeActions(), onLimits, limitedUserIds: new Set(['user-2']) };
         renderOverview([makeKey(1), makeKey(2)], true, { actions });
-        const rows = screen.getAllByRole('listitem');
+        const rows = screen.getAllByRole('row').slice(1);
         const buttons = rows.map((row) => within(row).getByRole('button', { name: 'sharingKeys.table.limitsTooltip' }));
         expect(buttons[0].className).not.toContain('colorPrimary');
         expect(buttons[1].className).toContain('colorPrimary');
@@ -71,7 +71,7 @@ describe('TeamKeysOverview', () => {
     it('folded: one line with the key count, no keys or actions', () => {
         const onToggle = vi.fn();
         renderOverview([makeKey(1), makeKey(2), makeKey(3, false), makeKey(4), makeKey(5)], false, { onToggle });
-        expect(screen.getByTestId('team-keys-count')).toHaveTextContent('sharingKeys.overview.count:5');
+        expect(screen.getByTestId('team-keys-count')).toHaveTextContent('5');
         expect(screen.queryByText('Person 1')).toBeNull();
         expect(screen.queryByText('sharingKeys.createToken')).toBeNull();
         fireEvent.click(screen.getByRole('button', { expanded: false }));
@@ -81,10 +81,10 @@ describe('TeamKeysOverview', () => {
     it('open: lists every key by person, masked', () => {
         const keys = Array.from({ length: 12 }, (_, i) => makeKey(i + 1));
         renderOverview(keys, true);
-        const list = screen.getByRole('list', { name: 'sharingKeys.title' });
-        const rows = within(list).getAllByRole('listitem');
+        const table = screen.getByRole('table');
+        const rows = within(table).getAllByRole('row').slice(1);
         expect(rows).toHaveLength(12);
-        keys.forEach((key) => expect(within(list).getByText(key.display_name)).toBeInTheDocument());
+        keys.forEach((key) => expect(within(table).getByText(key.display_name)).toBeInTheDocument());
         // the server's hint until revealed: lists never carry the key (.design/team.md §14)
         expect(within(rows[0]).getByText(keys[0].hint)).toBeInTheDocument();
     });
@@ -104,8 +104,8 @@ describe('TeamKeysOverview', () => {
         const key = makeKey(1);
         const actions = makeActions();
         renderOverview([key], true, { actions });
-        const row = screen.getByRole('listitem');
-        fireEvent.click(within(row).getByLabelText('Person 1 sharingKeys.table.status'));
+        const row = screen.getAllByRole('row')[1];
+        fireEvent.click(within(row).getByRole('switch'));
         expect(actions.onToggleEnabled).toHaveBeenCalledWith(key);
         fireEvent.click(within(row).getByRole('button', { name: 'sharingKeys.table.moveTooltip' }));
         expect(actions.onMove).toHaveBeenCalledWith(key);
@@ -121,9 +121,9 @@ describe('TeamKeysOverview', () => {
 
     it('shows a quiet empty state for a Team without keys', () => {
         renderOverview([], true);
-        expect(screen.getByTestId('team-keys-count')).toHaveTextContent('sharingKeys.overview.count:0');
+        expect(screen.getByTestId('team-keys-count')).toHaveTextContent('0');
         expect(screen.getByText('sharingKeys.overview.empty')).toBeInTheDocument();
-        expect(screen.queryByRole('list')).toBeNull();
+        expect(screen.queryByRole('table')).toBeNull();
     });
 });
 
