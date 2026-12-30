@@ -32,4 +32,4 @@ Markdown 标题、段落、列表的 `mt/mb` 在 `conversationMarkdown`，已走
 
 ## 例外
 
-动画 `pulse` 的 keyframes、`contain: 'inline-size'`、`calc(100vw - 32px)` 这类相对视口的上限留在原处；`messageSpacing = 3` 沿用 `conversationStyles.ts`。
+标题行高 `1.35`（`conversationMarkdown`）、斜杠命令名的 `maxWidth: '40%'`、Chat 页标题的 `maxWidth { xs: 200, md: 420 }` 是各自一处的局部值，不抽档；`chatPicker.modelLabel` 同时给按钮标签和面板内容用，若两者要分开再拆。动画 `pulse` 的 keyframes、`contain: 'inline-size'`、`calc(100vw - 32px)` 这类相对视口的上限留在原处；`messageSpacing = 3` 沿用 `conversationStyles.ts`。
