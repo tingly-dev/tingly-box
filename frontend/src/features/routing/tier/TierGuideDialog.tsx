@@ -252,7 +252,7 @@ export const TierGuideDialog: React.FC<TierGuideDialogProps> = ({
                                 bottom: 8,
                                 right: 8,
                                 bgcolor: overlay.badge,
-                                color: 'white',
+                                color: overlay.badgeInk,
                                 px: 1.5,
                                 py: 0.5,
                                 borderRadius: radius.row,

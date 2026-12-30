@@ -199,7 +199,7 @@ const IndicatorBadge: React.FC<{ color: IndicatorBadgeColor; children: ReactNode
             width: 14,
             borderRadius: '50%',
             bgcolor: `${color}.main`,
-            color: 'white',
+            color: `${color}.contrastText`,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',

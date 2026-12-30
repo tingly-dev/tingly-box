@@ -26,7 +26,7 @@ import {
 } from './prompt/ideaPromptStore';
 import { useInstructions, useRememberedModel } from './prompt/instructionStarters';
 import { PROMPT_TOOLS_SCENARIO as SCENARIO } from './prompt/promptRunStore';
-import { radius } from '@tingly/ui/theme/radius';
+import { radius, radiusPx } from '@tingly/ui/theme/radius';
 import { imageWorkspace } from './imageTokens';
 import { textRole } from '@tingly/ui/theme/text';
 
@@ -252,7 +252,7 @@ const IdeaPromptRunCard = memo(({ run, onReuse, onUse, onSaveSnippet }: IdeaProm
                             maxWidth: '100%',
                             px: 1,
                             py: 0.25,
-                            borderRadius: '0 4px 4px 0',
+                            borderRadius: `0 ${radiusPx.chip}px ${radiusPx.chip}px 0`,
                             borderLeft: 2,
                             borderColor: 'divider',
                             color: 'text.secondary',
