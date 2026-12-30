@@ -78,6 +78,8 @@ export const TeamKeysOverview: React.FC<TeamKeysOverviewProps> = ({
             actions={expanded ? <CreateSharingKeyButton team={team} variant="outlined" size="small" onClick={onCreate} /> : undefined}
             // Folded, the bar's own text is its name; the hover title says what pressing it does.
             collapsible={{ expanded, onToggle, label, foldedNameAs: 'title' }}
+            // Capped so a Team with many keys scrolls inside the card instead of pushing the rules below off the page.
+            bodySx={{ maxHeight: 440, overflowY: 'auto' }}
             sx={tableLastRowSx}
         >
             {!loading && keys.length === 0 ? (

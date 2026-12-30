@@ -129,6 +129,7 @@ export const SectionCard = forwardRef<HTMLElement, SectionCardProps>(({
   const hasHeader = header != null || title != null || count != null || actions != null;
   const foldedLine = collapsible && folded && collapsible.foldedContent != null;
   // Folded with a header bar, no line of its own and no actions of its own to keep clickable: the bar is the button.
+  // So title / count / header must not hold their own controls on such a card (they would toggle it too).
   const barIsButton = !!collapsible && folded && !foldedLine && hasHeader && actions == null;
 
   // The fold button changes with the state (the folded line or bar / the chevron), so keyboard
