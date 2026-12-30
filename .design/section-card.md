@@ -1,6 +1,6 @@
 # SectionCard
 
-试点（2026-12-30，本地分支 `tp/sectioncard-fa13d7`）：把表格卡形成的「头部条 + 分割线 + 内容」推演成通用的区块卡。`theme/section.ts`（token）+ `components/cards/SectionCard.tsx`（组件）。关系见 `card-tokens.md`（外形与嵌套）、`table-tokens.md`（表格卡）、`visual-system.md`。
+第二波（2026-12-30）：`UnifiedCard` 已改为 SectionCard 的薄封装，见文末「第二波」。第一波试点（2026-12-30，本地分支 `tp/sectioncard-fa13d7`）：把表格卡形成的「头部条 + 分割线 + 内容」推演成通用的区块卡。`theme/section.ts`（token）+ `components/cards/SectionCard.tsx`（组件）。关系见 `card-tokens.md`（外形与嵌套）、`table-tokens.md`（表格卡）、`visual-system.md`。
 
 ## 骨架
 
@@ -74,5 +74,23 @@
 ## 下一步（未做）
 
 1. 把 `CollapsibleSectionCard` 的两处（Agent 连接卡、Team 密钥卡）迁到 `collapsible`，折叠行改为头部条 + 摘要。
-2. `UnifiedCard` 与 `SectionCard` 是否合并（`UnifiedCard` 变为 SectionCard 的 `padded` + 旧标题风格变体）。
-3. 手机壳下头部条的次要操作折进 ⋯（`phone.ts`），目前仅 wrap。
+2. 手机壳下头部条的次要操作折进 ⋯（`phone.ts`），目前仅 wrap。
+
+## 第二波：UnifiedCard 并入 SectionCard
+
+`UnifiedCard` 的 API 不变（20 处调用点不改），内部改为 `<SectionCard padded>`：
+
+| UnifiedCard | SectionCard |
+|---|---|
+| `title` / `titleHeadingLevel` | `title` / `titleComponent`（节点标题保留 `role="heading"`） |
+| `leftAction` / `rightAction` | `count` / `actions`（头部条右侧，窄屏换行） |
+| `subtitle` | `description`（内容顶部的次要文字，不再占头部条高度） |
+| `headerSx` | `headerSx`（作用在头部条） |
+| `bodySx`（新增） | `bodySx`（内容容器：内边距、flex） |
+| `contentMaxWidth`、`message`、`size`、`variant`、`grid` | 留在 UnifiedCard（内容限宽、Alert、尺寸、阴影、网格项） |
+| 无 `title` 且无操作 | 没有头部条（整张卡就是内容） |
+| `titleMarginBottom` | 删除（头部条下是分割线，间距由内容内边距给出） |
+
+- 页面级卡内边距 24 → 20（`sectionBodyPadding`），手机壳 16；标题 h4 → 14px/600，头部条固定 ≥56px，下加分割线。
+- 外部不再依赖 `.MuiCardContent-root`（卡片不再是 MUI `Card`）：用 `bodySx` / `headerSx`。Image 工作台那张无边框透明的卡（`ImageGenPlaygroundCard`）用 `headerSx` 去掉分割线与内边距。
+- `UnifiedCard` 保留为兼容层；新代码直接用 `SectionCard`，只有需要 `grid` / `message` / `contentMaxWidth` 时才用 `UnifiedCard`。
