@@ -8,7 +8,6 @@ import { scopedUsage } from './usageScope';
 import { toLocalISOString, getLocalMidnight } from '@/utils/datetime';
 import { type DailyUsage, TokenHeatmap } from './TokenHeatmap';
 import { radius } from '@tingly/ui/theme/radius';
-import { fontSizes } from '@tingly/ui/theme/fonts';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // The activity heatmap is a fixed, long-window overview: it always shows the
@@ -135,7 +134,7 @@ export default function DashboardHeatmapSection({ provider, model = 'all', user 
             }}
         >
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 2 }}>
-                <Typography variant="h6" sx={{ fontWeight: 600, fontSize: fontSizes.base }}>
+                <Typography variant="h6">
                     {t('dashboard.heatmap.title', { defaultValue: 'Token Activity' })}
                 </Typography>
                 <Typography variant="caption" sx={{ color: 'text.secondary' }}>

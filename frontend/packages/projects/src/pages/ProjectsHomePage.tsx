@@ -27,6 +27,7 @@ import { threadLocation } from '../notifications/engine';
 import { NotificationControl } from '../notifications/NotificationControl';
 import { readLocal, readSession, writeLocal, writeSession } from '../utils/storage';
 import { disarmProjectsImHint, dismissProjectsImHint, imHintArmed, imHintDismissed } from '../utils/imHint';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 type HomeTab = 'recent' | 'learn';
 
@@ -226,7 +227,7 @@ export default function ProjectsHomePage() {
                             <ButtonBase onClick={() => setOnlyNeeds(!onlyNeeds)} aria-pressed={onlyNeeds} aria-label={t('workspaceHome.waiting', { count: waiting })}
                                 sx={{
                                     display: 'inline-flex', gap: 0.75, alignItems: 'center', px: 1, py: 0.25, border: 1, borderRadius: radius.row,
-                                    borderColor: onlyNeeds ? 'warning.main' : 'divider', bgcolor: onlyNeeds ? 'action.selected' : 'transparent', fontSize: fontSizes.sm, fontWeight: 600, color: 'text.primary',
+                                    borderColor: onlyNeeds ? 'warning.main' : 'divider', bgcolor: onlyNeeds ? 'action.selected' : 'transparent', fontSize: fontSizes.sm, fontWeight: fontWeights.semibold, color: 'text.primary',
                                 }}>
                                 <ThreadStateMark status="waiting" />
                                 {/* Narrow: the dot and the number; the words come back with room. */}

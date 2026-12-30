@@ -6,6 +6,7 @@ import type { Thread } from '../../../client';
 import { timeAgo } from '../../../utils/format';
 import { ListRow } from '../../ListRow';
 import { NumberedTitle, ThreadBadges, ThreadStateMark, ThreadSubtitle } from './threadStatus';
+import { panelMax, panelSx } from '../../../theme/tokens';
 
 interface Props {
     /** The state the list stands for, as its heading says it. */
@@ -31,13 +32,13 @@ export function StatusThreadsPopover({ label, threads, onOpen, subtitleFor, onTa
     const { t, i18n } = useTranslation('projects');
     if (threads.length === 0) {
         return (
-            <Box sx={{ width: 480, maxWidth: '92vw', p: 2 }}>
+            <Box sx={{ ...panelSx('list'), p: 2 }}>
                 <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('overview.noThreads')}</Typography>
             </Box>
         );
     }
     return (
-        <Box sx={{ width: 480, maxWidth: '92vw', maxHeight: '75vh', overflowY: 'auto', py: 0.5 }}>
+        <Box sx={{ ...panelSx('list'), maxHeight: panelMax.height, overflowY: 'auto', py: 0.5 }}>
             <Typography variant="caption" component="div"
                 sx={{ px: 1.5, pt: 1, pb: 0.5, color: 'text.secondary', ...textRole.eyebrow }}>
                 {label} · {threads.length}

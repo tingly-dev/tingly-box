@@ -19,6 +19,7 @@ import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { space } from '@tingly/ui/theme/space';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 type Style = 'anthropic' | 'openai';
 
@@ -247,7 +248,7 @@ export default function SettingsPage() {
 
                             {test && (
                                 <Alert severity={test.ok ? 'success' : 'error'} icon={test.ok ? <Check /> : <Warning />} sx={{ '& .MuiAlert-message': { minWidth: 0, width: '100%' } }}>
-                                    <Typography variant="body2" sx={{ fontWeight: 600, color: 'inherit' }}>
+                                    <Typography variant="body2" sx={{ fontWeight: fontWeights.semibold, color: 'inherit' }}>
                                         {test.ok ? t('settings.testOk', { ms: test.latency_ms }) : t('settings.testFailed')}
                                     </Typography>
                                     <Box component="dl" sx={{ m: 0, mt: 0.75, display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 1.5, rowGap: 0.25, fontSize: fontSizes.sm, '& dt': { color: 'text.secondary' }, '& dd': { m: 0, ...mono, fontSize: fontSizes.sm, wordBreak: 'break-all' } }}>

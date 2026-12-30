@@ -8,6 +8,8 @@ import { PullRequest, Warning } from '../../icons';
 import { colorOf, useLinkRef } from './linkView';
 import { pill as basePill } from '../pillStyle';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { fontWeights } from '@tingly/ui/theme/text';
+import { panelSx } from '../../../theme/tokens';
 
 /** A PR of the thread's own that GitHub last said conflicts: what the card shows a mark for, for as long as GitHub says it. */
 export const conflicted = (l: ThreadLink) => l.kind === 'pr' && l.role === 'opened' && l.state === 'open' && l.merge_state === 'conflicts';
@@ -62,10 +64,10 @@ export function useResolveConflicts(thread: Thread | undefined, link: ThreadLink
     const confirm = (
         <Popover open={!!anchor} anchorEl={anchor} onClose={() => setAnchor(null)} onClick={stop} onKeyDown={stop}
             anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} transformOrigin={{ vertical: 'top', horizontal: 'left' }}
-            slotProps={{ paper: { role: 'dialog', 'aria-label': title, sx: { p: 1.5, width: 300, maxWidth: '92vw', mt: 0.5 } } }}>
+            slotProps={{ paper: { role: 'dialog', 'aria-label': title, sx: { p: 1.5, ...panelSx('compact'), mt: 0.5 } } }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, fontSize: fontSizes.sm }}>
                 <PullRequest sx={{ fontSize: iconSize.sm, flexShrink: 0, color: (th) => colorOf(th, 'success') }} />
-                <Link href={link.url} target="_blank" rel="noopener noreferrer" underline="hover" color="text.primary" noWrap title={`${link.repo}#${link.number} ${link.title}`} sx={{ fontWeight: 600 }}>
+                <Link href={link.url} target="_blank" rel="noopener noreferrer" underline="hover" color="text.primary" noWrap title={`${link.repo}#${link.number} ${link.title}`} sx={{ fontWeight: fontWeights.semibold }}>
                     {ref} {link.title}
                 </Link>
             </Box>

@@ -16,6 +16,7 @@ import {
 } from '@/types/quota';
 import NodeTooltip from '@/components/graph/NodeTooltip';
 import { NOT_CURRENT_OPACITY, isQuotaCurrent } from '@/features/credential/quotaFreshness';
+import { quotaRing } from '@tingly/ui/theme/chart';
 
 /**
  * The provider's binding quota on a service node: a ring showing the remaining
@@ -102,7 +103,7 @@ export const ServiceNodeQuota: React.FC<{ providerUuid: string }> = ({ providerU
             >
                 {/* While refreshing, a fixed quarter arc spins like a loader — the
                     real arc can be empty (used up), and an empty ring shows no motion. */}
-                <QuotaRing remaining={refreshing ? 25 : remaining} color={color} />
+                <QuotaRing remaining={refreshing ? quotaRing.refreshingShare : remaining} color={color} />
             </Box>
         </NodeTooltip>
     );

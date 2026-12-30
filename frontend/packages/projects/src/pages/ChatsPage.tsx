@@ -12,6 +12,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { space } from '@tingly/ui/theme/space';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 function Row({ chat, onChanged }: { chat: Conversation; onChanged: () => void }) {
     const { t, i18n } = useTranslation('projects');
@@ -23,7 +24,7 @@ function Row({ chat, onChanged }: { chat: Conversation; onChanged: () => void })
             sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1.5, textDecoration: 'none', color: 'inherit', borderTop: 1, borderColor: 'divider', '&:hover': { bgcolor: 'action.hover' }, '& .row-menu': { opacity: anchor ? 1 : 0 }, '&:hover .row-menu': { opacity: 1 } }}
         >
             <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography noWrap sx={{ color: 'text.primary', fontWeight: 500, fontSize: fontSizes.base }}>
+                <Typography noWrap sx={{ color: 'text.primary', fontWeight: fontWeights.medium, fontSize: fontSizes.base }}>
                     {chat.title || t('chat.untitled')}
                     {chat.starred && <Star sx={{ fontSize: iconSize.xs, ml: 0.75, verticalAlign: '-2px' }} color="primary" />}
                 </Typography>

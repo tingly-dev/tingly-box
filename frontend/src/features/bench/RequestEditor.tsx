@@ -41,7 +41,7 @@ export const RequestEditor: React.FC<{
                     placeholder={messagePlaceholder}
                     slotProps={{ htmlInput: { sx: { fontSize: fontSizes.md } }, inputLabel: { shrink: true } }}
                 />
-                <Typography variant="caption" sx={{ color: 'text.secondary', lineHeight: 1.4 }}>
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                     {t('bench.presetHint', { defaultValue: "One message, shaped by the Tool / Vision / Thinking knobs — it's the probe itself, materialized. To send anything else — multi-turn, images, tool results, provider-specific fields — pick a different Content above." })}
                 </Typography>
             </Stack>
@@ -70,7 +70,7 @@ export const RequestEditor: React.FC<{
                 helperText={error ? t('bench.rawInvalid', { error, defaultValue: 'Not valid JSON: {{error}}' }) : undefined}
                 slotProps={{ htmlInput: { sx: { ...textRole.monoSmall, lineHeight: 1.5 }, spellCheck: false } }}
             />
-            <Typography variant="caption" sx={{ color: 'text.secondary', lineHeight: 1.4 }}>
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                 {t('bench.rawHint', { defaultValue: "Exactly what a client speaking this protocol would send. The probe fills in the model (and max_tokens for Anthropic); Stream still applies; tools, images and thinking are yours to set here — the Tool / Vision / Thinking knobs above only shape Content: Message." })}
             </Typography>
         </Stack>

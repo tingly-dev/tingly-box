@@ -18,6 +18,7 @@ import { LibraryPreview, previewKind, throwIfNotOk, type PreviewFile } from './L
 import { saveFile } from '../../../utils/download';
 import { ancestorsOf, displayName, isHiddenPath, LIBRARY_SORTS, matchesQuery, sortLibraryEntries, type LibrarySort } from './libraryEntries';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { libraryBox, projectsBox } from '../../../theme/tokens';
 
 const mono = { fontFamily: fontMono } as const;
 
@@ -442,14 +443,14 @@ export function Library({ projectId, source = 'library', refreshKey: askedKey, f
                 </Select>
                 <Tooltip title={t('library.refresh')}>
                     <span>
-                        <IconButton size="small" aria-label={t('library.refresh')} onClick={refreshAll} disabled={refreshing} sx={{ width: 28, height: 28, color: 'text.secondary' }}>
+                        <IconButton size="small" aria-label={t('library.refresh')} onClick={refreshAll} disabled={refreshing} sx={{ width: projectsBox.actionButton, height: projectsBox.actionButton, color: 'text.secondary' }}>
                             {refreshing ? <CircularProgress size={16} /> : <Refresh fontSize="small" />}
                         </IconButton>
                     </span>
                 </Tooltip>
                 {!dirs && (
                     <Tooltip title={t('library.addHint', { limit: uploadLimitLabel() })}>
-                        <IconButton size="small" aria-label={t('library.add')} onClick={() => input.current?.click()} sx={{ width: 28, height: 28, color: 'text.secondary' }}><UploadFile fontSize="small" /></IconButton>
+                        <IconButton size="small" aria-label={t('library.add')} onClick={() => input.current?.click()} sx={{ width: projectsBox.actionButton, height: projectsBox.actionButton, color: 'text.secondary' }}><UploadFile fontSize="small" /></IconButton>
                     </Tooltip>
                 )}
             </Box>
@@ -551,7 +552,7 @@ export function Library({ projectId, source = 'library', refreshKey: askedKey, f
                     // below it is the same anyway, and repeating the label on every level is noise.
                     const depth = n.path.split('/').length;
                     // A covered directory shows where it is; a closed entry says why it stays closed.
-                    if (n.dir) return <Box component="span" title={n.dir} sx={{ display: 'inline-block', maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', verticalAlign: 'bottom', fontFamily: fontMono, direction: 'rtl' }}><bdi>{n.dir}</bdi></Box>;
+                    if (n.dir) return <Box component="span" title={n.dir} sx={{ display: 'inline-block', maxWidth: libraryBox.dirMaxWidth, overflow: 'hidden', textOverflow: 'ellipsis', verticalAlign: 'bottom', fontFamily: fontMono, direction: 'rtl' }}><bdi>{n.dir}</bdi></Box>;
                     if (n.blocked) return t(n.blocked === 'app-data' ? 'projectFiles.appData' : 'projectFiles.sensitive');
                     const scratch = n.origin === 'scratch' && depth <= 2 ? t('library.scratch')
                         : n.origin === 'cache' && depth === 1 ? t('library.cache') : null;

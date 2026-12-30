@@ -9,6 +9,7 @@ import { timeAgo } from '../../../utils/format';
 import { Close, DiffIcon, OpenInNew, Refresh, Spinner, Warning } from '../../icons';
 import { colorOf, LinkIcon, spin, type Tone } from './linkView';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 /** The utilities' icon buttons: quiet, as on the rows, and a full tap target on touch. */
 const iconSx = { p: 0.5, color: 'text.secondary', '@media (pointer: coarse)': { minWidth: mobile.tapMin, minHeight: mobile.tapMin } } as const;
@@ -58,9 +59,9 @@ export function LinkDetails({ link, busy, outcome, onRefresh, onFiles, onResolve
                 <LinkIcon link={link} />
                 <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{link.repo}#{link.number}</Typography>
                 <Box sx={{ flex: 1 }} />
-                <Typography component="span" sx={{ fontSize: fontSizes.sm, fontWeight: 600, color: (theme) => colorOf(theme, state.tone) }}>{state.text}</Typography>
+                <Typography component="span" sx={{ fontSize: fontSizes.sm, fontWeight: fontWeights.semibold, color: (theme) => colorOf(theme, state.tone) }}>{state.text}</Typography>
             </Box>
-            <Typography sx={{ fontSize: fontSizes.base, fontWeight: 600, color: 'text.primary', overflowWrap: 'anywhere' }}>{link.title}</Typography>
+            <Typography sx={{ fontSize: fontSizes.base, fontWeight: fontWeights.semibold, color: 'text.primary', overflowWrap: 'anywhere' }}>{link.title}</Typography>
             <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 1.5, rowGap: 0.5 }}>
                 {link.kind === 'pr' && link.head && (
                     <Field label={t('links.branch')}>
