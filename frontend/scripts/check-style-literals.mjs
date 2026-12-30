@@ -47,6 +47,9 @@ const RULES = {
   textSize: /fontSize:\s*['"`][\d.]+(?:rem|px|em)['"`]/g,
   // fontWeight beyond the three weights (400 / 500 / 600).
   weight: /fontWeight:\s*(?:['"`]bold['"`]|[7-9]00|650)/g,
+  // '@media (min-width: 1280px)', '(max-width: 760px)', innerWidth >= 900 —
+  // use `media` / `container` / `breakpoint` from `@tingly/ui/theme/responsive`.
+  breakpoint: /\((?:min|max)-width\s*:\s*\d|innerWidth\s*[<>]=?\s*\d/g,
   // borderRadius: 2 / '8px' — use `radius.*` ('50%' for dots and 0 are fine).
   radius: /borderRadius:\s*(?:[1-9][\d.]*|0\.\d+|['"`]\d+px['"`])/g,
   // space: counted by `countSpace` (an AST walk) — steps live in `theme/space.ts`.
@@ -206,10 +209,10 @@ for (const [file, hits] of Object.entries(base)) {
 }
 
 if (grown.length) {
-  console.error('style literals: new colour / size / weight / radius literals outside the theme');
+  console.error('style literals: new colour / size / weight / radius / breakpoint literals outside the theme');
   console.error(grown.join('\n'));
   console.error('Use the palette, theme tokens, typography variants, fontSizes or radius instead; spacing steps are in theme/space.ts.');
-  console.error('Colours, radii and weights have no baseline: add a named token under src/theme/ instead.');
+  console.error('Colours, radii, weights and breakpoints have no baseline: add a named token under src/theme/ instead.');
   process.exit(1);
 }
 if (shrunk) console.log(`style literals: ok (${shrunk} entries below baseline — run with --update to lock them in)`);

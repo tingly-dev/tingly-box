@@ -1,4 +1,5 @@
-import { useMediaQuery, useTheme } from '@mui/material';
+import { useMediaQuery } from '@mui/material';
+import { media } from '../theme/responsive';
 import { usePhoneShell } from './usePhoneShell';
 
 /**
@@ -9,7 +10,6 @@ import { usePhoneShell } from './usePhoneShell';
  */
 export function useNarrow(): boolean {
     const phone = usePhoneShell();
-    const theme = useTheme();
-    const narrow = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
+    const narrow = useMediaQuery(media.down('sm'), { noSsr: true });
     return phone || narrow;
 }

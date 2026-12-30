@@ -1,3 +1,4 @@
+import { grid } from '@tingly/ui/theme/responsive';
 import { useEffect, useState } from 'react';
 import {
     Box,
@@ -43,7 +44,7 @@ const AssetPickerDialog: React.FC<Props> = ({ open, remaining, onClose, onPick }
                 {t('imageLibrary.pickTitle', { defaultValue: 'Add references from the library' })}
             </DialogTitle>
             <DialogContent dividers>
-                <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 1.5 }}>
+                <Box sx={{ display: 'grid', gridTemplateColumns: grid.fill(120), gap: 1.5 }}>
                     {assets.map((asset) => {
                         const order = picked.indexOf(asset.id);
                         const selected = order !== -1;

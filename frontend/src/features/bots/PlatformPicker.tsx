@@ -1,6 +1,7 @@
 import { Box, ButtonBase, Typography } from '@mui/material';
 import type { ReactNode } from 'react';
 import { radius } from '@tingly/ui/theme/radius';
+import { grid, gridMin } from '@tingly/ui/theme/responsive';
 
 export interface PlatformPickerItem {
     id: string;
@@ -31,7 +32,7 @@ const PlatformPicker: React.FC<PlatformPickerProps> = ({ items, value, onChange 
         aria-label="Platforms"
         sx={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(min(140px, 100%), 1fr))',
+            gridTemplateColumns: grid.fill(gridMin.tile),
             gap: 1,
             mb: 2,
         }}

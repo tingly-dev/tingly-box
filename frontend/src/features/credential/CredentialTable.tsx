@@ -7,6 +7,7 @@ import { Edit, ListAlt, MoreVert } from '@/components/icons';
 import { CredentialCards } from './CredentialCards';
 import { ProxySwitch } from './ProxySwitch';
 import { QuotaCell } from './QuotaCell';
+import { container } from '@tingly/ui/theme/responsive';
 
 type Props = ComponentProps<typeof CredentialCards> & {
     layout: 'table' | 'card';
@@ -14,8 +15,8 @@ type Props = ComponentProps<typeof CredentialCards> & {
 };
 
 // The app sidebar can leave a narrow content pane even on desktop.
-const compact = '@container (max-width: 759px)';
-const mobile = '@container (max-width: 499px)';
+const compact = container.below('md');
+const mobile = container.below('sm');
 
 export function CredentialTable({layout, kind, renderDetail, ...props}: Props) {
     const {t} = useTranslation();
@@ -48,7 +49,7 @@ export function CredentialTable({layout, kind, renderDetail, ...props}: Props) {
                     gridTemplateAreas: '"name style" "detail quota" "status actions"',
                 },
             },
-            '@container (max-width: 379px)': {
+            [container.below('xs')]: {
                 '& tr': {gridTemplateColumns: "minmax(0, 1fr) auto", gridTemplateAreas: '"name name" "detail style" "quota quota" "status actions"'},
             },
         }}>

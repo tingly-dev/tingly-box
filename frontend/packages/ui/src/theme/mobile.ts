@@ -1,6 +1,8 @@
 import { fontSizes } from './fonts';
 import { navFocusSx } from './nav';
 
+import { media } from './responsive';
+
 // Sizing for the phone shell (`.design/mobile-ui.md`). Numbers here, not in
 // components, so the phone's touch targets and bars stay one decision.
 
@@ -35,4 +37,4 @@ export const tabBarActionSx = {
 export const safeAreaBottom = 'env(safe-area-inset-bottom, 0px)';
 
 /** Below MUI's `sm` and a touch pointer: a phone, not a narrow desktop window. */
-export const PHONE_QUERY = '(max-width: 599.95px) and (pointer: coarse)';
+export const PHONE_QUERY = `${media.down('sm')} and (pointer: coarse)`;

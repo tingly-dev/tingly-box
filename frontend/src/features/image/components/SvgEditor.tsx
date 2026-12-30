@@ -11,6 +11,7 @@ import type { SelectedImage } from '../ImageGenPlayground.types';
 import { fullBleedDialogPaperSx } from './ImageGenPlayground.chrome';
 import { PreviewCanvas } from './PreviewCanvas';
 import { svgError } from './svgSource';
+import { media } from '@tingly/ui/theme/responsive';
 
 interface Props {
     image: SelectedImage;
@@ -47,7 +48,7 @@ function SourceField({ text, change, zh, errorLine }: { errorLine?: number; text
 }
 
 export default function SvgEditor({ image, zh, onClose }: Props) {
-    const narrow = useMediaQuery('(max-width: 760px)');
+    const narrow = useMediaQuery(media.down('md'));
     const [layout, setLayout] = useState('split');
     const mode = narrow && layout === 'split' ? 'source' : layout;
     const [original, setOriginal] = useState<string>();

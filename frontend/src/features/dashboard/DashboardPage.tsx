@@ -18,6 +18,7 @@ import { useDashboardData, TIME_RANGE_CONFIG } from './useDashboardData';
 import type { TimeRange } from './useDashboardData';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { atMedia, media } from '@tingly/ui/theme/responsive';
 
 const DashboardSkeleton = () => (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
@@ -269,7 +270,7 @@ export default function DashboardPage() {
                                 sx={{
                                     display: 'grid',
                                     gridTemplateColumns: 'minmax(0, 1fr)',
-                                    '@media (min-width: 1280px)': {
+                                    [atMedia(media.up('wide'))]: {
                                         gridTemplateColumns: 'minmax(0, 1fr) 400px',
                                     },
                                     gap: 2,

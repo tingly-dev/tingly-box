@@ -25,6 +25,7 @@ import ThumbImage from '../ThumbImage';
 import { THUMB_EDGE_BADGE } from '../imageThumbnails';
 import { radius } from '@tingly/ui/theme/radius';
 import { overlay } from '@tingly/ui/theme/overlay';
+import { breakpoint } from '@tingly/ui/theme/responsive';
 
 // Kept shows as a check: Tabler's filled bookmark loses its fill through
 // tablerMui and would render as nothing.
@@ -84,7 +85,7 @@ const ImageGenLightbox: React.FC<ImageGenLightboxProps> = ({
 }) => {
     const { t, i18n } = useTranslation();
     const zh = i18n.language.startsWith('zh');
-    const [toolsOpen, setToolsOpen] = useState(() => selectedImage?.openTools || window.innerWidth >= 900);
+    const [toolsOpen, setToolsOpen] = useState(() => selectedImage?.openTools || window.innerWidth >= breakpoint.md);
     const strip = useRef<HTMLDivElement>(null);
     const current = lightboxFilm.findIndex(f => f.kind === selectedImage?.kind && f.index === selectedImage.index);
     useEffect(() => {

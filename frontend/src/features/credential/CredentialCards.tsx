@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import type { MouseEvent, ReactNode } from 'react';
 import { tableCardSx, tableCell } from '@tingly/ui/theme/table';
 import { transition } from '@tingly/ui/theme/motion';
+import { grid, gridMin } from '@tingly/ui/theme/responsive';
 
 interface Props {
     providers: Provider[];
@@ -36,7 +37,7 @@ interface Props {
 export function CredentialCards({ providers, onEdit, onToggle, proxy, onModels, onMore, providerQuotas, refreshingQuotas, onQuotaRefresh, onQuotaRedeem, renderDetail }: Props) {
     const { t } = useTranslation();
     return (
-        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 460px), 1fr))', gap: 1.5 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: grid.fill(gridMin.wideCard), gap: 1.5 }}>
             {providers.map(provider => {
                 const { uuid, name, api_base_openai, api_base_anthropic } = provider;
                 const oauth = provider.auth_type === 'oauth';
