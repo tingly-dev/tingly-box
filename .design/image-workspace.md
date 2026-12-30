@@ -28,6 +28,8 @@ TB 固定使用独立发行版的默认受管项目目录 `~/.tingly-design/proj
 - 已有绘画自动保存。`usePromptStore` 让输入只更新订阅者；停顿 600ms、换组、离开页面时同步当前文本。载入另一组的文字不能触发旧组的保存。切换绘画按 ID 重建编辑器。
 - 参考图最多 5 张，由用户明确选择，不通过 `@` 隐式拼接、截断。拖动或方向键调整顺序；只有第一张的遮罩随请求发送。详见[局部重绘](./image-mask.md)、[草图与人偶](./sketch-canvas.md)。
 
+尺寸、列数、缩略图档位等布局常量见 [Image 工作区 Token](./image-tokens.md)。
+
 ## 模型与接入
 
 Image 绘画工作区为内置常驻入口，桌面和手机均无需开启。原「扩展」开关已退役，旧隐藏偏好 `imagegen` 不再生效。两端都在[智能网关 → API](./ui-redesign.md#智能网关导航)配置 Image API，不在绘画列表重复展示；它以 `image-api` 单独记录置顶与隐藏偏好。`/image/api` 管理规则并提供试用入口；旧 `/agent/image`、`/agent/imagegen` 跳转到这里，`/agent/playground` 跳转到新建页。路由在 `frontend/src/routes/appRoutes.tsx`，侧栏在 `frontend/src/layout/useActivityItems.tsx`。

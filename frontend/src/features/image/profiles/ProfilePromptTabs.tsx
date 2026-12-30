@@ -8,6 +8,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { transition } from '@tingly/ui/theme/motion';
 import { iconButtonPadding } from '@tingly/ui/theme/buttons';
+import { imageScrollMax } from '../imageTokens';
 
 interface Props {
     prompts: ProfilePrompt[];
@@ -41,7 +42,7 @@ const ProfilePromptTabs: React.FC<Props> = ({ prompts, activeId, onSelect, onAdd
             direction="row"
             role="tablist"
             aria-label={t('imageProfile.prompts', { defaultValue: 'Prompts' })}
-            sx={{ alignItems: 'center', gap: 0.25, flexWrap: 'wrap', maxHeight: 96, overflowY: 'auto', mb: -1 }}
+            sx={{ alignItems: 'center', gap: 0.25, flexWrap: 'wrap', maxHeight: imageScrollMax.promptTabs, overflowY: 'auto', mb: -1 }}
         >
             {prompts.map((item, index) => {
                 const active = item.id === activeId;

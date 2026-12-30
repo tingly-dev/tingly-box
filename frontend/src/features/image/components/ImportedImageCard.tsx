@@ -17,6 +17,7 @@ import ThumbImage from '../ThumbImage';
 import { THUMB_EDGE_CARD } from '../imageThumbnails';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { imageWorkspace } from '../imageTokens';
 
 interface ImportedImageCardProps {
     item: ImportedImage;
@@ -36,7 +37,7 @@ const ImportedImageCard: React.FC<ImportedImageCardProps> = ({ item, onOpen, onU
             data-testid="imagegen-imported-image"
             variant="outlined"
             sx={{
-                height: 260,
+                height: imageWorkspace.importedCardHeight,
                 bgcolor: 'background.paper',
                 scrollSnapAlign: 'start',
             }}

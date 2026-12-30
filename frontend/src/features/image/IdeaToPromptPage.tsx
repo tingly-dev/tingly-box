@@ -27,6 +27,8 @@ import {
 import { useInstructions, useRememberedModel } from './prompt/instructionStarters';
 import { PROMPT_TOOLS_SCENARIO as SCENARIO } from './prompt/promptRunStore';
 import { radius } from '@tingly/ui/theme/radius';
+import { imageWorkspace } from './imageTokens';
+import { textRole } from '@tingly/ui/theme/text';
 
 const Writing = tablerMui(IconWriting);
 
@@ -105,7 +107,7 @@ const IdeaToPromptPage: React.FC = () => {
                 <Box
                     sx={{
                         display: 'grid',
-                        gridTemplateColumns: { xs: '1fr', lg: 'minmax(360px, 420px) minmax(0, 1fr)' },
+                        gridTemplateColumns: { xs: '1fr', lg: imageWorkspace.twoPane },
                         gridTemplateRows: { lg: 'minmax(0, 1fr)' },
                         height: { lg: '100%' },
                         gap: 3,
@@ -130,7 +132,7 @@ const IdeaToPromptPage: React.FC = () => {
                                 maxRows={8}
                                 placeholder={t('ideaPrompt.descriptionPlaceholder', { defaultValue: 'e.g. a cat on the Moon looking at the Earth' })}
                                 slotProps={{ htmlInput: { 'aria-label': t('ideaPrompt.description', { defaultValue: 'Description' }) } }}
-                                sx={{ '& .MuiInputBase-root': { fontSize: 14, lineHeight: 1.55 } }}
+                                sx={{ '& .MuiInputBase-root': { ...textRole.body } }}
                             />
                         </Box>
 
@@ -196,7 +198,7 @@ const IdeaToPromptPage: React.FC = () => {
                                     <Typography variant="body2">
                                         {t('ideaPrompt.empty', { defaultValue: 'Prompts you write appear here.' })}
                                     </Typography>
-                                    <Typography variant="caption" sx={{ mt: 0.5, color: 'text.disabled', maxWidth: 420 }}>
+                                    <Typography variant="caption" sx={{ mt: 0.5, color: 'text.disabled', maxWidth: imageWorkspace.helperMaxWidth }}>
                                         {t('ideaPrompt.emptyHint', { defaultValue: 'Edit one, then use it in the Playground or keep it as a snippet. “Write a full prompt from this” in the Playground prompt box brings its text here too.' })}
                                     </Typography>
                                 </Stack>

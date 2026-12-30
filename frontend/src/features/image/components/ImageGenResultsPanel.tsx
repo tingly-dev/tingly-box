@@ -13,6 +13,7 @@ import type { GenerationRun, ImportedImage, SelectedImage } from '../ImageGenPla
 import { radius } from '@tingly/ui/theme/radius';
 import { quietTextButtonSx } from '@tingly/ui/theme/states';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { imageWorkspace } from '../imageTokens';
 
 // One timeline for the results panel: images brought in to work on and
 // images the model produced, in the order they arrived. Two lists would
@@ -140,7 +141,7 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
             sx={{
                 minWidth: 0,
                 minHeight: 0,
-                height: { xs: 'clamp(510px, 70svh, 740px)', lg: '100%' },
+                height: { xs: imageWorkspace.stackedResultsHeight, lg: '100%' },
                 border: '1px solid',
                 borderColor: 'divider',
                 borderRadius: radius.card,

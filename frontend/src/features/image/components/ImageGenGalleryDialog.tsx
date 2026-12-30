@@ -35,6 +35,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { grid } from '@tingly/ui/theme/responsive';
+import { imageThumb } from '../imageTokens';
 
 // Up to three of a run's reference images, in the corner of its tile. In a
 // grid of finished pictures there is otherwise nothing to say a tile came from
@@ -77,7 +78,7 @@ const TileSourceBadge: React.FC<{ sources: string[]; onOpen: (index: number) => 
                         })}
                         sx={{ display: 'block', borderRadius: radius.chip, overflow: 'hidden', '&:hover, &:focus-visible': { outline: '1px solid', outlineColor: 'common.white' } }}
                     >
-                        <ThumbImage src={src} alt="" edge={THUMB_EDGE_BADGE} sx={{ width: 22, height: 22 }} />
+                        <ThumbImage src={src} alt="" edge={THUMB_EDGE_BADGE} sx={{ width: imageThumb.badge, height: imageThumb.badge }} />
                     </ButtonBase>
                 ))}
                 {sources.length > shown.length && (

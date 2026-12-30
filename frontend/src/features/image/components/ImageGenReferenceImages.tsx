@@ -12,6 +12,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import { PHONE_COMPACT_CLASS } from '@tingly/ui/theme/phone';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { quietTextButtonSx } from '@tingly/ui/theme/states';
+import { imageThumb } from '../imageTokens';
 
 const LibraryPhoto = tablerMui(IconLibraryPhoto);
 
@@ -122,8 +123,8 @@ const ReferenceThumb: React.FC<ReferenceThumbProps> = ({
             }}
             sx={{
                 position: 'relative',
-                width: 56,
-                height: 56,
+                width: imageThumb.reference,
+                height: imageThumb.reference,
                 borderRadius: radius.row,
                 flexShrink: 0,
                 cursor: 'grab',
@@ -403,8 +404,8 @@ export const ReferenceImagesRow: React.FC<ReferenceImagesRowProps> = ({
                                     sx={{
                                         // Four ways in take the room three did,
                                         // so the strip stays one row.
-                                        width: referenceSources.length > 3 ? 40 : 56,
-                                        height: 56,
+                                        width: referenceSources.length > 3 ? imageThumb.sourceButton : imageThumb.reference,
+                                        height: imageThumb.reference,
                                         borderRadius: radius.row,
                                         color: 'text.secondary',
                                         border: '1px solid',
