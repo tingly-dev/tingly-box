@@ -17,11 +17,12 @@ import { useTranslation } from 'react-i18next';
 import { useDashboardData, TIME_RANGE_CONFIG } from './useDashboardData';
 import type { TimeRange } from './useDashboardData';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { space } from '@tingly/ui/theme/space';
 import { radius } from '@tingly/ui/theme/radius';
 import { atMedia, media } from '@tingly/ui/theme/responsive';
 
 const DashboardSkeleton = () => (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: space.section }}>
         <Grid container spacing={{ xs: 1.5, sm: 2 }}>
             {Array.from({ length: 5 }).map((_, index) => (
                 <Grid key={index} size={{ xs: 6, sm: 4, md: 2.4 }}>
@@ -163,7 +164,7 @@ export default function DashboardPage() {
             sx={{
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 3,
+                gap: space.section,
                 minHeight: '100vh',
             }}
         >

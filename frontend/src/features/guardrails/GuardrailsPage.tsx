@@ -1,7 +1,6 @@
 import StatusDot from '@tingly/ui/components/StatusDot';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-    Alert,
     Button,
     Chip,
     Grid,
@@ -19,6 +18,8 @@ import {
     HelpOutline,
 } from '@/components/icons';
 import PageLayout from '@tingly/ui/components/PageLayout';
+import { space } from '@tingly/ui/theme/space';
+import ErrorState from '@tingly/ui/components/ErrorState';
 import PageHeader from '@tingly/ui/components/PageHeader';
 import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import { api } from '@/services/api';
@@ -228,7 +229,7 @@ const GuardrailsPage = () => {
 
     return (
         <PageLayout loading={loading}>
-            <Stack spacing={3}>
+            <Stack spacing={space.stack}>
                 <PageHeader
                     title="Guardrails"
                     subtitle="Manage rule-based safety checks for tool calls and tool results."
@@ -243,7 +244,7 @@ const GuardrailsPage = () => {
                         </Stack>
                     }
                 />
-                {loadError && <Alert severity="error">{loadError}</Alert>}
+                {loadError && <ErrorState onRetry={() => void loadGuardrails()}>{loadError}</ErrorState>}
                 <input
                     ref={fileInputRef}
                     type="file"

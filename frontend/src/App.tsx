@@ -1,5 +1,5 @@
 import { Error as ErrorIcon, Refresh } from '@/components/icons';
-import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
+import { Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
 import CssBaseline from '@mui/material/CssBaseline';
 import GlobalStyles from '@mui/material/GlobalStyles';
 import { narrowTouchStyles } from '@tingly/ui/theme/phone';
@@ -22,15 +22,14 @@ import { appRoutes } from '@/routes/appRoutes';
 import createAppTheme from '@tingly/ui/theme';
 import { elevation } from '@tingly/ui/theme/elevation';
 import { radius } from '@tingly/ui/theme/radius';
+import LoadingState from '@tingly/ui/components/LoadingState';
 
 
 // Route-switch fallback: Layout/nav chrome is already on screen (it renders
 // outside this Suspense boundary), so this only covers the content area
 // while a page chunk downloads — a brief spinner, not a full-page blank.
 const RouteFallback = () => (
-    <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '40vh' }}>
-        <CircularProgress />
-    </Box>
+    <LoadingState variant="page" minHeight="40vh" />
 );
 
 // Dialogs component that uses the health context

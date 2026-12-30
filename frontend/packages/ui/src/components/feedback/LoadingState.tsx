@@ -5,7 +5,7 @@ export interface LoadingStateProps {
   /** `page`: fills a page's height. `block`: a card or list that is still loading. */
   variant?: 'page' | 'block';
   /** Override the `page` variant's height. */
-  minHeight?: number;
+  minHeight?: number | string;
   label?: string;
 }
 

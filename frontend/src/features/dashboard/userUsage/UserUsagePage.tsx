@@ -2,7 +2,6 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import ErrorState from '@tingly/ui/components/ErrorState';
 import {
-    Alert,
     Box,
     Button,
     CircularProgress,
@@ -403,7 +402,7 @@ function UsageScope({ teamId }: { teamId?: string }) {
                 </Box>
             </Paper>
 
-            {error && <Alert severity="error">{error}</Alert>}
+            {error && <ErrorState>{error}</ErrorState>}
 
             <Grid container spacing={{ xs: 1.5, sm: 2 }}>
                 {summaryItems.map((item) => (

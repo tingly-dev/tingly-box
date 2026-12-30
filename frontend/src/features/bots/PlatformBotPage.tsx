@@ -9,10 +9,11 @@ import { useBotList } from './useBotList';
 import { useBotToggle } from './useBotToggle';
 import { useNotify } from '@/hooks/useNotify';
 import { Add } from '@/components/icons';
-import { Box, Button, CircularProgress } from '@mui/material';
+import { Button } from '@mui/material';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import LoadingState from '@tingly/ui/components/LoadingState';
 
 interface PlatformBotPageProps {
     platformId: string;
@@ -110,9 +111,7 @@ const PlatformBotPage = ({ platformId, platformName, platformGuide }: PlatformBo
                 sx={{ mb: 2 }}
             >
                 {botLoading ? (
-                    <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
-                        <CircularProgress />
-                    </Box>
+                    <LoadingState variant="block" />
                 ) : filteredBots.length === 0 ? (
                     <EmptyState
                         title={t('remoteControl.bots.emptyTitle', { defaultValue: 'No {{platform}} Bots Configured', platform: platformName })}

@@ -9,14 +9,16 @@ export interface ErrorStateProps {
   retryLabel?: ReactNode;
   /** Disables Retry while the retry is in flight. */
   retrying?: boolean;
+  /** `warning` for a region that stays usable without its data (a chart's history); default `error`. */
+  severity?: 'error' | 'warning';
   sx?: SxProps<Theme>;
 }
 
 /** A region that failed to load: the message, and a Retry when the load can be repeated. */
-export default function ErrorState({ children, onRetry, retryLabel = 'Retry', retrying, sx }: ErrorStateProps) {
+export default function ErrorState({ children, onRetry, retryLabel = 'Retry', retrying, severity = 'error', sx }: ErrorStateProps) {
   return (
     <Alert
-      severity="error"
+      severity={severity}
       action={onRetry && <Button color="inherit" size="small" disabled={retrying} onClick={onRetry}>{retryLabel}</Button>}
       sx={sx}
     >
