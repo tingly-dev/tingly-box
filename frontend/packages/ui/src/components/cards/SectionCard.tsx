@@ -36,10 +36,13 @@ export interface SectionCardProps {
    * `false` (default): the content is flush with the card's edges — a table, a list of
    * rows, a list of nested cards that bring their own gaps. `true`: the content sits in
    * the card's padding — a chart, a form, a grid of nested cards.
+   * A padded card does not clip (`overflow: visible`) so chart tooltips can reach past the card edge.
    */
   padded?: boolean;
   /** Overrides on the header bar (stack the actions on narrow widths). */
   headerSx?: SxProps<Theme>;
+  /** Keep the body mounted while folded (default: unmounted, so local state in it resets). */
+  keepMounted?: boolean;
   /** Extra sx on the content wrapper (a `maxHeight` with `overflow: auto`, a flex column). */
   bodySx?: SxProps<Theme>;
   sx?: SxProps<Theme>;
@@ -67,6 +70,7 @@ export const SectionCard = ({
   padded = false,
   headerSx,
   bodySx,
+  keepMounted = false,
   sx,
   id,
   children,
@@ -89,7 +93,7 @@ export const SectionCard = ({
   );
 
   return (
-    <Box component="section" id={id} sx={[sectionCardSx, { minWidth: 0 }, ...asArray(sx)]}>
+    <Box component="section" id={id} sx={[sectionCardSx, { minWidth: 0 }, padded ? { overflow: 'visible' } : {}, ...asArray(sx)]}>
       <Box
         sx={[
           sectionHeaderBarSx,
@@ -125,7 +129,7 @@ export const SectionCard = ({
         </Box>
       </Box>
       {collapsible ? (
-        <Collapse in={open} timeout={0} unmountOnExit>
+        <Collapse in={open} timeout={0} unmountOnExit={!keepMounted}>
           {body}
         </Collapse>
       ) : (

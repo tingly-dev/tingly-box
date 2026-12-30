@@ -63,29 +63,31 @@ export function HourlyTokenHistoryChart({data}: HourlyTokenHistoryChartProps) {
 
     const hasData = chartData.length > 0;
 
+    const legend = hasData ? (
+        <Box sx={{display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1}}>
+            <LegendItem
+                label={t('dashboard.chart.cacheRead', {defaultValue: 'Cache Read'})}
+                color={colors.series.cache}
+                visible={visibleSeries.cache}
+                onToggle={() => toggleSeries('cache')}
+            />
+            <LegendItem
+                label={t('dashboard.chart.input', {defaultValue: 'Input'})}
+                color={colors.series.input}
+                visible={visibleSeries.input}
+                onToggle={() => toggleSeries('input')}
+            />
+            <LegendItem
+                label={t('dashboard.chart.output', {defaultValue: 'Output'})}
+                color={colors.series.output}
+                visible={visibleSeries.output}
+                onToggle={() => toggleSeries('output')}
+            />
+        </Box>
+    ) : undefined;
+
     return (
-        <ChartWrapper title={t('dashboard.chart.hourlyTitle', {defaultValue: 'Token Usage Over Time (5-Min)'})} hasData={hasData} actions={hasData ? (
-                        <Box sx={{display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1}}>
-                            <LegendItem
-                                label={t('dashboard.chart.cacheRead', {defaultValue: 'Cache Read'})}
-                                color={colors.series.cache}
-                                visible={visibleSeries.cache}
-                                onToggle={() => toggleSeries('cache')}
-                            />
-                            <LegendItem
-                                label={t('dashboard.chart.input', {defaultValue: 'Input'})}
-                                color={colors.series.input}
-                                visible={visibleSeries.input}
-                                onToggle={() => toggleSeries('input')}
-                            />
-                            <LegendItem
-                                label={t('dashboard.chart.output', {defaultValue: 'Output'})}
-                                color={colors.series.output}
-                                visible={visibleSeries.output}
-                                onToggle={() => toggleSeries('output')}
-                            />
-                        </Box>
-) : undefined}>
+        <ChartWrapper title={t('dashboard.chart.hourlyTitle', {defaultValue: 'Token Usage Over Time (5-Min)'})} hasData={hasData} actions={legend}>
             {hasData ? (
                 <>
                     <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1, '&:empty': { display: 'none' } }}>
