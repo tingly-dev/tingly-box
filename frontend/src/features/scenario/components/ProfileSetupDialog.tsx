@@ -47,7 +47,7 @@ export const ProfileSetupDialog: React.FC<ProfileSetupDialogProps> = ({ open, on
 
     return (
         <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth slotProps={{ paper: { sx: { borderRadius: radius.card } } }}>
-            <DialogTitle sx={{ pb: 1 }}>
+            <DialogTitle>
                 <Typography variant="h6" component="span" sx={{ fontWeight: 600 }}>{t('agentSetup.profile.title')}</Typography>
             </DialogTitle>
             <DialogContent sx={{ pt: 1 }}>
@@ -84,7 +84,7 @@ export const ProfileSetupDialog: React.FC<ProfileSetupDialogProps> = ({ open, on
                 {t('agentSetup.profile.inherit')}
             </Typography>
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 <Button onClick={onClose} variant="contained" size="small">{t('agentSetup.profile.close')}</Button>
             </DialogActions>
         </Dialog>

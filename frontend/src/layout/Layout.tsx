@@ -305,7 +305,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                                 '& .MuiDrawer-paper': {
                                     boxSizing: 'border-box',
                                     width: hasSidebar ? activityBarWidth + sidebarWidth : activityBarWidth,
-                                    zIndex: Z_INDEX.drawer,
+                                    zIndex: Z_INDEX.rail,
                                 },
                             }}
                         >
@@ -320,7 +320,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                             sx={{
                                 ...(sidebarCollapsed
                                     ? collapsedRailSx
-                                    : { display: 'flex', height: '100%', position: 'relative', zIndex: Z_INDEX.drawer + 1 }),
+                                    : { display: 'flex', height: '100%', position: 'relative', zIndex: Z_INDEX.rail + 1 }),
                                 width: sidebarCollapsed ? collapsedNavSize : hasSidebar ? activityBarWidth + sidebarWidth : activityBarWidth,
                                 ...(railMoving && {
                                     overflow: 'hidden',

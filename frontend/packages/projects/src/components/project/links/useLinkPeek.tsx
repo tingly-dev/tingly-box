@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Box, Drawer, IconButton, Paper, Popover, Popper, useMediaQuery } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { mobile, PHONE_QUERY, safeAreaBottom } from '@tingly/ui/theme/mobile';
+import { mobile, PHONE_QUERY } from '@tingly/ui/theme/mobile';
 import { api, unwrap, type ThreadLink } from '../../../client';
 import { describeOutcome, useLinkRefresh } from '../../../hooks/useLinkRefresh';
 import { Info, Refresh, Spinner } from '../../icons';
@@ -9,6 +9,7 @@ import { LinkDetails } from './LinkDetails';
 import { spin, visuallyHidden } from './linkView';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { transition } from '@tingly/ui/theme/motion';
+import { Z_INDEX } from '@tingly/ui/theme/zIndex';
 
 /** How long the pointer rests on a row before its details float up, and how long it may leave (to cross to the popover) before they go. */
 const HOVER_OPEN_MS = 350;
@@ -92,12 +93,12 @@ export function useLinkPeek(link: ThreadLink, threadId: string | undefined, abov
             <Box role="status" sx={visuallyHidden}>{said}</Box>
             {mode === 'hover' && !phone && (
                 // A preview floats over the page without hiding it from a screen reader, taking focus or the pointer; pressing the button makes it a real popover.
-                <Popper open anchorEl={anchor} placement={above ? 'top-start' : 'bottom-start'} sx={{ zIndex: (theme) => theme.zIndex.modal }}>
+                <Popper open anchorEl={anchor} placement={above ? 'top-start' : 'bottom-start'} sx={{ zIndex: Z_INDEX.modal }}>
                     <Paper role="dialog" aria-label={link.title} elevation={8} onPointerEnter={keep} onPointerLeave={leave} sx={{ maxWidth: '92vw' }}>{details}</Paper>
                 </Popper>
             )}
             {mode === 'pinned' && (phone
-                ? <Drawer anchor="bottom" open onClose={closePinned} slotProps={{ paper: { role: 'dialog', 'aria-label': link.title, sx: { borderTopLeftRadius: (theme) => theme.spacing(mobile.sheetRadius), borderTopRightRadius: (theme) => theme.spacing(mobile.sheetRadius), pb: safeAreaBottom } } }}>{details}</Drawer>
+                ? <Drawer anchor="bottom" open onClose={closePinned} slotProps={{ paper: { role: 'dialog', 'aria-label': link.title } }}>{details}</Drawer>
                 : <Popover open anchorEl={anchor} onClose={closePinned}
                     anchorOrigin={{ vertical: above ? 'top' : 'bottom', horizontal: 'left' }} transformOrigin={{ vertical: above ? 'bottom' : 'top', horizontal: 'left' }}
                     slotProps={{ paper: { role: 'dialog', 'aria-label': link.title, sx: { maxWidth: '92vw' } } }}>

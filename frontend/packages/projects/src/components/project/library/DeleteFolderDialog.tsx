@@ -108,7 +108,7 @@ export function DeleteFolderDialog({ projectId, folder, onClose, onDeleted }: Pr
                     />
                 </Stack>
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 <Button onClick={onClose} color="inherit" disabled={busy}>{t('common.cancel')}</Button>
                 <Button variant="contained" color="error" startIcon={busy ? <CircularProgress size={16} color="inherit" /> : undefined}
                     onClick={() => void submit()} disabled={!matches || busy}>

@@ -116,7 +116,7 @@ export function MergeDialog({ thread, open, onClose, onMerged }: { thread: Threa
                     {error && <Alert severity="error">{error}</Alert>}
                 </Box>
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 <Button onClick={onClose} color="inherit" disabled={busy}>{t('common.cancel')}</Button>
                 <Button variant="contained" startIcon={method === 'squash' ? <Merge /> : <PullRequest />} disabled={busy || !canSubmit} onClick={() => void submit()}>
                     {method === 'squash' ? t('thread.merge.doSquash') : t(existing ? 'thread.merge.doPush' : 'thread.merge.doOpen')}

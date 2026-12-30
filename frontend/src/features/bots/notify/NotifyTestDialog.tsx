@@ -181,7 +181,7 @@ const NotifyTestDialog: React.FC<NotifyTestDialogProps> = ({open, botUUID, botNa
                     </FormControl>
                 </Stack>
             </DialogContent>
-            <DialogActions sx={{px: 3, pb: 2}}>
+            <DialogActions>
                 <Button onClick={onClose} disabled={sending}>
                     {t('common.cancel', {defaultValue: 'Cancel'})}
                 </Button>

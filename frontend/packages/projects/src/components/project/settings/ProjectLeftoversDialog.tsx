@@ -87,7 +87,7 @@ export function ProjectLeftoversDialog({ projectId, onClose, onRestore }: Dialog
         <Dialog open={!!projectId} onClose={onClose} maxWidth="md" fullWidth>
             <DialogTitle>{t('deletion.leftoversTitle')}</DialogTitle>
             <DialogContent>{projectId && <ProjectLeftoversView projectId={projectId} />}</DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 {onRestore && <Button onClick={onRestore} color="inherit">{t('deletion.restore')}</Button>}
                 <Box sx={{ flex: 1 }} />
                 <Button variant="contained" onClick={onClose}>{t('deletion.doneButton')}</Button>

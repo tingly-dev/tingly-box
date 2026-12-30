@@ -18,6 +18,7 @@ import { StatusGroups, type GroupFold, type StatusGroup } from './StatusGroups';
 import { applyPick } from './pickRange';
 import { useMarquee } from './useMarquee';
 import { useThreadsView, ViewSwitch } from './ViewSwitch';
+import { Z_INDEX } from '@tingly/ui/theme/zIndex';
 
 interface Props {
     /** Keeps the pins apart: a project's id, or the folder's. */
@@ -217,7 +218,7 @@ export function ThreadsView({ scope, threads: source, selectedId, onOpen, onTask
                             groupPick={selecting ? groupPick : undefined} fold={fold} pinnedIds={pinnedIds} onTogglePin={togglePin}
                             selecting={selecting} picked={picked} onTogglePick={togglePick} />}
             </Box>
-            {marquee.box && <Box aria-hidden sx={{ position: 'fixed', ...marquee.box, pointerEvents: 'none', zIndex: 'tooltip', border: 1, borderColor: 'primary.main', bgcolor: (t) => alpha(t.palette.primary.main, 0.12), borderRadius: radius.row }} />}
+            {marquee.box && <Box aria-hidden sx={{ position: 'fixed', ...marquee.box, pointerEvents: 'none', zIndex: Z_INDEX.tooltip, border: 1, borderColor: 'primary.main', bgcolor: (t) => alpha(t.palette.primary.main, 0.12), borderRadius: radius.row }} />}
         </Box>
     );
 }

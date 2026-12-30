@@ -256,3 +256,7 @@ hover 只用背景状态层（`action.hover`），裸图标字深一档到 `text
 ## 页面结构
 
 页面容器、页头、分区标题、筛选行、加载 / 空 / 错误状态的 token 和共享组件见 `page-structure.md`（`ui/theme/page.ts`）。
+
+## 浮层
+
+浮层（对话框、抽屉 / 底部弹窗、菜单、Popover、Tooltip、Toast）的宽度档、内边距、圆角、阴影、遮罩和 z-index 阶梯在 `ui/theme/layers.ts` 与 `zIndex.ts`，盘点和取值依据见 `overlay-tokens.md`。

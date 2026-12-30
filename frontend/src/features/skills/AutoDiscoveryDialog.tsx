@@ -368,7 +368,7 @@ const AutoDiscoveryDialog = ({ open, onClose, onImport }: AutoDiscoveryDialogPro
                     )}
                 </Stack>
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 <Button onClick={handleClose} size="small" disabled={discovering || importing}>
                     Cancel
                 </Button>

@@ -7,6 +7,7 @@ import { readLocal, writeLocal } from '../../utils/storage';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { Z_INDEX } from '@tingly/ui/theme/zIndex';
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
@@ -112,7 +113,7 @@ function Window({ title, storageKey, defaultSize = DEFAULT_SIZE, clearRight = 0,
             aria-label={t('window.restore')}
             onClick={() => setMinimized(false)}
             onKeyDown={(e) => e.key === 'Enter' && setMinimized(false)}
-            sx={{ position: 'fixed', right: 24, bottom: 24, zIndex: 1250, display: 'flex', alignItems: 'center', gap: 1, pl: 1.5, pr: 2, height: 36, maxWidth: 280, borderRadius: radius.pill, cursor: 'pointer', border: 1, borderColor: 'divider' }}
+            sx={{ position: 'fixed', right: 24, bottom: 24, zIndex: Z_INDEX.pane, display: 'flex', alignItems: 'center', gap: 1, pl: 1.5, pr: 2, height: 36, maxWidth: 280, borderRadius: radius.pill, cursor: 'pointer', border: 1, borderColor: 'divider' }}
         >
             <Badge color="warning" variant="dot" invisible={!attention}><FloatWindow sx={{ fontSize: iconSize.sm }} /></Badge>
             <Typography noWrap sx={{ fontSize: fontSizes.base, fontWeight: 500 }}>{title}</Typography>
@@ -123,7 +124,7 @@ function Window({ title, storageKey, defaultSize = DEFAULT_SIZE, clearRight = 0,
             aria-label={typeof title === 'string' ? title : undefined}
             elevation={8}
             sx={{
-                position: 'fixed', left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: 1250,
+                position: 'fixed', left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: Z_INDEX.pane,
                 display: 'flex', flexDirection: 'column', overflow: 'hidden', borderRadius: radius.card, border: 1, borderColor: 'divider',
                 userSelect: active ? 'none' : undefined,
             }}

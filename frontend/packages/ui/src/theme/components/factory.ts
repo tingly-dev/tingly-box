@@ -5,6 +5,7 @@ import { tableCell } from '../table';
 import { transition } from '../motion';
 import { elevation } from '../elevation';
 import { radiusPx } from '../radius';
+import { overlayComponents } from '../layers';
 import { buttonSize, buttonLineHeight, toggleSize } from '../buttons';
 
 const solid = (color: string) => `1px solid ${color}`;
@@ -21,6 +22,7 @@ const buttonSizeStyle = (s: { height: number; fontSize: string }) => ({
  * a change here lands in every theme at once.
  */
 export const createComponents = (t: ThemeTokens): ThemeOptions['components'] => ({
+  ...overlayComponents(t),
   // Pages sit on the card surface, told apart from the cards on them by the
   // card border, not by a tinted canvas. Shells leave their page area unfilled
   // so this shows through. `palette.background.default` stays the inset fill
@@ -169,16 +171,6 @@ export const createComponents = (t: ThemeTokens): ThemeOptions['components'] => 
       icon: { color: t.textMuted },
     },
   },
-  MuiMenu: {
-    styleOverrides: {
-      paper: {
-        backgroundColor: t.surface.menu,
-        backgroundImage: 'none',
-        border: solid(t.border.menu),
-        boxShadow: t.shadow.menu,
-      },
-    },
-  },
   MuiMenuItem: {
     styleOverrides: {
       root: {
@@ -187,16 +179,6 @@ export const createComponents = (t: ThemeTokens): ThemeOptions['components'] => 
           backgroundColor: t.menuItem.selected,
           '&:hover': { backgroundColor: t.menuItem.selectedHover },
         },
-      },
-    },
-  },
-  MuiDrawer: {
-    styleOverrides: {
-      paper: {
-        borderRight: solid(t.border.chrome),
-        ...(t.surface.drawer && { backgroundColor: t.surface.drawer }),
-        backgroundImage: 'none',
-        willChange: 'auto',
       },
     },
   },
@@ -209,37 +191,6 @@ export const createComponents = (t: ThemeTokens): ThemeOptions['components'] => 
         borderBottom: solid(t.border.chrome),
         boxShadow: 'none',
       },
-    },
-  },
-  MuiDialog: {
-    styleOverrides: {
-      paper: {
-        borderRadius: 12,
-        backgroundColor: t.surface.dialog,
-        backgroundImage: 'none',
-        ...(t.border.dialog && { border: solid(t.border.dialog) }),
-      },
-    },
-  },
-  MuiPopover: {
-    styleOverrides: {
-      paper: {
-        backgroundColor: t.surface.popover,
-        backgroundImage: 'none',
-        ...(t.border.popover && { border: solid(t.border.popover) }),
-      },
-    },
-  },
-  MuiTooltip: {
-    styleOverrides: {
-      tooltip: {
-        backgroundColor: t.surface.tooltip,
-        color: t.text,
-        fontSize: '0.75rem',
-        border: solid(t.border.tooltip),
-        boxShadow: t.shadow.tooltip,
-      },
-      arrow: { color: t.surface.tooltip },
     },
   },
   MuiDivider: {

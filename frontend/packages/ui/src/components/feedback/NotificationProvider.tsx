@@ -18,6 +18,8 @@ import {
 import { radius } from '../../theme/radius';
 import { fontSizes } from '../../theme/fonts';
 import { elevation } from '../../theme/elevation';
+import { layers } from '../../theme/layers';
+import { Z_INDEX } from '../../theme/zIndex';
 
 // Above this, a toast collapses behind a "Show more" toggle instead of
 // dumping its full text in the user's face.
@@ -158,11 +160,11 @@ function NotificationStack() {
     <Box
       sx={{
         position: 'fixed',
-        top: { xs: 'calc(env(safe-area-inset-top, 0px) + 10px)', sm: 24 },
-        right: { xs: 10, sm: 24 },
-        zIndex: (theme) => theme.zIndex.snackbar + 1,
-        width: { xs: 'calc(100% - 20px)', sm: 'calc(100% - 48px)' },
-        maxWidth: 400,
+        top: { xs: `calc(env(safe-area-inset-top, 0px) + ${layers.toast.inset.xs}px)`, sm: layers.toast.inset.sm },
+        right: layers.toast.inset,
+        zIndex: Z_INDEX.toast,
+        width: { xs: `calc(100% - ${layers.toast.inset.xs * 2}px)`, sm: `calc(100% - ${layers.toast.inset.sm * 2}px)` },
+        maxWidth: layers.toast.maxWidth,
         display: 'flex',
         flexDirection: 'column',
         pointerEvents: 'none',

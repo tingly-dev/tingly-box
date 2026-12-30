@@ -10,6 +10,7 @@ import {
 } from '@mui/material';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Z_INDEX } from '@tingly/ui/theme/zIndex';
 
 interface GuideDrawerProps {
     open: boolean;
@@ -46,7 +47,7 @@ const GuideDrawer = ({
             onClose={onClose}
             // A guide can be opened from inside a dialog; keep it the top
             // layer instead of sliding in underneath the dialog's backdrop.
-            sx={(theme) => ({ zIndex: theme.zIndex.modal + 1 })}
+            sx={{ zIndex: Z_INDEX.aboveModal }}
             slotProps={{
                 paper: {
                     sx: {

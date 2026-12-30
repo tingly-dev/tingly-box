@@ -17,6 +17,7 @@ import { Box, IconButton, Tooltip } from '@mui/material';
 import { DragIndicator } from '@/components/icons';
 import type { Rule } from '@/features/routing/RoutingGraphTypes';
 import { moveBefore } from './ruleOrder';
+import { Z_INDEX } from '@tingly/ui/theme/zIndex';
 
 const ruleName = (rule: Rule | undefined) => rule?.request_model || rule?.uuid || '';
 
@@ -56,7 +57,7 @@ const SortableRuleItem: React.FC<SortableRuleItemProps> = ({ rule, itemRef, chil
                     transform: CSS.Transform.toString(transform),
                     transition,
                     position: 'relative',
-                    zIndex: isDragging ? 'modal' : 'auto',
+                    zIndex: isDragging ? Z_INDEX.modal : 'auto',
                     opacity: isDragging ? 0.85 : 1,
                     // The handle shows on hover/focus, and always on touch (no hover there).
                     '& [data-rule-drag-handle]': { opacity: 0, transition: motionTransition('opacity', 'fast') },

@@ -4,6 +4,7 @@ import { CopyIconButton } from '../inputs/CopyIconButton';
 import PageHeader from './PageHeader';
 import LoadingState from '../feedback/LoadingState';
 import { space } from '../../theme/space';
+import { Z_INDEX } from '../../theme/zIndex';
 
 type TimerId = ReturnType<typeof setTimeout>;
 
@@ -173,7 +174,7 @@ export const PageLayout: React.FC<PageLayoutProps> = ({
             maxWidth: '600px',
             display: 'flex',
             justifyContent: 'flex-end',
-            zIndex: (theme) => theme.zIndex.snackbar,
+            zIndex: Z_INDEX.snackbar,
           }}
         >
           {notification.customContent ? (

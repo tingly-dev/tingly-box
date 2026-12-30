@@ -85,7 +85,7 @@ export function AddWorkdirDialog({ onClose, onAdded, host, folders }: {
                         </Box>
                     )}
                 </DialogContent>
-                <DialogActions sx={{ px: 3, pb: 2 }}>
+                <DialogActions>
                     <Button onClick={onClose} color="inherit">{t('common.cancel')}</Button>
                     {existing.length > 0 && (
                         <Button onClick={() => void submit(value, false)} disabled={busy}>{t('workdir.openExisting', { name: groupName(existing[0]) })}</Button>

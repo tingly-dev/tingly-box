@@ -193,7 +193,7 @@ export default function RemoteProjectsDialog({ host, open, onClose, onSaved, kin
                     </Typography>
                 )}
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 <Button onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>
                 <Button variant="contained" onClick={() => void save()} disabled={busy || (online && candidates === null && !error)}>
                     {busy ? <CircularProgress size={18} /> : t(keyOf('save'))}

@@ -517,7 +517,7 @@ const CodexConfigModal: React.FC<CodexConfigModalProps> = ({
                     </Box>
                 )}
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 <QuickApplyActions
                     onClose={onClose}
                     onApply={handleApplyConfiguration}

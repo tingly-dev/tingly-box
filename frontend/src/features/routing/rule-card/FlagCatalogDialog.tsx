@@ -258,7 +258,7 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
 
     return (
         <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
-            <DialogTitle sx={{ pb: 1 }}>
+            <DialogTitle>
                 Plugins
                 <Typography variant="caption" component="div" sx={{
                     color: "text.secondary"

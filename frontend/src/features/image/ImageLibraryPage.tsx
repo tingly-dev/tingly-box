@@ -285,7 +285,7 @@ const ImageLibraryPage: React.FC = () => {
                         onChange={(event) => setSnippetDraft((draft) => ({ ...draft, text: event.target.value }))}
                     />
                 </DialogContent>
-                <DialogActions sx={{ px: 3, pb: 2 }}>
+                <DialogActions>
                     <Button onClick={() => setSnippetDraft(null)}>{t('common.cancel', { defaultValue: 'Cancel' })}</Button>
                     <Button
                         variant="contained"

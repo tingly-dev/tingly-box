@@ -207,7 +207,7 @@ export function ScheduleEditDialog({ projectId, schedule, open, onClose, onSaved
                     </Box>
                 </Stack>
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 <Button onClick={onClose} color="inherit">{t('common.cancel')}</Button>
                 <Button variant="contained" onClick={() => void save()} disabled={!canSave}>{t('common.save')}</Button>
             </DialogActions>

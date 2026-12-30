@@ -19,6 +19,7 @@ import { SplitRows } from '../icons';
 import { PaneScopeProvider, type PaneScope } from './paneScope';
 import { endProjectDrag, useProjectDrag, type DraggedProject } from '../project/projectDrag';
 import { transition } from '@tingly/ui/theme/motion';
+import { Z_INDEX } from '@tingly/ui/theme/zIndex';
 
 /** Below this width a pane lays out as on a narrow screen (its Overview a drawer), so its conversation keeps room. */
 export const PANE_COMPACT_BELOW = 1000;
@@ -131,7 +132,7 @@ function DropOverlay({ dragged, grid, rects, columns, onDrop }: {
                 endProjectDrag();
                 if (target?.edge) onDrop(target.slot, target.edge);
             }}
-            sx={(th) => ({ position: 'absolute', inset: 0, zIndex: 1260, bgcolor: alpha(th.palette.background.default, 0.55), backdropFilter: 'blur(2px)' })}
+            sx={(th) => ({ position: 'absolute', inset: 0, zIndex: Z_INDEX.paneScrim, bgcolor: alpha(th.palette.background.default, 0.55), backdropFilter: 'blur(2px)' })}
         >
             {/* The panes as they stand, so the preview reads against them. */}
             {SLOTS.filter((s) => rects[s]).map((s) => (

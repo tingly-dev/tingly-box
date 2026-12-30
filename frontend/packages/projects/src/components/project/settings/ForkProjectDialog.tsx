@@ -199,7 +199,7 @@ export function ForkProjectDialog({ project, open, onClose, onForked }: Props) {
                         <Typography variant="body2" color="text.secondary">{t('projectSettings.forkCopyBackground')}</Typography>
                     </Stack>
                 </DialogContent>
-                <DialogActions sx={{ px: 3, pb: 2 }}>
+                <DialogActions>
                     <Button onClick={closeCopying} color="inherit">{t('common.close')}</Button>
                     <Button variant={failed ? 'contained' : 'outlined'} onClick={() => finish(fork)}>{t('projectSettings.forkOpenNow')}</Button>
                 </DialogActions>
@@ -231,7 +231,7 @@ export function ForkProjectDialog({ project, open, onClose, onForked }: Props) {
                     <Typography variant="body2" color="text.secondary">{t('projectSettings.forkNameHelp')}</Typography>
                 </Stack>
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 <Button onClick={onClose} color="inherit">{t('common.cancel')}</Button>
                 <Button variant="contained" onClick={() => void submit()} disabled={!name.trim() || busy}>
                     {t('projectSettings.fork')}

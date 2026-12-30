@@ -83,7 +83,7 @@ export function NewProjectDialog({ open, onClose, onCreate, defaults, onEditDefa
                     {defaults && <DefaultsLine defaults={defaults} onEdit={onEditDefaults} />}
                 </Stack>
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 <Button onClick={onClose} color="inherit">{t('common.cancel')}</Button>
                 <Button variant="contained" onClick={() => void submit()} disabled={!name.trim() || busy}>{t('project.create')}</Button>
             </DialogActions>
