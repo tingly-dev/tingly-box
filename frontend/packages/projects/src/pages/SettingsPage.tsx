@@ -17,6 +17,7 @@ import { MenuChoiceContent, PageHeader } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { projectsPageInset } from '@tingly/ui/theme/space';
 
 type Style = 'anthropic' | 'openai';
 
@@ -129,7 +130,7 @@ export default function SettingsPage() {
 
     return (
         <Box sx={{ flex: 1, overflowY: 'auto' }}>
-            <Box sx={{ maxWidth: 760, mx: 'auto', px: { xs: 2, md: 4 }, pt: { xs: 7, md: 5 }, pb: 6 }}>
+            <Box sx={{ maxWidth: 760, mx: 'auto', ...projectsPageInset() }}>
                 <PageHeader title={t('settings.title')} sx={{ mb: 3 }} />
 
                 <Card title={t('settings.connectionTitle')} subtitle={t('settings.connectionIntro')}>

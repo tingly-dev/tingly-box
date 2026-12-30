@@ -11,6 +11,7 @@ import { EmptyState, PageHeader } from '@tingly/ui';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { projectsPageInset } from '@tingly/ui/theme/space';
 
 function Row({ chat, onChanged }: { chat: Conversation; onChanged: () => void }) {
     const { t, i18n } = useTranslation('projects');
@@ -68,7 +69,7 @@ export default function ChatsPage() {
 
     return (
         <Box sx={{ flex: 1, overflowY: 'auto' }}>
-            <Box sx={{ maxWidth: 860, mx: 'auto', px: { xs: 2, md: 4 }, pt: { xs: 7, md: 5 }, pb: 6 }}>
+            <Box sx={{ maxWidth: 860, mx: 'auto', ...projectsPageInset() }}>
                 <PageHeader
                     title={t('chats.title')}
                     actions={<Button variant="contained" startIcon={<Add />} onClick={() => navigate('/chat')}>{t('nav.newChat')}</Button>}

@@ -216,7 +216,7 @@ const ProviderCard: React.FC<{
             {showDetails && (
                 <Stack
                     direction="row"
-                    spacing={0.3}
+                    spacing={0.25}
                     sx={{
                         position: 'absolute',
                         right: 6,

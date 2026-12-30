@@ -680,7 +680,7 @@ export function Composer({
             placeholder={ghost ? suggested : placeholder ?? t('composer.placeholder')}
             inputProps={{ 'aria-label': placeholder ?? t('composer.placeholder'), ...(ghost && { 'aria-description': t('composer.suggestionHint', { text: suggested }) }) }}
             endAdornment={ghost ? (
-                <Box component="kbd" aria-hidden sx={{ alignSelf: 'center', ml: 1, px: 0.75, py: 0.125, border: 1, borderColor: 'divider', borderRadius: radius.chip, fontFamily: 'inherit', fontSize: fontSizes.micro, color: 'text.secondary', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                <Box component="kbd" aria-hidden sx={{ alignSelf: 'center', ml: 1, px: 0.75, py: 0.25, border: 1, borderColor: 'divider', borderRadius: radius.chip, fontFamily: 'inherit', fontSize: fontSizes.micro, color: 'text.secondary', whiteSpace: 'nowrap', flexShrink: 0 }}>
                     {t('composer.suggestionKey')}
                 </Box>
             ) : undefined}
@@ -817,7 +817,7 @@ export function Composer({
             variant="outlined"
             sx={{
                 borderRadius: radius.card,
-                px: inline ? 1.5 : 1.75,
+                px: inline ? 1.5 : 2,
                 pt: inline ? 0.75 : 1.25,
                 pb: 0.75,
                 bgcolor: 'background.paper',
@@ -909,7 +909,7 @@ export function Composer({
             )}
         </Paper>
         {threadLayout && (modelSlot || leftSlot) && (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mt: 0.75, px: 1.75, minWidth: 0 }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mt: 0.75, px: 2, minWidth: 0 }}>
                 {modelSlot}
                 {leftSlot}
             </Box>

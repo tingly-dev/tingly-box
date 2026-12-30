@@ -59,7 +59,7 @@ export const GuideToolbarPreview: React.FC<GuideToolbarPreviewProps> = ({ highli
                 color: 'primary.contrastText',
                 bgcolor: 'primary.main',
                 px: 0.75,
-                py: 0.15,
+                py: 0.25,
                 borderRadius: radius.row,
                 whiteSpace: 'nowrap',
                 boxShadow: 1,

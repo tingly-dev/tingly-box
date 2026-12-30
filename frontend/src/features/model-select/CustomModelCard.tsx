@@ -110,7 +110,7 @@ export default function CustomModelCard({
                     justifyContent: 'center',
                     // Room for the corner marks (custom triangle top-left,
                     // selected check top-right) so a long name wraps first.
-                    px: '22px',
+                    px: 2.5,
                     width: '100%',
                     height: '100%',
                     zIndex: 1,
@@ -191,7 +191,7 @@ export default function CustomModelCard({
                             size="small"
                             onClick={handleEditClick}
                             sx={{
-                                p: 0.3,
+                                p: 0.25,
                                 color: 'text.secondary',
                                 '&:hover': {
                                     backgroundColor: 'action.hover',
@@ -206,7 +206,7 @@ export default function CustomModelCard({
                             size="small"
                             onClick={handleDeleteClick}
                             sx={{
-                                p: 0.3,
+                                p: 0.25,
                                 color: 'text.secondary',
                                 '&:hover': {
                                     backgroundColor: (theme) => alpha(theme.palette.error.main, 0.08),

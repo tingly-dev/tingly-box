@@ -204,7 +204,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, footer, ac
                                 opacity: editing && item.hidden ? 0.5 : 1,
                                 ...(gatewayRow && {
                                     '& .MuiListItemSecondaryAction-root': { right: 12 },
-                                    ...(toggleable && { '&& > .MuiListItemButton-root': { pr: 4.25 } }),
+                                    ...(toggleable && { '&& > .MuiListItemButton-root': { pr: 4 } }),
                                 }),
                                 // The pin shows only on hover / keyboard focus; pinned rows already sit in their own group up top.
                                 '& .pin-btn': { opacity: 0, transition: transition('opacity') },
@@ -304,7 +304,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, footer, ac
                                         sx={{
                                             fontSize: iconSize.xs,
                                             flexShrink: 0,
-                                            ml: '4px',
+                                            ml: 0.5,
                                             opacity: active ? 0.6 : 0.35,
                                         }}
                                     />

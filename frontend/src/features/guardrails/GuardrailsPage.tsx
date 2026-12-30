@@ -265,7 +265,7 @@ const GuardrailsPage = () => {
                                 </Tooltip>
                             }
                         >
-                            <Stack spacing={1.75}>
+                            <Stack spacing={2}>
                                 <Typography variant="caption" sx={{
                                     color: "text.secondary"
                                 }}>
@@ -329,7 +329,7 @@ const GuardrailsPage = () => {
                             }
                         >
                             {/* Counts are plain numbers; a verdict's colour sits on its dot. */}
-                            <Stack spacing={1.75}>
+                            <Stack spacing={2}>
                                 {([
                                     { label: 'Total Events', value: stats.historyCount },
                                     { label: 'Allow', value: stats.allowedEvents, tone: 'success' },

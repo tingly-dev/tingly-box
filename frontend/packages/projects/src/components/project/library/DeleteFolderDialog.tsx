@@ -90,7 +90,7 @@ export function DeleteFolderDialog({ projectId, folder, onClose, onDeleted }: Pr
                     </Box>
                     <Box sx={{ display: 'grid', gap: 0.75 }}>
                         <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
-                            <Close sx={{ fontSize: iconSize.sm, mt: '2px', color: 'error.main' }} />
+                            <Close sx={{ fontSize: iconSize.sm, mt: 0.25, color: 'error.main' }} />
                             <Typography variant="body2" color="text.primary">{t('library.deleteDialog.permanent')}</Typography>
                         </Box>
                         <Typography variant="body2" color="text.secondary" sx={{ pl: 3 }}>{t('library.deleteDialog.links')}</Typography>

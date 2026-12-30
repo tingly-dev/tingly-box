@@ -51,11 +51,11 @@ export function DeleteProjectDialog({ project, open, onClose, onDeleted }: Props
                 <Stack spacing={2} sx={{ pt: 0.5 }}>
                     <Box sx={{ display: 'grid', gap: 0.75 }}>
                         <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
-                            <Close sx={{ fontSize: iconSize.sm, mt: '2px', color: 'error.main' }} />
+                            <Close sx={{ fontSize: iconSize.sm, mt: 0.25, color: 'error.main' }} />
                             <Typography variant="body2" color="text.primary">{t('deletion.body')}</Typography>
                         </Box>
                         <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
-                            <Check sx={{ fontSize: iconSize.sm, mt: '2px', color: 'success.main' }} />
+                            <Check sx={{ fontSize: iconSize.sm, mt: 0.25, color: 'success.main' }} />
                             <Typography variant="body2" color="text.primary">{t('deletion.keeps')}</Typography>
                         </Box>
                     </Box>

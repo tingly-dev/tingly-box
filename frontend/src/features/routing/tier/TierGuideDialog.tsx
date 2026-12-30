@@ -23,6 +23,7 @@ import { GuideLanguageToggle } from './GuideLanguageToggle';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { overlay } from '@tingly/ui/theme/overlay';
+import { space } from '@tingly/ui/theme/space';
 
 export interface TierGuideDialogProps {
     open: boolean;
@@ -226,7 +227,7 @@ export const TierGuideDialog: React.FC<TierGuideDialogProps> = ({
                         {/* Static Graph Diagram */}
                         <Box sx={{
                             bgcolor: 'background.default',
-                            p: { xs: 2, sm: 3 },
+                            p: space.panel,
                             display: 'flex',
                             flexDirection: 'column',
                             alignItems: 'center',

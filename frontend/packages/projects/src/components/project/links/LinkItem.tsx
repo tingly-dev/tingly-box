@@ -99,7 +99,7 @@ export function LinkItem({ link, surface, thread, threadId, trail, siblings }: {
         onResolve: live && canResolveConflicts(thread, link) ? resolve.start : undefined,
     });
     const actions = live && (
-        <Box sx={{ display: 'flex', alignItems: 'center', flexShrink: 0, ...(cfg.layout === 'stacked' ? { mt: '-2px' } : {}) }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', flexShrink: 0, ...(cfg.layout === 'stacked' ? { mt: -0.25 } : {}) }}>
             {showFiles && <FilesButton link={link} onClick={() => setFiles(true)} />}
             {cfg.actions.some((a) => a !== 'files') && peek.actions}
         </Box>
@@ -137,7 +137,7 @@ export function LinkItem({ link, surface, thread, threadId, trail, siblings }: {
     }
     if (cfg.layout === 'stacked') {
         return (
-            <Stack {...rowProps} direction="row" spacing={0.75} sx={{ alignItems: 'flex-start', minWidth: 0, py: 0.625, borderTop: 1, borderColor: 'divider', ...revealSx }}>
+            <Stack {...rowProps} direction="row" spacing={0.75} sx={{ alignItems: 'flex-start', minWidth: 0, py: 0.75, borderTop: 1, borderColor: 'divider', ...revealSx }}>
                 <LinkIcon link={link} />
                 <Box sx={{ minWidth: 0, flex: 1 }}>
                     {title({ ...clip, display: 'block', fontSize: fontSizes.sm, lineHeight: 1.4 })}

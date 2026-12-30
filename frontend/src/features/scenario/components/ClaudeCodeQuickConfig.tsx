@@ -918,7 +918,7 @@ const FieldRow: React.FC<FieldRowProps> = ({ field, text, oneMTooltip, modelFrom
                 columnGap: 2,
                 rowGap: 1,
                 px: 1.5,
-                py: 1.1,
+                py: 1,
                 minHeight: 56,
             }}
         >
@@ -1048,7 +1048,7 @@ const Section: React.FC<SectionProps> = ({ group, lang, prefs, setPrefs, compact
                     alignItems: 'center',
                     gap: 1.5,
                     px: 1.5,
-                    py: 1.15,
+                    py: 1.25,
                     bgcolor: 'action.hover',
                     cursor: hasAdvancedFields ? 'pointer' : 'default',
                 }}
@@ -1117,11 +1117,11 @@ const SettingsRowSection: React.FC<{
     control: React.ReactNode;
 }> = ({ title, hint, label, tooltip, settingsKey, control }) => (
     <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: radius.card, overflow: 'hidden' }}>
-        <Box sx={{ px: 1.5, py: 1.15, bgcolor: 'action.hover' }}>
+        <Box sx={{ px: 1.5, py: 1.25, bgcolor: 'action.hover' }}>
             <Typography variant="subtitle1" sx={{ fontWeight: 600, color: 'text.primary', lineHeight: 1.35 }}>{title}</Typography>
             <Typography variant="body2" sx={{ mt: 0.25, color: 'text.secondary', lineHeight: 1.45 }}>{hint}</Typography>
         </Box>
-        <Box sx={{ display: 'grid', gridTemplateColumns: CLAUDE_CONFIG_ROW_COLUMNS, alignItems: 'center', columnGap: 2, rowGap: 1, px: 1.5, py: 1.1, minHeight: 56, borderTop: '1px solid', borderColor: 'divider' }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: CLAUDE_CONFIG_ROW_COLUMNS, alignItems: 'center', columnGap: 2, rowGap: 1, px: 1.5, py: 1, minHeight: 56, borderTop: '1px solid', borderColor: 'divider' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
                 <Typography variant="body2" noWrap sx={{
                     fontWeight: 600,

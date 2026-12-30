@@ -189,7 +189,7 @@ export const ProbeControls: React.FC<ProbeControlsProps> = ({
                                     maxRows={4}
                                     slotProps={{
                                         htmlInput: { sx: { fontSize: fontSizes.md } },
-                                        input: { sx: { py: 0.65 } },
+                                        input: { sx: { py: 0.75 } },
                                     }}
                                     sx={{ width: '100%' }}
                                 />

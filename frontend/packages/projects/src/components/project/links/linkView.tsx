@@ -35,7 +35,7 @@ export function linkParts(link: ThreadLink, t: (key: string) => string): Part[] 
 }
 
 export function LinkIcon({ link }: { link: ThreadLink }) {
-    const sx = { fontSize: 16, flexShrink: 0, mt: '2px' } as const;
+    const sx = { fontSize: 16, flexShrink: 0, mt: 0.25 } as const;
     if (link.kind === 'issue') return <IssueOpened sx={{ ...sx, color: (theme) => colorOf(theme, link.state === 'open' ? 'success' : 'muted') }} />;
     if (link.state === 'merged') return <Merge sx={{ ...sx, color: (theme) => colorOf(theme, 'info') }} />;
     const tone: Tone = link.state === 'closed' ? 'error' : link.draft ? 'muted' : 'success';

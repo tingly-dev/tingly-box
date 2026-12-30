@@ -42,7 +42,7 @@ export const CoachMark: FC<CoachMarkProps> = ({ open, anchorEl, title, text, got
                 sx={{
                     position: 'relative',
                     width: 260,
-                    p: 1.75,
+                    p: 2,
                     borderRadius: radius.card,
                     border: '1px solid',
                     borderColor: 'primary.main',

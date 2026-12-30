@@ -23,7 +23,7 @@ export const ModelTestTrigger: React.FC<ModelTestTriggerProps> = ({ onOpen }) =>
                 size="small"
                 onClick={onOpen}
                 sx={{
-                    p: 0.3,
+                    p: 0.25,
                     color: 'text.secondary',
                     '&:hover': {
                         backgroundColor: 'action.hover',

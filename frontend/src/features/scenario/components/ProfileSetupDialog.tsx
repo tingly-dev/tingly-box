@@ -69,7 +69,7 @@ export const ProfileSetupDialog: React.FC<ProfileSetupDialogProps> = ({ open, on
                         {launchDone && <Typography variant="body2" color="text.secondary">{t('agentSetup.profile.step2Done')}</Typography>}
                     </Stack>
                     {!launchDone && (
-                        <Box sx={{ pl: 4.25, mt: 0.75 }}>
+                        <Box sx={{ pl: 4, mt: 0.75 }}>
                             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.75 }}>{t('agentSetup.profile.step2Hint')}</Typography>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, maxWidth: 640, px: 1.5, py: 0.5, borderRadius: radius.card, bgcolor: 'action.hover' }}>
                                 <Typography variant="body2" sx={{ fontFamily: fontMono, fontSize: fontSizes.md, flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{command}</Typography>

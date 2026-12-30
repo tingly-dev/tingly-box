@@ -29,7 +29,7 @@ export function RecentModelsSection({
             <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
                 Recent
             </Typography>
-            <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, 1fr)`, gap: 0.8 }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, 1fr)`, gap: 0.75 }}>
                 {recentModels.map((model) => (
                     <ModelCard
                         key={`${provider.uuid}:${model}`}

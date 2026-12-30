@@ -461,7 +461,7 @@ export function ModelsPanel({
                         <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
                             Starred Models
                         </Typography>
-                        <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, 1fr)`, gap: 0.8 }}>
+                        <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, 1fr)`, gap: 0.75 }}>
                             {providerModels[provider.uuid].star_models!.map((starModel) => (
                                 <ModelCard
                                     key={`${provider.uuid}:${starModel}`}
@@ -479,7 +479,7 @@ export function ModelsPanel({
 
                 {/* All Models Section */}
                 <Box sx={{ minHeight: 200 }}>
-                    <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, 1fr)`, gap: 0.8 }}>
+                    <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, 1fr)`, gap: 0.75 }}>
                         <AddCustomModelCard onClick={() => onCustomModelEdit(provider)} />
                         {paginatedItems.map(({ model, type }) => {
                             const modelSelected = isModelSelected(model);

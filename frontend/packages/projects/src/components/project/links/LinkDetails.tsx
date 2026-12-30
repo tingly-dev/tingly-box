@@ -79,7 +79,7 @@ export function LinkDetails({ link, busy, outcome, onRefresh, onFiles, onResolve
                             <Box component="ul" aria-label={t('links.checkFailingList')} sx={{ m: 0, mt: 0.25, p: 0, listStyle: 'none' }}>
                                 {checks.failed.map((c) => (
                                     <Box component="li" key={c.name} sx={{ display: 'flex', gap: 0.75, minWidth: 0 }}>
-                                        <Close role="img" aria-label={t('links.checkFailingOne')} sx={{ fontSize: iconSize.xs, flexShrink: 0, mt: '2px', color: (theme) => colorOf(theme, 'error') }} />
+                                        <Close role="img" aria-label={t('links.checkFailingOne')} sx={{ fontSize: iconSize.xs, flexShrink: 0, mt: 0.25, color: (theme) => colorOf(theme, 'error') }} />
                                         {isHttps(c.url)
                                             ? <Link href={c.url} target="_blank" rel="noopener noreferrer" underline="hover" color="text.primary" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{c.name}</Link>
                                             : <Box component="span" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{c.name}</Box>}

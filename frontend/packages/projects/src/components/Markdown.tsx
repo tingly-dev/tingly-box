@@ -35,7 +35,7 @@ export const Markdown = memo(function Markdown({ text, conversation = false, saf
             sx={conversation ? {
                 ...conversationMarkdown,
                 '& > .x-markdown > :last-child': { mb: 0 },
-                '& :not(pre) > code': { px: 0.5, py: 0.125, borderRadius: radius.chip, bgcolor: 'action.hover', fontSize: fontSizes.inlineCode, fontFamily: fontMono },
+                '& :not(pre) > code': { px: 0.5, py: 0.25, borderRadius: radius.chip, bgcolor: 'action.hover', fontSize: fontSizes.inlineCode, fontFamily: fontMono },
                 '& pre, & pre code': { fontFamily: fontMono },
             } : {
                 wordBreak: 'break-word',
@@ -52,7 +52,7 @@ export const Markdown = memo(function Markdown({ text, conversation = false, saf
                 '& h3': { fontSize: '1.05rem' },
                 '& a': { color: 'primary.main' },
                 '& blockquote': { m: 0, my: 1, pl: 2, borderLeft: 3, borderColor: 'divider', color: 'text.secondary' },
-                '& :not(pre) > code': { px: 0.5, py: 0.1, borderRadius: radius.chip, bgcolor: 'action.hover', fontSize: fontSizes.inlineCode, fontFamily: fontMono },
+                '& :not(pre) > code': { px: 0.5, py: 0, borderRadius: radius.chip, bgcolor: 'action.hover', fontSize: fontSizes.inlineCode, fontFamily: fontMono },
                 '& pre, & pre code': { fontFamily: fontMono },
                 '& table': { borderCollapse: 'collapse', my: 1.5, display: 'block', overflowX: 'auto' },
                 '& th, & td': { border: 1, borderColor: 'divider', px: 1.25, py: 0.5, textAlign: 'left' },

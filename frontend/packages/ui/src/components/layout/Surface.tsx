@@ -2,6 +2,7 @@ import { Box } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import { radius } from '../../theme/radius';
+import { space } from '../../theme/space';
 
 export interface SurfaceProps {
   children: ReactNode;
@@ -10,7 +11,7 @@ export interface SurfaceProps {
   sx?: SxProps<Theme>;
 }
 
-const DEFAULT_PADDING = { xs: 2, sm: 2.5 };
+const DEFAULT_PADDING = space.card;
 
 export default function Surface({
   children,

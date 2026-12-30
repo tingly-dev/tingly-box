@@ -164,7 +164,7 @@ export function BindChatDialog({ open, threadId, folderId, projectId, targetName
                     <ChoiceList items={items} value={picked} onChange={setPicked} label={t('im.bind.title', { project: targetName })} />
                 )}
                 <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', mt: 2, color: 'text.secondary' }}>
-                    <Info sx={{ fontSize: iconSize.sm, mt: '2px', flexShrink: 0 }} />
+                    <Info sx={{ fontSize: iconSize.sm, mt: 0.25, flexShrink: 0 }} />
                     <Typography sx={{ fontSize: fontSizes.sm, lineHeight: 1.5 }}>{t('im.bind.note')}</Typography>
                 </Box>
             </DialogContent>

@@ -134,7 +134,7 @@ const Trajectory = ({blocks, working, pendingRequestId, project, onOpen}: Trajec
                                 aria-label={`${kindLabel[r.kind]}: ${r.title}${r.detail ? ` ${r.detail}` : ''} — ${t('projects.transcript.trajectoryOpen', {defaultValue: 'show in chat'})}`}
                                 sx={{
                                     display: 'grid', gridTemplateColumns: '72px minmax(0, 1fr) auto', columnGap: 1.5, alignItems: 'baseline',
-                                    width: '100%', textAlign: 'left', px: 1, py: 0.625, pl: 1 + r.depth * 2.5, borderRadius: radius.row,
+                                    width: '100%', textAlign: 'left', px: 1, py: 0.75, pl: 1 + r.depth * 2.5, borderRadius: radius.row,
                                     '&:hover': {bgcolor: 'action.hover'},
                                 }}
                             >

@@ -328,7 +328,7 @@ const ToolRow = ({step, live, expandAll, pendingRequestId}: {step: ToolStep; liv
             <HoverPreview disabled={open} render={preview}>
                 <RowLine open={open} onToggle={toggle} error={failed}>
                     {live
-                        ? <CircularProgress size={12} sx={{flexShrink: 0, mx: 0.125}}/>
+                        ? <CircularProgress size={12} sx={{flexShrink: 0, mx: 0.25}}/>
                         : failed ? <ErrorOutline sx={{fontSize: iconSize.xs, flexShrink: 0}}/> : <Build sx={{fontSize: iconSize.xs, flexShrink: 0}}/>}
                     <Typography variant="body2" sx={{fontWeight: 600, flexShrink: 0, color: 'inherit'}}>
                         {step.name || t('projects.transcript.result', {defaultValue: 'Result'})}
@@ -377,7 +377,7 @@ const ThoughtRow = ({steps, live, expandAll}: {steps: ThinkingStep[]; live: bool
         <Box>
             <HoverPreview disabled={open} render={preview}>
                 <RowLine open={open} onToggle={toggle}>
-                    {live ? <CircularProgress size={12} sx={{flexShrink: 0, mx: 0.125}}/> : <Psychology sx={{fontSize: iconSize.xs, flexShrink: 0}}/>}
+                    {live ? <CircularProgress size={12} sx={{flexShrink: 0, mx: 0.25}}/> : <Psychology sx={{fontSize: iconSize.xs, flexShrink: 0}}/>}
                     <Typography variant="body2" sx={{color: 'inherit'}}>{t('projects.transcript.thought', {defaultValue: 'Thought'})}</Typography>
                 </RowLine>
             </HoverPreview>
@@ -533,7 +533,7 @@ const SettledRequest = ({block}: {block: RequestBlock}) => {
     const outcome = requestOutcome(block, false);
     return (
         <Stack data-request-id={message.request_id} direction="row" spacing={0.75} sx={{alignItems: 'flex-start', color: 'text.secondary', minWidth: 0}}>
-            {isAsk ? <Help sx={{fontSize: iconSize.xs, mt: 0.375, flexShrink: 0}}/> : <Terminal sx={{fontSize: iconSize.xs, mt: 0.375, flexShrink: 0}}/>}
+            {isAsk ? <Help sx={{fontSize: iconSize.xs, mt: 0.5, flexShrink: 0}}/> : <Terminal sx={{fontSize: iconSize.xs, mt: 0.5, flexShrink: 0}}/>}
             <Box sx={{flex: 1, minWidth: 0}}>
                 <Stack direction="row" spacing={0.75} sx={{alignItems: 'baseline', minWidth: 0}}>
                     {isAsk
@@ -957,7 +957,7 @@ const MessageCopyButton = ({text}: {text: string}) => {
                 aria-label={copied ? done : failed ? error : label}
                 data-copy-state={copied ? 'copied' : failed ? 'failed' : 'idle'}
                 onClick={() => copy(text)}
-                sx={{p: 0.625, color: copied ? 'success.main' : failed ? 'error.main' : 'text.secondary'}}
+                sx={{p: 0.75, color: copied ? 'success.main' : failed ? 'error.main' : 'text.secondary'}}
             >
                 {copied ? <Check sx={{fontSize: iconSize.xs}}/> : failed ? <ErrorOutline sx={{fontSize: iconSize.xs}}/> : <ContentCopy sx={{fontSize: iconSize.xs}}/>}
             </IconButton>
@@ -988,7 +988,7 @@ const MessageFooter = ({target, aliases, at, text, source, user, phone = false}:
     // A person's message with only files has nothing to copy but can still be saved.
     const copy = (text !== undefined || target) && <>{text !== undefined && <MessageCopyButton text={text}/>}{target && <BookmarkButton target={target} aliases={aliases}/>}</>;
     // The copy icon's own padding would inset it from the reply's text edge.
-    const edge = user ? {} : {ml: -0.625};
+    const edge = user ? {} : {ml: -0.75};
     if (phone) {
         const shown = metaTime(at, i18n.language);
         const time = shown && <Typography component="time" dateTime={at} variant="caption" sx={{color: 'text.secondary', whiteSpace: 'nowrap'}}>{shown}</Typography>;
@@ -1229,7 +1229,7 @@ const AgentCard = ({block, turnLive, expandAll, pendingRequestId, onRespond}: {
                         <DisclosureChevron open={expanded}/>
                     </Stack>
                     {detail === 'detailed' && ((running && task?.activity) || meta) ? (
-                        <Typography variant="caption" noWrap component="div" sx={{color: 'text.secondary', pl: 3.25, mt: 0.25}}>
+                        <Typography variant="caption" noWrap component="div" sx={{color: 'text.secondary', pl: 3, mt: 0.25}}>
                             {[running ? task?.activity : statusLabel(t, status), meta].filter(Boolean).join(' · ')}
                         </Typography>
                     ) : null}

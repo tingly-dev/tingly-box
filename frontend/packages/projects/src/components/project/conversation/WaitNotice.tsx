@@ -21,7 +21,7 @@ interface Props {
 export function WaitNotice({ status, children, actions }: Props) {
     return (
         <Box role="status" sx={{ mt: 1, display: 'flex', alignItems: 'flex-start', gap: 1, px: 1.25, py: 0.75, borderRadius: radius.row, bgcolor: 'action.hover', fontSize: fontSizes.md, color: 'text.primary', overflowWrap: 'anywhere' }}>
-            <Box sx={{ pt: '3px' }}><ThreadStateMark status={status} /></Box>
+            <Box sx={{ pt: 0.5 }}><ThreadStateMark status={status} /></Box>
             <Box sx={{ flex: 1 }}>{children}</Box>
             {actions && <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>{actions}</Stack>}
         </Box>

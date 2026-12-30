@@ -330,7 +330,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                         anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
                         slotProps={{ paper: { sx: { mt: 0.5, p: 2, width: 600, maxWidth: 'calc(100vw - 32px)' } } }}
                     >
-                        <Stack spacing={1.75}>
+                        <Stack spacing={2}>
                             {isChatShaped && panelRow('Thinking', (
                                 <ToggleButtonGroup
                                     exclusive

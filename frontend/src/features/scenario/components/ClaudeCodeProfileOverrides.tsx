@@ -175,7 +175,7 @@ const FIELD_BY_KEY = new Map<PrefsKey, FieldStruct>(
 
 // Rows are single-line, so controls drop to a 32px height to match.
 const COMPACT_INPUT_SX = {
-    '& .MuiInputBase-input, & .MuiSelect-select': { py: 0.625 },
+    '& .MuiInputBase-input, & .MuiSelect-select': { py: 0.75 },
 } as const;
 
 const ClaudeCodeProfileOverrides: React.FC<ClaudeCodeProfileOverridesProps> = ({

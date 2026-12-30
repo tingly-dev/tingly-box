@@ -7,7 +7,7 @@
 //
 // Colours, radii, font weights and transition timings are strict: none are allowed outside the
 // theme (or `src/mocks/`, or a canvas package's `colors.ts`), there is no
-// baseline for them. Icon sizes are strict too (see `iconSize`). Text sizes are compared with a frozen baseline, which
+// baseline for them. Icon sizes are strict too (see `iconSize`), and so are spacing literals off the ladder (see `countSpace`). Text sizes are compared with a frozen baseline, which
 // holds the one deliberate exception.
 //
 //   node scripts/check-style-literals.mjs           # check (runs in `pnpm lint`)
@@ -36,7 +36,7 @@ const ALLOWED = [
 ];
 
 // Rules with no baseline: any hit fails.
-const STRICT = new Set(['colour', 'radius', 'weight', 'iconSize', 'transition']);
+const STRICT = new Set(['colour', 'radius', 'weight', 'iconSize', 'transition', 'space']);
 
 const RULES = {
   // '#2563eb', 'rgba(0, 0, 0, 0.1)' — use the palette or theme tokens. A hex
@@ -49,6 +49,7 @@ const RULES = {
   weight: /fontWeight:\s*(?:['"`]bold['"`]|[7-9]00|650)/g,
   // borderRadius: 2 / '8px' — use `radius.*` ('50%' for dots and 0 are fine).
   radius: /borderRadius:\s*(?:[1-9][\d.]*|0\.\d+|['"`]\d+px['"`])/g,
+  // space: counted by `countSpace` (an AST walk) — steps live in `theme/space.ts`.
   // iconSize: counted by `countIconSizes` (an AST walk), not a regex.
   // transition: 'opacity 0.2s' / theme.transitions.create / <Collapse timeout={300}>
   // — use `transition()` / `motion.duration` from `@tingly/ui/theme/motion`.
@@ -106,6 +107,39 @@ function countIconSizes(path, src) {
   return n;
 }
 
+// Spacing: a number on a spacing property (`p`, `mt`, `gap`, `padding`, …, or
+// `spacing={…}` on a Stack) must be a step of the ladder in `theme/space.ts`,
+// Responsive objects and arrays
+// are checked value by value. A step is a multiple of 0.5 up to 16 (the 4px grid) or a half step
+// (0.25 / 0.75 / 1.25 — 2, 6, 10px). Strings ('12px') are raw CSS (styled(), style=) and are not checked.
+const isStep = (n) => [0.25, 0.75, 1.25].includes(Math.abs(n)) || (Math.abs(n) <= 16 && Number.isInteger(Math.abs(n) * 2));
+const SPACE_KEY = /^(?:[mp][trblxy]?|gap|rowGap|columnGap|padding\w*|margin\w*)$/;
+function countSpace(path, src) {
+  const sf = ts.createSourceFile(path, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let n = 0;
+  const bad = (e) => {
+    if (ts.isParenthesizedExpression(e)) return bad(e.expression);
+    if (ts.isNumericLiteral(e)) return !/e/i.test(e.getText()) && !isStep(+e.text);
+    if (ts.isPrefixUnaryExpression(e) && ts.isNumericLiteral(e.operand)) return !isStep(+e.operand.text);
+    if (ts.isObjectLiteralExpression(e)) return e.properties.some((p) => ts.isPropertyAssignment(p) && bad(p.initializer));
+    if (ts.isArrayLiteralExpression(e)) return e.elements.some(bad);
+    if (ts.isConditionalExpression(e)) return bad(e.whenTrue) || bad(e.whenFalse);
+    return false;
+  };
+  const visit = (node) => {
+    if (ts.isPropertyAssignment(node)) {
+      const key = ts.isIdentifier(node.name) || ts.isStringLiteral(node.name) ? node.name.text : '';
+      if (SPACE_KEY.test(key) && bad(node.initializer)) { n++; if (process.env.SPACE_LINES) console.log(path.replace(ROOT, '') + ':' + (sf.getLineAndCharacterOfPosition(node.getStart()).line + 1) + ': ' + node.getText().slice(0, 70)); }
+    } else if (ts.isJsxAttribute(node) && node.initializer && ts.isJsxExpression(node.initializer) && node.initializer.expression) {
+      const name = node.name.getText();
+      if ((name === 'spacing' || (SPACE_KEY.test(name) && !/^(padding|margin)/.test(name))) && bad(node.initializer.expression)) { n++; if (process.env.SPACE_LINES) console.log(path.replace(ROOT, '') + ': ' + node.getText().slice(0, 70)); }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return n;
+}
+
 const stripComments = (src) =>
   src
     .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -134,6 +168,8 @@ const count = () => {
       }
       const icons = path.endsWith('.tsx') ? countIconSizes(path, src) : 0;
       if (icons) hits.iconSize = icons;
+      const spaces = countSpace(path, src);
+      if (spaces) hits.space = spaces;
       if (Object.keys(hits).length) out[rel.split(sep).join('/')] = hits;
     }
   }
@@ -169,7 +205,7 @@ for (const [file, hits] of Object.entries(base)) {
 if (grown.length) {
   console.error('style literals: new colour / size / weight / radius literals outside the theme');
   console.error(grown.join('\n'));
-  console.error('Use the palette, theme tokens, typography variants, fontSizes or radius instead.');
+  console.error('Use the palette, theme tokens, typography variants, fontSizes or radius instead; spacing steps are in theme/space.ts.');
   console.error('Colours, radii and weights have no baseline: add a named token under src/theme/ instead.');
   process.exit(1);
 }

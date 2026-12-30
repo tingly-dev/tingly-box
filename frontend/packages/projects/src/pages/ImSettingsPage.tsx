@@ -8,6 +8,7 @@ import { PlatformMark, usePlatformLabel } from '../components/im/PlatformMark';
 import { chatKey } from '../components/im/useImBindings';
 import { ChatBubble } from '../components/icons';
 import { useProjectsHost } from '../host/ProjectsHost';
+import { projectsPageInset } from '@tingly/ui/theme/space';
 
 /**
  * IM settings (the sidebar's "IM" entry in standalone Projects): each bot with
@@ -33,7 +34,7 @@ function ImSettings({ setupPath }: { setupPath?: string }) {
 
     return (
         <Box sx={{ flex: 1, overflowY: 'auto' }}>
-            <Box sx={{ maxWidth: 1040, mx: 'auto', px: { xs: 2, md: embedded ? 3 : 4 }, pt: embedded ? { xs: 2, md: 3 } : { xs: 7, md: 5 }, pb: 6 }}>
+            <Box sx={{ maxWidth: 1040, mx: 'auto', ...projectsPageInset(embedded) }}>
                 <PageHeader
                     title={t('im.settings.title')}
                     subtitle={t('im.settings.intro')}
