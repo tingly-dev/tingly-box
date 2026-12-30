@@ -1,7 +1,8 @@
 import { Box, ButtonBase, Collapse, Typography } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
-import type { ElementType, ReactNode } from 'react';
+import { forwardRef, type ElementType, type ReactNode } from 'react';
 import { ExpandMore } from '../../icons';
+import { cardHeader } from '../../theme/card';
 import { iconSize } from '../../theme/iconSize';
 import { transition } from '../../theme/motion';
 import { radius } from '../../theme/radius';
@@ -15,8 +16,10 @@ import {
 } from '../../theme/section';
 
 export interface SectionCardProps {
-  /** The header bar's title. A string gets the title style; a node is placed as is. */
-  title: ReactNode;
+  /** The header bar's title. A string gets the title style; a node is placed as is. Without a title (and count, actions, collapsible) there is no header bar. */
+  title?: ReactNode;
+  /** A line of secondary text at the top of the content, under the header bar. */
+  description?: ReactNode;
   /** Heading element of a string title. Default `h3`. */
   titleComponent?: ElementType;
   /** A count or badge beside the title (a `<Tag>`, "12 samples"). */
@@ -59,9 +62,10 @@ const asArray = (sx?: SxProps<Theme>) => (Array.isArray(sx) ? sx : sx ? [sx] : [
  * `cardPanelSx` / `cardRowSx` and does not repeat the bar. Not for KPI tiles, project /
  * gallery / template cards, dialogs, or empty-state / hero cards.
  */
-export const SectionCard = ({
+export const SectionCard = forwardRef<HTMLElement, SectionCardProps>(({
   title,
   titleComponent = 'h3',
+  description,
   count,
   actions,
   collapsible,
@@ -74,11 +78,11 @@ export const SectionCard = ({
   sx,
   id,
   children,
-}: SectionCardProps) => {
+}, ref) => {
   const open = collapsible ? collapsible.expanded : true;
   const titleNode =
     typeof title === 'string' || typeof title === 'number' ? (
-      <Typography component={titleComponent} variant="h6" noWrap sx={sectionTitleSx}>
+      <Typography component={titleComponent} variant="h6" sx={sectionTitleSx}>
         {title}
       </Typography>
     ) : (
@@ -87,47 +91,58 @@ export const SectionCard = ({
   const body = (
     <>
       {toolbar && <Box sx={sectionToolbarSx}>{toolbar}</Box>}
-      <Box sx={[padded ? { p: sectionBodyPadding } : {}, ...asArray(bodySx)]}>{children}</Box>
+      <Box sx={[padded ? { p: sectionBodyPadding } : {}, ...asArray(bodySx)]}>
+        {description && (
+          <Box sx={{ typography: 'body2', color: 'text.secondary', maxWidth: 800, mb: cardHeader.gap, ...(padded ? {} : { px: sectionBodyPadding, pt: 1.5 }) }}>
+            {description}
+          </Box>
+        )}
+        {children}
+      </Box>
       {footer && <Box sx={sectionFooterSx}>{footer}</Box>}
     </>
   );
 
+  const hasHeader = title != null || count != null || actions != null || !!collapsible;
+
   return (
-    <Box component="section" id={id} sx={[sectionCardSx, { minWidth: 0 }, padded ? { overflow: 'visible' } : {}, ...asArray(sx)]}>
-      <Box
-        sx={[
-          sectionHeaderBarSx,
-          // A folded card is its header bar alone: no rule under it.
-          !open ? { borderBottom: 0 } : {},
-          ...asArray(headerSx),
-        ]}
-      >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-          {titleNode}
-          {count}
+    <Box component="section" ref={ref} id={id} sx={[sectionCardSx, { minWidth: 0 }, padded ? { overflow: 'visible' } : {}, ...asArray(sx)]}>
+      {hasHeader && (
+        <Box
+          sx={[
+            sectionHeaderBarSx,
+            // A folded card is its header bar alone: no rule under it.
+            !open ? { borderBottom: 0 } : {},
+            ...asArray(headerSx),
+          ]}
+        >
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+            {titleNode}
+            {count}
+          </Box>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', ml: 'auto' }}>
+            {actions}
+            {collapsible && (
+              <ButtonBase
+                onClick={collapsible.onToggle}
+                aria-expanded={collapsible.expanded}
+                aria-label={collapsible.label}
+                title={collapsible.label}
+                sx={{ p: 0.25, borderRadius: radius.row, '&:hover svg': { color: 'text.primary' } }}
+              >
+                <ExpandMore
+                  sx={{
+                    transition: transition('transform', 'base'),
+                    transform: collapsible.expanded ? 'rotate(180deg)' : 'rotate(0deg)',
+                    fontSize: iconSize.md,
+                    color: 'text.secondary',
+                  }}
+                />
+              </ButtonBase>
+            )}
+          </Box>
         </Box>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', ml: 'auto' }}>
-          {actions}
-          {collapsible && (
-            <ButtonBase
-              onClick={collapsible.onToggle}
-              aria-expanded={collapsible.expanded}
-              aria-label={collapsible.label}
-              title={collapsible.label}
-              sx={{ p: 0.25, borderRadius: radius.row, '&:hover svg': { color: 'text.primary' } }}
-            >
-              <ExpandMore
-                sx={{
-                  transition: transition('transform', 'base'),
-                  transform: collapsible.expanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                  fontSize: iconSize.md,
-                  color: 'text.secondary',
-                }}
-              />
-            </ButtonBase>
-          )}
-        </Box>
-      </Box>
+      )}
       {collapsible ? (
         <Collapse in={open} timeout={0} unmountOnExit={!keepMounted}>
           {body}
@@ -137,6 +152,8 @@ export const SectionCard = ({
       )}
     </Box>
   );
-};
+});
+
+SectionCard.displayName = 'SectionCard';
 
 export default SectionCard;

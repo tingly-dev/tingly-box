@@ -448,13 +448,6 @@ const ClaudeCodeProfileOverrides: React.FC<ClaudeCodeProfileOverridesProps> = ({
             size="full"
             title={text.title}
             subtitle={subtitle}
-            titleMarginBottom={hasRows ? 1.25 : 0}
-            sx={{
-                '& > .MuiCardContent-root': {
-                    p: 2.5,
-                    '&:last-child': { pb: 2.5 },
-                },
-            }}
             rightAction={(
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                     {loading && <CircularProgress size={16} />}
