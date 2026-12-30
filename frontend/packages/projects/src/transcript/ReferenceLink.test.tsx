@@ -39,6 +39,15 @@ describe('references in a message', () => {
         }
     });
 
+    it('reads "PR #N" as the PR the same message links to, in its repository', () => {
+        const { container } = view('Opened PR **#13**: https://github.com/tingly-dev/tingly-ssh/pull/13, and PR #13 is green.');
+        expect(links(container)).toEqual([
+            ['#13', 'https://github.com/tingly-dev/tingly-ssh/pull/13'],
+            ['tingly-dev/tingly-ssh#13', 'https://github.com/tingly-dev/tingly-ssh/pull/13'],
+            ['PR #13', 'https://github.com/tingly-dev/tingly-ssh/pull/13'],
+        ]);
+    });
+
     it('leaves a bare #N that is not a recorded PR as text', () => {
         expect(view('see #3 and #12').container.querySelector('a')).toBeNull();
     });
@@ -110,5 +119,22 @@ describe('references in a message', () => {
         const { container, findByText } = view('thread #3', { threadCard: () => <span>card for #3</span> });
         fireEvent.mouseOver(container.querySelector('a')!);
         expect(await findByText('card for #3')).toBeInTheDocument();
+    });
+});
+
+describe('library files in a message', () => {
+    const lib = buildIndex({ threads: [], library: 'p1' });
+    it('opens a path in text, in a code span or as a link target in the Library', () => {
+        const openFile = vi.fn();
+        const { container } = view('Saved /r/p1/library/outputs/a.md, see `library/b.txt` and [the chart](/r/p1/library/c.png). Not `src/library/x.ts`.', { index: lib, openFile });
+        const files = [...container.querySelectorAll('[data-library-path]')].map((a) => a.getAttribute('data-library-path'));
+        expect(files).toEqual(['outputs/a.md', 'b.txt', 'c.png']);
+        for (const a of container.querySelectorAll('[data-library-path]')) fireEvent.click(a);
+        expect(openFile.mock.calls.map((c) => c[0])).toEqual(['outputs/a.md', 'b.txt', 'c.png']);
+    });
+    it('links nothing without openFile, or in a safe document', () => {
+        expect(view('`library/b.txt` library/a.md', { index: lib }).container.querySelector('[data-library-path]')).toBeNull();
+        cleanup();
+        expect(view('`library/b.txt` library/a.md', { index: lib, openFile: vi.fn() }, true).container.querySelector('[data-library-path]')).toBeNull();
     });
 });

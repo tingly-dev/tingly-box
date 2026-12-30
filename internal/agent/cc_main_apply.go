@@ -34,8 +34,8 @@ type MainClaudeCodeApply struct {
 
 // MainClaudeCodeApplyResult reports what an apply wrote.
 type MainClaudeCodeApplyResult struct {
-	Settings   serverconfig.ApplyResult
-	Onboarding serverconfig.ApplyResult
+	Settings   ApplyResult
+	Onboarding ApplyResult
 	// StatusLinePath is the installed script, empty when none was installed.
 	StatusLinePath string
 }
@@ -159,31 +159,31 @@ func ApplyMainClaudeCodeSettings(cfg *serverconfig.Config, baseURL string, req M
 		return nil, fmt.Errorf("invalid preferences: %w", err)
 	}
 
-	opts := []serverconfig.ApplyOption{
-		serverconfig.WithManagedEnvKeys(ClaudeCodeManagedEnvKeys()),
-		serverconfig.WithDefaultMode(mode),
-		serverconfig.WithShowThinkingSummaries(NormalizeClaudeCodeShowThinkingSummaries(req.ShowThinkingSummaries)),
+	opts := []ApplyOption{
+		WithManagedEnvKeys(ClaudeCodeManagedEnvKeys()),
+		WithDefaultMode(mode),
+		WithShowThinkingSummaries(NormalizeClaudeCodeShowThinkingSummaries(req.ShowThinkingSummaries)),
 	}
 	if req.SkipWebFetchPreflight != nil {
-		opts = append(opts, serverconfig.WithExtra("skipWebFetchPreflight", *req.SkipWebFetchPreflight))
+		opts = append(opts, WithExtra("skipWebFetchPreflight", *req.SkipWebFetchPreflight))
 	}
 	if snapshot, readErr := ReadMainClaudeCodeSettings(); readErr == nil {
 		if include, write := coAuthoredByToWrite(req.CoAuthoredBy, snapshot.CoAuthoredBy); write {
-			opts = append(opts, serverconfig.WithCoAuthoredBy(include))
+			opts = append(opts, WithCoAuthoredBy(include))
 		}
 	}
 
 	result := &MainClaudeCodeApplyResult{}
 	if req.InstallStatusLine {
-		path, _, err := serverconfig.InstallStatusLineScript()
+		path, _, err := InstallStatusLineScript()
 		if err != nil {
 			return nil, fmt.Errorf("install status line script: %w", err)
 		}
 		result.StatusLinePath = path
-		opts = append(opts, serverconfig.WithExtra("statusLine", map[string]any{"type": "command", "command": "~/.claude/tingly-statusline.sh"}))
+		opts = append(opts, WithExtra("statusLine", map[string]any{"type": "command", "command": "~/.claude/tingly-statusline.sh"}))
 	}
 
-	settings, err := serverconfig.ApplyClaudeSettingsFromEnv(env, opts...)
+	settings, err := ApplyClaudeSettingsFromEnv(env, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -191,7 +191,7 @@ func ApplyMainClaudeCodeSettings(cfg *serverconfig.Config, baseURL string, req M
 	if !settings.Success {
 		return result, nil
 	}
-	onboarding, err := serverconfig.ApplyClaudeOnboarding(map[string]interface{}{"hasCompletedOnboarding": true})
+	onboarding, err := ApplyClaudeOnboarding(map[string]interface{}{"hasCompletedOnboarding": true})
 	if err != nil {
 		return nil, err
 	}

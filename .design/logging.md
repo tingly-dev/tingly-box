@@ -15,13 +15,14 @@
 Route 选择:**轻量 logrus 关联**——给请求 context 挂一个 `request_id`,通过既有
 的 `MultiLogger.WriteEntry` hook 把条目路由到专门的 `model_request` sink,不引入
 新的 logging API。
-前端目标:**两个视图(Requests / System)**,smart-routing 折叠进单条请求的
-展开详情里。
+前端有**模型请求 / HTTP 请求**两个视图，smart-routing 保留在模型请求的详情中。
 
 ## UI
 
-**Requests** ——一行一个请求(scenario、路由到的 model、provider、状态、延迟)。
-Scenario / provider / status 过滤条。自动刷新,固定住的自动滚动。
+两个视图默认全宽。点行打开独立的右侧详情卡，换行替换内容，关闭或再点选中行恢复全宽；窄容器中详情占用列表区域，手机全屏展示（系统返回键关闭详情），列表保持挂载。详情独立滚动，沿用原事件顺序、展开操作和字段。
+
+**模型请求** ——一行一个请求(scenario、路由到的 model、provider、状态、延迟)。
+支持摘要搜索、仅错误和自动刷新。
 
 展开与刷新的交互约定(`AILogViewer` / `RequestJourney`):
 
@@ -46,7 +47,7 @@ Scenario / provider / status 过滤条。自动刷新,固定住的自动滚动�
 
 ![Request timeline](images/logs-timeline.png)
 
-**System Logs** ——只有真正的系统级条目(启动、配置、job),带级别过滤 chip:
+**HTTP 请求** ——服务收到的 HTTP 访问记录（含模型端点），也保留同一接口返回的启动、配置、job 等事件。支持按级别过滤，详情显示消息、错误和原始字段。
 
 ![System logs](images/logs-system.png)
 
@@ -93,13 +94,11 @@ context 关联,让 upstream 结果落进同一条时间线。代理凭证永远�
 配了认证)。`HTTP_PROXY`/`HTTPS_PROXY` 在请求时才 resolve,所以 `direct` 只在
 真的是直连时才会被打出来。
 
-**System 页只展示真正的系统条目。**
-`ReadJSONLogsBySource` 把 System 视图过滤到只剩 `system / action / unknown`
-来源,替换掉之前脆弱的路径前缀匹配。
+**HTTP 请求按事件展示。**
+`GetSystemLogs` 通过 `ReadJSONLogsBySource` 读取 `http / system / action / unknown`。同一次模型调用可能同时出现在两个视图中，前者按请求聚合，后者保留访问事件。
 
 **共享组件,两个入口。**
-`LogExplorer`(Requests + System 两个 tab)同时被主 Logs 页面和按 scenario 快开
-的对话框复用;对话框传 `lockedScenario` 做预设过滤——不需要特殊 UI。
+全局日志只注册在仪表盘 → 总览 → 日志（`/dashboard/logs`），默认打开模型请求。偏好设置、托盘面板及原生菜单都直接打开这里；系统侧栏不再列出日志。Agent 对话框也复用 `LogExplorer`，用 `scenario` 限定模型请求，另有用量标签。
 
 ### 和最初设计的出入
 

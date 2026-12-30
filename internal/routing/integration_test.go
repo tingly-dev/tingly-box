@@ -6,7 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -32,17 +32,28 @@ type routingTestServer struct {
 	capacityConfig capacityConfigType
 }
 
+// newRoutingGateway boots a config and gateway in a test temp dir. The config
+// dir is a subdirectory because the server keeps embedded Projects' data beside
+// it ("<config dir>-project"); both go with t.TempDir. Cleanups run last-in
+// first-out, so the server and stores close before the dir is removed.
+func newRoutingGateway(t *testing.T) (*appconfig.AppConfig, *server.Server) {
+	t.Helper()
+	configDir := filepath.Join(t.TempDir(), "config")
+	appConfig, err := appconfig.NewAppConfig(appconfig.WithConfigDir(configDir))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = appConfig.GetGlobalConfig().CloseStores() })
+	httpServer := server.NewServer(appConfig.GetGlobalConfig())
+	t.Cleanup(func() {
+		httpServer.CloseMCPRuntime()
+		httpServer.CloseVirtualModelServer()
+	})
+	return appConfig, httpServer
+}
+
 func newRoutingTestServer(t *testing.T) *routingTestServer {
 	t.Helper()
 
-	configDir, err := os.MkdirTemp("", "routing-test-*")
-	require.NoError(t, err)
-	t.Cleanup(func() { os.RemoveAll(configDir) })
-
-	appConfig, err := appconfig.NewAppConfig(appconfig.WithConfigDir(configDir))
-	require.NoError(t, err)
-
-	httpServer := server.NewServer(appConfig.GetGlobalConfig())
+	appConfig, httpServer := newRoutingGateway(t)
 	ts := &routingTestServer{
 		appConfig:  appConfig,
 		httpServer: httptest.NewServer(httpServer.GetRouter()),
@@ -92,14 +103,7 @@ func newRoutingTestServerWithCapacity(t *testing.T, capacities map[string]struct
 }) *routingTestServer {
 	t.Helper()
 
-	configDir, err := os.MkdirTemp("", "routing-test-*")
-	require.NoError(t, err)
-	t.Cleanup(func() { os.RemoveAll(configDir) })
-
-	appConfig, err := appconfig.NewAppConfig(appconfig.WithConfigDir(configDir))
-	require.NoError(t, err)
-
-	httpServer := server.NewServer(appConfig.GetGlobalConfig())
+	appConfig, httpServer := newRoutingGateway(t)
 	ts := &routingTestServer{
 		appConfig:  appConfig,
 		httpServer: httptest.NewServer(httpServer.GetRouter()),

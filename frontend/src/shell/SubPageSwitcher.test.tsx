@@ -7,13 +7,13 @@ vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? key }),
 }));
 vi.mock('@/contexts/FeatureFlagsContext', () => ({
-    useFeatureFlags: () => ({ skillIde: true, enableGuardrails: true, enableBench: true, enableProjects: true }),
+    useFeatureFlags: () => ({ skillIde: true, enableGuardrails: true, enableProjects: true, enableDesign: true }),
 }));
 vi.mock('@/layout/useProjectsWaiting', () => ({ useProjectsWaiting: () => false }));
 vi.mock('@/contexts/ProfileContext', () => ({ useProfileContext: () => ({ profiles: { claude_code: [{ id: 'p1', name: 'ds' }, { id: 'p2', name: 'sonnet' }] } }) }));
 vi.mock('@/features/mcp/profileStore', () => ({ useMCPProfiles: () => [{ id: 'default', name: 'Default' }, { id: 'm2', name: 'Extra' }] }));
 vi.mock('@/features/image/imageProfileStore', () => ({ useImageProfiles: () => [{ id: 'i1', name: 'Poster', refs: [] }] }));
-vi.mock('@/contexts/TeamContext', () => ({ useTeamContext: () => ({ teams: [{ slug: 'a', name: 'Alpha', is_default: true }, { slug: 'b', name: 'Beta' }] }) }));
+vi.mock('@/contexts/TeamContext', () => ({ useTeamContext: () => ({ teams: [{ id: 'ta', slug: 'a', name: 'Alpha', is_default: true }, { id: 'tb', slug: 'b', name: 'Beta', enabled: false }] }) }));
 vi.mock('@/services/uiPrefs', () => ({ syncUiPrefs: vi.fn(), setSyncedItem: (k: string, v: string) => localStorage.setItem(k, v) }));
 
 import { useActivityItems } from '@/layout/useActivityItems';
@@ -22,9 +22,10 @@ import MobileShell from './MobileShell';
 import { hasSubPages, subPageGroups } from './mobileSubPages';
 
 const pathsOf = (item: ActivityItem) =>
-    (item.children ?? []).filter((c): c is NavItemBase => c.type !== 'divider' && !c.path.startsWith('#') && !c.hidden).map((c) => c.path);
+    (item.children ?? []).filter((c): c is NavItemBase => c.type !== 'divider' && !c.path.startsWith('#') && !c.hidden).flatMap((c) => [c.path, ...(c.sectionTo ? [c.sectionTo] : []), ...(c.sectionExtra ? [c.sectionExtra.path] : [])]);
 
 const activities = () => renderHook(() => useActivityItems()).result.current.filter((i) => !i.sidebar && pathsOf(i).length > 1);
+const subPageActivities = ['dashboard', 'scenario', 'design', 'credential', 'system'];
 
 afterEach(() => {
     cleanup();
@@ -34,8 +35,7 @@ afterEach(() => {
 describe('phone sub-pages', () => {
     it('cover every page the desktop sidebar lists, for every activity', () => {
         const list = activities();
-        // Gateway, Image, Dashboard and System all have several pages.
-        expect(list.map((i) => i.key)).toEqual(expect.arrayContaining(['scenario', 'image', 'dashboard', 'system']));
+        expect(list.map((i) => i.key)).toEqual(subPageActivities);
         for (const item of list) {
             for (const path of pathsOf(item)) {
                 const pages = subPageGroups(item, path).flat();
@@ -55,25 +55,23 @@ describe('phone sub-pages', () => {
         expect(hasSubPages(subPageGroups(items.find((i) => i.key === 'projects'), '/workspace'))).toBe(false);
     });
 
-    it('shows a switcher in the shell whose sheet links every page of the activity', () => {
-        for (const item of activities()) {
-            const paths = pathsOf(item);
-            render(
-                <MemoryRouter initialEntries={[paths[0]]}>
-                    <Routes><Route element={<MobileShell />}><Route path="*" element={<p>page</p>} /></Route></Routes>
-                </MemoryRouter>,
-            );
-            fireEvent.click(screen.getByRole('button', { name: 'mobile.subPages.switch' }));
-            const sheet = screen.getByRole('dialog');
-            for (const button of within(sheet).queryAllByRole('button', { expanded: false })) fireEvent.click(button);
-            const hrefs = within(sheet).getAllByRole('link').map((a) => a.getAttribute('href'));
-            expect(hrefs, item.key).toEqual(paths);
-            cleanup();
-        }
+    it.each(subPageActivities)('shows a switcher in the shell whose sheet links every page of %s', (key) => {
+        const item = activities().find((activity) => activity.key === key)!;
+        const paths = pathsOf(item);
+        render(
+            <MemoryRouter initialEntries={[paths[0]]}>
+                <Routes><Route element={<MobileShell />}><Route path="*" element={<p>page</p>} /></Route></Routes>
+            </MemoryRouter>,
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'mobile.subPages.switch' }));
+        const sheet = screen.getByRole('dialog');
+        for (const button of within(sheet).queryAllByRole('button', { expanded: false })) fireEvent.click(button);
+        const hrefs = within(sheet).getAllByRole('link').map((a) => a.getAttribute('href'));
+        expect(hrefs, item.key).toEqual(paths);
     });
 
-    it('has no switcher on the Workspace, on More, or on a single-page activity', () => {
-        for (const path of ['/workspace', '/more', '/credentials']) {
+    it('has no switcher on the Workspace or on More', () => {
+        for (const path of ['/workspace', '/more']) {
             render(
                 <MemoryRouter initialEntries={[path]}>
                     <Routes><Route element={<MobileShell />}><Route path="*" element={<p>page</p>} /></Route></Routes>
@@ -97,7 +95,47 @@ describe('Gateway navigation', () => {
         return within(screen.getByRole('dialog'));
     };
 
-    it('moves Team into Gateway once, preserves its switch and lights the gateway for deep links', () => {
+    it('groups usage and quota above teams and remembers each fold separately', () => {
+        const sheet = openSheet('/dashboard/quota-history');
+        const heading = sheet.getByRole('button', { name: 'Overview', expanded: true });
+        expect(sheet.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual([
+            '/dashboard/today', '/dashboard/quota-history', '/dashboard/logs', '/dashboard/users', '/dashboard/users/ta', '/dashboard/users/tb',
+        ]);
+        expect(sheet.getByRole('link', { current: 'page' })).toHaveTextContent('Quota history');
+        fireEvent.click(heading);
+        expect(sheet.queryByRole('link', { name: 'Usage' })).toBeNull();
+        expect(sheet.queryByText('Quota history')).toBeNull();
+        cleanup();
+        const reopened = openSheet('/dashboard/users');
+        expect(reopened.getByRole('button', { name: 'Overview', expanded: false })).toBeInTheDocument();
+        expect(reopened.getByRole('link', { current: 'page' })).toHaveTextContent('All teams');
+    });
+
+    it('lists Logs only under Dashboard on desktop and phone', () => {
+        const items = activities();
+        expect(resolveActiveActivity(items, '/dashboard/logs', null)).toBe('dashboard');
+        expect(items.flatMap(pathsOf).filter(path => path.endsWith('/logs'))).toEqual(['/dashboard/logs']);
+        const system = items.find(item => item.key === 'system')!;
+        expect(subPageGroups(system, '/system').flat().some(page => page.path.endsWith('/logs'))).toBe(false);
+        const sheet = openSheet('/dashboard/logs');
+        expect(sheet.getByRole('link', { current: 'page' })).toHaveAttribute('href', '/dashboard/logs');
+    });
+
+    it('keeps the team range, order and fold independent of Gateway', () => {
+        localStorage.setItem('scenario.gatewayGroups', '[]');
+        const sheet = openSheet('/dashboard/users/tb?range=7d');
+        const heading = sheet.getByRole('button', { name: 'Team usage', expanded: true });
+        expect(sheet.getByRole('link', { current: 'page' })).toHaveTextContent('Beta');
+        expect(sheet.getByRole('link', { name: 'All teams' })).toHaveAttribute('href', '/dashboard/users?range=7d');
+        expect(sheet.getByRole('link', { name: 'Alpha' })).toHaveAttribute('href', '/dashboard/users/ta?range=7d');
+        fireEvent.click(heading);
+        expect(sheet.queryByText('Beta')).toBeNull();
+        cleanup();
+        expect(openSheet('/dashboard/users').getByRole('button', { name: 'Team usage', expanded: false })).toBeInTheDocument();
+        expect(localStorage.getItem('scenario.gatewayGroups')).toBe('[]');
+    });
+
+    it('keeps disabled teams reachable in Gateway with Team Keys first', () => {
         const items = activities();
         expect(items.some(item => item.key === 'team')).toBe(false);
         const paths = pathsOf(items.find(item => item.key === 'scenario')!);
@@ -108,28 +146,23 @@ describe('Gateway navigation', () => {
         expect(sheet.getAllByRole('link')[0]).toHaveAttribute('href', '/agent/team/keys');
     });
 
-    it('removes disabled Team, restores it in place through editing and keeps its own preference', () => {
-        localStorage.setItem('scenario.hiddenDefaultsVersion', '5');
+    it('ignores the old global switch and hidden list, including in edit mode', () => {
+        localStorage.setItem('feature.teamEnabled', 'false');
+        localStorage.setItem('scenario.hiddenDefaultsVersion', '6');
         localStorage.setItem('scenario.hiddenScenarios', '["team","pi"]');
         localStorage.setItem('scenario.gatewayGroups', '["Team","API"]');
-        const sheet = openSheet('/agent/openai');
-        const toggle = () => sheet.getByRole('switch', { name: 'Team' });
+        const sheet = openSheet('/agent/team/keys');
+        expect(sheet.getByRole('link', { current: 'page' })).toHaveAttribute('href', '/agent/team/keys');
         expect(sheet.queryByRole('switch')).toBeNull();
-        expect(sheet.queryByRole('button', { name: 'Team' })).toBeNull();
         fireEvent.click(sheet.getByRole('button', { name: 'scenarioOverview.editTooltip' }));
-        expect(toggle()).not.toBeChecked();
-        expect(sheet.queryByRole('link', { name: /Beta/ })).toBeNull();
-        fireEvent.click(toggle());
-        expect(toggle()).toBeChecked();
-        expect(localStorage.getItem('feature.teamEnabled')).toBe('true');
-        expect(sheet.getByRole('link', { name: /Beta/ })).toBeInTheDocument();
-        fireEvent.click(sheet.getByRole('button', { name: 'Team' }));
-        fireEvent.click(sheet.getByRole('button', { name: 'layout.sidebar.doneEditing' }));
-        expect(sheet.getByRole('button', { name: 'Team', expanded: true })).toBeInTheDocument();
-        fireEvent.click(toggle());
         expect(sheet.queryByRole('switch')).toBeNull();
+        fireEvent.click(sheet.getByRole('button', { name: 'Team', expanded: true }));
+        fireEvent.click(sheet.getByRole('button', { name: 'layout.sidebar.doneEditing' }));
+        fireEvent.click(sheet.getByRole('button', { name: 'Team', expanded: true }));
+        expect(localStorage.getItem('scenario.gatewayGroups')).toBe('["API"]');
         expect(localStorage.getItem('feature.teamEnabled')).toBe('false');
-        expect(localStorage.getItem('scenario.gatewayGroups')).toBe('["Team","API"]');
+        cleanup();
+        expect(openSheet('/agent/team/b').getByRole('button', { name: 'Team', expanded: false })).toBeInTheDocument();
     });
 
     it('edits hidden entries inside their group without changing normal folds', () => {
@@ -144,24 +177,47 @@ describe('Gateway navigation', () => {
         expect(sheet.getByRole('link', { name: 'Cursor' })).toBeInTheDocument();
     });
 
-    it('places Image API only in Gateway and keeps drawings under Image', () => {
+    it('places Image API only in Gateway and keeps drawings under Design', () => {
         const items = activities();
         const gateway = items.find(item => item.key === 'scenario')!;
-        const image = items.find(item => item.key === 'image')!;
+        const image = items.find(item => item.key === 'design')!;
         expect(pathsOf(image)).not.toContain('/image/api');
         expect(pathsOf(gateway)).toContain('/image/api');
         expect(resolveActiveActivity(items, '/image/api', 'image')).toBe('scenario');
-        expect(resolveActiveActivity(items, '/image/playground', 'scenario')).toBe('image');
+        expect(resolveActiveActivity(items, '/image/playground', 'scenario')).toBe('design');
         const sheet = openSheet('/image/api');
         expect(sheet.getByRole('button', { name: 'API', expanded: true })).toBeInTheDocument();
         expect(sheet.getByRole('link', { name: 'Image API' })).toHaveAttribute('aria-current', 'page');
     });
 
-    it('keeps Image API available when the drawing workspace is off', () => {
-        localStorage.setItem('scenario.hiddenScenarios', '["imagegen"]');
+    it('keeps the prompt assistant and the asset library in the Image group, lit on their routes', () => {
+        const design = activities().find(item => item.key === 'design')!;
+        // The phone sheet splits at the same rules: drawings, then the assistant and the library, then Design.
+        const [drawings, tools, designGroup, ...rest] = subPageGroups(design, '/image/to-prompt');
+        expect(drawings.map(p => p.path)).toEqual(['/image/playground', '/image/profile/i1']);
+        expect(tools.map(p => p.path)).toEqual(['/image/idea-to-prompt', '/image/library']);
+        expect(designGroup.map(p => p.path)).toEqual(['/design/new/blank', '/design', '/design/trash/list']);
+        expect(rest).toEqual([]);
+        expect(tools.filter(p => p.active).map(p => p.path)).toEqual(['/image/idea-to-prompt']);
+        expect(subPageGroups(design, '/image/library')[1].filter(p => p.active).map(p => p.path)).toEqual(['/image/library']);
+        expect(openSheet('/image/to-prompt').getByRole('link', { current: 'page' })).toHaveAttribute('href', '/image/idea-to-prompt');
+    });
+
+    it('ignores an old hidden drawing workspace without resetting Image API preferences', () => {
+        localStorage.setItem('scenario.hiddenScenarios', '["imagegen","image-api"]');
         const items = activities();
-        expect(items.some(item => item.key === 'image')).toBe(false);
-        expect(pathsOf(items.find(item => item.key === 'scenario')!)).toContain('/image/api');
+        expect(items.find(item => item.key === 'design')?.defaultPath).toBe('/image/playground');
+        expect(pathsOf(items.find(item => item.key === 'scenario')!)).not.toContain('/image/api');
+        expect(openSheet('/image/library').getByRole('link', { current: 'page' })).toHaveAttribute('href', '/image/library');
+    });
+
+    it('shows the full Bench stage label in the phone sheet and in-place editor', () => {
+        const sheet = openSheet('/bench');
+        const bench = () => sheet.getByRole('link', { current: 'page' });
+        expect(bench()).toHaveTextContent('Experimental');
+        fireEvent.click(sheet.getByRole('button', { name: 'scenarioOverview.editTooltip' }));
+        expect(bench()).toHaveTextContent('Experimental');
+        expect(bench()).toHaveAttribute('href', '/bench');
     });
 
     it('owns MCP links even before the profile list loads', () => {
@@ -174,14 +230,14 @@ describe('Gateway navigation', () => {
     it('owns each enabled Power-ups link exactly once and remembers its fold independently', () => {
         const items = renderHook(() => useActivityItems()).result.current;
         expect(items.some(item => item.key === 'powerups')).toBe(false);
-        const paths = ['/bench', '/guardrails', '/guardrails/groups', '/guardrails/rules', '/guardrails/credentials', '/guardrails/history', '/prompt/skill'];
+        const paths = ['/bench', '/guardrails', '/prompt/skill'];
         for (const path of paths) {
             expect(resolveActiveActivity(items, path, 'image')).toBe('scenario');
             expect(items.flatMap(pathsOf).filter(p => p === path)).toHaveLength(1);
         }
-        const sheet = openSheet('/guardrails/groups');
+        const sheet = openSheet('/guardrails');
         expect(sheet.getAllByRole('link').map(a => a.getAttribute('href'))).toEqual(paths);
-        expect(sheet.getByRole('link', { current: 'page' })).toHaveAttribute('href', '/guardrails/groups');
+        expect(sheet.getByRole('link', { current: 'page' })).toHaveAttribute('href', '/guardrails');
         fireEvent.click(sheet.getByRole('button', { name: 'MCP' }));
         cleanup();
         const restored = openSheet('/agent/openai');
@@ -215,4 +271,13 @@ describe('Gateway navigation', () => {
         expect(links.filter(path => path === '/agent/codex')).toHaveLength(1);
         expect(links).not.toContain('/agent/pi');
     });
+});
+
+it('switches drawings and design projects in the same phone sheet', () => {
+    const design = activities().find(i => i.key === 'design')!;
+    for (const path of ['/design/new/blank', '/design', '/design/trash/list', '/image/profile/i1']) {
+        const pages = subPageGroups(design, path).flat();
+        expect(pages.filter(row => row.active).map(row => row.path)).toEqual([path]);
+        expect(pages.map(row => row.path)).toEqual(expect.arrayContaining(['/image/playground', '/design', '/design/trash/list']));
+    }
 });

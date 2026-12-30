@@ -19,10 +19,13 @@ real account. So:
 - every path, header spelling and host is in one place (`zai_glm_reset.go`);
 - the card list is read tolerantly (several spellings of id / type / expiry /
   status; timestamps as unix s, unix ms, RFC 3339 or the console's
-  `2006-01-02 15:04:05` in UTC+8; the array directly or under `list` /
-  `records` / `rows` / `items`);
+  `2006-01-02 15:04:05` in UTC+8; the per-window buckets below, or the array
+  directly or under `list` / `records` / `rows` / `items`);
 - an unrecognised list shape is an **error**, never "no cards" — showing
   nothing for a card the user holds is the failure this exists to prevent.
+  The error names the field and the JSON type found there (or the keys of
+  `data`). Empty or null lists are no cards. Each bucket is read on its own:
+  a broken one is logged and the other's cards are still shown and spendable.
 
 When a real capture disagrees, fix the reader and record it here.
 
@@ -34,10 +37,31 @@ this fetcher) additionally calls
 ```
 GET  /api/biz/customer-package-reset/list?targetType=PERSONAL
 POST /api/biz/customer-package-reset/use
-     {targetType:"PERSONAL", resetType, recordId, grantType:"DIRECT", requestId:<fresh uuid>}
+     {targetType:"PERSONAL", resetType, recordId, grantType, requestId:<fresh uuid>}
 ```
 
-with the plan key in `authorization` **without `Bearer`** (the monitor endpoint
+The list's `data` is an object of per-window buckets. The first reader
+expected one array and failed with "unexpected data shape" on it. The shape
+below is the live `api.z.ai` answer published by ai-taskbar
+(`docs/SDD-zai-quota-reset.md`, measured 2026-11-21 and read from the
+console's JS bundle; golden test `TestParseGLMResetCards_MeasuredResponse`);
+openchamber, magpie, openusage and OmniRoute read the same:
+
+```
+{"code":200,"msg":"Operation successful","success":true,
+ "data":{"customerId":…,"targetType":"PERSONAL","organizationId":null,"projectId":null,
+         "lastFiveHourResetTime":null,"lastWeekResetTime":null,
+         "fiveHourResets":[],
+         "weekResets":[{"recordId":9,"grantType":"GLOBAL","expireTime":"2026-12-22 23:59:59","available":true}]}}
+```
+
+A record has no `resetType`: the bucket gives it (`FIVE_HOUR` / `WEEK`, sent to
+`use`). `available:false` marks a card that expired within the last 7 days
+(the console still lists those) and is not offered. `grantType` is sent back
+as the record gives it: without it `use` answers "The specified reset attempt
+is unavailable" (OmniRoute #18839); `DIRECT` only when a record has none.
+
+Both are sent with the plan key in `authorization` **without `Bearer`** (the monitor endpoint
 the quota fetch uses is sent with it). `api.z.ai` and team plans are
 unverified and not covered.
 

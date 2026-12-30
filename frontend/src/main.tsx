@@ -3,20 +3,21 @@ import { createRoot } from 'react-dom/client'
 // Bundled Latin typeface (see fontSans in @tingly/ui/theme/fonts).
 import '@fontsource-variable/inter/wght.css'
 import './index.css'
-import App from './App.tsx'
-import { i18nReady } from './i18n' // Initialize i18n
-import { preloadRoute } from './routes/routeChunks'
-
-// A signed-in visit: start on the page's own code now, next to auth, flags
-// and strings, rather than when the route first renders after them.
-if (localStorage.getItem('user_auth_token')) preloadRoute(window.location.pathname)
+import App from './App'
+import { i18nReady } from '@/i18n' // Initialize i18n
+import { preloadRoute } from '@/routes/routeChunks'
+import { host } from '@/host'
+import { desktopLogin } from '@/routes/desktopLogin'
+import { USER_TOKEN_KEY } from '@/services/authState'
+import { localStore } from '@/utils/browserStorage'
+import { navigationMemory } from '@/routes/appRoutes'
 
 async function enableMocking() {
   if (import.meta.env.VITE_USE_MOCK !== 'true') {
     return
   }
 
-  const { worker } = await import('./mocks/browser')
+  const { worker } = await import('@/mocks/browser')
   await worker.start({
     onUnhandledFrame: 'bypass',
   })
@@ -29,14 +30,24 @@ async function enableMocking() {
 
   // First-run guides default to off in mock mode; ?mockOnboarding=on opts a
   // given run back in. See mocks/mockConfig.ts.
-  const { applyMockOnboardingOverride } = await import('./mocks/mockConfig')
+  const { applyMockOnboardingOverride } = await import('@/mocks/mockConfig')
   applyMockOnboardingOverride()
 }
 
-Promise.all([enableMocking(), i18nReady]).then(() => {
+async function startup() {
+  await enableMocking()
+  const session = host.kind === 'desktop' ? await desktopLogin() : undefined
+  if (localStore.get(USER_TOKEN_KEY)) {
+    navigationMemory.restore()
+    preloadRoute(window.location.pathname)
+  }
+  return session
+}
+
+Promise.all([startup(), i18nReady]).then(([session]) => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <App />
+      <App session={session} />
     </StrictMode>,
   )
 })

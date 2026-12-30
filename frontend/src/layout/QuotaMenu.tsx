@@ -2,10 +2,12 @@ import { useId, useState } from 'react';
 import { Box, ListItemButton, ListItemIcon, Popover, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { ProviderQuotaPanel } from '@/components/ProviderQuotaPanel';
-import { QuotaRing } from '@/components/credential/QuotaRing';
-import { activityItemSx } from './styles';
+import { ProviderQuotaPanel } from '@/features/credential/ProviderQuotaPanel';
+import { QuotaRing } from '@/features/credential/QuotaRing';
+import { activityItemSx, railInteractionSx } from './styles';
 import { radius } from '@tingly/ui/theme/radius';
+import { menuOpenSx } from '@tingly/ui/theme/states';
+import { quotaRing } from '@tingly/ui/theme/chart';
 
 export function QuotaMenu({ onNavigate }: { onNavigate?: () => void }) {
     const { t } = useTranslation();
@@ -29,12 +31,12 @@ export function QuotaMenu({ onNavigate }: { onNavigate?: () => void }) {
                     aria-controls={open ? id : undefined}
                     onClick={event => setAnchorEl(open ? null : event.currentTarget)}
                     sx={activityItemSx({
-                        '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
-                        ...(open && { color: 'primary.main', bgcolor: 'action.selected' }),
+                        ...railInteractionSx,
+                        ...(open && menuOpenSx),
                     })}
                 >
                     <ListItemIcon sx={{ minWidth: 0, width: 22, height: 22, color: 'inherit', alignItems: 'center', justifyContent: 'center' }}>
-                        <QuotaRing remaining={100} color="currentColor" size={18} />
+                        <QuotaRing remaining={100} color="currentColor" size={quotaRing.sizeCompact} />
                     </ListItemIcon>
                     <Typography variant="caption" sx={{ color: 'inherit', textAlign: 'center', lineHeight: 1.2 }}>
                         {label}

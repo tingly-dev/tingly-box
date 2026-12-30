@@ -56,7 +56,7 @@ const localeLoaders: Record<Exclude<AppLanguage, 'en'>, () => Promise<{ default:
 // The embedded Projects pages keep their strings in their own `projects`
 // namespace (~190 KB of source over three languages). They load only when a
 // Projects page or the Projects sidebar asks for the namespace
-// (pages/projects/projectsHost.ts), and only for the languages in use.
+// (features/projects/projectsHost.ts), and only for the languages in use.
 const projectsLocaleLoaders: Record<AppLanguage, () => Promise<{ default: object }>> = {
     en: () => import('@tingly/projects/locales/en').then((m) => ({ default: m.en })),
     zh: () => import('@tingly/projects/locales/zh').then((m) => ({ default: m.zh })),

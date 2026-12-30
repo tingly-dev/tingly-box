@@ -8,8 +8,8 @@ const m = vi.hoisted(() => ({
     emit: undefined as undefined | ((ev: ProjectsStreamEvent) => void),
     reopen: undefined as undefined | (() => void),
 }));
-vi.mock('@/services/projectsApi', async (actual) => ({
-    ...(await actual<typeof import('@/services/projectsApi')>()),
+vi.mock('@/services/projectsList', async (actual) => ({
+    ...(await actual<typeof import('@/services/projectsList')>()),
     waitingByProject: m.read,
 }));
 vi.mock('@/services/projectsEvents', () => ({
@@ -21,13 +21,15 @@ vi.mock('@/services/projectsEvents', () => ({
 }));
 
 import { PROJECTS_CHANGED_EVENT } from '@/services/projectsApi';
-import { RELOAD_DEBOUNCE_MS, SAFETY_MS, useProjectsWaiting } from './useProjectsWaiting';
+import { announceProjectsList, noteProjectsNews, projectsNews, resetProjectsList } from '@/services/projectsList';
+import { RELOAD_DEBOUNCE_MS, SAFETY_CHECK_MS, SAFETY_MS, useProjectsWaiting } from './useProjectsWaiting';
 
 const thread = (project_id: string, waiting: number, failed = 0): ProjectsStreamEvent => ({ type: 'thread', project_id, data: {}, threads: { waiting, failed } });
 const flush = () => act(() => vi.advanceTimersByTimeAsync(0));
 
 beforeEach(() => {
     vi.useFakeTimers();
+    resetProjectsList();
     m.read.mockResolvedValue(new Map([['p1', 0], ['f1', 0]]));
 });
 afterEach(() => {
@@ -87,7 +89,7 @@ describe('the rail dot', () => {
     it('keeps a slow safety read and reads on a Projects page report', async () => {
         renderHook(() => useProjectsWaiting(true));
         await flush();
-        await act(() => vi.advanceTimersByTimeAsync(SAFETY_MS));
+        await act(() => vi.advanceTimersByTimeAsync(SAFETY_MS + SAFETY_CHECK_MS));
         expect(m.read).toHaveBeenCalledTimes(2);
         act(() => { window.dispatchEvent(new Event(PROJECTS_CHANGED_EVENT)); });
         await act(() => vi.advanceTimersByTimeAsync(RELOAD_DEBOUNCE_MS));
@@ -104,6 +106,31 @@ describe('the rail dot', () => {
         m.read.mockResolvedValue(new Map([['p1', 1]]));
         await act(() => vi.advanceTimersByTimeAsync(RELOAD_DEBOUNCE_MS));
         expect(view.result.current).toBe(true);
+    });
+
+    it('takes the Projects pages\' reads of the list instead of polling its own', async () => {
+        const view = renderHook(() => useProjectsWaiting(true));
+        await flush();
+        expect(m.read).toHaveBeenCalledTimes(1);
+        // The pages read the list every few minutes: the dot follows those reads and reads nothing itself.
+        for (let i = 0; i < 3; i++) {
+            await act(() => vi.advanceTimersByTimeAsync(SAFETY_MS - SAFETY_CHECK_MS));
+            act(() => announceProjectsList({ projects: [{ id: 'p1', threads: { waiting: i % 2 } }] }, projectsNews()));
+            expect(view.result.current).toBe(i % 2 === 1);
+        }
+        expect(m.read).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores a page\'s read that started before a frame the dot applied', async () => {
+        const view = renderHook(() => useProjectsWaiting(true));
+        await flush();
+        const before = projectsNews();
+        // The stream bumps the news count before it hands a frame on.
+        noteProjectsNews();
+        act(() => m.emit?.(thread('p1', 1)));
+        expect(view.result.current).toBe(true);
+        act(() => announceProjectsList({ projects: [{ id: 'p1', threads: { waiting: 0 } }] }, before));
+        expect(view.result.current, 'that answer is older than the frame').toBe(true);
     });
 
     it('does nothing when Projects is off', async () => {

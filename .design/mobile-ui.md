@@ -23,16 +23,16 @@ Shrinking them is not enough. The audit at 390×844 and 360×800 found no horizo
 ## Decisions
 
 1. **A phone shell, not a squeezed desktop shell.** Same URLs, API client, stores, i18n and theme; different layout components. Automatic selection below `sm` on a coarse pointer is a rollout goal, not the default (`MOBILE_AUTO = false`). See Rollout for opt-in and switching back.
-2. **Shared data and domain layer, separate presentation.** The mobile pages reuse the Projects data hooks and transcript model (`useProjectList`, `useProjectEvents`, `useTranscript`, `threadRequests`, `transcript/model`) and the generated API client. They do not reuse `ProjectPage`, `WorkspaceLayout`, `ThreadPanel`, `StatusBoard` or the rules graph. Anything the data hooks don't export yet is exported from `@tingly/projects` (`embed.ts`) first.
+2. **Shared data and domain layer, separate presentation.** The mobile pages reuse the Projects data hooks and transcript model (`useProjectList`, `useProjectEvents`, `useTranscript`, `threadRequests`, `transcript/model`) and the generated API client. They do not reuse `ProjectPage`, `PaneLayout`, `ThreadPanel`, `StatusBoard` or the rules graph. Anything the data hooks don't export yet is exported from `@tingly/projects` (`embed.ts`) first.
 3. **Fallback tier.** A route with no mobile page renders its desktop page inside the mobile frame (compact top bar, bottom tabs), i.e. today's responsive behaviour. Mobile pages replace this fallback one route at a time, so the shell can ship before every page exists.
 4. **Workspace-first home (target).** The workspace is the main phone use, so the home tab is the workspace: **需要你回答** (approvals, questions, with inline buttons) first, then folded **可以 review** and **进行中** groups (the shared Disclosure pattern), then 项目 and 工作目录. It is cross-project, built from the project list and each project's threads/events (an aggregate endpoint is an optimisation, not a prerequisite). The tab badge counts what needs an answer. There is no separate inbox tab.
-5. **工作区 (when Projects is enabled) · 智能网关 · 更多.** 更多 (`/more`) lists Dashboard, Image when visible, and Credential, followed by System, preferences, Help and the desktop switch. IM Bots belongs to Workspace, not 更多. Management stays two taps away. Team, MCP, Image API and enabled Power-ups pages belong to Gateway; the Power-ups **settings** menu is available via 更多 → preferences.
+5. **工作区 · 智能网关 · 更多.** 更多 (`/more`) lists Dashboard, Design (drawings and optional Tingly-Design projects), and Credential, followed by System, preferences, Help and the desktop switch. Workspace and Design stay visible even when their power-ups are off. IM Bots belongs to Workspace, not 更多. Management stays two taps away. Team, MCP, Image API and Power-ups belong to Gateway. Bench is always listed under Power-ups with an Experimental badge; the Power-ups **settings** menu is available via 更多 → preferences.
 6. **Docked actions in the thumb zone.** An approval or question docks above the composer with 48 px buttons (allow / deny; recommended answer / refuse). The less common choices ("本线程都允许 Bash…", "其他选项…") open a sheet. A finished thread docks "标记为已解决 / 继续追问". Nothing needed to answer scrolls out of sight.
 7. **One-line composer; settings behind a sheet.** Attach, field, send/stop. Profile, model, effort and permission live in the thread menu → settings sheet. The composer must follow the on-screen keyboard (`visualViewport`, `100dvh`), and the tab bar hides while it is open.
 8. **Concise by default.** The transcript defaults to the concise view on phones (tool runs folded to one line); details are one tap away. Thread info (branch, changes, context, tokens) is a sheet, not a rail. Changes are a read-only file summary; full diffs stay on the desktop. The per-segment layout, the two options and the recommendation are in `.design/mobile-session.md` (design approved; implementation pending).
 9. **Agent: status first.** A stat strip (requests, error rate, latency) and a log link, then connection values as tap-to-copy rows (the full value, wrapped), then the rules as a list; a rule opens a sheet with its IF-steps stacked vertically and "更换目标模型". Graph editing and reordering stay on desktop (the page says so).
 10. **One surface level.** Grouped lists (a rounded container, hairline-separated rows) replace nested cards on phones, so content keeps ~358 of 390 px instead of ~268. This departs from the desktop "keep card nesting" preference and is called out as an open question in the TEP.
-11. **Sub-pages: a switcher bar, not a sidebar.** With at least two listed pages, tap the 44 px bar above the page to open the sheet. It shows the current page, subtitles and a check mark; choosing a page closes it. Workspace has its own navigation. [Gateway](./ui-redesign.md#智能网关导航) shares desktop order, pins and saved folds. The eye edits visibility in place, including restoring [Team](./team.md); touch switches need no hover. Pinning is desktop-only. [`mobileSubPages.ts`](../frontend/src/shell/mobileSubPages.ts) skips `#add-profile` and `#add-team` actions, not real routes such as `/mcp/profile/new`. A route alone does not add a row.
+11. **Sub-pages: a switcher bar, not a sidebar.** With at least two listed pages, tap the 44 px bar above the page to open the sheet. It shows the current page, subtitles and a check mark; choosing a page closes it. Workspace has its own navigation. [Gateway](./ui-redesign.md#智能网关导航) shares desktop order, pins and saved folds. The eye edits visibility in place. [Team](./team.md) is built in and always available, with Team Keys first. Its heading only folds the group; there is no global switch. Pinning is desktop-only. [`mobileSubPages.ts`](../frontend/src/shell/mobileSubPages.ts) skips `#add-profile` and `#add-team` actions, not real routes such as `/mcp/profile/new`. A route alone does not add a row.
 
 ## Sizes
 
@@ -159,7 +159,7 @@ A sheet, not a page: it is opened from a dozen places, each with its own context
 
 ### Team
 
-- A Team page is the Agent template plus the Team header (enable switch, scope, guide, limits, settings, duplicate as 44 px icon buttons that wrap) and the Team keys section.
+- A Team page is the Agent template plus the Team header (per-team enable switch, scope, guide, limits, settings, duplicate as 44 px icon buttons that wrap) and the Team keys section.
 - **Team Keys**: per Team a grouped list instead of the table: the key's name and user, the masked key with reveal and copy, a "⋯" with limits, move to another Team, delete (confirmed); "创建令牌" stays per Team. Creating, the limits editor, moving and Team settings are sheets.
 
 ### Image
@@ -172,6 +172,53 @@ A sheet, not a page: it is opened from a dozen places, each with its own context
 ### Desktop-only on a phone
 
 Editing and reordering smart conditions, dragging rules, the rule flags raw editor, provider bulk editing, the routing guide animations. Their entry points stay visible where they are cheap (they open as sheets and work, just not tuned), and the rule card tells you where to go for conditions.
+
+## Narrow layout and mobile tokens
+
+Two things are "mobile": the **phone shell** (`?ui=mobile`, `usePhoneShell()`) and the **narrow layout** — the desktop app in a window or browser narrower than MUI's `sm` (600px), which is what a real phone browser shows by default (`MOBILE_AUTO` is off). Both obey one rule, so the narrow layout never needs a second copy of a page.
+
+### The principle: keep the row, fold the actions into a menu
+
+The user's direction (2026-12-30): mobile is special only in that its secondary actions are *collapsed*, not re-laid-out as a second design. A row keeps the shape it has on the desktop — name (and its chips) on the left, one primary control at the right — and every other action moves into a single ⋯ menu. No page grows a "controls on their own line" row.
+
+Below `sm` (and in the phone shell, whatever the window width):
+
+1. **The row stays one row.** Name and chips wrap *within the title area* (a chip line under the name is fine); the actions never share that wrap, so nothing overlaps.
+2. **Visible: only what the row is for** — the primary action (Create token), a state switch (bot on/off), the expand arrow.
+3. **Folded into ⋯ (`useNarrow()`):** test, plugins, restart, settings, delete, and the like. The menu is the one that already exists on the desktop (`GraphSettingsMenu`) or a small one built from the same items; a result that used to appear as a pill opens in the details dialog instead.
+4. **A value gets the full width** under its label (`ConfigRow`): label and its actions share line one and the value wraps on line two instead of being cut to `http://l…` — a long value genuinely needs the line; its copy / mode controls are the value's own, not secondary actions.
+5. **A different structure beats a squeezed one:** a table becomes a list, the rule graph becomes `PhoneRuleTargets`.
+
+From `sm` up nothing changes: all actions inline.
+
+### Tokens
+
+| Token | Where | Decision |
+|---|---|---|
+| Narrow breakpoint | MUI `sm` (600px); `PHONE_QUERY` = `sm` + touch for the shell default | Kept. Rail/sidebar geometry keeps its own 900/1200 (`layout-tokens.md`); there is no separate "phone" breakpoint in layout code. |
+| `useNarrow()` | `@tingly/ui/hooks/useNarrow` | Phone shell or viewport < `sm`. This is *the* switch for "collapse into the menu" and for list-vs-table structure; `usePhoneShell()` stays for things only true in the shell (bottom sheets, 44px targets, safe area). |
+| Card header | `UnifiedCard` | Wraps below `sm` (title line, page actions line); page-level actions stay visible. |
+| Rule header | `ModelRequestHeader` + `GraphSettingsMenu` | One row: name · ⋯ · expand; chips (1M / Endpoint) on a line under the name; Plugins chip, ⚡ test and the drag handle fold into ⋯ (Quick test, Plugins, Pin to top). |
+| Touch target | `mobile.tapMin` 44 / `tapPrimary` 48 | 44px minimum for buttons, icon buttons, tabs, menu items when the pointer is coarse and the width is below `sm` (`narrowTouchStyles`, `PHONE_QUERY`) — in the shell and in a phone browser alike; a mouse keeps compact controls. Sheets and 16px fields remain shell-only. |
+| Tab bar | `tabBarActionSx` in `theme/mobile.ts` | Height (`bottomNavHeight`), label (`micro`, semibold when selected) and keyboard focus (`navFocusSx`) are one token, not written in `MobileTabBar`. Selected = primary text/icon colour, not the rail's solid fill (decided). |
+
+### Inventory (390px, narrow layout and phone shell)
+
+Fixed through the principle: **Model Rules rows** (name and controls overlapped → one row, actions in ⋯); **Bot rows** (switch + name stay, restart / settings / delete fold into ⋯); **Team keys** (wide table → list; the Team's name is the link, so "Open Team" goes, and "Create token" stays); **ConfigRow** on the narrow layout (value cut to `http://l…` → wraps on its own line).
+
+Checked, fine: Credentials rows, Dashboard header and stat cards, MCP tool headers (wrap acceptably), UnifiedCard headers (Claude Code, VModel), System preferences.
+
+Not changed: the Credentials, Guardrails and Logs tables scroll sideways inside their frame (a known, accepted table behaviour; list variants are a later per-table decision).
+
+### Entering the phone shell
+
+Today only `?ui=mobile` or 界面 → 手机版 enters it. Recommendation: **do not auto-enter yet.** The narrow layout is now usable on its own, so a phone browser works without a mode switch, and `MOBILE_AUTO` should wait until the workspace screens (rollout 2–3) exist. When it is turned on, `PHONE_QUERY` (≤ 599px **and** coarse pointer) is the trigger, with the 界面 switch still overriding it.
+
+### Decisions (user, 2026-12-30: "按你推荐来")
+
+1. **Touch minimum outside the shell: yes**, for a coarse pointer below `sm` (`narrowTouchStyles`); a mouse in a narrow window keeps compact controls.
+2. **Tab bar selected tab: quiet colour change**, not the rail's solid fill.
+3. **Phone shell stays opt-in** (`?ui=mobile` / 界面 switch); revisit auto-entering (`MOBILE_AUTO`, `PHONE_QUERY`) when the workspace screens (rollout 2–3) land.
 
 ## Rollout
 

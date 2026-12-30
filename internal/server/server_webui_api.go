@@ -10,6 +10,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/constant"
+	"github.com/tingly-dev/tingly-box/internal/middleware"
 	"github.com/tingly-dev/tingly-box/internal/server/module"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 	"github.com/tingly-dev/tingly-box/internal/server/module/imagegen"
@@ -23,6 +24,7 @@ import (
 	shortcutmodule "github.com/tingly-dev/tingly-box/internal/server/module/shortcut"
 	"github.com/tingly-dev/tingly-box/internal/server/module/skill"
 	"github.com/tingly-dev/tingly-box/internal/server/module/statusline"
+	"github.com/tingly-dev/tingly-box/internal/typ"
 	"github.com/tingly-dev/tingly-box/swagger"
 )
 
@@ -55,12 +57,14 @@ func (s *Server) UseWebAPIEndpoints(manager *swagger.RouteManager) *module.Route
 	apiAuth.GET("/auth/validate", s.ValidateAuthToken,
 		swagger.WithDescription("Validate authentication token"),
 		swagger.WithTags("auth"),
-		swagger.WithResponseModel(gin.H{}),
+		swagger.WithResponseModel(AuthValidateResponse{}),
 	)
 
 	// Create authenticated API groups
 	apiV1 := manager.NewGroup("api", "v1", "")
 	apiV1.Router.Use(s.getUserAuthMiddleware())
+	// v1 reads Team data but no longer changes it (.design/team-remote-hosts.md T6).
+	apiV1.Router.Use(s.teamScopeGuard())
 	apiV2 := manager.NewGroup("api", "v2", "")
 	apiV2.Router.Use(s.getUserAuthMiddleware())
 
@@ -138,6 +142,7 @@ func (s *Server) UseWebAPIEndpoints(manager *swagger.RouteManager) *module.Route
 		swagger.WithDescription("Get recent system logs with optional filtering (from JSON log file). Use 'limit' parameter to control how many recent entries to return."),
 		swagger.WithTags("system-logs"),
 		swagger.WithQuery("limit", "integer", "Maximum number of recent entries (default 100, max 1000)"),
+		swagger.WithQuery("team_id", "string", "Filter by the Team recorded at request time"),
 		swagger.WithResponseModel(SystemLogsResponse{}),
 	)
 	apiV1.GET("/system/logs/stats", s.webHandler.GetSystemLogStats,
@@ -164,11 +169,13 @@ func (s *Server) UseWebAPIEndpoints(manager *swagger.RouteManager) *module.Route
 		swagger.WithQuery("scenario", "string", "Exact scenario filter"),
 		swagger.WithQuery("provider", "string", "Exact provider filter"),
 		swagger.WithQuery("status", "string", "Exact HTTP status filter"),
+		swagger.WithQuery("team_id", "string", "Filter by the Team recorded at request time"),
 		swagger.WithResponseModel(ModelRequestsResponse{}),
 	)
 	apiV1.GET("/requests/:id", s.webHandler.GetModelRequestDetail,
 		swagger.WithDescription("Get the full, time-ordered event timeline for a single model request by correlation id."),
 		swagger.WithTags("requests"),
+		swagger.WithQuery("team_id", "string", "Filter by the Team recorded at request time"),
 		swagger.WithResponseModel(ModelRequestDetail{}),
 	)
 
@@ -218,8 +225,11 @@ func (s *Server) UseWebAPIEndpoints(manager *swagger.RouteManager) *module.Route
 
 	// Create skill handler with skill manager
 	// Initialize skill manager for skill locations
-	skillManager, err := skill.NewSkillManager(s.config.ConfigDir)
-	if err != nil {
+	if s.schema {
+		// The skill manager creates the config dir and reads its locations
+		// file; schema generation only needs the routes.
+		module.Mount(rt, skill.NewHandler(nil))
+	} else if skillManager, err := skill.NewSkillManager(s.config.ConfigDir); err != nil {
 		log.Printf("Failed to add skill api: %v", err)
 		// Continue without skill manager - skill features will be disabled
 	} else {
@@ -261,13 +271,7 @@ func (s *Server) UseWebAPIEndpoints(manager *swagger.RouteManager) *module.Route
 	// Scenario Management - register from scenario module
 	// Routes for the model-tier listing and a session's status line (which
 	// also reads the routed provider's quota).
-	var quotaMgr statusline.QuotaManager
-	if s.quotaManager != nil {
-		quotaMgr = s.quotaManager
-	}
-	scenarioHandler := scenario.NewHandler(s.config, s).
-		WithRoutePreview(statusline.NewHandler(s.config, s.loadBalancer, statusline.NewCache(), quotaMgr))
-	module.Mount(rt, scenarioHandler)
+	module.Mount(rt, s.scenarioHandler())
 
 	// Image generation output directory (authenticated) - lets the frontend
 	// show the user where generated images are saved (~/.tingly-box/image).
@@ -322,6 +326,42 @@ func (s *Server) UseWebAPIEndpoints(manager *swagger.RouteManager) *module.Route
 	return rt
 }
 
+// AuthValidateResponse is GET /api/v1/auth/validate's answer. A valid token
+// also gets the global power-up flags, which the web UI needs before it can
+// render any page: folding them in here spares every page load a round trip
+// (three flag reads that could only start once the token was checked).
+// An invalid token gets success and valid false (HTTP 401) and no flags.
+type AuthValidateResponse struct {
+	Success bool `json:"success"`
+	Valid   bool `json:"valid"`
+	// Present only when the token is valid.
+	Flags *AuthBootFlags `json:"flags,omitempty"`
+}
+
+// AuthBootFlags are the global (_global scenario) flags the web UI reads at
+// boot; the same values GET /api/v1/scenario/_global/flag/{flag} returns.
+// One field per constant.KnownExtensionBoolFlags key (the power-up switches;
+// TestAuthBootFlagsCoverEveryExtensionFlag fails when one is missing).
+type AuthBootFlags struct {
+	SkillIDE        bool `json:"skill_ide"`
+	Guardrails      bool `json:"guardrails"`
+	Projects        bool `json:"projects"`
+	Design          bool `json:"design"`
+	RemoteHosts     bool `json:"remote_hosts"`
+	TeamRemoteHosts bool `json:"team_remote_hosts"`
+}
+
+func bootFlags(cfg *config.Config) *AuthBootFlags {
+	return &AuthBootFlags{
+		SkillIDE:        cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionSkillIDE),
+		Guardrails:      cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionGuardrails),
+		Projects:        cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionProjects),
+		Design:          cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionDesign),
+		RemoteHosts:     cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionRemoteHosts),
+		TeamRemoteHosts: cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionTeamRemoteHosts),
+	}
+}
+
 // ValidateAuthToken validates an authentication token without requiring auth
 // This is used during login flow to verify a token before establishing session
 func (s *Server) ValidateAuthToken(c *gin.Context) {
@@ -351,11 +391,11 @@ func (s *Server) ValidateAuthToken(c *gin.Context) {
 	if cfg != nil && cfg.HasUserToken() {
 		configToken := cfg.GetUserToken()
 
-		// Direct token comparison
-		if token == configToken || strings.TrimPrefix(token, "Bearer ") == configToken {
-			c.JSON(http.StatusOK, gin.H{
-				"success": true,
-				"valid":   true,
+		if middleware.TokenEqual(strings.TrimPrefix(token, "Bearer "), configToken) {
+			c.JSON(http.StatusOK, AuthValidateResponse{
+				Success: true,
+				Valid:   true,
+				Flags:   bootFlags(cfg),
 			})
 			return
 		}
@@ -457,4 +497,19 @@ func (s *Server) ResetMCPToken(c *gin.Context) {
 		"success": true,
 		"data":    gin.H{"token": newToken},
 	})
+}
+
+// scenarioHandler is the one scenario module: its routes and the services
+// Projects' profile API answers from (the model-tier listing and a session's
+// route, which also reads the routed provider's quota).
+func (s *Server) scenarioHandler() *scenario.Handler {
+	s.scenarioOnce.Do(func() {
+		var quotaMgr statusline.QuotaManager
+		if s.quotaManager != nil {
+			quotaMgr = s.quotaManager
+		}
+		s.scenarioH = scenario.NewHandler(s.config, s).
+			WithRoutePreview(statusline.NewHandler(s.config, s.loadBalancer, statusline.NewCache(), quotaMgr))
+	})
+	return s.scenarioH
 }

@@ -1,33 +1,35 @@
 import { Error as ErrorIcon, Refresh } from '@/components/icons';
-import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
+import { Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
 import CssBaseline from '@mui/material/CssBaseline';
+import GlobalStyles from '@mui/material/GlobalStyles';
+import { narrowTouchStyles } from '@tingly/ui/theme/phone';
 import { ThemeProvider } from '@mui/material/styles';
 import { Suspense, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { resolveLanguage } from '@/i18n';
-import { BrowserRouter, Routes } from 'react-router-dom';
-import { AppErrorBoundary } from './components/AppErrorBoundary';
-import { AuthProvider } from './contexts/AuthContext';
-import { FeatureFlagsProvider } from './contexts/FeatureFlagsContext';
-import { HealthProvider, useHealth } from './contexts/HealthContext';
-import { NotificationProvider } from './contexts/NotificationContext';
-import { ThemeModeProvider, useThemeMode } from './contexts/ThemeContext';
-import { VersionProvider } from './contexts/VersionContext';
-import { ProfileProvider } from './contexts/ProfileContext';
-import { TeamProvider } from './contexts/TeamContext';
-import { appRoutes } from './routes/appRoutes';
+import { BrowserRouter, useRoutes } from 'react-router-dom';
+import { AppErrorBoundary } from '@/components/AppErrorBoundary';
+import { AuthProvider } from '@/contexts/AuthContext';
+import { FeatureFlagsProvider } from '@/contexts/FeatureFlagsContext';
+import { HealthProvider, useHealth } from '@/contexts/HealthContext';
+import { NotificationProvider } from '@/contexts/NotificationContext';
+import { ThemeModeProvider, useThemeMode } from '@/contexts/ThemeContext';
+import { VersionProvider } from '@/contexts/VersionContext';
+import { ProfileProvider } from '@/contexts/ProfileContext';
+import { TeamProvider } from '@/contexts/TeamContext';
+import type { DesktopSession } from '@/routes/desktopLogin';
+import { appRoutes } from '@/routes/appRoutes';
 import createAppTheme from '@tingly/ui/theme';
 import { elevation } from '@tingly/ui/theme/elevation';
 import { radius } from '@tingly/ui/theme/radius';
+import LoadingState from '@tingly/ui/components/LoadingState';
 
 
 // Route-switch fallback: Layout/nav chrome is already on screen (it renders
 // outside this Suspense boundary), so this only covers the content area
 // while a page chunk downloads — a brief spinner, not a full-page blank.
 const RouteFallback = () => (
-    <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '40vh' }}>
-        <CircularProgress />
-    </Box>
+    <LoadingState variant="page" minHeight="40vh" />
 );
 
 // Dialogs component that uses the health context
@@ -79,22 +81,24 @@ const AppDialogs = () => {
     );
 };
 
+function AppRoutes() {
+    return useRoutes(appRoutes);
+}
+
 function AppContent() {
     return (
         // A chunk that fails to load (a tab older than the running build)
         // reloads the page instead of leaving it blank (AppErrorBoundary).
         <AppErrorBoundary>
             <Suspense fallback={<RouteFallback />}>
-                <Routes>
-                    {appRoutes}
-                </Routes>
+                <AppRoutes />
             </Suspense>
         </AppErrorBoundary>
     )
 }
 
 // Inner component that uses theme context
-function AppWithTheme() {
+function AppWithTheme({ session }: { session?: DesktopSession }) {
     const { effectiveMode } = useThemeMode();
     const { i18n } = useTranslation();
     const language = resolveLanguage(i18n.language);
@@ -103,11 +107,12 @@ function AppWithTheme() {
     return (
         <ThemeProvider theme={theme}>
             <CssBaseline />
+            <GlobalStyles styles={narrowTouchStyles} />
             <NotificationProvider>
                 <BrowserRouter>
                     <HealthProvider>
                         <VersionProvider>
-                            <AuthProvider>
+                            <AuthProvider session={session}>
                                 <FeatureFlagsProvider>
                                     <ProfileProvider>
                                         <TeamProvider>
@@ -125,10 +130,10 @@ function AppWithTheme() {
     );
 }
 
-function App() {
+function App({ session }: { session?: DesktopSession }) {
     return (
         <ThemeModeProvider>
-            <AppWithTheme />
+            <AppWithTheme session={session} />
         </ThemeModeProvider>
     );
 }

@@ -74,25 +74,25 @@ func (f *fakeProjects) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		write(map[string]any{"threads": []any{th}})
 	case "GET /api/v1/projects/p1":
 		write(map[string]any{"threads": []any{th}, "coordinator_busy": false})
-	case "GET /api/v1/threads/t1":
+	case "GET /api/v1/projects/threads/t1":
 		write(map[string]any{"thread": th})
-	case "GET /api/v1/threads/t1/requests":
+	case "GET /api/v1/projects/threads/t1/requests":
 		reqs := []any{}
 		if f.answered == nil {
 			reqs = append(reqs, map[string]any{"kind": "approval", "content": "Run `git commit`", "payload": `{"request_id":"r1","tool":"Bash"}`})
 		}
 		write(map[string]any{"requests": reqs})
-	case "POST /api/v1/threads/t1/respond":
+	case "POST /api/v1/projects/threads/t1/respond":
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		f.answered = body
 		write(th)
-	case "POST /api/v1/threads/main/messages":
+	case "POST /api/v1/projects/threads/main/messages":
 		var body map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		f.posted = append(f.posted, body["content"])
 		write(map[string]any{})
-	case "GET /api/v1/threads/main/events":
+	case "GET /api/v1/projects/threads/main/events":
 		write(map[string]any{"events": []any{map[string]any{"kind": "assistant", "content": "It waits for review."}}})
 	case "GET /_vmodel/scripts/m/served", "GET /_vmodel/scripts/m/reached":
 		if r.URL.Query().Get("step") != "coordinator.report" {
@@ -230,7 +230,7 @@ func TestInvariantsAreCheckedAfterEachStepAndReportedOnce(t *testing.T) {
 			_, _ = w.Write([]byte(threads))
 			return
 		}
-		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/threads/"), "/events")
+		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/projects/threads/"), "/events")
 		_, _ = w.Write([]byte(events[id]))
 	}))
 	defer srv.Close()

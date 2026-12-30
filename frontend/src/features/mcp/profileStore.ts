@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { api } from '@/services/api';
 import { MCP_DEFAULT_PROFILE_ID, type MCPProfile } from './types';
 
@@ -29,10 +29,10 @@ export const orderedMCPProfiles = (saved: MCPProfile[]): MCPProfile[] => [
     ...saved.filter((p) => p.id !== MCP_DEFAULT_PROFILE_ID),
 ];
 
-export function useMCPProfiles(): MCPProfile[] {
+export function useMCPProfiles(load = true): MCPProfile[] {
     const current = useSyncExternalStore(subscribe, () => profiles);
     useEffect(() => {
-        if (loaded) return;
+        if (loaded || !load) return;
         loaded = true;
         void api
             .getMCPConfig()
@@ -42,6 +42,25 @@ export function useMCPProfiles(): MCPProfile[] {
             .catch(() => {
                 loaded = false;
             });
-    }, []);
+    }, [load]);
     return useMemo(() => orderedMCPProfiles(current), [current]);
+}
+
+/**
+ * The MCP profiles of a page's scope (.design/team-remote-hosts.md T4): the
+ * shared store for the scenario routes, the Team catalog's own read for a
+ * Team, whose machine may not be this one.
+ */
+export function useScopedMCPProfiles(scope: { key: string; getMCPConfig: () => Promise<any> }): MCPProfile[] {
+    const shared = useMCPProfiles(!scope.key);
+    const [own, setOwn] = useState<MCPProfile[] | null>(null);
+    useEffect(() => {
+        if (!scope.key) return;
+        let cancelled = false;
+        void scope.getMCPConfig().then((response) => {
+            if (!cancelled && response?.success) setOwn(orderedMCPProfiles(response.config?.profiles || []));
+        }).catch(() => {});
+        return () => { cancelled = true; };
+    }, [scope]);
+    return scope.key ? own ?? orderedMCPProfiles([]) : shared;
 }

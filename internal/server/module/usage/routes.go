@@ -1,6 +1,7 @@
 package usage
 
 import (
+	"github.com/tingly-dev/tingly-box/internal/db"
 	"github.com/tingly-dev/tingly-box/internal/middleware"
 	"github.com/tingly-dev/tingly-box/internal/server/module"
 	"github.com/tingly-dev/tingly-box/swagger"
@@ -11,6 +12,13 @@ var _ module.Module = (*Handler)(nil)
 
 func (h *Handler) RegisterRoutes(rt *module.Routes) {
 	router := rt.V1
+	router.GET("/usage/team-activity", h.GetTeamActivity,
+		swagger.WithTags("usage"),
+		swagger.WithDescription("Latest Team request and request/error counts since start_time"),
+		swagger.WithQueryConfig("team_id", swagger.QueryParamConfig{Name: "team_id", Type: "string", Required: true}),
+		swagger.WithQueryConfig("start_time", swagger.QueryParamConfig{Name: "start_time", Type: "string", Required: true, Description: "RFC3339 start time"}),
+		swagger.WithResponseModel(db.TeamActivity{}),
+	)
 	// GET /api/v1/usage/stats - Get aggregated usage statistics
 	router.GET("/usage/stats", h.GetStats,
 		swagger.WithMiddleware(middleware.Gzip()),
@@ -20,9 +28,9 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 			Name:        "group_by",
 			Type:        "string",
 			Required:    false,
-			Description: "Aggregation level: model, provider, scenario, rule, user, daily, hourly",
+			Description: "Aggregation level: model, provider, scenario, rule, user, team_user (key = recorded team ID, user_id = account), daily, hourly",
 			Default:     "model",
-			Enum:        []interface{}{"model", "provider", "scenario", "rule", "user", "daily", "hourly"},
+			Enum:        []interface{}{"model", "provider", "scenario", "rule", "user", "team_user", "daily", "hourly"},
 		}),
 		swagger.WithQueryConfig("start_time", swagger.QueryParamConfig{
 			Name:        "start_time",
@@ -77,6 +85,9 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 			Default:     "success",
 			Enum:        []interface{}{"success", "error", "partial"},
 		}),
+		swagger.WithQueryConfig("offset", swagger.QueryParamConfig{
+			Name: "offset", Type: "integer", Description: "Pagination offset for team_user", Minimum: intPtr(0),
+		}),
 		swagger.WithQueryConfig("limit", swagger.QueryParamConfig{
 			Name:        "limit",
 			Type:        "integer",
@@ -117,9 +128,9 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 			Name:        "interval",
 			Type:        "string",
 			Required:    false,
-			Description: "Time bucket: minute, hour, day, week",
+			Description: "Time bucket: 5m (five minutes), minute, hour, day, week",
 			Default:     "hour",
-			Enum:        []interface{}{"minute", "hour", "day", "week"},
+			Enum:        []interface{}{"5m", "minute", "hour", "day", "week"},
 		}),
 		swagger.WithQueryConfig("start_time", swagger.QueryParamConfig{
 			Name:        "start_time",

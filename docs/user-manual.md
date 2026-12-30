@@ -51,21 +51,25 @@ For Docker Compose, building your own image, or troubleshooting, see the [Docker
 
 ## Gateway navigation
 
-On desktop, choose **Gateway** in the left rail. The **AI Gateway** sidebar opens your last visible client or API configuration, not a directory. On a phone, opt in to the mobile interface in Preferences or with `?ui=mobile`. Tap **Gateway**, then the current page name above the content to open the page switcher. Use **More** to return to the desktop interface.
+On desktop, the left rail lists the Gateway's pages, **Agent**, **Team** and **Tools**, as one block between dividers. Choose one to open its page and its own sidebar; **Agent** opens your last visible client or API configuration, not a directory. **Design** and **Projects**, the Workspace, form the next block. Up, Down, Home and End move through the rail. On a phone, opt in to the mobile interface in Preferences or with `?ui=mobile`. Tap **Gateway**, then the current page name above the content to open the page switcher. Use **More** to return to the desktop interface.
 
 | To… | Open… |
 | --- | --- |
 | Configure a client | **Claude Code** for its default configuration and profiles, or **Agents** for other clients such as Codex. |
 | Share access | **Team → Team Keys** for all teams, or a team's page for its rules and keys. |
 | Configure an API | **API**, including **Image API** (`/image/api`). To draw instead, open **Image** on the desktop rail or **More → Image** on a phone. |
-| Connect tools | **MCP → MCP Tools** to connect a source, then select or create a profile to choose what a client can use. |
-| Open optional tools | **Power-ups** lists enabled Bench, [Guardrails](./guardrails.md) pages and Skills. If none are enabled the group disappears. |
+| Connect tools | **Tools → MCP Tools** to connect a source, then select or create a profile to choose what a client can use. |
+| Test a request | **Tools → Bench** (below the MCP rows) is always available and marked **Experimental**. Opening it does not send a test request. |
 
-**Missing a page?** Expand its group or check the pinned links above the groups. On desktop, hover over an Agents or API row to pin or unpin it. Both interfaces remember which groups you opened, even if you closed them all.
+**Missing a page?** On desktop, open its section in the rail: **Agent** lists pinned links, then Claude Code, other clients and API, split by lines; hover over a client or API row to pin or unpin it. On a phone, expand its group in the page switcher; it remembers which groups you opened, even if you closed them all.
 
 - Use the **eye** in the sidebar or switcher header to restore hidden rows in place. Changes to visibility persist; opening groups while editing does not change your usual layout.
-- The **Team** header switch hides the group and redirects its pages to Gateway. Use the eye to bring the switch back. This does **not** revoke keys. To suspend a team's access, disable that team on its own page.
-- To enable optional features, use **Preferences → Power-ups** (on a phone, open preferences from **More**). This menu also controls Image, VModel and Workspace. Hiding Image does not hide Image API.
+- **Team is built into AI Gateway and always available.** No global switch is required. Collapsing the group does not affect access. Disable a specific team on its page to suspend its keys. To delete a non-default team, move or delete its keys first.
+- To enable optional features, use **Preferences → Power-ups** (on a phone, open preferences from **More**). It controls [Guardrails](./guardrails.md), Skills, VModel and Projects. Image is always available, independently of Image API visibility.
+
+### Logs
+
+Open **Dashboard → Overview → Logs** (`/dashboard/logs`) for model requests and HTTP requests. The gear shortcut, native menus and tray open the same page. On a phone, choose **More → Dashboard**, then **Logs** in the page switcher. Replace old `/system/logs` bookmarks; there is no redirect.
 
 ## 2. Authentication Strategy
 Tingly Box uses two distinct JWT-based tokens. You can view yours by running `tingly-box token`.

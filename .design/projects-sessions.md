@@ -41,7 +41,7 @@ Event     线程里的一步（消息、工具调用、审批……）；来源�
 
 - `type=project`：有目标、指令、仓库、记忆；`main_thread_id` 指向它的主线程（原来的 coordinator 对话），
   主线程派生子线程，每个子线程一个分支。
-- `type=folder`：一个文件夹；没有主线程，下面是若干平级线程；`path` 是规范化后的文件夹路径，唯一。
+- `type=folder`：一个文件夹；没有主线程，下面是若干平级线程；`path` 是规范化后的文件夹路径。同一路径可以有多个文件夹项目（工作目录组），身份是 id，只给路径时取最早的活跃组，见 [workdir-groups.md](./workdir-groups.md)（取代了原来的“路径唯一”）。
 
 今天的 `Workdir` 表和 `project_id` 为空的文件夹会话都变成它。新的类别只是多一个 `type`。
 `type` 只管 Project 级的东西（有没有目标和记忆、侧栏分哪一组、能不能 review 合并），**不管路由**，路由只看线程。
@@ -143,7 +143,7 @@ ChannelBinding(platform, chat_id) ──▶ thread_id
 - **前端**：`@tingly/projects` 里文件夹会话和工作目录相关的类型、页面、hooks 并入项目和线程；项目页和文件夹页共用布局，按 `type` 隐藏项目才有的区块；
   侧栏两组按 `type` 过滤同一个列表，等待信号合成一份。
 - **API**：必要的破坏，不做兼容别名，发布说明里写明。形状固定，不随类型变：
-  - `GET /projects` 返回全部项目（带 `type`、`path`、`main_thread_id`），不按类型过滤；`POST /projects` 带 `type`（`project` 默认，或 `folder` + `path`；文件夹已存在则返回原项目）；`DELETE /projects/:id` 对两种类型都是归档，没有硬删除。
+  - `GET /projects` 返回全部项目（带 `type`、`path`、`main_thread_id`），不按类型过滤；`POST /projects` 带 `type`（`project` 默认，或 `folder` + `path`；文件夹已存在则返回原项目；带 `new_group` 则再建一组）；`DELETE /projects/:id` 对两种类型都是归档，没有硬删除。
   - 线程按 id 寻址，都在扁平的 `/threads/:id/...` 下：`GET /threads/:id`、`GET /threads/:id/events`、`POST /threads/:id/messages`（唯一的 `Send`）、`respond|stop|archive|reopen|handoff|merge`、`PUT auto-answer|permission-mode|profile|model`、`tasks/...`、`attachments`。
   - 项目对话就是 `/threads/:main_thread_id/messages` 和 `/events`；`/projects/:id/messages*` 删除。
   - `GET /projects/:id/threads` 列出项目的线程（不含主线程）；`POST` 只对文件夹开放（项目的线程由主线程开）。
@@ -176,7 +176,7 @@ ChannelBinding(platform, chat_id) ──▶ thread_id
 
 - **迁移写错会让对话消失**：校验必须在提交前跑；测试用一份带文件夹会话、旧绑定和 coordinator 对话的旧库快照。
 - **coordinator 消息的形状**：`role` 和 `kind` 要无损映射到事件；`payload` 原样保留。
-- **路径重复**：大小写、末尾斜杠、软链接不一致会产生重复的文件夹项目；入库前统一规范化，唯一索引兜底。
+- **路径重复**：大小写、末尾斜杠、软链接不一致会产生重复的文件夹项目；入库前统一规范化，按规范化路径（`PathKey`）查找。唯一索引已去掉：同一路径可以有多个组（[workdir-groups.md](./workdir-groups.md)），只给路径时取最早的活跃组。
 - **事件表变大**：两张表合一，按 `thread_id` 建索引；本地 SQLite 的量级可以接受。
 
 ## 现在不做，但模型留了口子

@@ -1,5 +1,5 @@
-import type { ImagePromptRun } from '@/pages/image/prompt/imagePromptStore';
-import { DEFAULT_INSTRUCTIONS, INSTRUCTION_STARTERS } from '@/pages/image/prompt/imagePromptTemplates';
+import type { ImagePromptRun } from '@/features/image/prompt/imagePromptStore';
+import { DEFAULT_INSTRUCTIONS, INSTRUCTION_STARTERS } from '@/features/image/prompt/imagePromptTemplates';
 import { cat, portrait, svgDataUrl, swatch } from './profiles';
 import { populatedOnly } from '../mockConfig';
 

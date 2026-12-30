@@ -1,12 +1,14 @@
 package live
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
-	"net/http"
 	"strings"
 	"sync"
+
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
+	projectmod "github.com/tingly-dev/tingly-box/projects/internal/server/module/project"
 )
 
 // watcher reads the project's live events for the whole run: what only goes
@@ -16,27 +18,25 @@ type watcher struct {
 	next []string
 }
 
-// watch subscribes to /projects/{id}/events until ctx ends. A stream that
+// watch subscribes to /projects/events until ctx ends. A stream that
 // cannot be opened leaves the watcher empty; expectations on it then fail
 // and say what was seen.
 func (p *projects) watch(ctx context.Context) *watcher {
 	w := &watcher{}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.base+"/api/v1/projects/"+p.project.ID+"/events", nil)
-	if err != nil {
-		return w
-	}
 	go func() {
-		resp, err := http.DefaultClient.Do(req)
+		conn, _, err := websocket.Dial(ctx, p.base+"/api/v1/projects/events", nil)
 		if err != nil {
 			return
 		}
-		defer resp.Body.Close()
-		sc := bufio.NewScanner(resp.Body)
-		sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
-		for sc.Scan() {
-			data, ok := strings.CutPrefix(sc.Text(), "data: ")
-			if !ok {
-				continue
+		defer conn.CloseNow()
+		conn.SetReadLimit(16 << 20)
+		if wsjson.Write(ctx, conn, projectmod.EventWatch{Project: p.project.ID, Watch: true}) != nil {
+			return
+		}
+		for {
+			var frame projectmod.EventFrame
+			if wsjson.Read(ctx, conn, &frame) != nil {
+				return
 			}
 			var ev struct {
 				Type string `json:"type"`
@@ -44,7 +44,7 @@ func (p *projects) watch(ctx context.Context) *watcher {
 					Text string `json:"text"`
 				} `json:"data"`
 			}
-			if json.Unmarshal([]byte(data), &ev) == nil && ev.Type == "next_prompt" && ev.Data.Text != "" {
+			if json.Unmarshal(frame.Event, &ev) == nil && ev.Type == "next_prompt" && ev.Data.Text != "" {
 				w.mu.Lock()
 				w.next = append(w.next, ev.Data.Text)
 				w.mu.Unlock()

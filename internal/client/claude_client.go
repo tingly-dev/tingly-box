@@ -7,14 +7,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anthropics/anthropic-sdk-go"
-	anthropicOption "github.com/anthropics/anthropic-sdk-go/option"
-	anthropicstream "github.com/anthropics/anthropic-sdk-go/packages/ssestream"
+	"github.com/anthropics/anthropic-sdk-go/v2"
+	anthropicOption "github.com/anthropics/anthropic-sdk-go/v2/option"
+	anthropicstream "github.com/anthropics/anthropic-sdk-go/v2/packages/ssestream"
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/internal/catalog"
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/metaid"
+	"github.com/tingly-dev/tingly-box/internal/protocol/msgparam"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -32,6 +33,10 @@ var _ AnthropicClientInterface = (*ClaudeClient)(nil)
 type ClaudeClient struct {
 	*AnthropicClient
 	native bool // claude_code_version selects the native profile (claude_version.go)
+	// The wire variant lives on the embedded AnthropicClient (c.wire). WireV2,
+	// built by NewClaudeClientV2: SDK-default version header, Bearer auth for
+	// every credential shape, sampling extras stripped. Selection is held back —
+	// see TODO(v2-rollout) in pool.go.
 }
 
 // NewClaudeClient creates a new Claude client wrapper.
@@ -42,6 +47,33 @@ type ClaudeClient struct {
 // so per-request flags resolved here (the claude_org_id rule flag via
 // typ.GetRuleFlags) are correctly scoped to the request being served.
 func NewClaudeClient(ctx context.Context, provider *typ.Provider, model string, sessionID typ.SessionID) (*ClaudeClient, error) {
+	return newClaudeClientWithWire(ctx, provider, model, sessionID, WireV1)
+}
+
+// NewClaudeClientV2 creates the new-API-version (2026-10-21) variant of the
+// Claude Code client wrapper, mirroring NewAnthropicClientV2 on the generic
+// side. Differences from the classic NewClaudeClient wire:
+//   - no pinned anthropic-version header — the SDK default (2026-10-21) stands;
+//   - Authorization: Bearer for every credential shape (the v2 auth semantics;
+//     the classic client sends x-api-key for non-OAuth tokens);
+//   - temperature/top_p/top_k extras are stripped per-request (the 2026-10-21
+//     wire rejects them).
+//
+// Everything else — Claude Code headers, beta signals, CCH middleware, session
+// transport, tool-name remapping — is identical. The ?beta=true query is KEPT
+// on this variant (see the comment at the WithQuery call in
+// newClaudeClientWithWire).
+//
+// Implemented and unit-tested but NOT selected anywhere yet: the pool still
+// routes Claude Code providers to NewClaudeClient. TODO(v2-rollout): see the
+// Claude Code branch in pool.go GetAnthropicClient.
+func NewClaudeClientV2(ctx context.Context, provider *typ.Provider, model string, sessionID typ.SessionID) (*ClaudeClient, error) {
+	return newClaudeClientWithWire(ctx, provider, model, sessionID, WireV2)
+}
+
+// newClaudeClientWithWire builds the Claude client wrapper for the given wire
+// variant (see NewClaudeClientV2 for what WireV2 changes).
+func newClaudeClientWithWire(ctx context.Context, provider *typ.Provider, model string, sessionID typ.SessionID, wire AnthropicWire) (*ClaudeClient, error) {
 	logrus.Debug("creating claude-client")
 
 	apiBase := anthropicBaseURL(provider.APIBase)
@@ -58,7 +90,7 @@ func NewClaudeClient(ctx context.Context, provider *typ.Provider, model string, 
 	isOAuthToken := IsClaudeOAuthToken(provider.GetAccessToken())
 
 	// Apply Claude Code specific headers
-	options = applyClaudeCodeHeaders(options, provider, sessionID.Value, isOAuthToken, typ.GetRuleFlags(ctx).ClaudeOrgID)
+	options = applyClaudeCodeHeaders(options, provider, sessionID.Value, isOAuthToken, typ.GetRuleFlags(ctx).ClaudeOrgID, wire)
 
 	nativeVersion := claudeCodeNativeVersion(ctx)
 	native := nativeVersion != ""
@@ -66,7 +98,14 @@ func NewClaudeClient(ctx context.Context, provider *typ.Provider, model string, 
 		options = applyNativeClaudeCodeHeaders(options, nativeVersion, model, isOAuthToken)
 	}
 
-	// Add beta query parameter
+	// Keep ?beta=true on BOTH wire variants (classic and V2). Unlike the
+	// generic Anthropic client — where the query is a classic-SDK egress
+	// artifact that the v2 API drops (betaQuery in anthropic.go) — here it is
+	// part of the Claude Code OAuth endpoint wire itself: the real claude-cli
+	// sends /v1/messages?beta=true on OAuth traffic and Anthropic fingerprints
+	// OAuth requests (see claudeCodeAllowedUpstreamBetas in
+	// claude_round_tripper.go), so dropping it would change the request shape
+	// the endpoint expects. WithQuery overwrites, so it stays a single value.
 	options = append(options, anthropicOption.WithQuery("beta", "true"))
 
 	// MENTION: must set timeout, otherwise nonstream and stream may work badly
@@ -93,39 +132,55 @@ func NewClaudeClient(ctx context.Context, provider *typ.Provider, model string, 
 		client:     anthropicClient,
 		provider:   provider,
 		httpClient: httpClient,
+		wire:       wire,
+		// The send path gates the Claude-Code-only body extras on the betas the
+		// request will actually carry; this client pins the static header.
+		// The native profile composes its own header per request and bypasses
+		// the shared send path, so the value only matters for the legacy one.
+		pinnedBetas: strings.Split(claudeCodeHeaderBetas(), ","),
 	}
 
 	return &ClaudeClient{AnthropicClient: base, native: native}, nil
 }
 
-// applyClaudeCodeHeaders applies Claude Code specific headers via SDK options.
-// orgOverride, when non-empty, replaces the login-time organization as the
-// anthropic-organization-id value (the claude_org_id rule flag).
-func applyClaudeCodeHeaders(options []anthropicOption.RequestOption, provider *typ.Provider, sessionID string, isOAuthToken bool, orgOverride string) []anthropicOption.RequestOption {
-	// Build beta header with all required flags
-	baseBetas := anthropicBeta
-
-	baseBetas = strings.TrimRight(baseBetas, ",")
-
+// claudeCodeHeaderBetas is the static anthropic-beta value every Claude Code
+// request carries (anthropicBeta plus the trailing oauth flag).
+func claudeCodeHeaderBetas() string {
+	baseBetas := strings.TrimRight(anthropicBeta, ",")
 	// Ensure oauth is always present at the end
 	if !strings.Contains(baseBetas, "oauth") {
 		baseBetas = strings.TrimRight(baseBetas, ",")
 		baseBetas = fmt.Sprintf("%s,%s", baseBetas, anthropicOAuthBeta)
 	}
+	return baseBetas
+}
 
-	// Auth header
-	if isOAuthToken {
+// applyClaudeCodeHeaders applies Claude Code specific headers via SDK options.
+// orgOverride, when non-empty, replaces the login-time organization as the
+// anthropic-organization-id value (the claude_org_id rule flag). wire
+// selects the new-API-version header/auth shape (see NewClaudeClientV2).
+func applyClaudeCodeHeaders(options []anthropicOption.RequestOption, provider *typ.Provider, sessionID string, isOAuthToken bool, orgOverride string, wire AnthropicWire) []anthropicOption.RequestOption {
+	// Build beta header with all required flags
+	baseBetas := claudeCodeHeaderBetas()
+
+	// Auth header. OAuth tokens are always Bearer; a plain API key follows the
+	// wire variant: x-api-key on the classic 2023-06-01 wire, Authorization
+	// Bearer on the v2 wire (matching NewAnthropicClientV2).
+	if isOAuthToken || wire == WireV2 {
 		options = append(options, anthropicOption.WithHeader("Authorization", "Bearer "+provider.GetAccessToken()))
 	} else {
 		options = append(options, anthropicOption.WithHeader("x-api-key", provider.GetAccessToken()))
 	}
 
-	// Claude Code specific headers
+	// Claude Code specific headers. anthropic-version is pinned only on the
+	// classic wire; the v2 variant keeps the SDK default (2026-10-21).
+	if wire == WireV1 {
+		options = append(options, anthropicOption.WithHeader("anthropic-version", anthropicVersion))
+	}
 	options = append(options,
 		anthropicOption.WithHeader("accept", acceptHeader),
 		anthropicOption.WithHeader("anthropic-beta", baseBetas),
 		anthropicOption.WithHeader("anthropic-dangerous-direct-browser-access", anthropicDangerousDirectBrowserAccess),
-		anthropicOption.WithHeader("anthropic-version", anthropicVersion),
 		anthropicOption.WithHeader("user-agent", claudeCLIUserAgent),
 		anthropicOption.WithHeader("x-app", claudeXApp),
 		anthropicOption.WithHeader("x-stainless-helper-method", stainlessHelperMethod),
@@ -171,6 +226,11 @@ func (c *ClaudeClient) ListModels(ctx context.Context) (*ModelListResult, error)
 }
 
 func (c *ClaudeClient) Guard(ctx context.Context, req *anthropic.MessageNewParams) (*AnthropicClient, map[string]string) {
+	// The v2 wire rejects temperature/top_p/top_k; drop the extras up front so
+	// both the native direct call and the delegated base call are covered.
+	if c.wire == WireV2 {
+		stripSamplingExtras(req)
+	}
 	// Apply thinking transformation for Claude Code OAuth. Thinking can be expressed
 	// either through the thinking union (enabled/adaptive/disabled) or through
 	// output_config.effort (the effort-based adaptive thinking used by newer models).
@@ -214,16 +274,25 @@ func (c *ClaudeClient) Guard(ctx context.Context, req *anthropic.MessageNewParam
 	// Create SDK client
 	anthropicClient := anthropic.NewClient(options...)
 
-	// Wrap in AnthropicClient base
+	// Wrap in AnthropicClient base; carry the wire variant and the pinned beta
+	// header so the delegated methods (BetaMessagesNew etc.) keep the same wire
+	// behavior and gate the body extras on the same betas.
 	base := &AnthropicClient{
-		client:   anthropicClient,
-		provider: c.AnthropicClient.provider,
+		client:      anthropicClient,
+		provider:    c.AnthropicClient.provider,
+		wire:        c.wire,
+		pinnedBetas: c.pinnedBetas,
 	}
 
 	return base, reverseMap
 }
 
 func (c *ClaudeClient) GuardBeta(ctx context.Context, req *anthropic.BetaMessageNewParams) (*AnthropicClient, map[string]string) {
+	// The v2 wire rejects temperature/top_p/top_k; drop the extras up front so
+	// both the native direct call and the delegated base call are covered.
+	if c.wire == WireV2 {
+		stripSamplingExtras(req)
+	}
 	// Apply thinking transformation for Claude Code OAuth. Thinking can be expressed
 	// either through the thinking union (enabled/adaptive/disabled) or through
 	// output_config.effort (the effort-based adaptive thinking used by newer models).
@@ -266,7 +335,9 @@ func (c *ClaudeClient) GuardBeta(ctx context.Context, req *anthropic.BetaMessage
 	}
 	options := append(c.AnthropicClient.Client().Options, anthropicOption.WithHeader("X-Claude-Code-Session-Id", meta.SessionID))
 	if c.native {
-		options = append(options, c.nativeRequestOptions(ctx, betaClaudeBetaSignals(ctx, req, c.isOAuth()))...)
+		sig := betaClaudeBetaSignals(ctx, req, c.isOAuth())
+		options = append(options, c.nativeRequestOptions(ctx, sig)...)
+		applyClaudeCodeBodyExtras(req, typ.GetClaudeCodeClientHints(ctx).BodyExtras, composeClaudeCodeBetas(sig))
 		req.Betas = nil // the composed header is complete; avoid a second value
 	}
 	// Streaming responses bypass restoreBetaToolNamesInMessage, so undo the
@@ -280,10 +351,14 @@ func (c *ClaudeClient) GuardBeta(ctx context.Context, req *anthropic.BetaMessage
 	// Create SDK client
 	anthropicClient := anthropic.NewClient(options...)
 
-	// Wrap in AnthropicClient base
+	// Wrap in AnthropicClient base; carry the wire variant and the pinned beta
+	// header so the delegated methods (BetaMessagesNew etc.) keep the same wire
+	// behavior and gate the body extras on the same betas.
 	base := &AnthropicClient{
-		client:   anthropicClient,
-		provider: c.AnthropicClient.provider,
+		client:      anthropicClient,
+		provider:    c.AnthropicClient.provider,
+		wire:        c.wire,
+		pinnedBetas: c.pinnedBetas,
 	}
 	return base, reverseMap
 }
@@ -347,6 +422,7 @@ func (c *ClaudeClient) BetaMessagesNewStreaming(ctx context.Context, req *anthro
 func (c *ClaudeClient) MessagesCountTokens(ctx context.Context, req *anthropic.MessageCountTokensParams) (*anthropic.MessageTokensCount, error) {
 	if c.native {
 		client := c.nativeCountTokensClient(ctx, string(req.Model))
+		applyClaudeCodeMessageCountTokensExtras(req, typ.GetClaudeCodeClientHints(ctx).BodyExtras, c.nativeCountTokenBetas(ctx, string(req.Model)))
 		return client.Messages.CountTokens(ctx, *req)
 	}
 	return c.AnthropicClient.MessagesCountTokens(ctx, req)
@@ -357,6 +433,7 @@ func (c *ClaudeClient) BetaMessagesCountTokens(ctx context.Context, req *anthrop
 	if c.native {
 		client := c.nativeCountTokensClient(ctx, string(req.Model))
 		req.Betas = nil
+		applyClaudeCodeCountTokensExtras(req, typ.GetClaudeCodeClientHints(ctx).BodyExtras, c.nativeCountTokenBetas(ctx, string(req.Model)))
 		return client.Beta.Messages.CountTokens(ctx, *req)
 	}
 	return c.AnthropicClient.BetaMessagesCountTokens(ctx, req)
@@ -448,8 +525,8 @@ func remapRequestToolNames(req *anthropic.MessageNewParams) map[string]string {
 	// at the client's spelling would contradict the renamed tools[] and put
 	// the snake_case names back on the wire this rename exists to remove.
 	for i := range req.Messages {
-		for j := range req.Messages[i].Content {
-			use := req.Messages[i].Content[j].OfToolUse
+		for j := range msgparam.Content(req.Messages[i]) {
+			use := msgparam.Content(req.Messages[i])[j].OfToolUse
 			if use == nil {
 				continue
 			}
@@ -494,8 +571,8 @@ func remapBetaRequestToolNames(req *anthropic.BetaMessageNewParams) map[string]s
 		}
 	}
 	for i := range req.Messages {
-		for j := range req.Messages[i].Content {
-			use := req.Messages[i].Content[j].OfToolUse
+		for j := range msgparam.BetaContent(req.Messages[i]) {
+			use := msgparam.BetaContent(req.Messages[i])[j].OfToolUse
 			if use == nil {
 				continue
 			}

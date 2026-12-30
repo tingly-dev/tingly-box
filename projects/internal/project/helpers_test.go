@@ -9,9 +9,10 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"github.com/tingly-dev/tingly-box/agentboot"
-	"github.com/tingly-dev/tingly-box/agentboot/claude"
+	"github.com/tingly-dev/agentboot"
+	"github.com/tingly-dev/agentboot/claude"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 // mkProject stores p as a project with its main thread.
@@ -20,7 +21,7 @@ func mkProject(t *testing.T, store *db.Store, p *db.Project) *db.Project {
 	if p.GitHubAuto == nil {
 		// The tests from before the GitHub settings: the tools did these on
 		// their own then (merge asked through a rule outside the tools).
-		p.GitHubAuto = []string{GitHubPublish, GitHubRewrite, GitHubMerge}
+		p.GitHubAuto = []string{links.GitHubPublish, links.GitHubRewrite, links.GitHubMerge}
 	}
 	require.NoError(t, store.CreateProjectWithMain(p, &db.Thread{Origin: "user"}, ""))
 	return p

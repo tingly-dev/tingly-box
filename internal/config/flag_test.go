@@ -146,8 +146,8 @@ func TestSetScenarioFlag_KnownExtensionBoolFlags(t *testing.T) {
 				t.Fatalf("NewConfig error: %v", err)
 			}
 
-			if v := cfg.GetScenarioFlag(typ.ScenarioGlobal, flagName); v {
-				t.Fatalf("expected default value false before any write, got true")
+			if v, want := cfg.GetScenarioFlag(typ.ScenarioGlobal, flagName), constant.DefaultOnExtensionFlags[flagName]; v != want {
+				t.Fatalf("before any write: got %v, want the default %v", v, want)
 			}
 
 			if err := cfg.SetScenarioFlag(typ.ScenarioGlobal, flagName, true); err != nil {
@@ -179,6 +179,22 @@ func TestSetScenarioFlag_UnknownFlagRejected(t *testing.T) {
 
 	if err := cfg.SetScenarioFlag(typ.ScenarioGlobal, "totally_made_up_flag", true); err == nil {
 		t.Fatalf("expected an error for an unregistered flag name, got nil")
+	}
+}
+
+func TestBenchNoLongerHasGlobalToggle(t *testing.T) {
+	cfg, err := NewConfig(WithConfigDir(t.TempDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.SetScenarioExtensions(typ.ScenarioGlobal, map[string]interface{}{"bench": false}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.SetScenarioFlag(typ.ScenarioGlobal, "bench", true); err == nil {
+		t.Fatal("retired Bench toggle should no longer be settable")
+	}
+	if value := cfg.GetScenarioConfig(typ.ScenarioGlobal).Extensions["bench"]; value != false {
+		t.Fatalf("legacy config was changed: %v", value)
 	}
 }
 

@@ -74,7 +74,7 @@ func NewModelStore(baseDir string) (*ModelStore, error) {
 // newModelStore finishes setting up a ModelStore (migrate) over an
 // already-open connection.
 func newModelStore(conn storeConn) (*ModelStore, error) {
-	if err := conn.db.AutoMigrate(&ProviderModelRecord{}); err != nil {
+	if err := conn.autoMigrate(&ProviderModelRecord{}); err != nil {
 		return nil, fmt.Errorf("failed to migrate models database: %w", err)
 	}
 	return &ModelStore{storeConn: conn}, nil

@@ -1,7 +1,7 @@
 // The one markdown engine (x-markdown: marked, DOMPurify, html-react-parser)
 // behind every Markdown surface: transcript/Markdown.tsx's replies and
 // components/Markdown.tsx's conversation, chat and library documents. In its
-// own chunk: a page that shows no Markdown (the Workspace home) never
+// own chunk: a page that shows no Markdown (the Projects home) never
 // downloads it.
 import XMarkdown, {type ComponentProps, type XMarkdownProps} from '@ant-design/x-markdown';
 import {Box} from '@mui/material';
@@ -14,9 +14,11 @@ import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { autolinkBoundaryConfig } from './autolink';
 import { breaksConfig } from './breaks';
-import { MessageLink, ReferenceTag, SafeLink, useReferences } from './ReferenceLink';
+import { FileLink, MessageLink, ReferenceTag, SafeLink, useReferences } from './ReferenceLink';
+import { libraryPathOf } from './libraryPaths';
 import { referencesConfig, REF_TAG } from './referenceTokens';
 import type { ReferenceIndex } from './references';
+import { chatScroll } from './chatTokens';
 
 // Plain text of a rendered node tree: a fenced block's code reaches the code
 // component as parsed children, but a code block takes a string.
@@ -31,27 +33,31 @@ const textOf = (node: ReactNode): string => {
 const PlainCode = ({code}: {code: string; language: string}) => (
     <Box
         component="pre"
-        sx={{fontFamily: fontMono, fontSize: fontSizes.inlineCode, m: 0, my: 1.5, p: 1.5, borderRadius: radius.row, bgcolor: 'action.hover', overflow: 'auto', maxHeight: 480}}
+        sx={{fontFamily: fontMono, fontSize: fontSizes.inlineCode, m: 0, my: 1.5, p: 1.5, borderRadius: radius.row, bgcolor: 'action.hover', overflow: 'auto', maxHeight: chatScroll.plainCode}}
     >
         {code}
     </Box>
 );
 
-const codeFor = (Block?: CodeBlockComponent) => function Code({block, lang, children}: ComponentProps) {
+const codeFor = (Block?: CodeBlockComponent, safe = false) => function Code({block, lang, children}: ComponentProps) {
     const {codeBlock: HostBlock = PlainCode} = useTranscriptHost();
+    const {index, openFile} = useReferences();
     const CodeBlock = Block ?? HostBlock;
     if (block) {
         const code = Children.toArray(children).map(textOf).join('').replace(/\n$/, '');
         return <CodeBlock code={code} language={lang?.split(/\s/)[0] ?? ''}/>;
     }
-    return (
+    const inline = (
         <Box
             component="code"
-            sx={{fontFamily: fontMono, fontSize: fontSizes.inlineCode, px: 0.5, py: 0.125, borderRadius: radius.chip, bgcolor: 'action.hover'}}
+            sx={{fontFamily: fontMono, fontSize: fontSizes.inlineCode, px: 0.5, py: 0.25, borderRadius: radius.chip, bgcolor: 'action.hover'}}
         >
             {children}
         </Box>
     );
+    // `…/library/report.md` in a message opens the file in the Library.
+    const file = !safe && index.library && openFile ? libraryPathOf(Children.toArray(children).map(textOf).join(''), index.library) : null;
+    return file ? <FileLink path={file}>{inline}</FileLink> : inline;
 };
 
 // CodeBlock draws its own container, so the <pre> around a fenced block
@@ -90,7 +96,7 @@ const componentsFor = (codeBlock: CodeBlockComponent | undefined, safe: boolean)
     let set = componentSets.get(codeBlock);
     if (!set) {
         const plain: Components = {code: codeFor(codeBlock), pre: Pre, table: Table, a: MessageLink, [REF_TAG]: ReferenceTag};
-        set = {plain, safe: {...plain, a: SafeLink, img: SafeImage}};
+        set = {plain, safe: {...plain, code: codeFor(codeBlock, true), a: SafeLink, img: SafeImage}};
         componentSets.set(codeBlock, set);
     }
     return safe ? set.safe : set.plain;

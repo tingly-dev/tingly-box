@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -27,12 +28,12 @@ func TestApplyAgentCodex_ReadsBackAsApplied(t *testing.T) {
 		oneM,
 	}
 
-	_, err = NewAgentApply(cfg, cfg.LocalBaseURL()).ApplyAgent(&ApplyAgentRequest{AgentType: AgentTypeCodex, Yes: true})
+	_, err = NewAgentApply(cfg, cfg.LocalBaseURL()).ApplyAgent(&ApplyAgentRequest{AgentType: aiagent.AgentTypeCodex})
 	require.NoError(t, err)
 
-	applied, err := serverconfig.ReadCodexAppliedState()
+	applied, err := ReadCodexAppliedState()
 	require.NoError(t, err)
-	state, diffs := serverconfig.CompareCodexConfig(applied,
-		[]string{"gpt-5.6-luna", "gpt-5.6-terra"}, serverconfig.BuildContextWindowsFromRules(cfg))
-	assert.Equal(t, serverconfig.ClientConfigApplied, state, "%+v", diffs)
+	state, diffs := CompareCodexConfig(applied,
+		[]string{"gpt-5.6-luna", "gpt-5.6-terra"}, BuildContextWindowsFromRules(cfg))
+	assert.Equal(t, ClientConfigApplied, state, "%+v", diffs)
 }

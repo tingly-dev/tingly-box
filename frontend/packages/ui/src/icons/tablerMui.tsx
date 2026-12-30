@@ -3,7 +3,6 @@ import { SvgIcon } from '@mui/material';
 import type { SvgIconProps } from '@mui/material';
 import type { Icon as TablerIcon } from '@tabler/icons-react';
 
-/** What `@mui/icons-material` exports for each icon. */
 export type SvgIconComponent = typeof SvgIcon;
 
 /**

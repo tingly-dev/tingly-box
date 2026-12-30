@@ -6,28 +6,30 @@
 import {
     activityBottomItemMinHeight,
     activityContainerPaddingY,
+    navIconSize,
     activityItemGap,
     activityItemMinHeight,
     activityItemPaddingX,
     activityItemPaddingY,
     activityItemRadius,
+    collapsedNavSize,
     footerHeight,
     headerHeight,
 } from './constants';
-import { Z_INDEX } from '@tingly/ui/theme/zIndex';
 import type { SxProps } from '@mui/material';
 import { alpha, type Theme } from '@mui/material/styles';
+import { navFocusSx, navHoverSx } from '@tingly/ui/theme/nav';
 import { radius } from '@tingly/ui/theme/radius';
+import { transition } from '@tingly/ui/theme/motion';
+import { space } from '@tingly/ui/theme/space';
 
 // ---------------------------------------------------------------------------
 // Layout — main content area
 // ---------------------------------------------------------------------------
 
-export const mobileContentSx = {
+export const contentSx = {
     flex: 1,
-    px: { xs: 2, md: 3 },
-    pt: { xs: 9, md: 3 },
-    pb: 3,
+    ...space.page,
     overflowY: 'auto',
     scrollBehavior: 'smooth',
     // Theme-aware: a light-grey track read as a bright stripe in dark mode.
@@ -40,22 +42,33 @@ export const mobileContentSx = {
     },
 } as const;
 
-export const mobileNavigationBarSx = {
-    display: { xs: 'flex', md: 'none' },
-    position: 'fixed',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 56,
-    zIndex: Z_INDEX.mobileToggle,
-    alignItems: 'center',
-    px: 1,
+const compactNavigationSx = {
+    display: 'flex',
+    flexShrink: 0,
+    boxSizing: 'border-box',
     bgcolor: 'background.paper',
-    borderBottom: '1px solid',
-    borderColor: 'divider',
 } as const;
 
-export const mobileMenuButtonSx = {
+export const collapsedRailSx = {
+    ...compactNavigationSx,
+    width: collapsedNavSize,
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+    pt: 0.25,
+    borderRight: '1px solid',
+    borderRightColor: 'divider',
+} as const;
+
+export const navigationBarSx = {
+    ...compactNavigationSx,
+    height: collapsedNavSize,
+    alignItems: 'center',
+    px: 0.25,
+    borderBottom: '1px solid',
+    borderBottomColor: 'divider',
+} as const;
+
+export const menuButtonSx = {
     width: 44,
     height: 44,
     '&:hover': { bgcolor: 'action.hover' },
@@ -79,8 +92,12 @@ export const activityItemSx = (extra?: Record<string, unknown>) => ({
     color: 'text.secondary',
     borderRadius: activityItemRadius,
     cursor: 'pointer',
+    // One icon size for every rail entry, whatever size the item passed.
+    '& .MuiListItemIcon-root .MuiSvgIcon-root': { fontSize: navIconSize },
     ...extra,
 });
+/** Hover and keyboard focus on a rail entry: the one navigation look (nav.ts). */
+export const railInteractionSx = { ...navHoverSx, ...navFocusSx } as const;
 
 /** Shared sizing for the ActivityBar's icon-only bottom buttons
  *  (feedback / language / theme / user / collapse toggle). Every bottom
@@ -159,33 +176,6 @@ export const activityRailSx: SxProps<Theme> = {
     },
 };
 
-/** Expand handle on the ActivityBar — only shown when the Sidebar is collapsed.
- *  Sits at the right edge of the logo cell (just under the top divider), so it
- *  vertically aligns with the collapse button in the Sidebar header: the two
- *  controls form a symmetric pair at the same height. */
-export const activityExpandHandleSx: SxProps<Theme> = {
-    position: 'absolute',
-    top: headerHeight / 2,
-    right: -13,
-    transform: 'translateY(-50%)',
-    width: 26,
-    height: 26,
-    minHeight: 26,
-    border: '1px solid',
-    borderColor: 'divider',
-    bgcolor: 'background.paper',
-    color: 'text.secondary',
-    zIndex: Z_INDEX.main,
-    '&:hover': {
-        // Keep an opaque paper background — the handle straddles the rail
-        // border, so MUI's default translucent hover overlay would show the
-        // content behind it and read as the button going transparent.
-        backgroundColor: 'background.paper',
-        color: 'primary.main',
-        borderColor: 'primary.main',
-    },
-};
-
 /** The logo / brand cell at the top of the ActivityBar (fixed at headerHeight). */
 export const activityLogoCellSx: SxProps<Theme> = {
     height: headerHeight,
@@ -204,7 +194,7 @@ export const activityLogoButtonSx: SxProps<Theme> = {
     justifyContent: 'center',
     textDecoration: 'none',
     cursor: 'pointer',
-    transition: 'opacity 0.18s ease-out',
+    transition: transition('opacity', 'base'),
     '&:hover': { opacity: 0.82 },
 };
 
@@ -214,7 +204,7 @@ export const activityLogoButtonSx: SxProps<Theme> = {
 
 // Nav rows (sizing, selected look, text) live in @tingly/ui so the Projects
 // sidebar draws the same rows.
-export { NAV_ROW_SX, navRowSelectedSx, navRowTextSlotProps } from '@tingly/ui/theme/nav';
+export { NAV_ROW_HEIGHT, NAV_ROW_SX, navFocusSx, navHoverSx, navRowSelectedSx, navRowTextSlotProps } from '@tingly/ui/theme/nav';
 
 export const sidebarContainerSx: SxProps<Theme> = {
     height: '100%',
@@ -244,8 +234,8 @@ export const sidebarListScrollSx: SxProps<Theme> = {
     '&::-webkit-scrollbar': { width: 6 },
     '&::-webkit-scrollbar-track': { backgroundColor: 'transparent' },
     '&::-webkit-scrollbar-thumb': {
-        backgroundColor: 'grey.300',
+        backgroundColor: 'divider',
         borderRadius: radius.pill,
-        '&:hover': { backgroundColor: 'grey.400' },
+        '&:hover': { backgroundColor: 'text.disabled' },
     },
 };

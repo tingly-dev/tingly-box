@@ -5,8 +5,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	sdk "github.com/anthropics/anthropic-sdk-go"
-	"github.com/anthropics/anthropic-sdk-go/option"
+	sdk "github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/anthropics/anthropic-sdk-go/v2/option"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,7 +20,7 @@ import (
 // hand-parsing SSE. The SDK's accumulator enforces the real wire protocol —
 // every content block must be bracketed by content_block_start / _stop around
 // its deltas — so these act as a protocol-compliance guard for any real-SDK
-// consumer (e.g. internal/afk). A bare content_block_delta with no preceding
+// consumer (e.g. a headless agent client). A bare content_block_delta with no preceding
 // start makes Accumulate fail, which is exactly the regression we want caught
 // here in vmodel rather than downstream.
 

@@ -54,7 +54,7 @@ func NewStatsStore(baseDir string) (*StatsStore, error) {
 // newStatsStore finishes setting up a StatsStore (migrate) over an
 // already-open connection.
 func newStatsStore(conn storeConn) (*StatsStore, error) {
-	if err := conn.db.AutoMigrate(&ServiceStatsRecord{}); err != nil {
+	if err := conn.autoMigrate(&ServiceStatsRecord{}); err != nil {
 		return nil, fmt.Errorf("failed to migrate stats database: %w", err)
 	}
 	return &StatsStore{storeConn: conn}, nil

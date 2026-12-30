@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import { Box, type SxProps, type Theme } from '@mui/material';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 
 /** Never cut a name below this many characters; the full value stays in the tooltip. */
 const MIN = 14;
@@ -91,7 +91,7 @@ export function TailText({ value, mono = false, title, sx }: {
             sx={{
                 position: 'relative', display: 'flex', flex: 1, minWidth: 0,
                 overflow: 'hidden', whiteSpace: 'nowrap',
-                ...(mono && { fontFamily: fontMono, fontSize: fontSizes.sm }),
+                ...(mono && { ...textRole.monoSmall }),
                 ...sx,
             }}
         >

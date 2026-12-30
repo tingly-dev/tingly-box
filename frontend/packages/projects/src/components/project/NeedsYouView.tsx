@@ -5,11 +5,11 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import type { Project, Thread, ThreadEvent } from '../../client';
 import { useThreadRequestsContext, type PendingRequest } from '../../hooks/threadRequests';
 import { ConfirmDialog } from '../ConfirmDialog';
-import { openProposals, SuggestionsCard } from './ConversationPane';
-import { DecisionCard, ShowLink } from './DecisionCard';
-import type { DismissReason } from './decision';
-import { NumberedTitle } from './threadStatus';
-import { RequestCards } from './ThreadRequests';
+import { openProposals, SuggestionsCard } from './conversation/ConversationPane';
+import { DecisionCard, ShowLink } from './conversation/DecisionCard';
+import type { DismissReason } from './conversation/decision';
+import { NumberedTitle } from './threads/threadStatus';
+import { RequestCards } from './threads/ThreadRequests';
 
 interface Props {
     project: Project;
@@ -79,7 +79,7 @@ export function NeedsYouView({ project, decisions, proposals, threads, threadMap
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.75, minHeight: 40, borderBottom: 1, borderColor: 'divider' }}>
                 <Typography noWrap sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary' }}>{t('needsYou.count', { count: total })}</Typography>
                 {onDismissDecisions && older.length > 0 && (
-                    <Button size="small" color="inherit" onClick={() => setConfirmOlder(true)} sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>
+                    <Button size="small" color="inherit" onClick={() => setConfirmOlder(true)} sx={{ color: 'text.secondary' }}>
                         {t('conversation.decisionDismissOlder', { count: older.length })}
                     </Button>
                 )}

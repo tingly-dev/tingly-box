@@ -2,6 +2,7 @@
 // (a submenu), feedback and the version live together here instead of as four stacked rail buttons
 // (.design/ui-redesign.md §3.2 — they are set-once preferences, and the rail
 // ran out of room at 900px). The same controls stay on System › General.
+import { SHELL_ROUTES } from '@/routes/shellRoutes';
 import { AppRegistration as IconApps, ChevronRight as IconChevronRight, MessageReport as IconMessageReport, OpenInNew as IconOpenInNew, Settings as IconSettings, TextSnippet as IconFileText } from '@/components/icons';
 import { displayVersion } from '@/utils/version';
 import { Box, Divider, MenuItem, MenuList, Popover, Stack, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
@@ -11,13 +12,14 @@ import { Link as RouterLink } from 'react-router-dom';
 import { SUPPORTED_LANGUAGES, resolveLanguage } from '@/i18n';
 import type { ThemeMode } from '@tingly/ui/theme';
 import { getThemeOptions } from '@tingly/ui/theme/options';
-import { useThemeMode } from '../contexts/ThemeContext';
+import { useThemeMode } from '@/contexts/ThemeContext';
 import { setShellPref, shellChoices, shownChoice, useUiShell, type ShellPref } from '@/shell/uiShell';
-import { useVersion as useAppVersion } from '../contexts/VersionContext';
+import { useVersion as useAppVersion } from '@/contexts/VersionContext';
 import { Z_INDEX } from '@tingly/ui/theme/zIndex';
 import { PowerUpsMenu } from './PowerUpsMenu';
 import { FEEDBACK_URL } from './links';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface PreferencesMenuProps {
     anchorEl: HTMLElement | null;
@@ -64,14 +66,14 @@ export const PreferencesMenu: React.FC<PreferencesMenuProps> = ({ anchorEl, onCl
             disableEnforceFocus
             slotProps={{ paper: { sx: { width: 300, ml: 1, borderRadius: radius.card } } }}
         >
-            <Box sx={{ px: 2, pt: 1.75, pb: 1.25 }}>
+            <Box sx={{ px: 2, pt: 2, pb: 1.25 }}>
                 <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
                     Tingly-Box <Typography component="span" variant="caption" color="text.secondary">{displayVersion(currentVersion)}</Typography>
                 </Typography>
                 <Typography variant="caption" color="text.secondary">{t('layout.easterEgg')}</Typography>
             </Box>
             <Divider />
-            <Stack spacing={1.75} sx={{ px: 2, py: 1.5 }}>
+            <Stack spacing={2} sx={{ px: 2, py: 1.5 }}>
                 <Box>
                     <SectionLabel>{t('system.language.title')}</SectionLabel>
                     <ToggleButtonGroup
@@ -129,8 +131,8 @@ export const PreferencesMenu: React.FC<PreferencesMenuProps> = ({ anchorEl, onCl
             </Stack>
             <Divider />
             <MenuList dense sx={{ py: 0.5 }}>
-                {/* Power-ups: which optional items navigation shows (Image,
-                    Remote, Bench, …). A submenu, since it is a list
+                {/* Power-ups: which optional items navigation shows (VModel,
+                    Workspace, Guardrails, Skills). A submenu, since it is a list
                     of switches rather than one choice. */}
                 <MenuItem
                     onMouseEnter={(e) => { cancelClose(); setPowerUpsAnchorEl(e.currentTarget); }}
@@ -142,22 +144,22 @@ export const PreferencesMenu: React.FC<PreferencesMenuProps> = ({ anchorEl, onCl
                     aria-expanded={Boolean(powerUpsAnchorEl)}
                     sx={{ gap: 1.5 }}
                 >
-                    <IconApps sx={{ fontSize: 18 }} />
+                    <IconApps sx={{ fontSize: iconSize.md }} />
                     <Typography variant="body2" sx={{ flex: 1 }}>{t('layout.powerUps')}</Typography>
-                    <IconChevronRight sx={{ fontSize: 16, color: 'text.disabled' }} />
+                    <IconChevronRight sx={{ fontSize: iconSize.sm, color: 'text.disabled' }} />
                 </MenuItem>
                 <MenuItem component={RouterLink} to="/system" onClick={onClose} sx={{ gap: 1.5 }}>
-                    <IconSettings sx={{ fontSize: 18 }} />
+                    <IconSettings sx={{ fontSize: iconSize.md }} />
                     <Typography variant="body2">{t('layout.activityBar.allSettings')}</Typography>
                 </MenuItem>
-                <MenuItem component={RouterLink} to="/system/logs" onClick={onClose} sx={{ gap: 1.5 }}>
-                    <IconFileText sx={{ fontSize: 18 }} />
+                <MenuItem component={RouterLink} to={SHELL_ROUTES.logs} onClick={onClose} sx={{ gap: 1.5 }}>
+                    <IconFileText sx={{ fontSize: iconSize.md }} />
                     <Typography variant="body2">{t('layout.logs')}</Typography>
                 </MenuItem>
                 <MenuItem component="a" href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer" onClick={onClose} sx={{ gap: 1.5 }}>
-                    <IconMessageReport sx={{ fontSize: 18 }} />
+                    <IconMessageReport sx={{ fontSize: iconSize.md }} />
                     <Typography variant="body2" sx={{ flex: 1 }}>{t('layout.activityBar.feedback')}</Typography>
-                    <IconOpenInNew sx={{ fontSize: 14, color: 'text.disabled' }} />
+                    <IconOpenInNew sx={{ fontSize: iconSize.xs, color: 'text.disabled' }} />
                 </MenuItem>
             </MenuList>
             <PowerUpsMenu

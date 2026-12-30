@@ -10,9 +10,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tingly-dev/tingly-box/agentboot/engine"
-	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
+	"github.com/tingly-dev/agentboot/engine"
+	"github.com/tingly-dev/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // backgroundFixture runs worker turns that say what script says, with a
@@ -20,7 +21,7 @@ import (
 func backgroundFixture(t *testing.T, script func(turn *enginetest.Turn) error) (*testFixture, *atomic.Int64) {
 	f := newFixture(t, script)
 	var tasks atomic.Int64
-	f.threads.backgroundCount = func(string) int { return int(tasks.Load()) }
+	f.threads.backgroundList = func(string) []engine.TaskBrief { return make([]engine.TaskBrief, tasks.Load()) }
 	f.threads.HoldGrace = 50 * time.Millisecond
 	return f, &tasks
 }
@@ -127,11 +128,11 @@ func TestHeldReportIsReleasedSoonWhenTheTasksEndedBeforeItWasHeld(t *testing.T) 
 	})
 	// settle sees a task; by the time the report is held the task is gone and
 	// its end event has already come and found nothing to release.
-	f.threads.backgroundCount = func(string) int {
+	f.threads.backgroundList = func(string) []engine.TaskBrief {
 		if looks.Add(1) == 1 {
-			return 1
+			return make([]engine.TaskBrief, 1)
 		}
-		return 0
+		return nil
 	}
 	f.threads.HoldMax = time.Hour
 	_, err := f.threads.Start(context.Background(), f.project, StartSpec{Task: "review it"})
@@ -191,6 +192,13 @@ func TestWorkerThreadEventCarriesRunningTasks(t *testing.T) {
 		return nil
 	})
 	f.threads.HoldMax = time.Hour
+	var briefs atomic.Pointer[[]engine.TaskBrief]
+	f.threads.backgroundList = func(string) []engine.TaskBrief {
+		if p := briefs.Load(); p != nil {
+			return *p
+		}
+		return make([]engine.TaskBrief, tasks.Load())
+	}
 	tasks.Store(1)
 	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Task: "review it"})
 	require.NoError(t, err)
@@ -198,17 +206,25 @@ func TestWorkerThreadEventCarriesRunningTasks(t *testing.T) {
 
 	ch, cancel := f.threads.hub.Subscribe(AllProjects)
 	defer cancel()
-	tasks.Store(2)
+	briefs.Store(&[]engine.TaskBrief{{TaskID: "b1", TaskType: "local_bash", Description: "pnpm test"}, {TaskID: "a1", TaskType: "local_agent", Description: "reviewer"}})
 	threadStore{f.threads}.Append(f.threads.sessionOf(th.ID), tasksChanged(
 		map[string]string{"task_id": "b1", "task_type": "local_bash", "description": "pnpm test"},
 		map[string]string{"task_id": "a1", "task_type": "local_agent", "description": "reviewer"},
 	))
 	got := nextThreadEvent(t, ch, func(x db.Thread) bool { return x.ID == th.ID && x.RunningTasks == 2 })
 	assert.Equal(t, db.ThreadWorking, got.Status)
+	// The tasks themselves ride along: the sidebar and the open thread show
+	// them without reading the thread again.
+	assert.ElementsMatch(t, []db.LiveTask{
+		{TaskID: "b1", TaskType: "local_bash", Description: "pnpm test"},
+		{TaskID: "a1", TaskType: "local_agent", Description: "reviewer"},
+	}, got.BackgroundTasks)
 
+	briefs.Store(nil)
 	tasks.Store(0)
 	threadStore{f.threads}.Append(f.threads.sessionOf(th.ID), tasksChanged())
-	nextThreadEvent(t, ch, func(x db.Thread) bool { return x.ID == th.ID && x.RunningTasks == 0 })
+	gone := nextThreadEvent(t, ch, func(x db.Thread) bool { return x.ID == th.ID && x.RunningTasks == 0 })
+	assert.Empty(t, gone.BackgroundTasks)
 }
 
 func TestAnnotateFillsRunningTasksFromTheLiveSet(t *testing.T) {
@@ -313,7 +329,7 @@ func TestFollowUpTurnKeepsTheHeldReportsQuotes(t *testing.T) {
 	relay := fromThread(f.project.MainThreadID)
 
 	for name, spec := range map[string]StartSpec{
-		"quoted":    {Task: "review and merge" + userQuoteNote + "\n> [m:" + short(asked.ID) + "] review it, then merge", Origin: "coordinator"},
+		"quoted":    {Task: "review and merge" + userQuoteNote + "\n> [m:" + utils.Short(asked.ID) + "] review it, then merge", Origin: "coordinator"},
 		"user said": {Task: "review it, then merge", Origin: "user"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -331,7 +347,7 @@ func TestFollowUpTurnKeepsTheHeldReportsQuotes(t *testing.T) {
 			assert.Equal(t, "Reviewers found nothing; merged.", rep.Text)
 			if spec.Origin == "coordinator" {
 				require.Len(t, rep.Cites, 1, "the held turn's quote")
-				assert.Equal(t, short(asked.ID), rep.Cites[0].ID)
+				assert.Equal(t, utils.Short(asked.ID), rep.Cites[0].ID)
 				assert.Equal(t, "review it, then merge", rep.Cites[0].Text)
 			} else {
 				require.Len(t, rep.UserWords, 1, "what the user told the held turn")

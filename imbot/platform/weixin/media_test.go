@@ -3,6 +3,7 @@ package weixin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/tingly-dev/tingly-box/imbot/core"
 )
@@ -191,5 +193,46 @@ func TestSendMessage_CaptionFailureAfterAttachmentIsReported(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "attachment sent but description failed") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// A CDN that never answers: the send must fail as a timeout, not as
+// MEDIA_NOT_SUPPORTED (which tells the user the file type is the problem).
+func TestSendMessage_StalledCDNIsATimeout(t *testing.T) {
+	f := &fakeIlink{}
+	srv := f.server(t)
+	inner := srv.Config.Handler
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/cdn" {
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
+			return
+		}
+		inner.ServeHTTP(w, r)
+	})
+	bot := newMediaTestBot(t, srv.URL)
+	p := filepath.Join(t.TempDir(), "happy-puppy.png")
+	if err := os.WriteFile(p, []byte("PNG"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	_, err := bot.SendMessage(ctx, "u", &core.SendMessageOptions{
+		Media: []core.MediaAttachment{{Type: "image", URL: "file://" + p, Filename: "happy-puppy.png"}},
+	})
+	if err == nil {
+		t.Fatal("send through a stalled CDN succeeded")
+	}
+	t.Logf("error: %v", err)
+	var be *core.BotError
+	if !errors.As(err, &be) || be.Code != core.ErrTimeout {
+		t.Fatalf("want a TIMEOUT BotError, got %v", err)
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("cause lost: %v", err)
 	}
 }

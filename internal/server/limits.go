@@ -27,8 +27,9 @@ func initLimits(ctx context.Context, cfg *config.Config, sel *routing.ServiceSel
 }
 
 // wireLimitsQuota lets provider limits' quota_percent read ai/quota usage, with
-// the same rule as the service_quota smart op: only standard, self-healing
-// windows count and unknown never blocks.
+// the same rule as the service_quota smart op: only a current reading counts
+// (CurrentQuota — never the last-known one kept past a failed fetch), only
+// standard, self-healing windows count, and unknown never blocks.
 func wireLimitsQuota(guard *routing.LimitsGuard, qp routing.QuotaProvider) {
 	if guard == nil || qp == nil {
 		return
@@ -36,7 +37,7 @@ func wireLimitsQuota(guard *routing.LimitsGuard, qp routing.QuotaProvider) {
 	guard.Registry().SetQuotaFunc(func(providerUUID string) (float64, bool) {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		usage, err := qp.GetQuota(ctx, providerUUID)
+		usage, err := qp.CurrentQuota(ctx, providerUUID)
 		if err != nil || usage == nil {
 			return 0, false
 		}

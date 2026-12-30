@@ -7,7 +7,8 @@ name: Verify CI
 # (script/ci/checks/ci-lint.sh); warnings and errors fail, shellcheck's
 # info/style notes do not.
 #
-# It also checks standalone Go module tidy state and workspace coverage before
+# It also checks standalone Go module tidy state, workspace coverage and the
+# go.work local Go checks generate when libs/* are empty, before
 # the license gate: any change to a go.mod/go.sum, the notices
 # or the checks themselves runs them here, so a dependency bump that
 # would add a copyleft/unknown module fails on its PR. Everything is Go-side
@@ -19,6 +20,7 @@ on:
       - '.github/workflows/**'
       - '.github/actions/**'
       - '.github/scripts/**'
+      - 'build/darwin/*.sh'
       - 'script/ci/**'
       - '**/go.mod'
       - '**/go.sum'
@@ -48,6 +50,11 @@ jobs:
       - name: actionlint + shellcheck
         run: script/ci/checks/ci-lint.sh
 
+      # The runner (exit codes, skips, --stop, longest-first order) and the
+      # lib.sh helpers the frontend checks use (worker budget, CI_SHARD).
+      - name: script/ci self-test
+        run: script/ci/checks/ci-lib.sh
+
   go-license:
     name: Go module consistency and licenses
     runs-on: ubuntu-latest
@@ -67,6 +74,10 @@ jobs:
 
       - name: Check every Go module and workspace coverage
         run: script/ci/checks/go-deps.sh
+
+      # The go.work the Go checks generate in a fresh worktree (empty libs/*).
+      - name: Check the generated go.work for empty libs/*
+        run: script/ci/checks/go-workspace.sh
 
       - name: Check the Go dependencies' licenses
         run: script/ci/checks/go-license.sh

@@ -48,12 +48,6 @@ func TestNativeWebToolsAreStrippedOnlyAfterServerReplacementInjection(t *testing
 	require.NoError(t, inject.Apply(selectedCtx))
 	require.NoError(t, strip.Apply(selectedCtx))
 	require.Contains(t, extractOpenAIToolNames(selected.Tools), "web_fetch", "explicit native choice must remain valid")
-	advisorCtx := protocoltransform.NewTransformContext(native())
-	advisorCtx.IsAdvisorRequest = true
-	advisorCtx.RuleFlags = bothWebTools
-	require.NoError(t, inject.Apply(advisorCtx))
-	require.NoError(t, strip.Apply(advisorCtx))
-	require.Len(t, advisorCtx.Request.(*openai.ChatCompletionNewParams).Tools, 2)
 }
 
 var bothWebTools = typ.RuleFlags{WebTool: "mcp_web_search,mcp_web_fetch"}

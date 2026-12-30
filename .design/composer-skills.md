@@ -1,7 +1,7 @@
 # Skills in the composer, and loading them in Projects
 
 Tracking issue: #3063. Builds on `custom-composer-commands.md` (the project's
-own skills, PR #2914) and `slash-commands.md`.
+own skills, PR #2914) and `projects/.design/session-commands.md`.
 
 ## What the composer offers
 
@@ -69,6 +69,17 @@ Checked 2026-12-09 (`claude -p` with a custom `ANTHROPIC_BASE_URL`, isolated HOM
 What Projects adds is only the composer side (above). If a project's own skills
 (the project data directory) must reach Claude Code as well, mirror them into
 the thread's worktree or pass `--add-dir`; not built.
+
+A project's other directories (its repositories besides the thread's own) are
+passed to a worker thread with `--add-dir` as well as listed in the settings'
+`permissions.additionalDirectories` (user decision, 2026-12-18). Claude Code
+2.1.337 loads `.claude/skills` from the working directory and each `--add-dir`,
+but not from directories only listed in `additionalDirectories`, and never from
+`.agents/skills`. The directories are read at launch, so a changed list
+restarts the resident process (the launch signature includes them).
+`TINGLY_REAL_CLAUDE=1 go test -run TestRealClaudeLoadsSkillsOfAddDirsOnly
+./agentboot/claude/` checks this against the installed `claude`, offline; rerun it on
+Claude Code upgrades.
 
 Not decided and not built: an `activate_skill` tool for LLM-agent threads and the
 coordinator, modelled on `afk/skill.ActivateSkillTool` (the description carries

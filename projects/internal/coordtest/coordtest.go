@@ -20,8 +20,8 @@ import (
 	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tingly-dev/tingly-box/agentboot"
-	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
+	"github.com/tingly-dev/agentboot"
+	"github.com/tingly-dev/agentboot/engine/enginetest"
 )
 
 // NoUpdate is the text an older model answers with to stay quiet.

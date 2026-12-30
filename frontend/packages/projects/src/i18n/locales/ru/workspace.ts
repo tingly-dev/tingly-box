@@ -2,6 +2,30 @@ import type { PluralDict } from '../../dict';
 import type { workspace as en } from '../en/workspace';
 
 export const workspace: PluralDict<typeof en> = {
+    bookmarks: {
+        addFile: 'Добавить файл в закладки',
+        fileSaved: 'В закладках',
+        kind: 'Тип закладок',
+        kindAll: 'Все',
+        kindMessages: 'Сообщения',
+        kindFiles: 'Файлы',
+        sentFile: 'Отправленный файл',
+        emptyFiles: 'Добавьте файл в закладки через меню ⋯ или отметьте сообщение с файлами, чтобы увидеть его здесь.',
+        allWorkdirs: 'Все рабочие папки',
+        title: 'Закладки',
+        project: 'Закладки проекта',
+        all: 'Все закладки',
+        add: 'Добавить закладку',
+        remove: 'Удалить закладку',
+        user: 'Инструкция',
+        assistant: 'Ответ ИИ',
+        empty: 'Отметьте сообщение звёздочкой, чтобы увидеть его здесь.',
+        unavailable: 'Сообщение недоступно',
+        saved: 'Сохранённое /btw',
+        conversation: 'Беседа',
+        workdir: 'Рабочая папка',
+        partial: 'Некоторые удалённые закладки недоступны.',
+    },
     common: {
         loading: 'Загрузка…',
         cancel: 'Отмена', save: 'Сохранить', close: 'Закрыть', delete: 'Удалить', edit: 'Изменить', rename: 'Переименовать',
@@ -16,12 +40,12 @@ export const workspace: PluralDict<typeof en> = {
         failed: 'Ход завершился ошибкой',
         decision: 'Нужно ваше решение',
     },
-    // Главная Workspace: поле задачи, под ним вкладки «Недавние» и «Обучение» (pages/WorkspaceHomePage.tsx).
+    // Главная Projects: поле задачи, под ним вкладки «Недавние» и «Обучение» (pages/ProjectsHomePage.tsx).
     workspaceHome: {
         starredProjects: 'Избранные проекты',
         coordinator: 'Координатор', decisions_one: '{{count}} решение ждёт вас', decisions_few: '{{count}} решения ждут вас', decisions_many: '{{count}} решений ждут вас', decisions_other: '{{count}} решения ждут вас',
-        newProjectHint: 'Цель побольше, на несколько потоков?', newProject: 'Новый проект',
-        tabs: 'Главная Workspace', tabRecent: 'Недавние', tabLearn: 'Обучение',
+        newProject:'Новый проект',
+        tabs: 'Главная «Проектов»', tabRecent: 'Недавние', tabLearn: 'Обучение',
         waiting_one: '{{count}} ждёт вас', waiting_few: '{{count}} ждут вас', waiting_many: '{{count}} ждут вас', waiting_other: '{{count}} ждут вас',
         recentEmpty: 'Открытых потоков нет. Начните задачу выше, и она появится здесь.',
         more_one: 'Показать ещё {{count}}', more_few: 'Показать ещё {{count}}', more_many: 'Показать ещё {{count}}', more_other: 'Показать ещё {{count}}', fewer: 'Показать меньше',
@@ -67,20 +91,20 @@ export const workspace: PluralDict<typeof en> = {
     },
     rail: {
         showAll: 'Показать все ({{count}})',
-        coordinatorStatus: 'Состояние координатора', coordinatorStatusShow: 'Показать состояние координатора', coordinatorStatusHide: 'Скрыть состояние координатора',
+        coordinatorStatus: 'Состояние координатора', coordinatorStatusHide: 'Скрыть состояние координатора',
         title: 'Сведения о потоке', environment: 'Окружение', folder: 'Папка', branch: 'Ветка', model: 'Модель', lastModel: 'Последняя модель', permissions: 'Разрешения', usage: 'Использование', tokens: 'Токены вход / выход', turns: 'Ходы', changes: 'Изменения', noCommits: 'Коммитов пока нет',
         finished_one: '{{count}} завершён', finished_few: '{{count}} завершено', finished_many: '{{count}} завершено', finished_other: '{{count}} завершено',
         hide: 'Скрыть сведения', show: 'Показать сведения', close: 'Закрыть сведения', status: 'Статус', state: 'Состояние', context: 'Контекст', contextEmpty: 'Ходов ещё не было', contextTitle: 'Насколько заполнен был контекст при последнем вызове модели', lastTurn: 'Последний ход', lastActive: 'Последняя активность', cache: 'Кэш: чтение / запись', cacheTitle: 'Токены промпта, взятые из кэша / записанные в него', cacheHitLabel: 'Попадания в кэш', cacheHitTitle: 'Доля токенов промпта, взятых из кэша', session: 'Сеанс', queued: 'В очереди', queuedTitle: 'Сообщения, отчёты потоков и смена настроек, ожидающие окончания текущего хода', threads: 'Потоки', noThreads: 'Потоков пока нет', effort: 'Усилие', coordinatorHide: 'Скрыть статус координатора', backgroundTasks: 'Фоновые задачи',
         tasksInThreads_one: '{{tasks}} выполняется в {{count}} потоке', tasksInThreads_few: '{{tasks}} выполняется в {{count}} потоках', tasksInThreads_many: '{{tasks}} выполняется в {{count}} потоках', tasksInThreads_other: '{{tasks}} выполняется в {{count}} потоках',
     },
-    links: { conflict: { label: 'Конфликты', labelNumbered: 'Конфликты #{{number}}', title: 'У PR #{{number}} конфликты слияния с {{base}}', with: 'Конфликтует с {{base}}', explain: 'Попросить поток влить {{base}} в свою ветку, решить конфликты, перезапустить проверки и сделать push (без force-push). Если нужно решение, поток спросит вас.', resolve: 'Решить конфликты', resolveLabel: 'Решить конфликты PR #{{number}}', sent: 'Поток получил просьбу решить конфликты #{{number}}', failed: 'Не удалось передать потоку: {{error}}' }, more: 'Показать ещё {{count}}', less: 'Свернуть', files: 'Изменённые файлы', filesOf: 'Изменённые файлы в {{ref}}', noPr: 'PR ещё нет · впереди {{base}}', title: 'Issues и PR', open: 'Открыт', draft: 'Черновик', merged: 'Влит', closed: 'Закрыт', checksFailing: 'проверки не проходят', checksPending: 'проверки идут', checksPassing: 'проверки пройдены', conflicts: 'конфликты', behind: 'отстаёт от базы', blocked: 'заблокирован', ready: 'можно вливать', stale: 'не удалось обновить · данные от {{age}}', readTitle: 'Когда последний раз спрашивали GitHub', titleCount: 'Issues и PR · {{count}}', tabOpen: 'Issues и PR · открыто {{count}}', filter: 'Показать', filterOpen: 'Открытые · {{count}}', filterClosed: 'Закрытые · {{count}}', prs: 'Pull request’ы', issues: 'Issues', noneOpen: 'Открытых нет.', noneClosed: 'Закрытых и влитых пока нет.', empty: 'Здесь будут issues и PR, которые открыли потоки или с которыми работали, и их состояние.', openThread: 'Открыть поток «{{title}}»', refresh: 'Обновить из GitHub', refreshLimited: 'Лимит запросов GitHub почти исчерпан, попробуйте позже', checkFailingList: 'Непроходящие проверки', refreshing: 'Обновление…', refreshed: 'Обновлено', refreshedCount: 'Обновлено: {{count}}', refreshedSome: 'Обновлено: {{done}}, не удалось: {{failed}}', refreshRecent: 'Только что читали, обновлять нечего', refreshFailed: 'Не удалось обновить', refreshAll: 'Обновить все открытые из GitHub', details: 'Подробности', detailsOf: 'Подробности {{ref}}', checks: 'Проверки', checkFailing: 'не проходят: {{count}}', checkPending: 'идут: {{count}}', checkPassing: 'пройдены: {{count}}', checkFailingOne: 'не проходит', checksMore: 'ещё {{count}}', merge: { label: 'Слияние', ready: 'Можно вливать', conflicts: 'Есть конфликты', behind: 'Отстаёт от базовой ветки', blocked: 'Заблокировано правилом или ревью', unknown: 'Пока неизвестно' }, read: 'Прочитано', openOnGitHub: 'Открыть на GitHub', copyLink: 'Копировать ссылку', copied: 'Скопировано' },
+    links: { noMatches: 'Подходящих issues и PR нет', closedGroup: 'Слитые и закрытые', coordinator: 'Координатор', conflict: { label: 'Конфликты', labelNumbered: 'Конфликты #{{number}}', title: 'У PR #{{number}} конфликты слияния с {{base}}', with: 'Конфликтует с {{base}}', explain: 'Попросить поток влить {{base}} в свою ветку, решить конфликты, перезапустить проверки и сделать push (без force-push). Если нужно решение, поток спросит вас.', resolve: 'Решить конфликты', resolveLabel: 'Решить конфликты PR #{{number}}', sent: 'Поток получил просьбу решить конфликты #{{number}}', failed: 'Не удалось передать потоку: {{error}}' }, more: 'Показать ещё {{count}}', less: 'Свернуть', files: 'Изменённые файлы', filesOf: 'Изменённые файлы в {{ref}}', noPr: 'PR ещё нет · впереди {{base}}', title: 'Issues и PR', open: 'Открыт', draft: 'Черновик', merged: 'Влит', closed: 'Закрыт', checksFailing: 'проверки не проходят', checksPending: 'проверки идут', checksPassing: 'проверки пройдены', conflicts: 'конфликты', behind: 'отстаёт от базы', blocked: 'заблокирован', ready: 'можно вливать', stale: 'не удалось обновить · данные от {{age}}', readTitle: 'Когда последний раз спрашивали GitHub', titleCount: 'Issues и PR · {{count}}', prs: 'Pull request’ы', issues: 'Issues', empty: 'Здесь будут issues и PR, которые открыли потоки или с которыми работали, и их состояние.', openThread: 'Открыть поток «{{title}}»', refresh: 'Обновить из GitHub', refreshLimited: 'Лимит запросов GitHub почти исчерпан, попробуйте позже', checkFailingList: 'Непроходящие проверки', refreshing: 'Обновление…', refreshed: 'Обновлено', refreshedCount: 'Обновлено: {{count}}', refreshedSome: 'Обновлено: {{done}}, не удалось: {{failed}}', refreshRecent: 'Только что читали, обновлять нечего', refreshFailed: 'Не удалось обновить', refreshAll: 'Обновить все открытые из GitHub', details: 'Подробности', detailsOf: 'Подробности {{ref}}', checks: 'Проверки', checkFailing: 'не проходят: {{count}}', checkPending: 'идут: {{count}}', checkPassing: 'пройдены: {{count}}', checkFailingOne: 'не проходит', checksMore: 'ещё {{count}}', merge: { label: 'Слияние', ready: 'Можно вливать', conflicts: 'Есть конфликты', behind: 'Отстаёт от базовой ветки', blocked: 'Заблокировано правилом или ревью', unknown: 'Пока неизвестно' }, read: 'Прочитано', openOnGitHub: 'Открыть на GitHub', branch: 'Исходная ветка', copyBranch: 'Копировать имя ветки', copyLink: 'Копировать ссылку', copied: 'Скопировано' },
     sidebar: {
         showOlder_one: 'Показать ещё {{count}} старый…', showOlder_few: 'Показать ещё {{count}} старых…', showOlder_many: 'Показать ещё {{count}} старых…', showOlder_other: 'Показать ещё {{count}} старых…',
         fold: 'Свернуть {{name}}', unfold: 'Развернуть {{name}}', activity: 'Работают: {{running}} · ждут: {{waiting}}',
         running_one: '{{count}} работает', running_few: '{{count}} работают', running_many: '{{count}} работают', running_other: '{{count}} работают',
-        recent: 'Недавние сеансы', noWorkdirs: 'Рабочих папок пока нет',
+        recent: 'Недавние сеансы', noWorkdirs: 'Рабочих папок пока нет', noSessions: 'Сеансов пока нет',
         sessionsWaiting_one: '{{count}} сеанс ждёт вас', sessionsWaiting_few: '{{count}} сеанса ждут вас', sessionsWaiting_many: '{{count}} сеансов ждут вас', sessionsWaiting_other: '{{count}} сеансов ждут вас',
-        noProjects: 'Проектов пока нет', pin: 'Закрепить наверху', unpin: 'Открепить', pausedTip: 'На паузе · возобновить можно в настройках',
+        noProjects: 'Проектов пока нет', pin: 'Закрепить наверху', unpin: 'Открепить', statusRunning: 'Выполняется', statusAttention: 'Ждёт вашего решения', pausedTip: 'На паузе · возобновить можно в настройках',
         waiting_one: '{{count}} поток ждёт вас', waiting_few: '{{count}} потока ждут вас', waiting_many: '{{count}} потоков ждут вас', waiting_other: '{{count}} потоков ждут вас',
     },
     theme: { system: 'Системная', light: 'Светлая', dark: 'Тёмная', claude: 'Claude', ds: 'DeepSeek' },
@@ -90,7 +114,7 @@ export const workspace: PluralDict<typeof en> = {
         projectHint: 'Быстрый разговор с моделью. Для долгой работы, которая идёт потоками, создайте проект.',
     },
     workspace: {
-        title: 'Рабочее пространство',
+        title: 'Проекты',
         projectsStep1: 'Создайте проект с целью и, при желании, репозиториями, которых он касается.',
         projectsStep2: 'Опишите работу. Координатор запустит поток на каждую задачу, каждый в своей ветке.',
         projectsStep3: 'Возвращайтесь, чтобы проверить готовое и ответить на то, что ждёт вас.',
@@ -110,7 +134,8 @@ export const workspace: PluralDict<typeof en> = {
         title: 'Расположение', overview: 'Обзор находится', thread: 'Потоки открываются', side: 'Боковая панель', window: 'Окно', top: 'Верхняя полоса', float: 'Плавающее окно', overviewFloat: 'Плавающее, из Обзора', reasonTop: 'Открывается под панелью сверху', reasonSide: 'Нужен Обзор в боковой панели', remember: 'Запоминается в этом браузере.',
     },
     window: {
-        dock: 'Закрепить в боковой панели', float: 'Открыть в окне', minimize: 'Свернуть', restore: 'Восстановить', close: 'Закрыть',
+        dockMain: 'Переместить в основную область', dock: 'Закрепить в боковой панели', float: 'Открыть в окне', minimize: 'Свернуть', restore: 'Восстановить', close: 'Закрыть',
     },
+    split: { dropLeft: 'Открыть {{name}} слева', dropRight: 'Открыть {{name}} справа', dropHere: 'Открыть {{name}} здесь', resizeColumns: 'Изменить ширину колонок', dropAbove: 'Открыть {{name}} сверху', dropBelow: 'Открыть {{name}} снизу', replace: 'Заменить {{replaced}} на {{name}}', alreadyOpen: '{{name}} уже открыт', close: 'Закрыть эту панель', resize: 'Изменить высоту панелей' },
     band: { collapse: 'Свернуть', expand: 'Развернуть' },
 };

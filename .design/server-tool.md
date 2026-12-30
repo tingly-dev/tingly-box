@@ -16,7 +16,7 @@ source for it, or approve each call.
 Being a Server Tool is independent of:
 
 - **Rule flags.** How a request selects a Server Tool is a flag concern (for
-  example `web_tool`, or the internal `advisor` flag). A Server Tool does not
+  example `web_tool`). A Server Tool does not
   have to be flag-driven, and something is not a Server Tool because a flag
   names it.
 - **MCP.** A connected MCP exposes ordinary tools through a profile endpoint; a
@@ -30,20 +30,12 @@ the concept itself is not. In code, a Server Tool is a virtual tool with
 
 ## Taxonomy
 
-### Advisor
+### Advisor (no longer a Server Tool)
 
-- An in-process `coretool.VirtualTool` with `Visibility: ToolVisibilityServer`.
-  It reads the whole conversation — which only the gateway sees — and asks a
-  second model for a review, so it exists only as injection.
-- Selection: the internal `RuleFlags.AdvisorService` (`{provider, model}`).
-  The flag is wired end to end, but **no UI or API writes it yet**, so the
-  Advisor is currently hidden/unexposed.
-- Execution: the `servertool` pipeline and advisor hook; the virtual tool
-  resolves provider/model from the request's resolved flags, with code defaults
-  for quota (3) and tokens (4096).
-- Configuration: **none**. The old advisor source, its `AdvisorConfig` settings
-  and the agent default are gone; migration `20261203-remove-advisor-config`
-  deletes the old source and tool policy. Details: `tools.md` §4.
+The Advisor was a Server Tool until 2026-12-17. It is now the built-in
+in-process `advisor` MCP source, reached through an MCP profile like Images;
+the agent sends the context it wants reviewed (`advisor-mcp.md`). The `advisor`
+rule flag and the gateway path are gone.
 
 ### Web Tool
 

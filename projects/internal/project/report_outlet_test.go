@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
+	"github.com/tingly-dev/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/coordtest"
 )
 

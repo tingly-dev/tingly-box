@@ -303,15 +303,17 @@ describe('working line', () => {
         expect(line).toHaveTextContent('1m 5s');
     });
 
-    it('keeps a line in concise mode for a live turn, a waiting request and background tasks', () => {
+    it('hides lifecycle lines in concise mode for live turns, waiting requests and background tasks', () => {
         renderEntries([msg({role: 'user', content: 'go', timestamp: '2026-10-04T00:00:00Z'})], {working: true, detail: 'concise'});
-        expect(document.querySelector('[data-working]')).not.toBeNull();
+        expect(document.querySelector('[data-working]')).toBeNull();
         cleanup();
         renderEntries([msg({kind: 'approval_request', content: 'Bash', request_id: 'r1', payload: {command: 'ls'}})], {pending: 'r1', working: true, detail: 'concise'});
-        expect(screen.getByRole('status')).toHaveTextContent('Waiting for your reply');
+        expect(document.querySelector('[data-working]')).toBeNull();
+        expect(screen.getByRole('button', {name: 'Allow'})).toBeInTheDocument();
         cleanup();
         render(<Transcript blocks={buildTranscript([msg({role: 'assistant', content: 'done'})])} working={false} backgroundTasks={2} detail="concise" onRespond={respondNever} drafts={drafts}/>);
-        expect(screen.getByRole('status')).toHaveTextContent('2 background tasks running');
+        expect(document.querySelector('[data-working]')).toBeNull();
+        expect(screen.getByText('done')).toBeInTheDocument();
     });
 
     it('gives way to the card a request waits on', () => {
@@ -542,6 +544,45 @@ describe('message detail', () => {
         expect(screen.getByText('tool-output')).toBeInTheDocument();
     });
 
+    it('hides lifecycle notes and successful commands but preserves errors across mode switches', () => {
+        const blocks = buildTranscript([
+            msg({role: 'user', content: 'Continue please'}),
+            msg({kind: 'system', content: 'Stopped.'}),
+            msg({kind: 'thinking', content: 'Internal thought'}),
+            msg({kind: 'command', content: '', payload: {name: 'clear', state: 'ok'}}),
+            msg({kind: 'command', content: '', payload: {name: 'compact', state: 'failed', reason: 'compaction error'}}),
+            msg({kind: 'error', content: 'Connection failed'}),
+            msg({role: 'assistant', content: 'Please try again'}),
+        ]);
+        const original = JSON.stringify(blocks);
+        const view = render(<Transcript blocks={blocks} detail="concise" expandAll working onRespond={respondNever}/>);
+        expect(screen.getByText('Continue please')).toBeInTheDocument();
+        expect(screen.getByText('Please try again')).toBeInTheDocument();
+        expect(screen.getByText('Connection failed')).toBeInTheDocument();
+        expect(screen.getByText(/Could not compact/)).toBeInTheDocument();
+        expect(screen.queryByText('Stopped.')).toBeNull();
+        expect(screen.queryByText('Internal thought')).toBeNull();
+        expect(screen.queryByText('New session started')).toBeNull();
+        expect(document.querySelector('[data-working]')).toBeNull();
+        expect(JSON.stringify(blocks)).toBe(original);
+        view.rerender(<Transcript blocks={blocks} detail="detailed" expandAll working onRespond={respondNever}/>);
+        expect(screen.getByText('Stopped.')).toBeInTheDocument();
+        expect(screen.getByText('Internal thought')).toBeInTheDocument();
+        expect(screen.getByText('New session started')).toBeInTheDocument();
+        expect(document.querySelector('[data-working]')).not.toBeNull();
+    });
+
+    it('hides subagent background and lifecycle metadata while keeping its report', () => {
+        const blocks: TranscriptBlock[] = [{type: 'agent', call: {type: 'tool', id: 'agent', name: 'Agent', input: {description: 'Check files'}, isError: false}, children: [], task: {status: 'completed', background: true, summary: 'Files checked'}}];
+        const view = render(<Transcript blocks={blocks} detail="concise" expandAll working={false} onRespond={respondNever}/>);
+        expect(screen.getByText('Files checked')).toBeInTheDocument();
+        expect(screen.queryByText('background')).toBeNull();
+        expect(screen.queryByTitle('done')).toBeNull();
+        view.rerender(<Transcript blocks={blocks} detail="detailed" expandAll working={false} onRespond={respondNever}/>);
+        expect(screen.getByText('background')).toBeInTheDocument();
+        expect(screen.getByTitle('done')).toBeInTheDocument();
+    });
+
     it('keeps permission decisions operable and prevents resubmission across detail switches', async () => {
         const blocks = buildTranscript([
             msg({kind: 'tool_use', content: 'Bash', request_id: 'call', payload: {command: 'go test ./...'}}),
@@ -638,4 +679,44 @@ it('shows the current group and lets the reader revisit earlier groups', () => {
     const buttons = within(card as HTMLElement).getAllByRole('button');
     fireEvent.click(buttons[2]);
     expect(within(card as HTMLElement).getByText('Earlier')).toBeInTheDocument();
+});
+
+describe('streamed entries', () => {
+    // What a live turn does: each event rebuilds every block from the events
+    // (new objects throughout), one more at the end.
+    const entries = (n: number): TranscriptEntry[] => Array.from({length: n}, (_, i) => (
+        i % 2 === 0
+            ? {id: `u${i}`, role: 'user', content: `question ${i}`, timestamp: `2026-10-04T00:00:${String(i).padStart(2, '0')}Z`}
+            : {id: `a${i}`, role: 'assistant', content: `answer ${i}`, timestamp: `2026-10-04T00:00:${String(i).padStart(2, '0')}Z`}
+    ));
+    const blocks = (n: number) => buildTranscript(JSON.parse(JSON.stringify(entries(n))) as TranscriptEntry[]);
+
+    it('draws only the new row when an event arrives, not the rows that did not change', () => {
+        const source = vi.fn(() => null);
+        const respond = async () => true;
+        const view = render(<Transcript blocks={blocks(6)} working onRespond={respond} drafts={drafts} messageSource={source}/>);
+        expect(screen.getByText('answer 5')).toBeInTheDocument();
+        // Three user messages, each drawn once.
+        expect(source).toHaveBeenCalledTimes(3);
+        source.mockClear();
+        view.rerender(<Transcript blocks={blocks(7)} working onRespond={respond} drafts={drafts} messageSource={source}/>);
+        expect(screen.getByText('question 6')).toBeInTheDocument();
+        // Only the new user message is drawn.
+        expect(source).toHaveBeenCalledTimes(1);
+        expect(source).toHaveBeenCalledWith(expect.objectContaining({id: 'u6'}));
+    });
+
+    it('draws a row again when its own content changes', () => {
+        const source = vi.fn(() => null);
+        const respond = async () => true;
+        const view = render(<Transcript blocks={blocks(4)} working onRespond={respond} drafts={drafts} messageSource={source}/>);
+        source.mockClear();
+        const changed = blocks(4);
+        const first = changed[0];
+        if (first.type !== 'user') throw new Error('expected a user block');
+        changed[0] = {...first, message: {...first.message, content: 'question 0, edited'}};
+        view.rerender(<Transcript blocks={changed} working onRespond={respond} drafts={drafts} messageSource={source}/>);
+        expect(screen.getByText('question 0, edited')).toBeInTheDocument();
+        expect(source).toHaveBeenCalledTimes(1);
+    });
 });

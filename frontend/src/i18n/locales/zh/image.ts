@@ -1,7 +1,6 @@
 // Image generation, library and image profiles
 export default {
   "image": {
-    "workspaceHint": "创建绘画、调整提示词、浏览素材库。",
     "openPlayground": "试用生图"
   },
   "imageGenQuickStart": {
@@ -12,7 +11,7 @@ export default {
     "description": "调用图像生成或编辑接口，然后将 base64 响应解码为图像文件。模型令牌可通过 GET /api/v1/token 获取。"
   },
   "imageProfile": {
-    "recent": "最近绘画",
+    "recent": "Image",
     "assistant": "提示词助手",
     "append": "作为新组",
     "duplicate": "复制为新组",
@@ -20,10 +19,10 @@ export default {
     "total": "生成 {{total}} 张",
     "batchHint": "一次最多选 4 组，共用当前参考图和参数。每组单独发起请求。",
     "draft": "保存草稿",
-    "newHint": "输入提示词直接生成，绘画会自动保存在此浏览器。",
     "replace": "替换当前组",
     "untitled": "未命名绘画",
     "new": "新建绘画",
+    "readFailed": "部分本地绘画或结果无法读取，刷新可能丢失更改。请下载新结果后再刷新重试。",
     "notFound": "这个绘画已经不存在了。",
     "backToPlayground": "新建绘画",
     "name": "绘画名称",
@@ -115,7 +114,6 @@ export default {
   "ideaPrompt": {
     "title": "扩写提示词",
     "subtitle": "写几个词，扩写成一段完整的生图提示词。",
-    "fromPlayground": "把这段描述扩写成完整提示词",
     "description": "描述",
     "descriptionHint": "几个词就行，中英文都可以",
     "descriptionPlaceholder": "例如：一只猫在月球上看地球",

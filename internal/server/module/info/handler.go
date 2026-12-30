@@ -26,13 +26,17 @@ type Options struct {
 // Handler carries the minimal server state needed to serve /info/* endpoints.
 type Handler struct {
 	opts Options
+	// checker keeps its 2 h cache (and its registry calls) shared across
+	// requests. Building one per request made every page load do a fresh
+	// registry round trip (up to 2x10 s when offline).
+	checker *Checker
 }
 
 // NewHandler creates a Handler. LaunchSource is how this process was itself
 // invoked (see server.WithLaunchSource) — known once at boot, never detected
 // or persisted. InstanceToken is the readiness handshake described on Options.
 func NewHandler(opts Options) *Handler {
-	return &Handler{opts: opts}
+	return &Handler{opts: opts, checker: New()}
 }
 
 // --- handlers ---------------------------------------------------------------
@@ -74,8 +78,7 @@ func (h *Handler) GetInfoVersion(c *gin.Context) {
 // GetLatestVersion checks the npm registry for the latest published version
 // and compares it with the running version.
 func (h *Handler) GetLatestVersion(c *gin.Context) {
-	checker := New()
-	latestVersion, releaseURL, err := checker.CheckLatestVersion()
+	latestVersion, releaseURL, err := h.checker.CheckLatestVersion()
 	if err != nil {
 		c.JSON(http.StatusServiceUnavailable, LatestVersionResponse{
 			Success: false,

@@ -257,7 +257,7 @@ Why implicit: tactic concepts are jargon for most users. "Move this service to a
 
 ## Rule config shapes (taxonomy)
 
-There is **no independent "tier mode"** in tingly-box — every routing behavior is emergent from the rule's config *shape*. A user assembles a rule out of services; the shape that assembly takes determines the strategy, the failover, and how affinity behaves. The frontend flips `lb_tactic=tier` purely as a consequence of shape (any `Service.Tier > 0`, see `frontend/src/components/rule-card/utils.ts` `pickLbTactic`/`hasTierAssigned`); routing code should reason about the shape and runtime state, not the tactic label.
+There is **no independent "tier mode"** in tingly-box — every routing behavior is emergent from the rule's config *shape*. A user assembles a rule out of services; the shape that assembly takes determines the strategy, the failover, and how affinity behaves. The frontend flips `lb_tactic=tier` purely as a consequence of shape (any `Service.Tier > 0`, see `frontend/src/features/routing/rule-card/utils.ts` `pickLbTactic`/`hasTierAssigned`); routing code should reason about the shape and runtime state, not the tactic label.
 
 ### Primary structural grid — tiers × services-per-tier
 
@@ -414,10 +414,10 @@ Backend
 - `internal/protocolserver/failover_dispatch.go` — failover loop owns the (rule-scoped) breaker accounting per attempt (`RecordServiceSuccess`/`RecordServiceFailure`).
 
 Frontend
-- `frontend/src/components/RoutingGraphTypes.ts` — `ConfigProvider.tier`, `ConfigRecord.lbTactic`.
-- `frontend/src/components/rule-card/utils.ts` — `pickLbTactic`, `hasTierAssigned`.
-- `frontend/src/components/rule-card/useRuleCardHooks.ts` — autosave round-trips `lb_tactic` and `tier`.
-- `frontend/src/components/RuleCard.tsx` — `handleProviderTierChange`.
-- `frontend/src/components/UnifiedRoutingGraph.tsx` — always renders tier layout; `TierNode` per row; up/down arrows on service cards.
-- `frontend/src/components/nodes/TierNode.tsx` — `T0`/`T1`/… label node; hover tooltip explains tier semantics.
-- `frontend/src/components/nodes/ServiceNode.tsx` — service card with ↑ / ↓ move buttons in tier layout.
+- `frontend/src/features/routing/RoutingGraphTypes.ts` — `ConfigProvider.tier`, `ConfigRecord.lbTactic`.
+- `frontend/src/features/routing/rule-card/utils.ts` — `pickLbTactic`, `hasTierAssigned`.
+- `frontend/src/features/routing/rule-card/useRuleCardHooks.ts` — autosave round-trips `lb_tactic` and `tier`.
+- `frontend/src/features/routing/RuleCard.tsx` — `handleProviderTierChange`.
+- `frontend/src/features/routing/UnifiedRoutingGraph.tsx` — always renders tier layout; `TierNode` per row; up/down arrows on service cards.
+- `frontend/src/features/routing/nodes/TierNode.tsx` — `T0`/`T1`/… label node; hover tooltip explains tier semantics.
+- `frontend/src/features/routing/nodes/ServiceNode.tsx` — service card with ↑ / ↓ move buttons in tier layout.

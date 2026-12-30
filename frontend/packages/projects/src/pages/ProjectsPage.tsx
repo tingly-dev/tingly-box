@@ -2,19 +2,21 @@ import { useEffect, useState } from 'react';
 import { Box, Button, InputAdornment, Skeleton, Stack, Tab, Tabs, TextField, Typography } from '@mui/material';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { api, isFolder, unwrap, type Project, type ProjectSummary } from '../client';
+import { api, isFolder, onHost, unwrap, type Project, type ProjectSummary } from '../client';
 import { Add, Folder, Search, Settings } from '../components/icons';
 import { ProjectCard } from '../components/project/ProjectCard';
-import { NewProjectDialog } from '../components/project/NewProjectDialog';
-import { ProjectDefaultsDialog } from '../components/project/ProjectDefaultsDialog';
-import { ProjectLeftoversDialog } from '../components/project/ProjectLeftoversDialog';
+import { NewProjectDialog } from '../components/project/settings/NewProjectDialog';
+import { ProjectDefaultsDialog } from '../components/project/settings/ProjectDefaultsDialog';
+import { ProjectLeftoversDialog } from '../components/project/settings/ProjectLeftoversDialog';
 import { timeAgo } from '../utils/format';
 import { radius } from '@tingly/ui/theme/radius';
 import { useNotify } from '../hooks/useNotify';
 import { PROJECTS_CHANGED, useProjectsHost } from '../host/ProjectsHost';
 import { useProjectList } from '../hooks/useProjectList';
 import { orderProjects } from '../utils/projectOrder';
-import { EmptyState, GuideButton, PageHeader, StepGuide, useDocumentTitle, useStepGuide } from '@tingly/ui';
+import { EmptyState, GuideButton, PageContainer, PageHeader, StepGuide, useDocumentTitle, useStepGuide } from '@tingly/ui';
+import { space } from '@tingly/ui/theme/space';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 // Search shows once a tab lists more projects than this.
 const SEARCH_FROM = 6;
@@ -34,12 +36,17 @@ export default function ProjectsPage() {
     const [editingDefaults, setEditingDefaults] = useState(false);
     // What a new project starts from, read as the New project dialog opens.
     const [defaults, setDefaults] = useState<Project | null>(null);
+    // ?new=1&host= creates it on a remote host (Tingly Box,
+    // .design/remote-hosts.md D14): that host's defaults, directories and
+    // project. Read with ?new / ?defaults, which the page then clears.
+    const [host, setHost] = useState<string | undefined>(undefined);
     useEffect(() => {
         if (!creating) return;
         let alive = true;
-        unwrap(api.GET('/api/v1/projects/defaults')).then((r) => { if (alive) setDefaults(r.defaults); }).catch(() => undefined);
+        setDefaults(null);
+        unwrap(api.GET('/api/v1/projects/defaults', onHost(host))).then((r) => { if (alive) setDefaults(r.defaults); }).catch(() => undefined);
         return () => { alive = false; };
-    }, [creating]);
+    }, [creating, host]);
     // A newcomer (no active project yet) gets the guide open; anyone else can unfold it.
     const { projects: active } = useProjectList();
     const guide = useStepGuide(active && active.length === 0);
@@ -50,11 +57,13 @@ export default function ProjectsPage() {
     // The sidebar's "New project" lands here with ?new=1.
     useEffect(() => {
         if (params.get('new')) {
+            setHost(params.get('host') || undefined);
             setCreating(true);
             setParams({}, { replace: true });
         }
         // The sidebar's gear lands here with ?defaults=1.
         if (params.get('defaults')) {
+            setHost(params.get('host') || undefined);
             setEditingDefaults(true);
             setParams({}, { replace: true });
         }
@@ -120,16 +129,16 @@ export default function ProjectsPage() {
         <Box sx={{ flex: 1, overflowY: 'auto' }}>
             {/* Standalone, the top-left corner belongs to the floating sidebar
                 button; a host's layout keeps its own navigation clear. */}
-            <Box sx={{ maxWidth: 1040, mx: 'auto', px: { xs: 2, md: embedded ? 3 : 4 }, pt: embedded ? { xs: 2, md: 3 } : { xs: 7, md: 5 }, pb: 6 }}>
+            <PageContainer width="default" inset={embedded ? 'embedded' : 'standalone'}>
                 <PageHeader
                     title={t('projects.title')}
                     subtitle={t('projects.intro')}
                     actions={<>
                         {guide.offer && <GuideButton open={guide.asked} onToggle={guide.toggle} label={t('workspace.howItWorks')} hideLabel={t('workspace.hideGuide')} />}
-                        <Button color="inherit" startIcon={<Settings />} onClick={() => setEditingDefaults(true)}>{t('projectDefaults.open')}</Button>
-                        <Button variant="contained" startIcon={<Add />} onClick={() => setCreating(true)}>{t('projects.new')}</Button>
+                        <Button color="inherit" startIcon={<Settings />} onClick={() => { setHost(undefined); setEditingDefaults(true); }}>{t('projectDefaults.open')}</Button>
+                        <Button variant="contained" startIcon={<Add />} onClick={() => { setHost(undefined); setCreating(true); }}>{t('projects.new')}</Button>
                     </>}
-                    sx={{ mb: 3 }}
+                    sx={{ mb: space.header }}
                 />
 
                 {guide.shown && <StepGuide steps={[1, 2, 3].map((n) => ({ text: t(`workspace.projectsStep${n}`), done: n === 1 && guide.offer }))} sx={{ mb: 3 }} />}
@@ -150,13 +159,13 @@ export default function ProjectsPage() {
 
                 {tab === 'deleted' ? (
                     deleted === null ? <Skeleton variant="rounded" height={64} /> : deleted.length === 0 ? (
-                        <EmptyState icon={<Folder sx={{ fontSize: 40 }} />} title={t('deletion.noDeleted')} />
+                        <EmptyState icon={<Folder />} title={t('deletion.noDeleted')} />
                     ) : (
                         <Stack spacing={1}>
                             {deleted.map((p) => (
                                 <Box key={p.id} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, border: 1, borderColor: 'divider', borderRadius: radius.card, px: 2, py: 1.5 }}>
                                     <Box sx={{ flex: 1, minWidth: 0 }}>
-                                        <Typography sx={{ fontWeight: 600 }} noWrap>{p.name}</Typography>
+                                        <Typography sx={{ fontWeight: fontWeights.semibold }} noWrap>{p.name}</Typography>
                                         <Typography variant="body2" color="text.secondary">{t('deletion.deletedAt', { time: timeAgo(p.deleted_at, i18n.language) })}</Typography>
                                     </Box>
                                     <Button onClick={() => void restore(p.id)} color="inherit">{t('deletion.restore')}</Button>
@@ -171,26 +180,27 @@ export default function ProjectsPage() {
                     </Box>
                 ) : projects.length === 0 ? (
                     <EmptyState
-                        icon={<Folder sx={{ fontSize: 40 }} />}
+                        icon={<Folder />}
                         title={q ? t('projects.noneFound') : tab === 'archived' ? t('projects.noArchived') : t('projects.emptyTitle')}
                         description={!q && tab === 'active' ? t('projects.emptyBody') : undefined}
-                        primaryAction={!q && tab === 'active' ? { label: t('projects.new'), onClick: () => setCreating(true) } : undefined}
+                        primaryAction={!q && tab === 'active' ? { label: t('projects.new'), onClick: () => { setHost(undefined); setCreating(true); } } : undefined}
                     />
                 ) : (
                     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
                         {projects.map((p) => <ProjectCard key={p.id} p={p} />)}
                     </Box>
                 )}
-            </Box>
+            </PageContainer>
             <ProjectLeftoversDialog projectId={leftovers} onClose={() => setLeftovers(null)} onRestore={leftovers ? () => void restore(leftovers) : undefined} />
             <NewProjectDialog
+                host={host}
                 defaults={defaults}
                 onEditDefaults={() => setEditingDefaults(true)}
                 open={creating}
                 onClose={() => setCreating(false)}
                 onCreate={async (v) => {
                     try {
-                        const p = await unwrap(api.POST('/api/v1/projects', { body: v }));
+                        const p = await unwrap(api.POST('/api/v1/projects', { body: v, ...onHost(host) }));
                         refresh();
                         navigate(routes.project(p.id));
                     } catch (e) {
@@ -199,7 +209,7 @@ export default function ProjectsPage() {
                     }
                 }}
             />
-            <ProjectDefaultsDialog open={editingDefaults} onClose={() => setEditingDefaults(false)} onChanged={setDefaults} />
+            <ProjectDefaultsDialog host={host} open={editingDefaults} onClose={() => setEditingDefaults(false)} onChanged={setDefaults} />
         </Box>
     );
 }

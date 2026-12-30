@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Release build. GOOS, GOARCH and RELEASE_TAG are supplied by the matrix.
+set -euo pipefail
+mkdir -p dist
+flags="-s -w -X main.version=${RELEASE_TAG:?}"
+flags+=" -X main.gitCommit=$(git rev-parse HEAD)"
+flags+=" -X main.buildTime=$(date -u '+%Y-%m-%d-%H-%M-%S')"
+flags+=" -X main.goVersion=$(go env GOVERSION | sed 's/^go//')"
+flags+=" -X main.platform=${GOOS:?}/${GOARCH:?}"
+
+# Preserve the static cgo fallback. The Linux legs use native runners.
+if [[ ${CGO_ENABLED:-0} == 1 ]]; then
+  case "$GOOS/$GOARCH" in
+    linux/*)
+      export CC=musl-gcc
+      flags+=' -linkmode external -extldflags=-static' ;;
+    windows/arm64)
+      export CC='zig cc -target aarch64-windows-gnu'
+      export CXX='zig c++ -target aarch64-windows-gnu'
+      flags+=' -linkmode external -extldflags=-static' ;;
+  esac
+fi
+
+build/cli-go.sh build -tags=sqlite_omit_load_extension -ldflags="$flags" \
+  -trimpath -o "dist/tingly-box$(go env GOEXE)" ./cli/tingly-box

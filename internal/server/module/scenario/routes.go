@@ -39,6 +39,13 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 		swagger.WithResponseModel(ScenarioUpdateResponse{}),
 	)
 
+	// GET /scenario/:scenario/flags - Every registered flag of a scenario in one call
+	router.GET("/scenario/:scenario/flags", h.GetScenarioFlags,
+		swagger.WithDescription("Get every registered flag (bool and string) of a scenario in one call"),
+		swagger.WithTags("scenarios"),
+		swagger.WithResponseModel(ScenarioFlagsResponse{}),
+	)
+
 	// GET /scenario/:scenario/flag/:flag - Get a specific flag value for a scenario
 	router.GET("/scenario/:scenario/flag/:flag", h.GetScenarioFlag,
 		swagger.WithDescription("Get a specific flag value for a scenario"),
@@ -114,13 +121,13 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 	)
 
 	router.GET("/scenario/:scenario/claude-code/slots", h.GetClaudeCodeSlots,
-		swagger.WithDescription("List the Claude Code model slots that have a rule of their own in unified mode (main routing or a profile)"),
+		swagger.WithDescription("List the Claude Code model slots that have a rule of their own (main routing or a profile)"),
 		swagger.WithTags("scenarios"),
 		swagger.WithResponseModel(ClaudeCodeSlotsResponse{}),
 	)
 
 	router.PUT("/scenario/:scenario/claude-code/slots/:slot", h.SetClaudeCodeSlot,
-		swagger.WithDescription("Give a Claude Code model slot a rule of its own in unified mode (enabled), or hand it back to the main rule"),
+		swagger.WithDescription("Give a Claude Code model slot a rule of its own (enabled), or hand it back to the main rule"),
 		swagger.WithTags("scenarios"),
 		swagger.WithRequestModel(ClaudeCodeSlotRequest{}),
 		swagger.WithResponseModel(ClaudeCodeSlotsResponse{}),

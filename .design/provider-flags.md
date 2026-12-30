@@ -402,7 +402,7 @@ GET  /api/v1/provider/flags/registry     // ProviderFlagRegistry() → 前端渲
 switch/case。实现落点：
 
 1. **新控件类型 `headers`（一次性投入，三处共用）**：
-   `components/flags/HeadersEditor.tsx` —— 可增删的 KV 行编辑器,行内
+   `features/routing/flags/HeadersEditor.tsx` —— 可增删的 KV 行编辑器,行内
    即时校验(denylist / 非法字符 / 大小写不敏感重复,直接标红并给出
    原因,教育内嵌于产品;denylist 与后端 `ValidateExtraHeaders` 镜像)。
    接入 `FlagCatalogDialog` 的类型分发(`spec.Type` 驱动,与 bool/

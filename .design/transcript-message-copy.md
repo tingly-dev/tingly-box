@@ -66,7 +66,7 @@ already below.
 - The time and copy button (`.message-actions`) are hidden with `opacity`, not
   `display`, so revealing them never shifts the source or the message.
 
-On pointer devices the actions are quiet until the pointer is on the message
+Eligible messages also have a [bookmark star](session-message-bookmarks.md) beside Copy. Saved rows keep their actions visible. On other rows, pointer actions are quiet until the pointer is on the message
 **or the copy button has focus** (`:focus-within`), which is what makes it
 reachable by Tab. Touch screens have no hover, so there the copy button stays
 visible while the exact time remains pointer-only. The phone shell shows the

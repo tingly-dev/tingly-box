@@ -107,9 +107,7 @@ func useSystray(app *application.App, tinglyService *services.TinglyService) (op
 			CollectionBehavior: application.MacWindowCollectionBehaviorCanJoinAllSpaces |
 				application.MacWindowCollectionBehaviorFullScreenAuxiliary,
 		},
-		// The Login page does a hard `window.location.href` reload after
-		// auth (see Login.tsx). ?next=/hub tells it where to land so the
-		// panel always ends up showing the hub, regardless of load timing.
+		// The hidden hub signs in independently and never restores the main page.
 		URL:    fmt.Sprintf("/login/%s?next=%s", tinglyService.GetUserAuthToken(), RouteHub),
 		Hidden: true,
 	})

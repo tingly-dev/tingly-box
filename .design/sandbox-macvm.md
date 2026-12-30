@@ -106,7 +106,7 @@ System string `json:"system,omitempty"`
 ## 6 签名与 entitlement
 
 - 调用 Virtualization.framework 的进程必须带 `com.apple.security.virtualization`。它不是受限 entitlement，**ad-hoc 签名即可**：`codesign -f -s - --entitlements sandbox/macvm/vz.entitlements <二进制>`。
-- 发布：CLI（`release-cli.yml` 的 darwin 任务）与 GUI（`TinglyBox.app`）在打包前用同一份 entitlements 重签。`go run`/本地构建的二进制没有它。
+- 发布：CLI（`release-cli.yml` 的 darwin 任务）与 GUI（`TinglyBox.app`）在打包前用同一份 entitlements 重签（`build/darwin/sign.sh`：配置了 Developer ID 时带 hardened runtime 并公证，否则 ad-hoc，见 `macos-signing.md`）。`go run`/本地 `go build` 的二进制没有它；`task darwin:package` 有。
 - `Check` 在 darwin 上用 `codesign -d --entitlements :- <本二进制>` 读出 entitlements，没有这一项时返回"本程序没有 com.apple.security.virtualization entitlement：用 `codesign …` 重签"，设置页照常显示为不可用及原因，不等线程失败。
 - 不需要 `com.apple.vm.networking`（只有桥接网络要）；不需要 hardened runtime 例外。
 

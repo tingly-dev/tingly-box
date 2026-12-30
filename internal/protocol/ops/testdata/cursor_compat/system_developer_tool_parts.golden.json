@@ -1,0 +1,1 @@
+{"messages":[{"content":"s1\ns2","role":"system"},{"content":"d1","role":"developer"},{"content":"r1\nr2","tool_call_id":"c1","role":"tool"}],"model":"m"}

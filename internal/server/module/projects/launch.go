@@ -73,8 +73,7 @@ func (h *Host) LaunchMCP(_ context.Context, profile string) (string, error) {
 }
 
 // CheckLaunch accepts the default tier always, and a named tier only where
-// the profile routes tiers separately: under a unified profile every tier is
-// the same model, so choosing one would change nothing.
+// the profile routes at least one tier to a different model.
 func (h *Host) CheckLaunch(ctx context.Context, profile, model string) error {
 	env, err := h.claudeEnv(ctx, profile)
 	if err != nil {
@@ -86,7 +85,7 @@ func (h *Host) CheckLaunch(ctx context.Context, profile, model string) error {
 	if !slices.Contains(agent.ClaudeCodeTierAliases, model) {
 		return fmt.Errorf("unknown model tier %q", model)
 	}
-	if agent.ClaudeCodeTiersFromEnv(env).Unified {
+	if len(agent.ClaudeCodeTiersFromEnv(env)) == 1 {
 		return errors.New("this profile routes every tier to one model; edit its rules to change it")
 	}
 	return nil

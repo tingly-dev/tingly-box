@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Box } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material';
-import ProviderIcon from '@/components/ProviderIcon';
+import ProviderIcon from './ProviderIcon';
 import { useProviderIconId, type IconSource } from '@/utils/providerIcon';
 import { useProvidersByUuid } from '@/hooks/useProvidersByUuid';
 

@@ -83,7 +83,7 @@ state itself, so root cause 1 cannot recur.
 
 A live swatch comparison lives on the System settings page (theme section)
 so future palette tweaks can be checked in place rather than by eyeballing
-hex codes — see `frontend/src/pages/system/System.tsx`.
+hex codes — see `frontend/src/features/system/System.tsx`.
 
 ## Disabled-state colors across themes
 
@@ -130,7 +130,7 @@ same bug existed in every theme.
   MUI actually reads for a disabled contained Button's fill. `ds` and
   `dark` also got a slightly stronger `disabledBackground` (closer to MUI's
   own ~0.12 default) since their originals were the faintest of the five.
-- `components/ConnectProviderDialog.tsx`: its dialog-scrollbar thumb had
+- `features/provider/ConnectProviderDialog.tsx`: its dialog-scrollbar thumb had
   been borrowing `action.disabled` purely because it happened to be a
   convenient faint color — now that the token carries a legible foreground
   value, that borrowed use would look far too bold. Switched it to
@@ -139,4 +139,4 @@ same bug existed in every theme.
 ### Where this lives
 
 - `frontend/packages/ui/src/theme/palettes/{light,dark,claude,ds}.ts` (sunlit was retired in 2026-11, see `visual-system.md`)
-- `frontend/src/components/ConnectProviderDialog.tsx`
+- `frontend/src/features/provider/ConnectProviderDialog.tsx`

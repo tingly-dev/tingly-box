@@ -1,4 +1,4 @@
-// The Workspace home's recent list: every open thread across every project
+// The Projects home's recent list: every open thread across every project
 // and folder (main threads left out), the ones that wait on the user first.
 // Read once, then kept current by the all-projects stream's thread frames;
 // read again when the stream reconnects.
@@ -59,7 +59,9 @@ export function useRecentThreads(): RecentThreads {
 
     useEffect(() => {
         let alive = true;
-        void unwrap(api.GET('/api/v1/threads', { params: { query: { status: RECENT_STATUSES.join(',') } } })).then(
+        // Rows only: no task or last report (most of each thread's bytes). A
+        // thread frame from the stream carries them; the rows do not read them.
+        void unwrap(api.GET('/api/v1/projects/threads', { params: { query: { status: RECENT_STATUSES.join(','), brief: true } } })).then(
             (r) => { if (alive) setThreads(r.threads.filter((th) => !th.archived_at)); },
             // Unreachable: keep what was shown (an empty list on the first read).
             () => { if (alive) setThreads((list) => list ?? []); },

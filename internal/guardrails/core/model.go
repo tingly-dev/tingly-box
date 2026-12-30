@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tingly-dev/spii"
 	"github.com/tingly-dev/tingly-box/internal/constant"
 )
 
@@ -71,9 +72,11 @@ type InputRuntime struct {
 // processing run. Policy evaluators should rely on the semantic fields on Input
 // and not depend on these mutable runtime details.
 type InputState struct {
-	CredentialMask *CredentialMaskState   `json:"-" yaml:"-"`
-	Evaluation     *Result                `json:"-" yaml:"-"`
-	Values         map[string]interface{} `json:"-" yaml:"-"`
+	// SensitiveMask tracks auto-detected PII and secret substitutions
+	// (spii's Detect, covering both) for one request flow.
+	SensitiveMask *spii.Mapping          `json:"-" yaml:"-"`
+	Evaluation    *Result                `json:"-" yaml:"-"`
+	Values        map[string]interface{} `json:"-" yaml:"-"`
 }
 
 // Input is the unified guardrails processing context.
@@ -143,21 +146,23 @@ func (i Input) SetContextValue(key string, value any) {
 	i.Runtime.Context.Set(key, value)
 }
 
-// CredentialMaskState returns the request-scoped credential masking state
-// attached to this input. State on the input takes precedence; the runtime gin
-// context remains as a compatibility fallback for request wiring.
-func (i Input) CredentialMaskState() *CredentialMaskState {
-	if i.State.CredentialMask != nil {
-		return i.State.CredentialMask
+// SensitiveMaskState returns the request-scoped PII/secret pseudonymization
+// mapping attached to this input: what the request/response pipeline
+// actually masks and restores against. State on the input takes
+// precedence; the runtime gin context remains as a fallback for request
+// wiring.
+func (i Input) SensitiveMaskState() *spii.Mapping {
+	if i.State.SensitiveMask != nil {
+		return i.State.SensitiveMask
 	}
 	if i.Runtime.Context != nil {
-		if value, ok := i.Runtime.Context.Get(constant.CtxKeyCredentialMaskState); ok {
-			if state, ok := value.(*CredentialMaskState); ok {
-				return state
+		if value, ok := i.Runtime.Context.Get(constant.CtxKeySensitiveMaskState); ok {
+			if mapping, ok := value.(*spii.Mapping); ok {
+				return mapping
 			}
 		}
 	}
-	return i.State.CredentialMask
+	return i.State.SensitiveMask
 }
 
 // PolicyType identifies a policy evaluator implementation.

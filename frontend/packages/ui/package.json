@@ -9,20 +9,54 @@
     "./theme": "./src/theme/index.ts",
     "./theme/*": "./src/theme/*.ts",
     "./icons": "./src/icons/index.tsx",
-    "./components/*": "./src/components/*.tsx",
+    "./components/AdvancedSection": "./src/components/cards/AdvancedSection.tsx",
+    "./components/SectionCard": "./src/components/cards/SectionCard.tsx",
+    "./components/CardGrid": "./src/components/cards/CardGrid.tsx",
+    "./components/ChoiceToggle": "./src/components/inputs/ChoiceToggle.tsx",
+    "./components/CoachMark": "./src/components/feedback/CoachMark.tsx",
+    "./components/CollapsibleCard": "./src/components/cards/CollapsibleCard.tsx",
+    "./components/ConfigRow": "./src/components/layout/ConfigRow.tsx",
+    "./components/ConfirmDialog": "./src/components/dialogs/ConfirmDialog.tsx",
+    "./components/ConfirmPopover": "./src/components/dialogs/ConfirmPopover.tsx",
+    "./components/CopyIconButton": "./src/components/inputs/CopyIconButton.tsx",
+    "./components/CustomValueDialog": "./src/components/dialogs/CustomValueDialog.tsx",
+    "./components/DialogHeader": "./src/components/dialogs/DialogHeader.tsx",
+    "./components/EmptyState": "./src/components/feedback/EmptyState.tsx",
+    "./components/ErrorState": "./src/components/feedback/ErrorState.tsx",
+    "./components/EntityLabel": "./src/components/feedback/EntityLabel.tsx",
+    "./components/IconToggleGroup": "./src/components/inputs/IconToggleGroup.tsx",
+    "./components/LoadingState": "./src/components/feedback/LoadingState.tsx",
+    "./components/MenuChoiceItem": "./src/components/inputs/MenuChoiceItem.tsx",
+    "./components/NotificationProvider": "./src/components/feedback/NotificationProvider.tsx",
+    "./components/PageContainer": "./src/components/layout/PageContainer.tsx",
+    "./components/PageHeader": "./src/components/layout/PageHeader.tsx",
+    "./components/PageLayout": "./src/components/layout/PageLayout.tsx",
+    "./components/PageSection": "./src/components/layout/PageSection.tsx",
+    "./components/PageToolbar": "./src/components/layout/PageToolbar.tsx",
+    "./components/SearchField": "./src/components/inputs/SearchField.tsx",
+    "./components/SelectWithCustom": "./src/components/inputs/SelectWithCustom.tsx",
+    "./components/SidebarGroupHeader": "./src/components/navigation/SidebarGroupHeader.tsx",
+    "./components/Tag": "./src/components/feedback/Tag.tsx",
+    "./components/StatusDot": "./src/components/feedback/StatusDot.tsx",
+    "./components/StatusDots": "./src/components/feedback/StatusDots.tsx",
+    "./components/StepGuide": "./src/components/feedback/StepGuide.tsx",
+    "./components/Surface": "./src/components/layout/Surface.tsx",
+    "./components/TimeRangeControl": "./src/components/inputs/TimeRangeControl.tsx",
+    "./components/TriStateSwitch": "./src/components/inputs/TriStateSwitch.tsx",
+    "./components/UnifiedCard": "./src/components/cards/UnifiedCard.tsx",
     "./hooks/*": "./src/hooks/*.ts",
     "./utils/*": "./src/utils/*.ts"
   },
   "types": "./src/index.ts",
   "sideEffects": false,
   "peerDependencies": {
-    "@mui/material": "^9.5.0",
-    "@tabler/icons-react": "^3.49.0",
-    "react": "^19.3.0"
+    "@mui/material": "^9.6.0",
+    "@tabler/icons-react": "^3.62.0",
+    "react": "^19.3.1"
   },
   "scripts": {
     "build": "vite build -c vite.config.lib.ts && tsc -p tsconfig.build.json",
-    "prepack": "pnpm run build"
+    "prepack": "node scripts/sync-publish-exports.mjs --check && pnpm run build"
   },
   "files": [
     "dist",
@@ -51,9 +85,145 @@
         "types": "./dist/icons/index.d.ts",
         "import": "./dist/icons/index.js"
       },
-      "./components/*": {
-        "types": "./dist/components/*.d.ts",
-        "import": "./dist/components/*.js"
+      "./components/AdvancedSection": {
+        "types": "./dist/components/cards/AdvancedSection.d.ts",
+        "import": "./dist/components/cards/AdvancedSection.js"
+      },
+      "./components/SectionCard": {
+        "types": "./dist/components/cards/SectionCard.d.ts",
+        "import": "./dist/components/cards/SectionCard.js"
+      },
+      "./components/CardGrid": {
+        "types": "./dist/components/cards/CardGrid.d.ts",
+        "import": "./dist/components/cards/CardGrid.js"
+      },
+      "./components/ChoiceToggle": {
+        "types": "./dist/components/inputs/ChoiceToggle.d.ts",
+        "import": "./dist/components/inputs/ChoiceToggle.js"
+      },
+      "./components/CoachMark": {
+        "types": "./dist/components/feedback/CoachMark.d.ts",
+        "import": "./dist/components/feedback/CoachMark.js"
+      },
+      "./components/CollapsibleCard": {
+        "types": "./dist/components/cards/CollapsibleCard.d.ts",
+        "import": "./dist/components/cards/CollapsibleCard.js"
+      },
+      "./components/ConfigRow": {
+        "types": "./dist/components/layout/ConfigRow.d.ts",
+        "import": "./dist/components/layout/ConfigRow.js"
+      },
+      "./components/ConfirmDialog": {
+        "types": "./dist/components/dialogs/ConfirmDialog.d.ts",
+        "import": "./dist/components/dialogs/ConfirmDialog.js"
+      },
+      "./components/ConfirmPopover": {
+        "types": "./dist/components/dialogs/ConfirmPopover.d.ts",
+        "import": "./dist/components/dialogs/ConfirmPopover.js"
+      },
+      "./components/CopyIconButton": {
+        "types": "./dist/components/inputs/CopyIconButton.d.ts",
+        "import": "./dist/components/inputs/CopyIconButton.js"
+      },
+      "./components/CustomValueDialog": {
+        "types": "./dist/components/dialogs/CustomValueDialog.d.ts",
+        "import": "./dist/components/dialogs/CustomValueDialog.js"
+      },
+      "./components/DialogHeader": {
+        "types": "./dist/components/dialogs/DialogHeader.d.ts",
+        "import": "./dist/components/dialogs/DialogHeader.js"
+      },
+      "./components/EmptyState": {
+        "types": "./dist/components/feedback/EmptyState.d.ts",
+        "import": "./dist/components/feedback/EmptyState.js"
+      },
+      "./components/ErrorState": {
+        "types": "./dist/components/feedback/ErrorState.d.ts",
+        "import": "./dist/components/feedback/ErrorState.js"
+      },
+      "./components/EntityLabel": {
+        "types": "./dist/components/feedback/EntityLabel.d.ts",
+        "import": "./dist/components/feedback/EntityLabel.js"
+      },
+      "./components/IconToggleGroup": {
+        "types": "./dist/components/inputs/IconToggleGroup.d.ts",
+        "import": "./dist/components/inputs/IconToggleGroup.js"
+      },
+      "./components/LoadingState": {
+        "types": "./dist/components/feedback/LoadingState.d.ts",
+        "import": "./dist/components/feedback/LoadingState.js"
+      },
+      "./components/MenuChoiceItem": {
+        "types": "./dist/components/inputs/MenuChoiceItem.d.ts",
+        "import": "./dist/components/inputs/MenuChoiceItem.js"
+      },
+      "./components/NotificationProvider": {
+        "types": "./dist/components/feedback/NotificationProvider.d.ts",
+        "import": "./dist/components/feedback/NotificationProvider.js"
+      },
+      "./components/PageContainer": {
+        "types": "./dist/components/layout/PageContainer.d.ts",
+        "import": "./dist/components/layout/PageContainer.js"
+      },
+      "./components/PageHeader": {
+        "types": "./dist/components/layout/PageHeader.d.ts",
+        "import": "./dist/components/layout/PageHeader.js"
+      },
+      "./components/PageLayout": {
+        "types": "./dist/components/layout/PageLayout.d.ts",
+        "import": "./dist/components/layout/PageLayout.js"
+      },
+      "./components/PageSection": {
+        "types": "./dist/components/layout/PageSection.d.ts",
+        "import": "./dist/components/layout/PageSection.js"
+      },
+      "./components/PageToolbar": {
+        "types": "./dist/components/layout/PageToolbar.d.ts",
+        "import": "./dist/components/layout/PageToolbar.js"
+      },
+      "./components/SearchField": {
+        "types": "./dist/components/inputs/SearchField.d.ts",
+        "import": "./dist/components/inputs/SearchField.js"
+      },
+      "./components/SelectWithCustom": {
+        "types": "./dist/components/inputs/SelectWithCustom.d.ts",
+        "import": "./dist/components/inputs/SelectWithCustom.js"
+      },
+      "./components/SidebarGroupHeader": {
+        "types": "./dist/components/navigation/SidebarGroupHeader.d.ts",
+        "import": "./dist/components/navigation/SidebarGroupHeader.js"
+      },
+      "./components/Tag": {
+        "types": "./dist/components/feedback/Tag.d.ts",
+        "import": "./dist/components/feedback/Tag.js"
+      },
+      "./components/StatusDot": {
+        "types": "./dist/components/feedback/StatusDot.d.ts",
+        "import": "./dist/components/feedback/StatusDot.js"
+      },
+      "./components/StatusDots": {
+        "types": "./dist/components/feedback/StatusDots.d.ts",
+        "import": "./dist/components/feedback/StatusDots.js"
+      },
+      "./components/StepGuide": {
+        "types": "./dist/components/feedback/StepGuide.d.ts",
+        "import": "./dist/components/feedback/StepGuide.js"
+      },
+      "./components/Surface": {
+        "types": "./dist/components/layout/Surface.d.ts",
+        "import": "./dist/components/layout/Surface.js"
+      },
+      "./components/TimeRangeControl": {
+        "types": "./dist/components/inputs/TimeRangeControl.d.ts",
+        "import": "./dist/components/inputs/TimeRangeControl.js"
+      },
+      "./components/TriStateSwitch": {
+        "types": "./dist/components/inputs/TriStateSwitch.d.ts",
+        "import": "./dist/components/inputs/TriStateSwitch.js"
+      },
+      "./components/UnifiedCard": {
+        "types": "./dist/components/cards/UnifiedCard.d.ts",
+        "import": "./dist/components/cards/UnifiedCard.js"
       },
       "./hooks/*": {
         "types": "./dist/hooks/*.d.ts",

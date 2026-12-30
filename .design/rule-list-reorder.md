@@ -15,18 +15,18 @@
 
 ### 1.1 rule list 出现在哪些场景/组件
 
-Web UI 的 rule list 全部经由共享组件 `TemplatePage`（`frontend/src/pages/scenario/components/TemplatePage.tsx`）
+Web UI 的 rule list 全部经由共享组件 `TemplatePage`（`frontend/src/features/scenario/components/TemplatePage.tsx`）
 渲染 `RuleCard` 列表（TemplatePage.tsx:403-439）：
 
 | 场景 | 入口 | 显示顺序来源 |
 |---|---|---|
 | 直连路由页（AgentPage 描述符驱动）：`/agent/openai`、`anthropic`、`codex`、`claude_desktop`、`custom`、`opencode`、`pi`、`workbuddy`、`dsh`、`xcode`、`vscode`、`cursor`、`decisions`、`embed`（路由表 frontend/src/routes/appRoutes.tsx:118-139） | AgentPage.tsx:351-374 → TemplatePage（`internal.rules`） | 后端数组顺序 |
 | Team 页 | UseTeamPage.tsx:284 直接用 TemplatePage | 后端数组顺序 |
-| Image API 页 | frontend/src/pages/image/ImageApiPage.tsx:107 | 后端数组顺序 |
+| Image API 页 | frontend/src/features/image/ImageApiPage.tsx:107 | 后端数组顺序 |
 | Claude Code 槽位页（slotRouting）：`/agent/claude_code`、`/agent/claude_code/profile/:profileId` | UseClaudeCodePage.tsx:87、ClaudeCodeProfilePage.tsx:456（AgentPage.tsx:170 `slots.rules`） | **槽位定义顺序**（useSlotRouting.tsx:105-107 客户端按槽位排序），非后端数组顺序 |
 
 排序控件现状：`TitleIconButtons.tsx:35,47-49` 的排序切换按钮 → `useRuleSort`（见 1.4）。
-产品里已有的同模式交互先例：智能路由 op 节点的上移/下移按钮（`frontend/src/components/nodes/SmartOpNode.tsx:128-140`，
+产品里已有的同模式交互先例：智能路由 op 节点的上移/下移按钮（`frontend/src/features/routing/nodes/SmartOpNode.tsx:128-140`，
 i18n key `common.moveUp`/`common.moveDown` 已存在于 frontend/src/i18n/locales/zh/app.ts:84-85）。
 
 ### 1.2 顺序如何存储
@@ -179,11 +179,11 @@ func (c *Config) ReorderRules(scenario typ.RuleScenario, orderedUUIDs []string) 
 | # | 文件 | 改动 |
 |---|---|---|
 | 8 | `frontend/src/services/rulesApi.ts` | `reorderRules(scenario, orderedUuids)`（SDK 就绪前占位） |
-| 9 | `frontend/src/components/GraphSettingsMenu.tsx` | 「⋯」菜单加 置顶/上移/下移 三项（`reorder` prop；边界禁用；`Pin`/箭头图标已预定义） |
-| 10 | `frontend/src/pages/scenario/components/TemplatePage.tsx` + `TemplatePage.types.ts` | 透传 `allowReorder`；`handleReorder`：乐观本地重排（`onRulesChange`）→ 调 API → 失败 toast + `loadRules` 回滚；**name 排序视图下隐藏移动按钮**（该视图是 view-only，避免"移了没保存"误解） |
+| 9 | `frontend/src/features/routing/GraphSettingsMenu.tsx` | 「⋯」菜单加 置顶/上移/下移 三项（`reorder` prop；边界禁用；`Pin`/箭头图标已预定义） |
+| 10 | `frontend/src/features/scenario/components/TemplatePage.tsx` + `TemplatePage.types.ts` | 透传 `allowReorder`；`handleReorder`：乐观本地重排（`onRulesChange`）→ 调 API → 失败 toast + `loadRules` 回滚；**name 排序视图下隐藏移动按钮**（该视图是 view-only，避免"移了没保存"误解） |
 | 11 | slot 页不开启：`AgentPage.tsx`（slotRouting 分支）、`UseClaudeCodePage.tsx`、`ClaudeCodeProfilePage.tsx` | 不传 `allowReorder`（槽位顺序是产品定义的固定优先级，见 1.1） |
 | 12 | 直连页开启：`AgentPage.tsx` 直连分支、`UseTeamPage.tsx`、`ImageApiPage.tsx` | 传 `allowReorder` |
-| 13 | `frontend/src/mocks/handlers.ts` | mock `POST /api/v1/rules/reorder`（仿 :2663-2825 既有 rule handlers） |
+| 13 | `frontend/src/mocks/routingHandlers.ts` | mock `POST /api/v1/rules/reorder`（仿既有 rule handlers） |
 | 14 | i18n `en`/`zh`/`ru` 三份 locale | rule 专属 tooltip（上移/下移/置顶）；`common.moveUp/moveDown` 已存在，置顶 key 新增、需三语言齐（`localeParity.test.ts` 把关） |
 
 ### 风险点
@@ -219,7 +219,7 @@ func (c *Config) ReorderRules(scenario typ.RuleScenario, orderedUUIDs []string) 
    置顶 = 把目标 uuid 排到首位走同一提交）；
    直连页/Team/ImageApi 开启，slot 页（claude_code/profile）不传。
    验证：`pnpm typecheck && pnpm lint && pnpm test`。
-6. **mock 与 i18n**：`frontend/src/mocks/handlers.ts` 加 `POST /api/v1/rules/reorder` mock；
+6. **mock 与 i18n**：`frontend/src/mocks/routingHandlers.ts` 加 `POST /api/v1/rules/reorder` mock；
    en/zh/ru 三份 locale 补 tooltip key（`common.moveUp/moveDown` 已存在直接复用，置顶 key 新增）。
    验证：`pnpm test`（`localeParity.test.ts` 把关三语言齐全）。
 7. **端到端确认**：`pnpm dev:mock` 截图核对交互；真机验证四件事——重排/置顶后刷新与重启顺序保持、
@@ -244,7 +244,7 @@ func (c *Config) ReorderRules(scenario typ.RuleScenario, orderedUUIDs []string) 
 - **「⋯」菜单**：只保留「置顶」（一次性动作 = 把该规则排到第一位）。**没有持久化的 pinned 状态**，
   所以没有“置顶分组”/“取消置顶”/跨分组边界：整个列表就是一个可拖拽的组。
 - **只在原始顺序视图启用**：name 排序视图是只读视角，不渲染手柄；槽位页（claude_code）仍不开启。
-- **纯函数**：`pages/scenario/components/ruleOrder.ts`（`moveBefore` / `pinToTop`）基于 uuid 计算，
+- **纯函数**：`features/scenario/components/ruleOrder.ts`（`moveBefore` / `pinToTop`）基于 uuid 计算，
   drop 时对「最新的 rules」解析，而不是拖拽开始时的快照；任一 uuid 已不存在（拖拽中 refetch 删掉了它）
   则放弃这次移动。
 - **提交与回滚**：`useCommitRuleOrder`——乐观更新 → `POST /rules/reorder`（整段顺序）；失败时

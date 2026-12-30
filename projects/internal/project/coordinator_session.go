@@ -13,8 +13,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
-	"github.com/tingly-dev/tingly-box/agentboot"
-	"github.com/tingly-dev/tingly-box/agentboot/engine"
+	"github.com/tingly-dev/agentboot"
+	"github.com/tingly-dev/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
@@ -50,6 +50,9 @@ type coordinatorSessions struct {
 	// own message: only then is a suggested next prompt shown (a prediction
 	// of the user's reply to a thread's report answers nobody).
 	userTurn map[string]bool
+	// unread holds the messages inserted into a running turn that Claude has
+	// not taken up yet (message_order.go).
+	unread unreadInserts
 }
 
 // coordinatorSessionRun is one coordinator turn in flight: what its end
@@ -117,6 +120,10 @@ func (s coordinatorSessionStore) Append(id string, entry engine.Entry) {
 		s.sessions.noteCompact(id, entry)
 		return
 	}
+	if entry.Kind == engine.KindInputRead {
+		s.sessions.inputRead(id, entry.Content)
+		return
+	}
 	if entry.Kind == engine.KindSystem && (entry.Content == engine.UnsolicitedTurnNote || entry.Content == engine.NotSentNote) {
 		// The coordinator runs no background tasks: its only turn of
 		// Claude's own answers a late message, and these notes would misname
@@ -160,11 +167,27 @@ func (s coordinatorSessionStore) Append(id string, entry engine.Entry) {
 	if run == nil {
 		return
 	}
-	ev := entryEvent(entry)
+	ev := entryEvent(entry, s.sessions.c.layout.imagesOf(run.projectID))
 	if ev == nil {
 		return
 	}
 	s.sessions.c.addEvent(run.projectID, ev)
+}
+
+// inputRead moves a message inserted into a running turn to where Claude
+// took it up (message_order.go).
+func (s *coordinatorSessions) inputRead(id, prompt string) {
+	eventID, ok := s.unread.read(id, prompt)
+	if !ok {
+		return
+	}
+	main, err := s.c.store.MainThreadBySession(id)
+	if err != nil {
+		return
+	}
+	if ev := moveToNow(s.c.store, eventID); ev != nil {
+		s.c.publishEvent(main.ProjectID, ev)
+	}
 }
 
 // suggest offers text as the next prompt of the conversation session id
@@ -436,12 +459,25 @@ func (s *coordinatorSessions) begin(threadID string, a *activeThread) {
 		s.compactInput(ctx, a, q, p, main, cmd.args)
 		return
 	}
+	if event.Kind == db.EvUser && !q.silent {
+		// A message that waited behind other turns is shown where its own
+		// turn starts, after their replies (message_order.go).
+		// The prompt keeps the time it was sent.
+		if moved := moveToNow(s.c.store, event.ID); moved != nil {
+			s.c.publishEvent(p.ID, moved)
+		}
+	}
 	run, prompt, opts, err := s.prepare(ctx, p, main, event)
 	if err != nil {
 		s.fail(p.ID, q, err)
 		s.foldNeedsUser(p.ID, event, false)
 		s.moveOn(threadID, a)
 		return
+	}
+	if event.Kind == db.EvUser && !q.silent && s.unread.pending(main.SessionID) {
+		// Claude may answer an unread inserted message before this one
+		// (message_order.go): this one's echo places it after that answer.
+		s.unread.add(main.SessionID, event.ID, prompt)
 	}
 	s.mu.Lock()
 	run.late = s.answerOutsideRun[main.SessionID]
@@ -481,12 +517,12 @@ func (s *coordinatorSessions) begin(threadID string, a *activeThread) {
 	// The page learns that a message sent now joins this turn.
 	s.c.publishState(p.ID)
 	// A Stop that landed while the turn was launching found nothing to
-	// interrupt in the engine: stop the turn now that it exists.
+	// interrupt in the engine: interrupt the turn now that it exists.
 	m.mu.Lock()
 	stopped = a.cancelCurrent
 	m.mu.Unlock()
 	if stopped {
-		s.engine.Stop(main.SessionID)
+		s.engine.BeginInterrupt(main.SessionID)
 	}
 }
 
@@ -899,5 +935,19 @@ func (s *coordinatorSessions) recordUsage(main *db.Thread, run *coordinatorSessi
 	tally := run.tally
 	s.mu.Unlock()
 	tally.record(main, time.Now().UTC())
-	_ = s.c.store.SaveThreadUsage(main)
+	if s.c.store.SaveThreadUsage(main) == nil {
+		s.c.publishMain(main.ID)
+	}
+}
+
+// publishMain sends the main thread as stored: the coordinator's status
+// (turns, tokens, context fill) changed, and open pages take it from the frame
+// rather than reading the project again when the turn ends.
+func (c *Coordinator) publishMain(mainID string) {
+	if c.threads == nil {
+		return
+	}
+	if t, err := c.store.GetThread(mainID); err == nil {
+		c.threads.publish(t)
+	}
 }

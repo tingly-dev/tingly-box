@@ -3,6 +3,27 @@
 Design notes for `internal/db`'s stores — SQLite via gorm, one shared
 `*gorm.DB` owned by `StoreManager`. Performance is the first topic below;
 other sections (schema, migrations, ...) can be added here as they come up.
+How the file is opened (DSN options, which module owns which opener) is in
+[sqlite-open.md](./sqlite-open.md).
+
+## Who owns a database
+
+**Libraries in `ai/` define interfaces and don't own databases.** A domain
+package such as `ai/quota` keeps its model, its `Store` interface and the
+rules a store must apply (for quota: `LatestAfterSave`, `DailyExtremeIDs`,
+`HistoryRetention`, `MaxHistoryLimit`, and the optional `HistoryStore` /
+`HistoryCompactor` capabilities). It does not import gorm or a SQLite driver,
+open files, or define tables. The tables, migrations, row mapping and
+deletion live here in `internal/db` (for quota: `QuotaStore` on tingly.db),
+the store is owned by `StoreManager` (`sm.Quota()`), and callers, server and
+CLI alike, get it from there. Tests in `ai/` use an in-process
+implementation (`quota.MemoryStore`). The `ai` module's go.mod therefore
+carries no database dependencies.
+
+Why: a library that opens its own database copies the connection settings
+(and drifted from them once: see the `_txlock=immediate` history), opens a
+second pool on a file `StoreManager` already holds, and makes the domain
+module depend on a storage engine its other users may not want.
 
 ## Performance
 
@@ -169,6 +190,38 @@ Two directions were considered:
   rows for one request can no longer partially persist
   (`TestRecordRequestOutcome_AtomicRollback`).
 
+- **Lock scope** (2026-12) — the transaction used to run under both
+  `StatsStore.mu` and `UsageStore.mu`. It now takes only `StatsStore.mu`:
+  - `UsageStore.mu` guards no in-memory state an insert touches (the perf
+    cache has its own lock; inserts never reset it), and every usage write
+    that must exclude the insert (rollup build, retention delete,
+    `AggregateToDaily`) is a transaction, which begins `IMMEDIATE` and so
+    excludes it at the database; `RenameRuleUUID` is one statement. Holding
+    its write lock only made each request wait for every dashboard read in
+    flight (they hold `RLock`) and, while waiting, block every new read.
+  - `StatsStore.mu` stays. `HydrateRules` reads `service_stats` and then
+    inserts the missing rows outside a transaction; a stats save in between
+    fails its insert on the primary key
+    (`TestRecordRequestOutcome_ConcurrentWithStoreOps` catches that if the
+    lock is dropped). It also keeps request writes queueing on a Go mutex.
+    Dropping it was measured: with SQLite's busy handler as the only queue,
+    p99 reached ~1 s at 32 concurrent writers (it polls with backoff and is
+    unfair), against ~20 ms with the mutex.
+  - Side effect: a multi-statement usage read (`GetRecords`' page + count,
+    `TeamsByTrace`' batches) can now see a request's row land between its
+    statements, as the rollup-plus-raw reads already could.
+
+  `BenchmarkRecordRequestOutcome_Concurrent`, cgo driver, DB on tmpfs, ns/op
+  = wall time per write across all writers:
+
+  | | before ns/op, p50, p99 | after ns/op, p50, p99 |
+  |---|---|---|
+  | 1 writer | 0.46 ms, 0.48 ms, 1.1 ms | 0.45 ms, 0.47 ms, 1.0 ms |
+  | 32 writers | 0.46 ms, 16 ms, 23 ms | 0.48 ms, 16 ms, 21 ms |
+  | 1 writer + dashboard read loop | 11.4 ms, 12.6 ms, 16.5 ms | 0.54 ms, 0.52 ms, 1.5 ms |
+  | 8 writers + read loop | 9.5 ms, 75 ms, 115 ms | 0.46 ms, 3.5 ms, 7 ms |
+  | 32 writers + read loop | 10.4 ms, 337 ms, 410 ms | 0.39 ms, 12 ms, 20 ms |
+
 **Still open**: batching/debouncing multiple requests' stats and usage
 writes into fewer, larger transactions — the actual lever for the remaining
 per-statement cost, at the cost of async durability (a crash loses whatever's
@@ -199,7 +252,7 @@ message path**:
 |---|---|---|---|
 | `ProviderStore` | Yes (read) | `ServiceSelector.Select` resolves a provider every request | Fixed — read cache |
 | `APITokenStore` | Yes (read + write) | `AuthMiddleware.ModelAuthMiddleware` validates every API-token request, updates `last_used_at` | Fixed — read cache + debounced write |
-| `StatsStore`, `UsageStore` | Yes (write) | `usage_tracking.go` persists stats + a usage row every completed request | Partially fixed — merged transaction; batching still open |
+| `StatsStore`, `UsageStore` | Yes (write) | `usage_tracking.go` persists stats + a usage row every completed request | Partially fixed — merged transaction, no `UsageStore.mu` on the write; batching still open |
 | `ImBotSettingsStore` | No | Bot lifecycle events, admin REST/CLI only | Not touched — genuinely low frequency |
 | `ModelStore` | No | Admin "list/refresh models" endpoints, OAuth completion, CLI | Not touched — already `RWMutex`, admin-paced |
 | `TaskStore` | Dead code | Zero callers; its would-be replacement `internal/task` had no production callers either and was deleted (see `backend-internal-refactor.md`) | Not touched — separate cleanup ticket |
@@ -477,8 +530,8 @@ be invalidated across migrations. Not worth it.
 
 ### No: replacing `bot_access_store`'s hand-written DDL with AutoMigrate
 
-The nine `CREATE TABLE` statements in `migrateBotAccessTables`
-(`bot_access_store.go:153`) carry things AutoMigrate cannot produce on
+The nine `CREATE TABLE` statements in `botAccessDDL`
+(`bot_access_store.go`) carry things AutoMigrate cannot produce on
 SQLite:
 
 - `CHECK(effect IN ('allow','deny'))` on five tables

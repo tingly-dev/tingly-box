@@ -46,6 +46,9 @@ func ProjectModules(d Deps, host project.Host) ([]module.Module, *project.Servic
 func build(d Deps) ([]module.Module, *project.Service) {
 	settingsSvc := settings.NewService(d.Store)
 	mods, svc := ProjectModules(d, settingsSvc)
+	// A saved connection changes what threads launch with; bring their
+	// resident processes to it now.
+	settingsSvc.OnChange(svc.RefreshConfigsAsync)
 	return append(mods,
 		conversation.NewHandler(d.Store, settingsSvc),
 		settings.NewHandler(settingsSvc),

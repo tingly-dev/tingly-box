@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"image"
 	"image/color"
+	"image/gif"
 	"image/png"
 	"net/http"
 	"os"
@@ -125,7 +126,7 @@ func TestListToolsSchemas(t *testing.T) {
 			Required   []string       `json:"required"`
 		}
 		require.NoError(t, json.Unmarshal(d.InputSchema, &schema))
-		for _, p := range []string{"prompt", "model", "size", "quality", "n", "output", "preview"} {
+		for _, p := range []string{"prompt", "model", "size", "quality", "n", "output_format", "frame_count", "frame_duration_ms", "output", "preview"} {
 			assert.Contains(t, schema.Properties, p, d.Name)
 		}
 		// D5a: the description explains the rule and names no models.
@@ -360,11 +361,11 @@ func TestResultPathsPreviewAndOutput(t *testing.T) {
 		assert.Equal(t, small, got)
 	})
 	t.Run("unrecognised result format is not written to output", func(t *testing.T) {
-		gif := []byte("GIF89a\x01\x00\x01\x00\x00\x00\x00;")
+		html := []byte(`<html><svg/></html>`)
 		out := filepath.Join(t.TempDir(), "anim")
-		b := &fakeBackend{models: oneModel(), status: 200, body: okBody(t, gif), saveDir: dir}
+		b := &fakeBackend{models: oneModel(), status: 200, body: okBody(t, html), saveDir: dir}
 		r := call(t, New(b), mcptools.ImageGenerateToolName, map[string]any{"prompt": "x", "output": out})
-		assert.Contains(t, text(r), "not PNG, JPEG or WebP; not written")
+		assert.Contains(t, text(r), "not a supported image; not written")
 		_, err := os.Stat(out)
 		assert.True(t, os.IsNotExist(err))
 	})
@@ -393,4 +394,44 @@ func TestResultPathsPreviewAndOutput(t *testing.T) {
 func TestUnknownToolIsProtocolError(t *testing.T) {
 	_, err := New(&fakeBackend{}).CallTool(context.Background(), "image_variations", "{}")
 	assert.Error(t, err)
+}
+
+func TestNativeOutput(t *testing.T) {
+	svg := []byte(`<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0 L1 1"/></svg>`)
+	b := &fakeBackend{models: oneModel(), status: 200, body: okBody(t, svg)}
+	out := filepath.Join(t.TempDir(), "drawing.png")
+	res := call(t, New(b), mcptools.ImageGenerateToolName, map[string]any{"prompt": "draw", "output_format": "svg", "output": out})
+	require.False(t, res.IsError, text(res))
+	require.Equal(t, "svg", b.calls[0]["output_format"])
+	require.Empty(t, images(res))
+	got, err := os.ReadFile(strings.TrimSuffix(out, ".png") + ".svg")
+	require.NoError(t, err)
+	require.Equal(t, svg, got)
+	for _, args := range []map[string]any{{"output_format": "gif", "frame_count": 17}, {"output_format": "svg", "n": 2}, {"frame_duration_ms": 30}} {
+		args["prompt"] = "draw"
+		res = call(t, New(b), mcptools.ImageGenerateToolName, args)
+		require.True(t, res.IsError)
+	}
+	require.Len(t, b.calls, 1)
+}
+
+func TestMCPGIFEdit(t *testing.T) {
+	var buf bytes.Buffer
+	a := image.NewPaletted(image.Rect(0, 0, 1, 1), color.Palette{color.Black, color.White})
+	z := *a
+	z.Pix = []byte{1}
+	require.NoError(t, gif.EncodeAll(&buf, &gif.GIF{Image: []*image.Paletted{a, &z}, Delay: []int{10, 10}}))
+	backend := &fakeBackend{models: oneModel(), status: 200, body: okBody(t, buf.Bytes())}
+	out := filepath.Join(t.TempDir(), "loop.gif")
+	args := map[string]any{"prompt": "loop", "output": out, "images": []string{base64.StdEncoding.EncodeToString(testPNG(t, 2, 2, false))}, "output_format": "gif", "frame_count": 2, "frame_duration_ms": 100}
+	res := call(t, New(backend), mcptools.ImageEditToolName, args)
+	require.False(t, res.IsError, text(res))
+	require.Len(t, images(res), 1)
+	require.Equal(t, float64(2), backend.calls[0]["frame_count"])
+	require.Equal(t, float64(100), backend.calls[0]["frame_duration_ms"])
+	data, err := os.ReadFile(out)
+	require.NoError(t, err)
+	require.Equal(t, buf.Bytes(), data)
+	args["images"] = []string{out}
+	require.True(t, call(t, New(backend), mcptools.ImageEditToolName, args).IsError)
 }

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 
@@ -49,7 +50,7 @@ type TestEnv struct {
 	mu          sync.Mutex
 	routeModels map[string]string // key → requestModel
 	setupRoutes map[string]bool   // track which routes have been set up
-	configDir   string            // config directory for cleanup (CLI mode only)
+	rootDir     string            // temp dir holding the config dir, removed on Close
 	srv         *server.Server    // gateway internals for test-only helpers (record sink flush)
 }
 
@@ -179,6 +180,7 @@ func preseedEnterpriseContextKeys(configDir string) error {
 // VirtualServer mock provider. TestEnv (matrix/flags) and AgentTestEnv
 // (replay/agent) both assemble from it, so the boot sequence exists once.
 type gatewayCore struct {
+	rootDir    string // temp dir holding configDir and the server's "<config dir>-project" sibling; removed on close
 	configDir  string
 	appConfig  *appconfig.AppConfig
 	server     *server.Server
@@ -192,8 +194,17 @@ type gatewayCore struct {
 // config exists but before the server is created, for settings the server
 // reads at construction time (e.g. the MCP extension flag).
 func newGatewayCore(dirPattern string, configure func(*appconfig.AppConfig), serverOpts ...server.ServerOption) (*gatewayCore, error) {
-	configDir, err := os.MkdirTemp("", dirPattern)
+	// The config dir sits one level down in its own temp dir: the server puts
+	// embedded Projects' data beside the config dir ("<config dir>-project",
+	// config.DefaultProjectsDir), so removing only the config dir would leave
+	// that sibling behind in TMPDIR for every env.
+	rootDir, err := os.MkdirTemp("", dirPattern)
 	if err != nil {
+		return nil, fmt.Errorf("create temp config dir: %w", err)
+	}
+	configDir := filepath.Join(rootDir, "config")
+	if err := os.Mkdir(configDir, 0o755); err != nil {
+		os.RemoveAll(rootDir)
 		return nil, fmt.Errorf("create temp config dir: %w", err)
 	}
 
@@ -202,13 +213,13 @@ func newGatewayCore(dirPattern string, configure func(*appconfig.AppConfig), ser
 	// (~100-600ms of prime search), and the harness boots one env per scenario
 	// per section. Sharing one throwaway key across harness envs is deliberate.
 	if err := preseedEnterpriseContextKeys(configDir); err != nil {
-		os.RemoveAll(configDir)
+		os.RemoveAll(rootDir)
 		return nil, fmt.Errorf("preseed enterprise keys: %w", err)
 	}
 
 	appConfig, err := appconfig.NewAppConfig(appconfig.WithConfigDir(configDir))
 	if err != nil {
-		os.RemoveAll(configDir)
+		os.RemoveAll(rootDir)
 		return nil, fmt.Errorf("create app config: %w", err)
 	}
 	if configure != nil {
@@ -219,6 +230,7 @@ func newGatewayCore(dirPattern string, configure func(*appconfig.AppConfig), ser
 	ts := httptest.NewServer(gatewayServer.GetRouter())
 
 	return &gatewayCore{
+		rootDir:    rootDir,
 		configDir:  configDir,
 		appConfig:  appConfig,
 		server:     gatewayServer,
@@ -265,6 +277,10 @@ func (env *TestEnv) Close() {
 		// serving goroutine would outlive every env in the process.
 		env.gateway.CloseMCPRuntime()
 		env.gateway.CloseVirtualModelServer()
+		// Stop never runs (the env never called Start), so close the
+		// recording sinks here: a late export would recreate the record dir
+		// after the caller removed it.
+		env.gateway.CloseRecordSinks()
 	}
 	if env.virtual != nil {
 		env.virtual.Close()
@@ -272,8 +288,8 @@ func (env *TestEnv) Close() {
 	if env.appConfig != nil {
 		_ = env.appConfig.GetGlobalConfig().CloseStores()
 	}
-	if env.configDir != "" {
-		os.RemoveAll(env.configDir)
+	if env.rootDir != "" {
+		os.RemoveAll(env.rootDir)
 	}
 }
 
@@ -320,7 +336,7 @@ func NewTestEnvForCLI(opts ...TestEnvOption) (*TestEnv, error) {
 		client:        clientOrDefault(cfg.client),
 		routeModels:   make(map[string]string),
 		setupRoutes:   make(map[string]bool),
-		configDir:     core.configDir,
+		rootDir:       core.rootDir,
 		srv:           core.srv,
 	}, nil
 }

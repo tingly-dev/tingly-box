@@ -6,16 +6,28 @@ export interface LayoutProps {
 
 export type GatewayGroup = 'Claude Code' | 'Agents' | 'Team' | 'API' | 'MCP' | 'Power-ups';
 
+export type NavGroup = GatewayGroup | 'dashboardOverview' | 'teamUsage';
+
 export interface NavItemBase {
-    group?: GatewayGroup;
+    group?: NavGroup;
+    experimental?: boolean;
     type?: undefined;
     path: string;
     label: string;
     icon?: ReactNode;
     subtitle?: string;
-    /** Render this link as the action beside a section title in the desktop sidebar. */
+    /**
+     * Opens a group: this link is the "+" of a header titled with this text,
+     * and the rows up to the next plain divider are the group's (GroupedNav).
+     */
     sectionActionFor?: string;
-    compact?: boolean;
+    /** A second icon button on that header, next to the "+" (Design's Trash). */
+    /** Where the header's title links to (Design's overview). */
+    sectionTo?: string;
+    sectionToLabel?: string;
+    /** Show a shortcut to the overview's search input. */
+    sectionSearchLabel?: string;
+    sectionExtra?: { path: string; label: string; icon: ReactNode };
     /**
      * Optional short status count rendered right-aligned on the label's own
      * line (e.g. "2/3"), with `tooltip`-style hover text spelling it out.
@@ -49,13 +61,37 @@ export interface NavItemBase {
      * and the parent activity stays selected — across the whole sub-tree.
      */
     match?: (pathname: string) => boolean;
+    /** A row that acts in place instead of navigating (the Design list's "Show all"). */
+    onActivate?: () => void;
 }
 
 export interface NavDivider {
     type: 'divider';
+    /** Inside a group (under a `sectionActionFor` header): splits kinds of rows, the group goes on. */
+    sub?: boolean;
 }
 
 export type NavItem = NavItemBase | NavDivider;
+
+/**
+ * A second-level entry inside an expandable rail item (Gateway → Agent, Team,
+ * Tools). It opens one page and gives the sidebar a slice of the
+ * activity's rows: the rows whose `group` is in `groups`.
+ */
+export interface RailSection {
+    key: string;
+    label: string;
+    icon: ReactNode;
+    /** Where the rail entry opens. */
+    defaultPath: string;
+    groups: NavGroup[];
+    /** Rows without a group (pinned agents) belong here. */
+    ungrouped?: boolean;
+    /** Pages of this section that have no sidebar row (a deleted team's URL, /mcp/sources). */
+    claims?: (pathname: string) => boolean;
+    /** Drawn under the section's rows, in the same scroll (Team's Remote tree). `onNavigate` closes a drawer or flyout. */
+    footer?: (onNavigate: () => void) => ReactNode;
+}
 
 export interface ActivityItem {
     key: string;
@@ -82,4 +118,20 @@ export interface ActivityItem {
      * light this activity up. `onNavigate` closes a drawer or flyout.
      */
     sidebar?: (onNavigate: () => void) => ReactNode;
+    /**
+     * Second-level entries shown in the rail itself, as rail rows of their
+     * own between dividers, and the sidebar shows only the open section's rows
+     * (`railSections.ts`). `children` stays the whole tree (the phone sheet).
+     */
+    sections?: RailSection[];
+    /**
+     * Puts this item in a rail group (Workspace → Design, Projects): the
+     * adjacent items with the same group key are set off by dividers like
+     * `sections` (no header; the label names the `role="group"`), and each
+     * stays its own activity with its own sidebar. Only the rail reads it;
+     * phone tabs and More list the items.
+     */
+    railGroup?: { key: string; label: string };
+    /** A rule above this item in the rail, starting a new block (Credentials). */
+    railDivider?: boolean;
 }

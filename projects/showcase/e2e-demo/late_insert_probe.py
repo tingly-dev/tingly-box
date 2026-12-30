@@ -68,20 +68,20 @@ def main():
             except Exception: time.sleep(.1)
         request(base + "/settings", "PUT", {"api_style": "anthropic", "base_url": f"http://127.0.0.1:{mp}", "api_key": "test-key", "default_model": "claude-sonnet-4-6"})
         th = request(base + "/projects", "POST", {"name": "Probe"})["main_thread_id"]
-        def events(): return request(base + f"/threads/{th}/events?limit=200")["events"]
+        def events(): return request(base + f"/projects/threads/{th}/events?limit=200")["events"]
         def wait(pred, secs=60):
             for _ in range(secs * 10):
                 ev = events()
                 if pred(ev): return ev
                 time.sleep(.1)
             raise RuntimeError("timeout: " + json.dumps([(e["kind"], e.get("content", "")[:80]) for e in ev]))
-        request(base + f"/threads/{th}/messages", "POST", {"content": "warm up"})
+        request(base + f"/projects/threads/{th}/messages", "POST", {"content": "warm up"})
         wait(lambda ev: any(e["kind"] == "assistant" and e.get("content") == "ok" for e in ev))
         time.sleep(1)
-        request(base + f"/threads/{th}/messages", "POST", {"content": "slow probe"})
+        request(base + f"/projects/threads/{th}/messages", "POST", {"content": "slow probe"})
         # The model is generating its final answer (4 s): insert now.
         time.sleep(2.5)
-        r = request(base + f"/threads/{th}/messages", "POST", {"content": "late question", "mode": "insert"})
+        r = request(base + f"/projects/threads/{th}/messages", "POST", {"content": "late question", "mode": "insert"})
         print("insert response kind/payload:", r.get("kind"), r.get("payload"))
         ev = wait(lambda ev: any(e["kind"] == "assistant" and ("Late answer" in e.get("content", "") or "TOOLS REFUSED" in e.get("content", "")) for e in ev))
         time.sleep(1)

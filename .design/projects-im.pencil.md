@@ -240,18 +240,20 @@ chat transcript                     ──▶ the normal session view, with a pl
 ```
 Project / folder header                         IM settings
 ┌──────────────────────────────────────────┐    ┌───────────────────────────────────────┐
-│ tingly-box              [✈ Telegram ×]   │    │ Telegram bot            ● connected    │
-│                         [🐦 Feishu team ×]│    │  chats                                 │
-│                         [+ Bind chat]     │    │  ┌───────────────────────────────────┐ │
-└───────────────┬──────────────────────────┘    │  │ @yz (DM)      → tingly-box   [Change]│ │
-                │ [+ Bind chat]                 │  │ Team group    → docs         [Change]│ │
-                ▼                               │  │ new chat      → (not bound)  [Bind]  │ │
-   ┌───────────────────────────────┐            │  └───────────────────────────────────┘ │
-   │ Bind a chat to tingly-box      │            │  who can control: paired · whitelist   │
-   │  ( ) @yz (DM)                  │            └───────────────────────────────────────┘
-   │  ( ) Team group                │
-   │  ( ) a chat not yet seen       │   both write the same ChannelBinding rows
-   │  [Cancel]            [Bind]    │
+│ tingly-box          [✈] [🐦] [+2] [+]     │    │ Telegram bot            ● connected    │
+└───────────────┬──────────────────────────┘    │  chats                                 │
+                │ any pill, "+N" or "+"         │  ┌───────────────────────────────────┐ │
+                ▼  (same dialog; a pill         │  │ @yz (DM)      → tingly-box   [Change]│ │
+                    marks its row)              │  │ Team group    → docs         [Change]│ │
+   ┌───────────────────────────────┐            │  │ new chat      → (not bound)  [Bind]  │ │
+   │ IM chats for tingly-box    ×  │            │  └───────────────────────────────────┘ │
+   │ Bound here                    │            │  who can control: paired · whitelist   │
+   │  ✈ @yz (DM)               ×   │            └───────────────────────────────────────┘
+   │  🐦 Feishu team           ×   │
+   │ Bind another chat             │   both write the same ChannelBinding rows
+   │  ( ) Team group   Will move   │
+   │  ( ) a chat not yet seen      │
+   │  [Close]             [Bind]   │
    └───────────────────────────────┘
 
 session view, message from IM:
@@ -326,7 +328,7 @@ that bot's chats: where each is bound, and Bind / Move. The sidebar has one IM e
 comes from the package's own IM row (`ProjectsSidebar` `imRow`). `paths.im` is `/bots/overview`, so every
 "manage chats" link (home strip, project header) lands there, and `/projects/im` redirects there.
 The chats table is Projects' `BotChats` under one `BotChatsProvider`, exported from `@tingly/projects`. The bot page loads
-it through a lazy layer (`pages/bots/BotChatsLayer.tsx`), and only while the Workspace is on, so the package stays out
+it through a lazy layer (`features/bots/BotChatsLayer.tsx`), and only while the Workspace is on, so the package stays out
 of the bot page's chunk otherwise. With the Workspace off the cards show the bot alone. Standalone Projects keeps
 `ImSettingsPage`, which is built from the same `BotChats`.
 

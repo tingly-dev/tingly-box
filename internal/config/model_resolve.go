@@ -407,3 +407,26 @@ func (c *Config) GetTemplateManager() *catalog.ProviderCatalogManager {
 	defer c.mu.RUnlock()
 	return c.templateManager
 }
+
+// PrimaryRuleService is the upstream a rule's model metadata describes: the
+// first active service whose provider resolves, and the model sent to it
+// (the rule's request model when the service names none). nil, "" when no
+// service resolves. /v1/models meta and the Codex catalog share it so both
+// describe the same upstream.
+func (c *Config) PrimaryRuleService(rule typ.Rule) (*typ.Provider, string) {
+	for _, svc := range rule.GetServices() {
+		if svc == nil || !svc.Active {
+			continue
+		}
+		provider, err := c.GetProviderByUUID(svc.Provider)
+		if err != nil || provider == nil {
+			continue
+		}
+		model := svc.Model
+		if model == "" {
+			model = rule.RequestModel
+		}
+		return provider, model
+	}
+	return nil, ""
+}

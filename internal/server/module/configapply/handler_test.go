@@ -163,6 +163,8 @@ func TestApplyClaudeConfig_SucceedsWithoutRules(t *testing.T) {
 	cfg, err := config.NewConfig(config.WithConfigDir(tmpDir))
 	require.NoError(t, err)
 	handler := NewHandler(cfg)
+	changed := 0
+	handler.OnAgentConfigChanged(func() { changed++ })
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -186,6 +188,7 @@ func TestApplyClaudeConfig_SucceedsWithoutRules(t *testing.T) {
 	}
 	resp := w.Body.String()
 	assert.Contains(t, resp, `"success":true`)
+	assert.Equal(t, 1, changed, "a successful apply tells the host, so its agent sessions can follow")
 }
 
 // preferences is required: missing it (or sending nil) is a client error,
@@ -415,14 +418,14 @@ func TestGetOpenCodeConfigPreview_SucceedsWithoutRules(t *testing.T) {
 }
 
 func TestApplyConfigResponseStructure(t *testing.T) {
-	settingsResult := config.ApplyResult{
+	settingsResult := agent.ApplyResult{
 		Success:    true,
 		Created:    true,
 		BackupPath: "/backup/settings.json.backup",
 		Message:    "Settings applied successfully",
 	}
 
-	onboardingResult := config.ApplyResult{
+	onboardingResult := agent.ApplyResult{
 		Success:    true,
 		Created:    false,
 		BackupPath: "/backup/claude.json.backup",
@@ -464,7 +467,7 @@ func TestApplyConfigResponseStructure(t *testing.T) {
 }
 
 func TestApplyOpenCodeConfigResponseStructure(t *testing.T) {
-	applyResult := config.ApplyResult{
+	applyResult := agent.ApplyResult{
 		Success:    true,
 		Created:    true,
 		BackupPath: "/backup/opencode.json.backup",

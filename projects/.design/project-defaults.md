@@ -41,17 +41,20 @@ gives a new project (`service_ops.go`; empty strings follow something else, see
 | Automation | `decision_expiry_hours` | 0 = never | – | yes | **yes** |
 | Automation | `auto_start_requests` | false | – | **no**, on purpose ("granted per project") | **yes**, see open question Q2 |
 | Automation | `prompt_suggestions` | false | – | yes | **yes** |
-| Skills | `skills_repo_off`, `skills_home_off` | false (both read) | the skills themselves are global: `~/.claude/skills`, `~/.agents/skills` | **no** (looks like an omission) | **yes** |
+| Skills | `skills_repo_off`, `skills_home_off` | false (both read) | the skills themselves are global: `~/.claude/skills`, `~/.agents/skills` | yes (the field is a `FieldSetting`; this table said no before it was corrected, 2026-12-23) | **yes** |
 | Skills | the project's own skills (`<project>/.agents/skills/…`) | none | `custom_commands` in Tingly Box `config.json` is the global fallback, followed live | **no** (`CopyAssets` copies memory and library only) | no: already global via `custom_commands`; project files are project content |
 | GitHub | `github_auto` | `[]` (ask for everything) | – | **no**, on purpose | **yes**, see Q2 |
-| GitHub | `notify_pr_conflicts` | false | – | **no** (looks like an omission) | **yes** |
+| GitHub | `notify_pr_conflicts` | false | – | yes (`FieldSetting`, corrected 2026-12-23) | **yes** |
+| Automation | `config.notifications` (sparse JSON) | all on | – | yes | **yes** |
+| Directories | `config.project_files` (reads the directories from the web) | off | – | **no**, a grant per project (`db.ConfigWithoutGrants`) | **no**: `PATCH /projects/defaults` answers 400, and a project made from the defaults drops it |
 | GitHub | `thread_github_access` | legacy, read once to migrate | – | – | no |
-| Runtime | `thread_sandbox` | "" = host | sandbox registry is per machine | yes | **yes** (checked at create) |
-| Runtime | `thread_memory_bytes`, `thread_tasks`, `thread_cpu` | 0 = unlimited | – | yes | **yes** |
+| Sandbox | `thread_sandbox` | "" = host | sandbox registry is per machine | yes | **yes** (checked at create) |
+| Sandbox | `thread_memory_bytes`, `thread_tasks`, `thread_cpu` | 0 = unlimited | – | yes | **yes** |
 | Schedule | `schedules` rows | none | – | no | no: the message names the project's work; a later "template" could carry them (§2c) |
 | Memory | `instructions` | "" | user-level `CLAUDE.md` already reaches every Claude Code session | yes | **open, Q3** |
 | Memory | memory files (`<project>/memory/`) | `MEMORY.md` index | – | yes | no: project knowledge |
 | Usage | – (derived from threads) | – | – | – | n/a |
+| Files | – (the project's sent files, read-only) | – | – | – | n/a |
 | System (#3027, open PR) | `coordinator_prompt` | "" = built-in prompt, followed live (updates included) | built-in text in code | yes (in the PR) | **yes** |
 | Output style (in progress) | not yet defined | – | – | – | expected **yes**; the field must be classified in the same change (§3, the field test) |
 | (state) | `paused`, `starred`, `archived_at`, `type`, `path`, `main_thread_id` | – | – | reset | no: state, not settings |
@@ -64,7 +67,7 @@ Other global settings near this, not project settings: `projects_dir` and
 **What this shows**
 
 - About 22 fields are copyable. Basic's thread-defaults card, Automation, the
-  Skills switches, GitHub, Runtime and System are made almost entirely of them.
+  Skills switches, GitHub, Sandbox and Prompt are made almost entirely of them.
 - Three settings already have a *live* global default, through "empty means
   follow": profile, model and coordinator prompt. They keep working; a user who
   leaves them empty in the defaults keeps following the host.
@@ -88,18 +91,18 @@ already `({ project, patch })`: it reads a `Project` and sends a `Patch`. Defaul
 mode passes a `Project`-shaped object built from the effective defaults and a
 `patch` that writes the defaults instead of the project. What changes:
 
-- **Tabs shown:** Basic, Automation, Skills, GitHub, Runtime, System (and output
-  style). Hidden: Schedule, Memory (unless Q3 says yes; then only the
-  Instructions box), Usage.
-- **Basic:** only the "Thread defaults" card (permissions, models, efforts,
-  threads at once). Name, goal, directories, runtime diagnostics and the
+- **Tabs shown:** Basic, Prompt (including output style), Skills,
+  GitHub, Sandbox. Same order as project settings, omitting Directories, Memory,
+  Schedule, Files and Usage.
+- **Basic:** the "Thread defaults" card (permissions, models, efforts,
+  threads at once) and the Automation card. Name, goal, directories, runtime diagnostics and the
   project-management card are hidden.
 - **Skills:** the two switches; the "sources" list needs a project, so it is
   hidden (or lists only the home sources).
 - **GitHub:** the approval switches and presets are shown without the "applies
   to `<dirs>`" row and its "Change in Basic" link; the no-directory empty state
   does not apply.
-- **Runtime:** sandbox and quota as they are; a sandbox not available on this
+- **Sandbox:** sandbox and quota as they are; a sandbox not available on this
   machine is offered as today.
 - **Footer:** "Save defaults", with "Applies to projects created from now on".
 - An info line under the tabs says what defaults do and do not touch (§3).
@@ -116,8 +119,8 @@ and about 40 changed lines in `ProjectSettingsDialog.tsx`.
   is when they create projects (ux §11, §12), and it works the same embedded in
   Tingly Box and in the standalone app. Tingly Box's System settings could link
   to it later; it should not be a second copy.
-- **(b)** inside each project's settings, per tab: "Reset tab to defaults" (fills
-  the form from the defaults; nothing changes until Save, so it is reversible)
+- **(b)** inside each project's settings: "Reset to defaults" on each card that has
+  defaults (2026-12-23; was one per tab; fills that card's form from the defaults; nothing changes until Save, so it is reversible)
   and "Save tab as defaults" (writes this tab's values into the defaults, with a
   confirm naming the fields). Per tab, not per project: the tabs already have
   one Save each, and a whole-project reset would surprise on tabs the user is
@@ -157,12 +160,12 @@ prompt. Leaving those empty in the defaults keeps that behaviour.
 ### What existing projects see when defaults change
 
 Nothing. The defaults dialog says so ("Projects you already have keep theirs").
-To pick up new defaults a user opens the project and uses "Reset tab to
-defaults" on the tabs they want.
+To pick up new defaults a user opens the project and uses "Reset to defaults"
+on the cards they want.
 
 **How a project shows it differs.** Each copyable tab's footer, when saved, says
-"Same as your project defaults", or offers "Reset tab to defaults" and "Save tab
-as defaults". It is computed in the browser from the project and the defaults
+"Same as your project defaults", or offers "Save tab as defaults"; each card
+that differs shows its own "Reset to defaults" in its header. It is computed in the browser from the project and the defaults
 (read when the dialog opens), so it needs no storage. It informs; it does not
 suggest that differing is wrong. (Proposed first as a dot per field; the footer
 line was built instead, see §6.)
@@ -193,7 +196,7 @@ effect in one click.
   answering `{ defaults, builtin }` (both complete and `Project`-shaped, so the
   dialog shows effective values and reuses its tabs). PATCH takes the settings
   part of a project's PATCH and runs the same checks (one function,
-  `applySettings`); DELETE ("Restore built-in") clears the row. The route is
+  `Service.applySettings`, behind `UpdateProject` and `UpdateDefaults`); DELETE ("Restore built-in") clears the row. The route is
   static and sits beside `/projects/{id}`.
 - **One list of fields.** A table in `project/` classifies every `db.Project`
   field: `copyable` (defaults and fork), `fork-only` (directories, goal,
@@ -228,7 +231,7 @@ effect in one click.
 |---|---|---|
 | 1. Backend | Field classification + reflection test; fork reads it (fixes the three missing fields); `project_defaults` row; `GET/PATCH/DELETE /api/v1/projects/defaults` with shared validation; `Create` applies defaults with the fallback; codegen | ~1 day |
 | 2. Defaults UI | Defaults mode of `ProjectSettingsDialog`; "Project defaults" on the Projects page; summary + "Edit defaults" in New project; en/zh/ru strings; mock handlers; tests | ~1.5–2 days |
-| 3. Per-project actions | "Reset tab to defaults", "Save tab as defaults" (with confirm), "same as defaults" in the footer | ~1 day |
+| 3. Per-project actions | "Reset to defaults" per card, "Save tab as defaults" (with confirm), "same as defaults" in the footer | ~1 day |
 | later | Named templates (c), only if asked for | ~2–3 days |
 
 Phases 1 and 2 ship together (a backend without the UI helps nobody). The
@@ -282,9 +285,9 @@ left out, Q6 one set of defaults now, templates later.
   falls back to the built-in value and is logged; the project does not yet show
   a notice about it. Folders do not read the defaults.
 - **Per-tab actions**: instead of per-field dots, a saved tab says "Same as your
-  project defaults" in its footer, or offers "Reset tab to defaults" (fills the
-  form, saved only with Save) and "Save tab as defaults" (the tab's saved
-  values, after a confirm). On Basic only the thread-defaults card is reset or
+  project defaults" in its footer, or offers "Save tab as defaults" (the tab's saved
+  values, after a confirm); a card that differs has "Reset to defaults" in its
+  header (fills only that card's form, saved only with Save). On Basic only the thread-defaults card is reset or
   saved, never the name or directories.
 - **Entry points**: the "Project defaults" button on the Projects page, the
   link in New project, and a gear before the "+" in the sidebar's Projects

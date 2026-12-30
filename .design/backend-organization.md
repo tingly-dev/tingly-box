@@ -14,7 +14,7 @@ Audit date: 2026-10-01. LOC are non-test Go lines unless noted. Items marked
 
 | Problem | Evidence |
 |---|---|
-| `internal/server/config` (7.6k LOC) does not depend on `server` but is a core dependency of the repo | 35 non-test files outside `internal/server/` import it: command, protocolserver, usecase, agent, dataio, protocoltest, mcp, tbclient, app, appconfig, middleware, probe, vision |
+| `internal/server/config` (7.6k LOC) does not depend on `server` but is a core dependency of the repo | 35 non-test files outside `internal/server/` import it: command, protocolserver, usecase, agent, dataio, protocoltest, mcp, (tbclient, removed 2026-12), app, appconfig, middleware, probe, vision |
 | It mixes six concerns | core config + watcher; routing rules; providers/profiles/scenarios; guardrails/enterprise settings; client-config writers (`apply_config_*`, ~2k LOC); migration (`migration.go`) |
 | `Server` is a ~60-field god-struct | `internal/server/server.go` |
 | No common module contract | `RegisterRoutes` has 5+ signatures; ad hoc constructors and auth-middleware plumbing |
@@ -90,6 +90,11 @@ Everything in the table is merged. The backlog is §5.
 - `internal/server/module/module.go` defines `Routes` (Public/V1/V2 groups, Engine, Manager, UserAuth), `Module` (`RegisterRoutes(*Routes)`) and `Mount`. Every package under `server/module/` implements it and no package-level `RegisterRoutes` functions remain. The load-balancer API (`load_balance_handler.go`) and the gateway routes (`protocolserver`) register separately and are not `Module`s.
 - `internal/server/server_modules.go` (`engineModules`, `apiModules`) is the only place that decides which modules exist and how they are built. The running server and OpenAPI generation both call it, with a `schema` flag for the few runtime side effects that must not run at generation time.
 - `internal/worker/` holds the background workers (`tokenrefresh`, `quotawindow`).
+- **Guardrails admin** (`module/guardrails`) is HTTP only: binding, status codes and the per-route edit flow. The logic it calls lives under `internal/guardrails`:
+  - `configsource`: reads and edits the on-disk config (root `guardrails.yaml` plus imported fragments: load, decode, merge imports, find a policy's source file, default group, group refs, fragment IDs and marshalling), and `Applier`, which builds the new policy engine before writing files and swapping the runtime.
+  - `registry`: the remote policy registry client (index fetch and cache, fragment download, retries with a jsDelivr fallback for raw GitHub URLs).
+  - API payload types stay in the module because OpenAPI schema names come from Go type names; `registry.Entry` has its own API twin, `guardrailsRegistryEntry`.
+  - Characterisation tests (`module/guardrails/handler_test.go`) record every route's status, body, runtime swaps and file writes in golden files; regenerate with `-update` only for an intended behaviour change.
 - Error responses go through `module/apierr`, request binding through `module/bind`, list limits/offsets through `module/paginate`.
 
 ## 4. Decisions and corrections to the audit

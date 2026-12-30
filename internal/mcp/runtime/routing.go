@@ -61,9 +61,6 @@ func (r *Runtime) Routing(ctx context.Context) RoutingSnapshot {
 		if SourceProvider(source) == typ.ToolProviderBuiltin {
 			route.Origin = "builtin"
 		}
-		if SourceImplementation(source) == typ.ToolImplementationVirtual {
-			route.Processing = "advisor"
-		}
 		for _, tool := range status.Tools {
 			tool.Enabled, tool.Usage = EffectiveToolPolicy(source, tool.Name)
 			route.Tools = append(route.Tools, tool)
@@ -157,9 +154,6 @@ func routeAddress(source typ.MCPSourceConfig) string {
 func routeError(source typ.MCPSourceConfig, detail string) string {
 	if detail == "" {
 		return ""
-	}
-	if source.Transport == "advisor" {
-		return "Advisor configuration or connection failed"
 	}
 	return "Tool source discovery failed; check connection configuration"
 }

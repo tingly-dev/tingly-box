@@ -44,15 +44,17 @@ it had no page. The user asked for three things:
     colour of its own.
   - On a click the thumb slides to the new option, then the page opens. Browsers with cross-document view transitions
     carry the slide into the next page. Under reduced motion it just navigates.
-  - On phones the product labels shorten to "Box | Projects" and the GitHub button keeps only its icon.
+  - Up to 1080px the product labels shorten to "Box | Projects | Design"; on phones the brand mark gives its room to the
+    switchers and the GitHub button keeps only its icon (hidden under 360px).
   - **Keyboard:** Tab reaches a switcher, ←/→ move between its options (wrapping), Home/End jump to the ends, and
     Enter opens one.
 - **Remembered per browser:** a click in either switcher saves both the product and the language of the page it opens
   (`localStorage` `tingly.homepage.product` / `tingly.homepage.lang`). Only a click counts; arriving by a link does not.
   - **Only the site root redirects.** It starts with a small inline script, generated from the registry, that runs
     before anything paints.
-  - The script picks the remembered product (else Tingly Box) in the remembered language. With no language picked,
-    it uses the first of the browser's languages that the site has (a zh-CN browser gets `/zh/`), else English.
+  - The script picks the remembered product (else Tingly Box) in the remembered language (else English). The
+    browser's language is not asked: the English copy is the better one, so it is the default, and Chinese is the
+    reader's own pick in the switcher (the user; a zh-CN browser used to get `/zh/`).
   - It stays on the root for a link to a section (`/#start`, as the README's links are), for unknown ids, and when
     storage throws.
   - `/projects/`, `/zh/` and the other pages are explicit deep links and never redirect.
@@ -121,18 +123,34 @@ it had no page. The user asked for three things:
 - **Tests:** `pnpm test` (`node --test` with type stripping, no new dependency) covers:
   - the registry;
   - root math under `/tingly-box/` and `/zh/`;
-  - browser-language matching;
-  - that the inlined redirect script gives the same answer as `redirectFor` for every stored and browser combination;
+  - that the inlined redirect script gives the same answer as `redirectFor` for every stored combination;
   - the hero: layer order, the threads' lives (rising, falling, leaving and refilling), and that every line runs
     down or across and crosses no tile it does not connect.
 
   `script/ci/checks/homepage-build.sh` runs the tests before the build.
+
+## Tingly Design page
+
+Tingly Design (the Design power-up) got `/design/` and `/zh/design/` as a third product, built like the Projects page.
+
+- **Hero: ask, and see what you get** (`src/hero/design.ts`). A request types itself, a message travels to one of
+  the six named kinds, and a large moving sample of that kind pops up (`src/hero/samples.ts`): real-looking words,
+  figures and colour. A click on a kind shows its sample. The first version was an icon-only diagram like Projects';
+  the user rejected it, because a promotion has to be understood at a glance and icons did not say what a kind makes.
+  So this hero has names and concrete samples where Projects' has none.
+- **Screenshots** instead of the phone section: all designs, a slide deck, a canvas (`docs/images/8-*`), taken from a
+  local Tingly Box with a throwaway HOME holding tingly-design's sample projects.
+- **Tingly Box page:** the images card became "Images and design" and links to the Design page, which keeps the
+  six-card grid even.
+- **Claims** are limited to what the embedded editor offers; standalone-only features (CLI, MCP, video export) are
+  left to the Tingly Design README link.
 
 ## Rejected
 
 - In-page tabs, or a language toggle that swaps strings at runtime: there would be no URL per page, search engines
   would see one language, and the content would flash.
 - A product menu (dropdown): it hides the other product behind a click. Two or three products fit in one control.
+- Picking the language from the browser: a visitor got the weaker translation without asking for it.
 - Redirecting every page by the stored choice: a shared `/projects/` or `/zh/` link has to open what it names.
 - A literal scene (a project window typing a goal, a decision card, a phone getting notifications): too concrete.
   The user wants the higher-level picture of nodes working together.

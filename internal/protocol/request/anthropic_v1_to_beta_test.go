@@ -5,9 +5,12 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
+	"github.com/tingly-dev/tingly-box/internal/protocol"
+	"github.com/tingly-dev/tingly-box/internal/protocol/msgparam"
 )
 
 // TestConvertAnthropicV1ToBetaRequest_ToolResultContent guards against
@@ -29,8 +32,8 @@ func TestConvertAnthropicV1ToBetaRequest_ToolResultContent(t *testing.T) {
 	result := ConvertAnthropicV1ToBetaRequest(req)
 
 	require.Len(t, result.Messages, 1)
-	require.Len(t, result.Messages[0].Content, 1)
-	toolResult := result.Messages[0].Content[0].OfToolResult
+	require.Len(t, msgparam.BetaContent(result.Messages[0]), 1)
+	toolResult := msgparam.BetaContent(result.Messages[0])[0].OfToolResult
 	require.NotNil(t, toolResult)
 	require.Len(t, toolResult.Content, 1)
 	assert.Equal(t, "The secret word is ZANZIBAR", toolResult.Content[0].OfText.Text)
@@ -45,26 +48,23 @@ func TestConvertAnthropicV1ToBetaRequest_ToolResultMultipleBlocksPreserved(t *te
 		Model:     anthropic.Model("claude-3-5-sonnet-20241022"),
 		MaxTokens: 1024,
 		Messages: []anthropic.MessageParam{
-			{
-				Role: anthropic.MessageParamRoleUser,
-				Content: []anthropic.ContentBlockParamUnion{
-					{
-						OfToolResult: &anthropic.ToolResultBlockParam{
-							ToolUseID: "call_1",
-							Content: []anthropic.ToolResultBlockParamContentUnion{
-								{OfText: &anthropic.TextBlockParam{Text: "line one"}},
-								{OfText: &anthropic.TextBlockParam{Text: "line two"}},
-							},
+			msgparam.New("user", []anthropic.ContentBlockParamUnion{
+				{
+					OfToolResult: &anthropic.ToolResultBlockParam{
+						ToolUseID: "call_1",
+						Content: []anthropic.ToolResultBlockParamContentUnion{
+							{OfText: &anthropic.TextBlockParam{Text: "line one"}},
+							{OfText: &anthropic.TextBlockParam{Text: "line two"}},
 						},
 					},
 				},
-			},
+			}),
 		},
 	}
 
 	result := ConvertAnthropicV1ToBetaRequest(req)
 
-	toolResult := result.Messages[0].Content[0].OfToolResult
+	toolResult := msgparam.BetaContent(result.Messages[0])[0].OfToolResult
 	require.NotNil(t, toolResult)
 	require.Len(t, toolResult.Content, 2)
 	assert.Equal(t, "line one", toolResult.Content[0].OfText.Text)
@@ -80,27 +80,24 @@ func TestConvertAnthropicV1ToBetaRequest_ImagePreserved(t *testing.T) {
 		Model:     anthropic.Model("claude-3-5-sonnet-20241022"),
 		MaxTokens: 1024,
 		Messages: []anthropic.MessageParam{
-			{
-				Role: anthropic.MessageParamRoleUser,
-				Content: []anthropic.ContentBlockParamUnion{
-					{
-						OfImage: &anthropic.ImageBlockParam{
-							Source: anthropic.ImageBlockParamSourceUnion{
-								OfBase64: &anthropic.Base64ImageSourceParam{
-									Data:      "AAAA",
-									MediaType: "image/png",
-								},
+			msgparam.New("user", []anthropic.ContentBlockParamUnion{
+				{
+					OfImage: &anthropic.ImageBlockParam{
+						Source: anthropic.ImageBlockParamSourceUnion{
+							OfBase64: &anthropic.Base64ImageSourceParam{
+								Data:      "AAAA",
+								MediaType: "image/png",
 							},
 						},
 					},
 				},
-			},
+			}),
 		},
 	}
 
 	result := ConvertAnthropicV1ToBetaRequest(req)
 
-	image := result.Messages[0].Content[0].OfImage
+	image := msgparam.BetaContent(result.Messages[0])[0].OfImage
 	require.NotNil(t, image)
 	require.NotNil(t, image.Source.OfBase64)
 	assert.Equal(t, "AAAA", image.Source.OfBase64.Data)
@@ -198,4 +195,37 @@ func decodeJSONObject(t *testing.T, data []byte) map[string]any {
 		t.Fatalf("decode JSON object: %v", err)
 	}
 	return value
+}
+
+// The proxy decodes inbound requests through protocol's wrapper, which restores
+// the sampling fields the v2 SDK drops; the v1<->beta converters must carry
+// them across the projection.
+func TestConvertAnthropicV1ToBetaRequestKeepsSampling(t *testing.T) {
+	raw := []byte(`{"model":"claude-sonnet","max_tokens":8,
+		"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],
+		"temperature":0.2,"top_p":0.8,"top_k":20}`)
+	var v1 protocol.AnthropicMessagesRequest
+	require.NoError(t, json.Unmarshal(raw, &v1))
+	beta, err := ConvertAnthropicV1ToBetaRequestWithError(v1.MessageNewParams)
+	require.NoError(t, err)
+	out, err := json.Marshal(beta)
+	require.NoError(t, err)
+	assert.Equal(t, 0.2, gjson.GetBytes(out, "temperature").Float())
+	assert.Equal(t, 0.8, gjson.GetBytes(out, "top_p").Float())
+	assert.Equal(t, int64(20), gjson.GetBytes(out, "top_k").Int())
+}
+
+func TestConvertAnthropicBetaToV1RequestKeepsSampling(t *testing.T) {
+	raw := []byte(`{"model":"claude-sonnet","max_tokens":8,
+		"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],
+		"temperature":0.3,"top_p":0.7,"top_k":10}`)
+	var beta protocol.AnthropicBetaMessagesRequest
+	require.NoError(t, json.Unmarshal(raw, &beta))
+	v1, err := ConvertAnthropicBetaToV1Request(beta.BetaMessageNewParams)
+	require.NoError(t, err)
+	out, err := json.Marshal(v1)
+	require.NoError(t, err)
+	assert.Equal(t, 0.3, gjson.GetBytes(out, "temperature").Float())
+	assert.Equal(t, 0.7, gjson.GetBytes(out, "top_p").Float())
+	assert.Equal(t, int64(10), gjson.GetBytes(out, "top_k").Int())
 }

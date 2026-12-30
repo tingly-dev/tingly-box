@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Box } from '@mui/material';
 import { useProjectsHost } from '../../host/ProjectsHost';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 const capitalise = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
@@ -22,7 +23,7 @@ export function PlatformMark({ platform, size = 18, colored = false }: { platfor
             sx={{
                 width: size, height: size, borderRadius: '50%', flexShrink: 0, bgcolor: 'action.selected', color: 'text.secondary',
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: Math.max(9, Math.round(size * 0.5)), fontWeight: 600, lineHeight: 1,
+                fontSize: Math.max(9, Math.round(size * 0.5)), fontWeight: fontWeights.semibold, lineHeight: 1,
             }}
         >
             {capitalise(platform).charAt(0)}

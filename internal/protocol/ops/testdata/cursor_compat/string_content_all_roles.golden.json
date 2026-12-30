@@ -1,0 +1,1 @@
+{"messages":[{"content":"sys","role":"system"},{"content":"dev","role":"developer"},{"content":"hi","name":"bob","role":"user"},{"content":"hello","role":"assistant"},{"content":"result","tool_call_id":"c1","role":"tool"},{"content":"fn","name":"f","role":"function"}],"model":"m"}

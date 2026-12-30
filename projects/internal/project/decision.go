@@ -10,6 +10,9 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
@@ -28,10 +31,18 @@ type Decision struct {
 	// project and a PR or issue number. Both are optional; the system checks
 	// the thread, fills in the other where the thread's links tell it, and
 	// writes ThreadTitle and LinkKind itself.
-	ThreadID    string `json:"thread_id,omitempty"`
-	Number      int    `json:"number,omitempty"`
+	ThreadID string `json:"thread_id,omitempty"`
+	Number   int    `json:"number,omitempty"`
+	// Repo is the owner/name the number is in: given, or the repository of
+	// the thread's link with that number. One thread can hold PRs of several
+	// repositories, so a number alone does not say which.
+	Repo        string `json:"repo,omitempty"`
 	ThreadSeq   int    `json:"thread_seq,omitempty"`
 	ThreadTitle string `json:"thread_title,omitempty"`
+	// Ref is how the card names its PR or issue when the number alone could
+	// mean another one ("owner/name#13"), written by the system; empty when
+	// "#13" is enough.
+	Ref string `json:"ref,omitempty"`
 	// LinkKind is db.LinkPR or db.LinkIssue when a thread's links know the
 	// number, empty when not.
 	LinkKind string `json:"link_kind,omitempty"`
@@ -99,6 +110,8 @@ type decisionAnswer struct {
 	ThreadSeq   int    `json:"thread_seq,omitempty"`
 	ThreadTitle string `json:"thread_title,omitempty"`
 	Number      int    `json:"number,omitempty"`
+	Repo        string `json:"repo,omitempty"`
+	Ref         string `json:"ref,omitempty"`
 	LinkKind    string `json:"link_kind,omitempty"`
 	// Option is the picked option's number, from 1 as the card shows it.
 	Option int `json:"option,omitempty"`
@@ -128,9 +141,9 @@ func (a *decisionAnswer) attrs() []string {
 	if a == nil {
 		return nil
 	}
-	out := []string{"kind", "answer", "card", short(a.Card), "question", a.Question}
+	out := []string{"kind", "answer", "card", utils.Short(a.Card), "question", a.Question}
 	if a.ThreadID != "" {
-		out = append(out, "thread", threadTag(a.ThreadSeq, a.ThreadTitle), "id", short(a.ThreadID))
+		out = append(out, "thread", threadTag(a.ThreadSeq, a.ThreadTitle), "id", utils.Short(a.ThreadID))
 	}
 	if a.Number > 0 {
 		key := a.LinkKind
@@ -138,6 +151,9 @@ func (a *decisionAnswer) attrs() []string {
 			key = "number"
 		}
 		out = append(out, key, strconv.Itoa(a.Number))
+		if a.Ref != "" {
+			out = append(out, "repo", a.Repo)
+		}
 	}
 	if a.Auto {
 		out = append(out, "auto", "true")
@@ -154,7 +170,7 @@ func (a *decisionAnswer) lead() string {
 		return ""
 	}
 	where := ""
-	if s := about(a.ThreadSeq, a.ThreadTitle, a.Number, a.LinkKind); s != "" {
+	if s := about(a.ThreadSeq, a.ThreadTitle, a.Number, a.Ref, a.LinkKind); s != "" {
 		where = ", about " + s
 	}
 	pick := "The user picked:"
@@ -166,38 +182,49 @@ func (a *decisionAnswer) lead() string {
 	if a.Auto {
 		// Not the user's words: the recommended option, applied by the
 		// setting they turned on. The label follows on its own line.
-		return escapeEnvelope(fmt.Sprintf("(System: auto-answer to your decision card %s%s, %q. The user did not answer, so the recommended option was applied automatically:)", short(a.Card), where, oneLine(a.Question)))
+		return escapeEnvelope(fmt.Sprintf("(System: auto-answer to your decision card %s%s, %q. The user did not answer, so the recommended option was applied automatically:)", utils.Short(a.Card), where, oneLine(a.Question)))
 	}
-	return escapeEnvelope(fmt.Sprintf("(System: answer to your decision card %s%s, %q. %s)", short(a.Card), where, oneLine(a.Question), pick))
+	return escapeEnvelope(fmt.Sprintf("(System: answer to your decision card %s%s, %q. %s)", utils.Short(a.Card), where, oneLine(a.Question), pick))
 }
 
 // about names a's card's thread and PR in words.
 func (a *decisionAnswer) about() string {
-	return about(a.ThreadSeq, a.ThreadTitle, a.Number, a.LinkKind)
+	return about(a.ThreadSeq, a.ThreadTitle, a.Number, a.Ref, a.LinkKind)
 }
 
 // about says in words what a card is about: its thread, by the project's
 // number for it as chats name threads ("#12 Fix login"), and PR or issue.
-func about(threadSeq int, threadTitle string, number int, kind string) string {
+func about(threadSeq int, threadTitle string, number int, ref, kind string) string {
 	var parts []string
 	if threadSeq > 0 || threadTitle != "" {
 		// A title is one line wherever a card's source is written.
 		parts = append(parts, threadTag(threadSeq, strings.Join(strings.Fields(threadTitle), " ")))
 	}
 	if number > 0 {
+		r := refOr(ref, number)
 		switch kind {
 		case db.LinkPR:
-			parts = append(parts, msgcat.Text(msgcat.KeyRelayAboutPR, number))
+			parts = append(parts, msgcat.Text(msgcat.KeyRelayAboutPR, r))
 		case db.LinkIssue:
-			parts = append(parts, msgcat.Text(msgcat.KeyRelayAboutIssue, number))
+			parts = append(parts, msgcat.Text(msgcat.KeyRelayAboutIssue, r))
 		default:
-			parts = append(parts, msgcat.Text(msgcat.KeyRelayAboutNumber, number))
+			parts = append(parts, msgcat.Text(msgcat.KeyRelayAboutNumber, r))
 		}
 	}
 	return strings.Join(parts, " · ")
 }
 
-func (d Decision) about() string { return about(d.ThreadSeq, d.ThreadTitle, d.Number, d.LinkKind) }
+func (d Decision) about() string {
+	return about(d.ThreadSeq, d.ThreadTitle, d.Number, d.Ref, d.LinkKind)
+}
+
+// refOr is ref, or "#number" when there is none.
+func refOr(ref string, number int) string {
+	if ref != "" {
+		return ref
+	}
+	return "#" + strconv.Itoa(number)
+}
 
 // DecisionOption is one choice of a decision.
 type DecisionOption struct {
@@ -238,8 +265,14 @@ func (d *Decision) validate() error {
 // one open PR, if it has exactly one; a number named with no thread is about
 // the one thread that has it. Nothing is guessed beyond that.
 func (c *Coordinator) resolveSource(p *db.Project, d *Decision) error {
-	d.ThreadSeq, d.ThreadTitle, d.LinkKind = 0, "", ""
+	d.ThreadSeq, d.ThreadTitle, d.LinkKind, d.Ref = 0, "", "", ""
 	d.ThreadID = strings.TrimSpace(d.ThreadID)
+	d.Repo = strings.TrimSpace(d.Repo)
+	if d.Repo != "" {
+		if _, ok := github.RepoOfPath("/" + d.Repo); !ok || strings.Count(d.Repo, "/") != 1 {
+			return fmt.Errorf("repo %q is not owner/name", d.Repo)
+		}
+	}
 	var th *db.Thread
 	switch {
 	case d.ThreadID != "":
@@ -254,8 +287,8 @@ func (c *Coordinator) resolveSource(p *db.Project, d *Decision) error {
 		}
 		// The card states it as the system's fact: a number the thread
 		// never touched would pair it with someone else's PR.
-		if d.Number > 0 && linkKind(th.Links, d.Number) == "" {
-			return fmt.Errorf("thread %s has no PR or issue #%d; leave number out or name the thread that has it", threadName(th), d.Number)
+		if d.Number > 0 && len(links.WithNumber(th.Links, d.Repo, d.Number)) == 0 {
+			return fmt.Errorf("thread %s has no PR or issue %s; leave number out or name the thread (and repo) that has it", threadName(th), d.wanted())
 		}
 	case d.Number > 0:
 		threads, err := c.store.ListThreads(p.ID)
@@ -263,7 +296,7 @@ func (c *Coordinator) resolveSource(p *db.Project, d *Decision) error {
 			return err
 		}
 		for i := range threads {
-			if threads[i].ID == p.MainThreadID || linkKind(threads[i].Links, d.Number) == "" {
+			if threads[i].ID == p.MainThreadID || len(links.WithNumber(threads[i].Links, d.Repo, d.Number)) == 0 {
 				continue
 			}
 			if th != nil {
@@ -272,6 +305,9 @@ func (c *Coordinator) resolveSource(p *db.Project, d *Decision) error {
 			th = &threads[i]
 		}
 		if th == nil {
+			if d.Repo != "" {
+				d.Ref = d.wanted()
+			}
 			return nil
 		}
 	default:
@@ -281,7 +317,7 @@ func (c *Coordinator) resolveSource(p *db.Project, d *Decision) error {
 	if d.Number == 0 {
 		var open []db.ThreadLink
 		for _, l := range th.Links {
-			if l.Kind == db.LinkPR && l.State == db.LinkStateOpen {
+			if l.Kind == db.LinkPR && l.State == db.LinkStateOpen && (d.Repo == "" || links.SameRepo(l.Repo, d.Repo)) {
 				open = append(open, l)
 			}
 		}
@@ -289,30 +325,57 @@ func (c *Coordinator) resolveSource(p *db.Project, d *Decision) error {
 			d.Number = open[0].Number
 		}
 	}
-	d.LinkKind = linkKind(th.Links, d.Number)
-	for _, l := range th.Links {
-		if l.Kind == db.LinkPR && l.Number == d.Number && conflicting(&l) {
-			d.Conflicts = true
-		}
+	if d.Number == 0 {
+		return nil
+	}
+	k, err := pickLink(links.WithNumber(th.Links, d.Repo, d.Number))
+	if err != nil {
+		return fmt.Errorf("thread %s: %w", threadName(th), err)
+	}
+	d.Repo, d.LinkKind = k.Repo, k.Kind
+	d.Conflicts = k.Kind == db.LinkPR && links.Conflicting(&k)
+	home := GitHubRepos(p)[th.RepoPath]
+	if (home != "" && !links.SameRepo(home, k.Repo)) || (home == "" && links.SeveralRepos(th.Links)) {
+		d.Ref = k.Repo + "#" + strconv.Itoa(k.Number)
 	}
 	return nil
 }
 
-// linkKind is what a thread's link with this number is: a PR when any is
-// (one thread can touch PRs and issues of several repos), else an issue; ""
-// when the thread has none.
-func linkKind(links []db.ThreadLink, number int) string {
-	kind := ""
-	for _, l := range links {
-		if l.Number != number || number == 0 {
-			continue
-		}
-		if l.Kind == db.LinkPR {
-			return db.LinkPR
-		}
-		kind = l.Kind
+// wanted names the card's number as it was asked: "owner/name#13" or "#13".
+func (d *Decision) wanted() string {
+	if d.Repo != "" {
+		return d.Repo + "#" + strconv.Itoa(d.Number)
 	}
-	return kind
+	return "#" + strconv.Itoa(d.Number)
+}
+
+// pickLink is the one item a card's number names among a thread's links of
+// that number: the only one, else the only PR (an issue and a PR of the same
+// number are in two repositories, and a card is about a PR far more often).
+// Several PRs, in several repositories, need the card's repo.
+func pickLink(ls []db.ThreadLink) (db.ThreadLink, error) {
+	if len(ls) == 0 {
+		return db.ThreadLink{}, errors.New("no such PR or issue")
+	}
+	var prs []db.ThreadLink
+	for _, k := range ls {
+		if k.Kind == db.LinkPR {
+			prs = append(prs, k)
+		}
+	}
+	switch {
+	case len(prs) == 1:
+		return prs[0], nil
+	case len(prs) == 0 && len(links.Repos(ls)) == 1:
+		return ls[0], nil
+	}
+	return db.ThreadLink{}, fmt.Errorf("#%d is in several repositories (%s): pass repo as owner/name", ls[0].Number, strings.Join(links.Repos(ls), ", "))
+}
+
+// sameOrUnknownRepo says whether two repositories may be the same: equal, or
+// one not known (a card asked before cards named their repository).
+func sameOrUnknownRepo(a, b string) bool {
+	return a == "" || b == "" || links.SameRepo(a, b)
 }
 
 // ask posts a decision card to the conversation. A card still waiting about
@@ -320,14 +383,14 @@ func linkKind(links []db.ThreadLink, number int) string {
 // superseded by it: the newer question is the one to answer.
 func (c *Coordinator) ask(projectID string, d Decision) string {
 	// The content is the card in words, for chats that cannot show a card.
-	m := c.addEvent(projectID, &db.ThreadEvent{Kind: db.EvDecision, Content: d.text(), Payload: jsonString(d)})
+	m := c.addEvent(projectID, &db.ThreadEvent{Kind: db.EvDecision, Content: d.text(), Payload: utils.JSONString(d)})
 	c.final(m)
 	// With auto-answer on, the card answers itself with the recommended option
 	// if the user does not; off (the default) leaves it waiting for them.
 	c.scheduleAutoAnswer(projectID, m.ID, m.CreatedAt)
 	c.scheduleExpiry(projectID, m.ID, m.CreatedAt)
 	out := fmt.Sprintf("asked the user (card %s). Keep working on %q as long as it can be undone; stop before any step that cannot be. The answer arrives as the user's next message.",
-		short(m.ID), d.Options[d.Recommended].Label)
+		utils.Short(m.ID), d.Options[d.Recommended].Label)
 	if replaced := c.supersede(m, d); len(replaced) > 0 {
 		out += fmt.Sprintf(" It replaces your earlier card %s about the same thread and PR, now closed as superseded.", strings.Join(replaced, ", "))
 	}
@@ -355,11 +418,11 @@ func (c *Coordinator) supersede(card *db.ThreadEvent, d Decision) []string {
 		if json.Unmarshal([]byte(e.Payload), &old) != nil || !old.waiting() {
 			continue
 		}
-		if old.ThreadID != d.ThreadID || (d.Number > 0 && old.Number != d.Number) {
+		if old.ThreadID != d.ThreadID || (d.Number > 0 && old.Number != d.Number) || !sameOrUnknownRepo(old.Repo, d.Repo) {
 			continue
 		}
 		if _, err := c.closeDecision(card.ThreadID, e.ID, decisionClose{Reason: DecisionSuperseded, By: card.ID}); err == nil {
-			out = append(out, short(e.ID))
+			out = append(out, utils.Short(e.ID))
 		}
 	}
 	return out
@@ -399,7 +462,7 @@ func (c *Coordinator) closeDecision(mainThreadID, eventID string, cl decisionClo
 	c.cancelAutoAnswer(expiryKey(eventID))
 	now := time.Now().UTC()
 	d.Closed, d.ClosedNote, d.SupersededBy, d.ResolvedBy, d.ClosedAt = cl.Reason, oneLine(cl.Note), cl.By, cl.Event, &now
-	m.Payload = jsonString(d)
+	m.Payload = utils.JSONString(d)
 	if err := c.store.UpdateThreadEvent(m); err != nil {
 		return nil, err
 	}
@@ -445,15 +508,16 @@ func (c *Coordinator) DismissDecisions(mainThreadID string, ids []string, reason
 // cards asked while it had them. A card about the PR names its thread or no
 // thread at all; one about another thread's PR of the same number (another
 // repository) is left alone.
-func (c *Coordinator) closeCardsForPR(t *db.Thread, ch prChange) {
+func (c *Coordinator) closeCardsForPR(t *db.Thread, ch links.PRChange) {
 	var note string
+	ref := links.Ref(ch.Link, t.Links)
 	switch ch.Kind {
-	case EventPRMerged:
-		note = fmt.Sprintf("PR #%d merged", ch.Link.Number)
-	case EventPRClosed:
-		note = fmt.Sprintf("PR #%d closed", ch.Link.Number)
-	case EventPRConflictsGone:
-		note = fmt.Sprintf("conflicts on PR #%d resolved", ch.Link.Number)
+	case links.EventPRMerged:
+		note = fmt.Sprintf("PR %s merged", ref)
+	case links.EventPRClosed:
+		note = fmt.Sprintf("PR %s closed", ref)
+	case links.EventPRConflictsGone:
+		note = fmt.Sprintf("conflicts on PR %s resolved", ref)
 	default:
 		return
 	}
@@ -467,13 +531,13 @@ func (c *Coordinator) closeCardsForPR(t *db.Thread, ch prChange) {
 	}
 	for _, e := range events {
 		var d Decision
-		if json.Unmarshal([]byte(e.Payload), &d) != nil || !d.waiting() || d.Number != ch.Link.Number {
+		if json.Unmarshal([]byte(e.Payload), &d) != nil || !d.waiting() || d.Number != ch.Link.Number || !sameOrUnknownRepo(d.Repo, ch.Link.Repo) {
 			continue
 		}
 		if d.ThreadID != "" && d.ThreadID != t.ID {
 			continue
 		}
-		if ch.Kind == EventPRConflictsGone && !d.Conflicts {
+		if ch.Kind == links.EventPRConflictsGone && !d.Conflicts {
 			continue
 		}
 		_, _ = c.closeDecision(p.MainThreadID, e.ID, decisionClose{Reason: DecisionResolved, Note: note, Event: ch.Kind})
@@ -566,7 +630,7 @@ func (c *Coordinator) answerDecision(ctx context.Context, mainThreadID, eventID 
 	if d.Closed != "" {
 		return m, ErrDecisionClosed
 	}
-	answer := decisionAnswer{Card: m.ID, Question: d.Question, ThreadID: d.ThreadID, ThreadSeq: d.ThreadSeq, ThreadTitle: d.ThreadTitle, Number: d.Number, LinkKind: d.LinkKind, Auto: auto}
+	answer := decisionAnswer{Card: m.ID, Question: d.Question, ThreadID: d.ThreadID, ThreadSeq: d.ThreadSeq, ThreadTitle: d.ThreadTitle, Number: d.Number, Repo: d.Repo, Ref: d.Ref, LinkKind: d.LinkKind, Auto: auto}
 	text := custom
 	if custom != "" {
 		answer.Custom = true
@@ -580,10 +644,10 @@ func (c *Coordinator) answerDecision(ctx context.Context, mainThreadID, eventID 
 		d.Chosen = &index
 		d.Auto = auto
 	}
-	if _, err := c.post(main.ProjectID, text, jsonString(map[string]any{"answer": answer}), src); err != nil {
+	if _, err := c.post(main.ProjectID, text, utils.JSONString(map[string]any{"answer": answer}), src); err != nil {
 		return nil, err
 	}
-	m.Payload = jsonString(d)
+	m.Payload = utils.JSONString(d)
 	if err := c.store.UpdateThreadEvent(m); err != nil {
 		return nil, err
 	}
@@ -723,12 +787,12 @@ func (d Decision) closedReason() string {
 	switch d.Closed {
 	case DecisionResolved:
 		switch d.ResolvedBy {
-		case EventPRMerged:
-			return msgcat.Text(msgcat.KeyRelayDecisionClosedMerged, d.Number)
-		case EventPRClosed:
-			return msgcat.Text(msgcat.KeyRelayDecisionClosedPRClosed, d.Number)
-		case EventPRConflictsGone:
-			return msgcat.Text(msgcat.KeyRelayDecisionClosedConflictsGone, d.Number)
+		case links.EventPRMerged:
+			return msgcat.Text(msgcat.KeyRelayDecisionClosedMerged, refOr(d.Ref, d.Number))
+		case links.EventPRClosed:
+			return msgcat.Text(msgcat.KeyRelayDecisionClosedPRClosed, refOr(d.Ref, d.Number))
+		case links.EventPRConflictsGone:
+			return msgcat.Text(msgcat.KeyRelayDecisionClosedConflictsGone, refOr(d.Ref, d.Number))
 		}
 	case DecisionSuperseded:
 		return msgcat.Text(msgcat.KeyRelayDecisionClosedSuperseded)
@@ -755,7 +819,7 @@ func (d Decision) closedText() string {
 	case DecisionSuperseded:
 		s = "closed, superseded by a newer card"
 		if d.SupersededBy != "" {
-			s += " " + short(d.SupersededBy)
+			s += " " + utils.Short(d.SupersededBy)
 		}
 	case DecisionExpired:
 		s = "closed, expired unanswered"

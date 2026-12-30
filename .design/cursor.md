@@ -38,7 +38,7 @@ tingly-box 这边无法绕过。
 - **`CursorConfigModal.tsx` 顶部常驻一条 `Alert`**，明确说明"Base URL 从
   Cursor 云端发起，必须公网 HTTPS 可达"；当检测到 `baseUrl` 是
   `localhost`/`127.0.0.1`/私网 IP/非 HTTPS 时，Alert 升级为 `warning`
-  severity 并给出隧道建议。检测逻辑是纯前端启发式（`looksUnreachableFromCursorCloud`），
+  severity 并给出隧道建议。检测逻辑是纯前端启发式（`looksUnreachableFromCloud`，`components/config/publicUrl.ts`，Amp 的引导复用同一个；见 `amp.md`），
   不代表后端做了任何校验或拦截——用户依然可以配置任意 Base URL，Alert
   只是提前把"为什么不通"讲清楚，避免用户去 tingly-box 侧排查一个其实是
   Cursor 架构决定的问题。

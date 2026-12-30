@@ -96,7 +96,7 @@ func TestTinglyProjectReceivesApprovalAfterSwitch(t *testing.T) {
 	chat.SendText("/session 1")
 	waitTextWith(t, chat, "This chat now talks to")
 	// The coordinator starts the sibling via the web while IM follows #1.
-	h.call("POST", "/threads/"+main+"/messages", map[string]any{"content": "start worker request approval"}, nil)
+	h.call("POST", "/projects/threads/"+main+"/messages", map[string]any{"content": "start worker request approval"}, nil)
 	prompt := waitTextWith(t, chat, "Approve: Run `echo harness`")
 	allow, ok := prompt.ButtonByLabel("Allow")
 	require.True(t, ok)

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api } from '@/services/api';
+import { useScopeApi, type ScopeApi } from '@/services/scopeApi';
 import type { IconSource } from '@/utils/providerIcon';
 
 type ProviderIndex = Map<string, IconSource>;
@@ -8,28 +8,31 @@ type ProviderIndex = Map<string, IconSource>;
 // provider list. Every table on the page asks for it; they share one fetch,
 // reused for a short while so a provider added meanwhile still shows up.
 const MAX_AGE_MS = 30_000;
-let cached: { at: number; promise: Promise<ProviderIndex> } | null = null;
+// One list per scope: a Team's catalog may be another machine's.
+const cache = new Map<string, { at: number; promise: Promise<ProviderIndex> }>();
 
-function loadProviderIndex(): Promise<ProviderIndex> {
+function loadProviderIndex(scope: ScopeApi): Promise<ProviderIndex> {
+    const cached = cache.get(scope.key);
     if (cached && Date.now() - cached.at < MAX_AGE_MS) return cached.promise;
-    const promise = api.getProviders().then((result: any): ProviderIndex => {
+    const promise = scope.getProviders().then((result: any): ProviderIndex => {
         const list: any[] = Array.isArray(result?.data) ? result.data : [];
         return new Map(list.map((p) => [p.uuid, { api_base: p.api_base, oauth_detail: p.oauth_detail }]));
     }).catch((): ProviderIndex => {
-        cached = null; // let the next ask retry
+        cache.delete(scope.key); // let the next ask retry
         return new Map();
     });
-    cached = { at: Date.now(), promise };
+    cache.set(scope.key, { at: Date.now(), promise });
     return promise;
 }
 
 /** Providers by uuid, for rows that only know the uuid. Empty until loaded. */
 export function useProvidersByUuid(): ProviderIndex {
+    const scope = useScopeApi();
     const [index, setIndex] = useState<ProviderIndex>(() => new Map());
     useEffect(() => {
         let cancelled = false;
-        void loadProviderIndex().then((next) => { if (!cancelled) setIndex(next); });
+        void loadProviderIndex(scope).then((next) => { if (!cancelled) setIndex(next); });
         return () => { cancelled = true; };
-    }, []);
+    }, [scope]);
     return index;
 }

@@ -1,7 +1,6 @@
 // Image generation, library and image profiles
 export default {
   "image": {
-    "workspaceHint": "Create drawings, refine prompts and browse your image library.",
     "openPlayground": "Try in Playground"
   },
   "imageGenQuickStart": {
@@ -12,7 +11,7 @@ export default {
     "description": "Call the image generation or edit endpoint, then decode the base64 response into an image file. The model token is available from GET /api/v1/token."
   },
   "imageProfile": {
-    "recent": "Recent drawings",
+    "recent": "Image",
     "assistant": "Prompt assistant",
     "append": "Add as new group",
     "duplicate": "Duplicate prompt",
@@ -20,10 +19,10 @@ export default {
     "total": "Generate {{total}} images",
     "batchHint": "Select up to 4 prompts. Each sends a separate request with the current references and settings.",
     "draft": "Save draft",
-    "newHint": "Generate from a prompt to save this drawing in this browser.",
     "replace": "Replace current prompt",
     "untitled": "Untitled drawing",
     "new": "New drawing",
+    "readFailed": "Some local drawings or results could not be read. Changes may be lost on reload. Download new results before reloading to retry.",
     "notFound": "This drawing no longer exists.",
     "backToPlayground": "New drawing",
     "name": "Drawing name",
@@ -115,7 +114,6 @@ export default {
   "ideaPrompt": {
     "title": "Idea to Prompt",
     "subtitle": "Write a few words and get a full prompt for an image model.",
-    "fromPlayground": "Write a full prompt from this",
     "description": "Description",
     "descriptionHint": "a few words, any language",
     "descriptionPlaceholder": "e.g. a cat on the Moon looking at the Earth",

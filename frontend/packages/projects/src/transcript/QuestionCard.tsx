@@ -1,5 +1,6 @@
 import {Check, CheckCircle, Close, Help} from '@tingly/ui/icons';
-import {Alert, Box, Button, Chip, Paper, Stack, TextField, Typography} from '@mui/material';
+import { Alert, Box, Button, Paper, Stack, TextField, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import {alpha} from '@mui/material/styles';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -9,6 +10,8 @@ import {CardHeader} from './CardHeader';
 import type {AskOption, AskQuestion} from './model';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 // QuestionDraft is a question card's state: what is picked and typed for
 // each question (by index), and whether the answer went out.
@@ -49,26 +52,27 @@ const OptionButton = ({option, selected, multi, disabled, onClick}: {
             onClick={onClick}
             sx={{
                 display: 'flex', alignItems: 'flex-start', gap: 1, width: '100%', textAlign: 'left',
-                px: 1.25, py: 0.875, borderRadius: radius.row, border: 1, font: 'inherit', cursor: disabled ? 'default' : 'pointer',
+                px: 1.25, py: 1, borderRadius: radius.row, border: 1, font: 'inherit', cursor: disabled ? 'default' : 'pointer',
                 borderColor: selected ? 'primary.main' : 'divider',
                 bgcolor: (theme) => selected ? alpha(theme.palette.primary.main, 0.08) : 'transparent',
                 color: 'text.primary',
-                '&:hover:not(:disabled)': {borderColor: 'primary.main'},
+                '&:hover:not(:disabled)': {bgcolor: 'action.hover'},
+                '&:disabled': {color: 'text.disabled', ...(!selected && {borderColor: 'action.disabledBackground'})},
                 '&:focus-visible': {outline: 2, outlineColor: 'primary.main', outlineOffset: 1},
             }}
         >
             <Box sx={{flex: 1, minWidth: 0}}>
                 <Stack direction="row" spacing={0.75} sx={{alignItems: 'center', minWidth: 0}}>
-                    <Typography variant="body2" sx={{fontWeight: 600, color: 'inherit', fontSize: fontSizes.base, wordBreak: 'break-word'}}>{option.text}</Typography>
+                    <Typography variant="body2" sx={{fontWeight: fontWeights.semibold, color: 'inherit', fontSize: fontSizes.base, wordBreak: 'break-word'}}>{option.text}</Typography>
                     {option.recommended && (
-                        <Chip size="small" color="primary" variant="outlined" label={t('projects.transcript.recommended', {defaultValue: 'Recommended'})} sx={{height: 18, fontSize: fontSizes.micro}}/>
+                        <Tag tone="primary" look="outline" label={t('projects.transcript.recommended', {defaultValue: 'Recommended'})} size="sm" />
                     )}
                 </Stack>
                 {option.description && (
                     <Typography variant="body2" sx={{color: 'text.secondary', mt: 0.25, wordBreak: 'break-word'}}>{option.description}</Typography>
                 )}
             </Box>
-            {selected && <CheckCircle sx={{fontSize: 18, color: 'primary.main', mt: 0.125, flexShrink: 0}}/>}
+            {selected && <CheckCircle sx={{fontSize: iconSize.md, color: 'primary.main', mt: 0.25, flexShrink: 0}}/>}
         </Box>
     );
 };
@@ -87,8 +91,10 @@ const autoNote = (t: TFunction, questions: AskQuestion[], autoAt: string, lang?:
 // question's options as buttons (the suggested one marked), a box for
 // other words, and one send. A single question with a single choice goes
 // out on the click itself.
-const QuestionCard = ({requestId, title, questions, autoAt, onRespond}: {
+const QuestionCard = ({requestId, title, questions, autoAt, at, onRespond}: {
     requestId: string;
+    // When the thread asked.
+    at?: string;
     // When the thread goes with the suggestion unless answered first.
     autoAt?: string;
     // The question as the engine summarized it, used when there are no
@@ -161,18 +167,19 @@ const QuestionCard = ({requestId, title, questions, autoAt, onRespond}: {
         <Paper data-request-id={requestId} variant="outlined" sx={{p: 1.5, borderRadius: radius.card, borderColor: 'primary.main'}}>
             <CardHeader who={asker || t('projects.transcript.askerThread', {defaultValue: 'This thread'})}
                 kind={t('projects.transcript.kindAsk', {defaultValue: 'Ask'})}
+                at={at}
                 auto={submitted ? undefined : autoAt
                     ? <span data-testid="auto-answer-note">{autoNote(t, shown, autoAt, i18n?.language)}</span>
                     : t('projects.transcript.autoNever', {defaultValue: 'Won’t auto-answer'})}
                 autoTitle={t('projects.transcript.autoByThread', {defaultValue: 'By the thread’s auto-answer setting'})}/>
-            <Stack spacing={1.75} sx={{mt: 1}}>
+            <Stack spacing={2} sx={{mt: 1}}>
                 {shown.map((q, qi) => (
                     <Box key={qi} role="group" aria-label={q.question}>
                         <Stack direction="row" spacing={1} sx={{alignItems: 'flex-start', mb: 1}}>
-                            <Help sx={{fontSize: 16, color: 'primary.main', mt: 0.25, flexShrink: 0}}/>
+                            <Help sx={{fontSize: iconSize.sm, color: 'primary.main', mt: 0.25, flexShrink: 0}}/>
                             <Box sx={{minWidth: 0}}>
                                 {q.header && <Typography variant="caption" sx={{color: 'text.secondary', display: 'block'}}>{q.header}</Typography>}
-                                <Typography variant="body2" sx={{fontWeight: 600, color: 'text.primary', fontSize: fontSizes.base, wordBreak: 'break-word'}}>{q.question}</Typography>
+                                <Typography variant="body2" sx={{fontWeight: fontWeights.semibold, color: 'text.primary', fontSize: fontSizes.base, wordBreak: 'break-word'}}>{q.question}</Typography>
                                 {q.multiSelect && (
                                     <Typography variant="caption" sx={{color: 'text.secondary'}}>{t('projects.transcript.pickSeveral', {defaultValue: 'Pick any that apply'})}</Typography>
                                 )}

@@ -43,7 +43,7 @@ func (f *failingForwarder) ForwardNonStream(context.Context, any, string, any) (
 
 func serverToolRegistry() *coretool.VirtualToolRegistry {
 	registry := coretool.NewVirtualToolRegistry()
-	registry.Register(coretool.VirtualTool{Name: "advisor"})
+	registry.Register(coretool.VirtualTool{Name: "echo"})
 	return registry
 }
 

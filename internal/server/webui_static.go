@@ -306,8 +306,10 @@ func registerWebStatic(engine *gin.Engine, fsys fs.FS) {
 	engine.NoRoute(func(c *gin.Context) {
 		// Don't serve index.html for API routes - let them return 404s
 		urlPath := c.Request.URL.Path
-		// Check if this looks like an API route
-		if urlPath == "" || strings.HasPrefix(urlPath, "/api/v") || strings.HasPrefix(urlPath, "/v") || strings.HasPrefix(urlPath, "/openai") || strings.HasPrefix(urlPath, "/anthropic") || strings.HasPrefix(urlPath, "/tingly") {
+		// Check if this looks like an API route. All of /api is API, not
+		// only /api/v*: clients such as the Amp CLI call unversioned /api
+		// paths, and an HTML 200 there hides the failure.
+		if urlPath == "" || urlPath == "/api" || strings.HasPrefix(urlPath, "/api/") || strings.HasPrefix(urlPath, "/v") || strings.HasPrefix(urlPath, "/openai") || strings.HasPrefix(urlPath, "/anthropic") || strings.HasPrefix(urlPath, "/tingly") {
 			// This looks like an API route, return 404
 			c.JSON(http.StatusNotFound, gin.H{
 				"error": gin.H{

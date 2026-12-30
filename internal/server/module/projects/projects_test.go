@@ -2,6 +2,8 @@ package projects
 
 import (
 	"context"
+	"encoding/base64"
+	"github.com/coder/websocket"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	tbagent "github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/server/module"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -71,7 +74,7 @@ func TestHostModels(t *testing.T) {
 	models, err := h.Models(context.Background())
 	require.NoError(t, err)
 	require.NotEmpty(t, models)
-	assert.Equal(t, h.cc.ClaudeCodeDefaultModel(), models[0].ID)
+	assert.Equal(t, tbagent.ClaudeCodeDefaultModel(cfg), models[0].ID)
 	ids := map[string]int{}
 	for _, m := range models {
 		ids[m.ID]++
@@ -87,7 +90,7 @@ func TestHostThreadEnvPointsAtTheGateway(t *testing.T) {
 	cfg := newConfig(t)
 	h := NewHost(cfg)
 	env, model := h.ThreadEnv(context.Background())
-	assert.Equal(t, h.cc.ClaudeCodeDefaultModel(), model)
+	assert.Equal(t, tbagent.ClaudeCodeDefaultModel(cfg), model)
 	joined := strings.Join(env, "\n")
 	assert.Contains(t, joined, "/tingly/claude_code")
 	assert.Contains(t, joined, cfg.GetModelToken())
@@ -162,6 +165,30 @@ func TestDirectoryBrowserRequiresAuthenticationBehindProxy(t *testing.T) {
 		c.Next()
 	}
 	module.Mount(&module.Routes{Manager: mgr, UserAuth: auth}, NewHandler(app, func() bool { return true }, nil))
+	srv := httptest.NewServer(engine)
+	defer srv.Close()
+	for _, tc := range []struct {
+		token, origin string
+		status        int
+	}{
+		{"Bearer wrong", srv.URL, 401},
+		{"Bearer valid", "https://unrelated.example", 403},
+		{"Bearer valid", srv.URL, 101},
+		{"Bearer valid", "wails://localhost", 101},
+	} {
+		conn, resp, err := websocket.Dial(t.Context(), srv.URL+"/api/v1/projects/events", &websocket.DialOptions{
+			HTTPHeader:   http.Header{"Origin": {tc.origin}},
+			Subprotocols: []string{"projects.v1", base64.RawURLEncoding.EncodeToString([]byte(tc.token))},
+		})
+		require.NotNil(t, resp)
+		require.Equal(t, tc.status, resp.StatusCode)
+		if tc.status == 101 {
+			require.NoError(t, err)
+			require.Equal(t, "projects.v1", conn.Subprotocol())
+			conn.CloseNow()
+		}
+	}
+
 	for _, tc := range []struct {
 		token  string
 		status int

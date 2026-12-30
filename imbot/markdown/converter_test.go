@@ -1,7 +1,9 @@
 package markdown
 
 import (
+	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestConvert_Bold(t *testing.T) {
@@ -278,5 +280,27 @@ func TestSplitEntities_FitsInOne(t *testing.T) {
 
 	if len(results[0].Entities) != 1 {
 		t.Errorf("Expected 1 entity, got %d", len(results[0].Entities))
+	}
+}
+
+// TestSplitEntities_LongLineNeverSplitsRune: a single line over the limit
+// (a long CJK paragraph, emoji) is hard-split; each chunk must be valid UTF-8
+// and within the limit. The hard split used to land one byte before a rune
+// start, mid-rune, and overshoot the limit.
+func TestSplitEntities_LongLineNeverSplitsRune(t *testing.T) {
+	text := strings.Repeat("中文😀", 3000)
+	parts := SplitEntities(text, nil, 4096)
+	var rebuilt strings.Builder
+	for i, p := range parts {
+		if !utf8.ValidString(p.Text) {
+			t.Fatalf("chunk %d is not valid UTF-8", i)
+		}
+		if n := UTF16Len(p.Text); n > 4096 {
+			t.Fatalf("chunk %d has %d UTF-16 units, over 4096", i, n)
+		}
+		rebuilt.WriteString(p.Text)
+	}
+	if rebuilt.String() != text {
+		t.Fatal("chunks do not rebuild the original")
 	}
 }

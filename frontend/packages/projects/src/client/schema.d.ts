@@ -150,10 +150,30 @@ export interface paths {
         get: operations["apiV1ProjectsGet"];
         put?: never;
         /**
-         * Create a project, or open a folder (type folder with its path; the folder's existing project is returned when there is one)
-         * @description Create a project, or open a folder (type folder with its path; the folder's existing project is returned when there is one)
+         * Create a project, or open a folder (type folder with its path; the folder's existing group is returned when there is one, unless new_group asks for another)
+         * @description Create a project, or open a folder (type folder with its path; the folder's existing group is returned when there is one, unless new_group asks for another)
          */
         post: operations["apiV1ProjectsPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/bookmarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Shared bookmarks of readable sessions, newest saved first
+         * @description Shared bookmarks of readable sessions, newest saved first
+         */
+        get: operations["apiV1ProjectsBookmarksGet"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -310,10 +330,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Browse non-hidden directories under the server user home
-         * @description Browse non-hidden directories under the server user home
+         * Browse directories under the server user home or a directory the app already works in; hidden folders only when asked. The answer names the allowed root the directory was found under.
+         * @description Browse directories under the server user home or a directory the app already works in; hidden folders only when asked. The answer names the allowed root the directory was found under.
          */
         post: operations["apiV1ProjectsDirectoriesPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/directories/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create one folder inside a directory the browser may list (same allowed roots); 409 when the name is taken
+         * @description Create one folder inside a directory the browser may list (same allowed roots); 409 when the name is taken
+         */
+        post: operations["apiV1ProjectsDirectoriesCreatePost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -348,8 +388,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Server-sent events for every project, for the sidebar and lists: project, thread and coordinator frames only. Transcript entries (thread_event) and streamed coordinator text are not sent here; subscribe to /projects/{id}/events for those
-         * @description Server-sent events for every project, for the sidebar and lists: project, thread and coordinator frames only. Transcript entries (thread_event) and streamed coordinator text are not sent here; subscribe to /projects/{id}/events for those
+         * WebSocket for workspace and project events. Send {project, watch} to subscribe or unsubscribe. An empty project selects workspace notifications.
+         * @description WebSocket for workspace and project events. Send {project, watch} to subscribe or unsubscribe. An empty project selects workspace notifications.
          */
         get: operations["apiV1ProjectsEventsGet"];
         put?: never;
@@ -372,6 +412,66 @@ export interface paths {
          * @description Models the coordinator and threads can use
          */
         get: operations["apiV1ProjectsModelsGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The launch profiles a coordinator, thread or folder session can run with; empty when the host has none
+         * @description The launch profiles a coordinator, thread or folder session can run with; empty when the host has none
+         */
+        get: operations["apiV1ProjectsProfilesGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/profiles/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The model tiers a session can ask for under the host's default routing or a profile, each with where it is routed
+         * @description The model tiers a session can ask for under the host's default routing or a profile, each with where it is routed
+         */
+        get: operations["apiV1ProjectsProfilesModelsGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/profiles/route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where a session's next request goes under a profile and tier, and the quota it draws on
+         * @description Where a session's next request goes under a profile and tier, and the quota it draws on
+         */
+        get: operations["apiV1ProjectsProfilesRouteGet"];
         put?: never;
         post?: never;
         delete?: never;
@@ -414,6 +514,998 @@ export interface paths {
         get: operations["apiV1ProjectsRuntimeGet"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first
+         * @description The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first
+         */
+        get: operations["apiV1ProjectsThreadsGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/permission-modes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Claude Code permission modes a thread can run in
+         * @description The Claude Code permission modes a thread can run in
+         */
+        get: operations["apiV1ProjectsThreadsPermission-modesGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A thread: its state, whether a turn is running and its background tasks
+         * @description A thread: its state, whether a turn is running and its background tasks
+         */
+        get: operations["apiV1ProjectsThreadsIdGet"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete an archived thread for good: the branch (only with a merged PR, or force with confirm_branch; its commits stay under refs/tingly/trash/<branch>), scratch and settings files, and its rows. The project's library is kept
+         * @description Delete an archived thread for good: the branch (only with a merged PR, or force with confirm_branch; its commits stay under refs/tingly/trash/<branch>), scratch and settings files, and its rows. The project's library is kept
+         */
+        delete: operations["apiV1ProjectsThreadsIdDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive the thread: stop it, free its worktree (its scratch too) and hide it, keeping the branch, the record and the transcript. Restore rebuilds the worktree. Refused with 409 and the blockers when the turn is running or the worktree is dirty
+         * @description Archive the thread: stop it, free its worktree (its scratch too) and hide it, keeping the branch, the record and the transcript. Restore rebuilds the worktree. Refused with 409 and the blockers when the turn is running or the worktree is dirty
+         */
+        post: operations["apiV1ProjectsThreadsIdArchivePost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload files for a message to the thread (multipart field "files")
+         * @description Upload files for a message to the thread (multipart field "files")
+         */
+        post: operations["apiV1ProjectsThreadsIdAttachmentsPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/attachments/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download an attachment of the thread
+         * @description Download an attachment of the thread
+         */
+        get: operations["apiV1ProjectsThreadsIdAttachmentsFileGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/auto-answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set when the thread answers a question with its suggested option by itself
+         * @description Set when the thread answers a question with its suggested option by itself
+         */
+        put: operations["apiV1ProjectsThreadsIdAuto-answerPut"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/bookmarks/{target}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Bookmark an existing message or side event by ID
+         * @description Bookmark an existing message or side event by ID
+         */
+        put: operations["apiV1ProjectsThreadsIdBookmarksTargetPut"];
+        post?: never;
+        /**
+         * Clear the shared star without deleting the event
+         * @description Clear the shared star without deleting the event
+         */
+        delete: operations["apiV1ProjectsThreadsIdBookmarksTargetDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/btw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a side question beside the conversation: one model call with the thread's context and prompt cache, stored as two side events outside the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question
+         * @description Ask a side question beside the conversation: one model call with the thread's context and prompt cache, stored as two side events outside the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question
+         */
+        post: operations["apiV1ProjectsThreadsIdBtwPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What archiving (or deleting, once archived) would free right now: sizes, blockers, warnings and what is kept
+         * @description What archiving (or deleting, once archived) would free right now: sizes, blockers, warnings and what is kept
+         */
+        get: operations["apiV1ProjectsThreadsIdCleanupGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/commands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The composer commands (Agent Skills) for this thread: the project's .agents/skills, then its .claude/skills and .claude/commands for compatibility, with config.json commands as the lowest fallback. Built-ins are not included; a command's prompt is included for the picker's hover preview and the editor
+         * @description The composer commands (Agent Skills) for this thread: the project's .agents/skills, then its .claude/skills and .claude/commands for compatibility, with config.json commands as the lowest fallback. Built-ins are not included; a command's prompt is included for the picker's hover preview and the editor
+         */
+        get: operations["apiV1ProjectsThreadsIdCommandsGet"];
+        /**
+         * Replace the project's own composer skills, writing its .agents/skills/<name>/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name
+         * @description Replace the project's own composer skills, writing its .agents/skills/<name>/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name
+         */
+        put: operations["apiV1ProjectsThreadsIdCommandsPut"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A thread's decision cards, newest first: on a main thread the cards its coordinator asked; on a worker thread the cards its coordinator asked about it (answer and dismiss them on the main thread). With pending=true only those still waiting for an answer, without reading the transcript
+         * @description A thread's decision cards, newest first: on a main thread the cards its coordinator asked; on a worker thread the cards its coordinator asked about it (answer and dismiss them on the main thread). With pending=true only those still waiting for an answer, without reading the transcript
+         */
+        get: operations["apiV1ProjectsThreadsIdDecisionsGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/decisions/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close decision cards of a main thread without answering them: marked handled (the user answered in the chat or did it elsewhere) or dismissed. The cards stay in the conversation with that state; the coordinator is not woken, and reads the state in its history. Returns the cards it closed
+         * @description Close decision cards of a main thread without answering them: marked handled (the user answered in the chat or did it elsewhere) or dismissed. The cards stay in the conversation with that state; the coordinator is not woken, and reads the state in its history. Returns the cards it closed
+         */
+        post: operations["apiV1ProjectsThreadsIdDecisionsDismissPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/effort": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the thread's next-turn effort; empty restores its default
+         * @description Set the thread's next-turn effort; empty restores its default
+         */
+        put: operations["apiV1ProjectsThreadsIdEffortPut"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A thread's events, oldest first; for a main thread, the project conversation
+         * @description A thread's events, oldest first; for a main thread, the project conversation
+         */
+        get: operations["apiV1ProjectsThreadsIdEventsGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/events/{eid}/action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run an action a proposal card offers: start or dismiss its proposals (empty indexes applies to all), or a custom action its service handles. The card keeps the result, so a dismissed proposal stays dismissed
+         * @description Run an action a proposal card offers: start or dismiss its proposals (empty indexes applies to all), or a custom action its service handles. The card keeps the result, so a dismissed proposal stays dismissed
+         */
+        post: operations["apiV1ProjectsThreadsIdEventsEidActionPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/events/{eid}/choose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer a decision card the coordinator asked in a main thread, by an option or (custom) in the user's own words; the answer reaches the coordinator as the user's message
+         * @description Answer a decision card the coordinator asked in a main thread, by an option or (custom) in the user's own words; the answer reaches the coordinator as the user's message
+         */
+        post: operations["apiV1ProjectsThreadsIdEventsEidChoosePost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/events/{eid}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start threads the coordinator proposed in a suggestions event of a main thread
+         * @description Start threads the coordinator proposed in a suggestions event of a main thread
+         */
+        post: operations["apiV1ProjectsThreadsIdEventsEidStartPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The files the thread sent with send_file, newest first (at most 1000); missing marks one no longer in the library. Download one through the thread's attachments/file
+         * @description The files the thread sent with send_file, newest first (at most 1000); missing marks one no longer in the library. Download one through the thread's attachments/file
+         */
+        get: operations["apiV1ProjectsThreadsIdFilesGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/fork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fork the thread into a new one in the same project whose Claude Code session is a fork of this one's, made by its first message (a new session id, cut at this session's last message; this session is only read). The fork's workspace follows the directory's configured mode: worktree gives it a new branch from this thread's branch, shared (and a folder) the same directory. Refused while a turn or background task runs
+         * @description Fork the thread into a new one in the same project whose Claude Code session is a fork of this one's, made by its first message (a new session id, cut at this session's last message; this session is only read). The fork's workspace follows the directory's configured mode: worktree gives it a new branch from this thread's branch, shared (and a folder) the same directory. Refused while a turn or background task runs
+         */
+        post: operations["apiV1ProjectsThreadsIdForkPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/handoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release the thread to a terminal: closes its process and returns the command that resumes it
+         * @description Release the thread to a terminal: closes its process and returns the command that resumes it
+         */
+        post: operations["apiV1ProjectsThreadsIdHandoffPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/links/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the thread's issues and PRs from GitHub again now (the one named in the body, or all). Finished ones are read too. An item read under 30 seconds ago, or being read, answers recent without asking GitHub; while GitHub's request budget is nearly used up nothing is asked and the answer is limited. The readings arrive on the thread's event, as the background refresh's do; the answer only says what happened to each item. 404 when the thread has no such link.
+         * @description Read the thread's issues and PRs from GitHub again now (the one named in the body, or all). Finished ones are read too. An item read under 30 seconds ago, or being read, answers recent without asking GitHub; while GitHub's request budget is nearly used up nothing is asked and the answer is limited. The readings arrive on the thread's event, as the background refresh's do; the answer only says what happened to each item. 404 when the thread has no such link.
+         */
+        post: operations["apiV1ProjectsThreadsIdLinksRefreshPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge the thread's branch on GitHub: push it and open its PR (or find the open one), then squash-merge that PR, or leave it open as a merge request. The PR is recorded among the thread's links. Nothing changes in the local checkout.
+         * @description Merge the thread's branch on GitHub: push it and open its PR (or find the open one), then squash-merge that PR, or leave it open as a merge request. The PR is recorded among the thread's links. Nothing changes in the local checkout.
+         */
+        post: operations["apiV1ProjectsThreadsIdMergePost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/merge/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The title and description a merge starts from: the open PR's own, or the branch's commits as `gh pr create --fill` takes them
+         * @description The title and description a merge starts from: the open PR's own, or the branch's commits as `gh pr create --fill` takes them
+         */
+        get: operations["apiV1ProjectsThreadsIdMergeDraftGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a message to the thread; while a turn runs, mode says whether it is inserted into the turn or waits for the next one. To a main thread it goes to the coordinator, whose reply arrives on the event stream
+         * @description Send a message to the thread; while a turn runs, mode says whether it is inserted into the turn or waits for the next one. To a main thread it goes to the coordinator, whose reply arrives on the event stream
+         */
+        post: operations["apiV1ProjectsThreadsIdMessagesPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the model of the thread's next turn; empty restores its project or host profile default
+         * @description Set the model of the thread's next turn; empty restores its project or host profile default
+         */
+        put: operations["apiV1ProjectsThreadsIdModelPut"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/permission-mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the permission mode of the thread's next turn
+         * @description Set the permission mode of the thread's next turn
+         */
+        put: operations["apiV1ProjectsThreadsIdPermission-modePut"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pin the thread to the top of its Overview (newest pin first), stored on the backend so it follows the user across browsers; a metadata edit, so the thread keeps its place in recently updated. Idempotent
+         * @description Pin the thread to the top of its Overview (newest pin first), stored on the backend so it follows the user across browsers; a metadata edit, so the thread keeps its place in recently updated. Idempotent
+         */
+        post: operations["apiV1ProjectsThreadsIdPinPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the launch profile of a folder thread's next turn (hosts with profiles only)
+         * @description Set the launch profile of a folder thread's next turn (hosts with profiles only)
+         */
+        put: operations["apiV1ProjectsThreadsIdProfilePut"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/prs/{number}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The changes of one of the thread's open PRs, head against its base: read from this checkout's refs, or from GitHub when they are not here (`source` says which)
+         * @description The changes of one of the thread's open PRs, head against its base: read from this checkout's refs, or from GitHub when they are not here (`source` says which)
+         */
+        get: operations["apiV1ProjectsThreadsIdPrsNumberDiffGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/prs/{number}/diff/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One file of a PR's changes: its patch, left out when it is binary or too large
+         * @description One file of a PR's changes: its patch, left out when it is binary or too large
+         */
+        get: operations["apiV1ProjectsThreadsIdPrsNumberDiffFileGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/prs/{number}/resolve-conflicts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The user's Resolve on a PR's conflict mark: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force. Nothing else is recorded: the mark stays while GitHub says the PR conflicts, and the readings after the thread's turn and GitHub calls take it away. 404 when the thread has no such link; 409 when it is not the thread's own open PR that GitHub last said conflicts, or the thread cannot take a message
+         * @description The user's Resolve on a PR's conflict mark: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force. Nothing else is recorded: the mark stays while GitHub says the PR conflicts, and the readings after the thread's turn and GitHub calls take it away. 404 when the thread has no such link; 409 when it is not the thread's own open PR that GitHub last said conflicts, or the thread cannot take a message
+         */
+        post: operations["apiV1ProjectsThreadsIdPrsNumberResolve-conflictsPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take back every message of the user's waiting behind the running turn, a thread's or the coordinator's (a project's main thread), and return their text, oldest first, for the message box. Stop leaves them waiting; this is how they are dropped. Thread reports waiting for the coordinator are not taken back
+         * @description Take back every message of the user's waiting behind the running turn, a thread's or the coordinator's (a project's main thread), and return their text, oldest first, for the message box. Stop leaves them waiting; this is how they are dropped. Thread reports waiting for the coordinator are not taken back
+         */
+        delete: operations["apiV1ProjectsThreadsIdQueueDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/queue/{qid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take back a message held for after the running turn
+         * @description Take back a message held for after the running turn
+         */
+        delete: operations["apiV1ProjectsThreadsIdQueueQidDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/queue/{qid}/insert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a message held for after the running turn to that turn now: the model reads it at its next step, without stopping the turn. 409 when the turn cannot take it (an agent that reads only between turns), is not running, or the message was already sent or taken back
+         * @description Add a message held for after the running turn to that turn now: the model reads it at its next step, without stopping the turn. 409 when the turn cannot take it (an agent that reads only between turns), is not running, or the message was already sent or taken back
+         */
+        post: operations["apiV1ProjectsThreadsIdQueueQidInsertPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/queue/{qid}/interrupt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop the running turn and answer a message held for after it in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting
+         * @description Stop the running turn and answer a message held for after it in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting
+         */
+        post: operations["apiV1ProjectsThreadsIdQueueQidInterruptPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen a resolved thread
+         * @description Reopen a resolved thread
+         */
+        post: operations["apiV1ProjectsThreadsIdReopenPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The approvals and questions the thread is waiting on right now, oldest first (empty once answered, expired or the turn ended): what to show to answer without opening the thread. Answer one with /projects/threads/{id}/respond
+         * @description The approvals and questions the thread is waiting on right now, oldest first (empty once answered, expired or the turn ended): what to show to answer without opening the thread. Answer one with /projects/threads/{id}/respond
+         */
+        get: operations["apiV1ProjectsThreadsIdRequestsGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve the thread; it stays readable and can be reopened
+         * @description Resolve the thread; it stays readable and can be reopened
+         */
+        post: operations["apiV1ProjectsThreadsIdResolvePost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/respond": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer a permission request or question the thread is waiting on
+         * @description Answer a permission request or question the thread is waiting on
+         */
+        post: operations["apiV1ProjectsThreadsIdRespondPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop the agent process and its work; the next message resumes the same session in a fresh process
+         * @description Stop the agent process and its work; the next message resumes the same session in a fresh process
+         */
+        post: operations["apiV1ProjectsThreadsIdRestartPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore an archived thread: it returns to the list and its worktree is rebuilt from the branch at the same path
+         * @description Restore an archived thread: it returns to the list and its worktree is rebuilt from the branch at the same path
+         */
+        post: operations["apiV1ProjectsThreadsIdRestorePost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Re-run the failed turn: a crashed turn resumes from the agent's own transcript (the message is not re-sent), a turn that never reached the agent is sent again
+         * @description Re-run the failed turn: a crashed turn resumes from the agent's own transcript (the message is not re-sent), a turn that never reached the agent is sent again
+         */
+        post: operations["apiV1ProjectsThreadsIdRetryPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Interrupt the running turn; the process and its background tasks survive
+         * @description Interrupt the running turn; the process and its background tasks survive
+         */
+        post: operations["apiV1ProjectsThreadsIdStopPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/subagents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A thread's subagents (its Agent calls), oldest first: to find one in a long transcript without reading it
+         * @description A thread's subagents (its Agent calls), oldest first: to find one in a long transcript without reading it
+         */
+        get: operations["apiV1ProjectsThreadsIdSubagentsGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/tasks/{task_id}/output": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The end of a background task's output
+         * @description The end of a background task's output
+         */
+        get: operations["apiV1ProjectsThreadsIdTasksTask_idOutputGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/tasks/{task_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop one background task
+         * @description Stop one background task
+         */
+        post: operations["apiV1ProjectsThreadsIdTasksTask_idStopPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/title": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rename the thread
+         * @description Rename the thread
+         */
+        put: operations["apiV1ProjectsThreadsIdTitlePut"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/unpin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unpin the thread; idempotent
+         * @description Unpin the thread; idempotent
+         */
+        post: operations["apiV1ProjectsThreadsIdUnpinPost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -612,7 +1704,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{id}/events": {
+    "/api/v1/projects/{id}/dirs/file": {
         parameters: {
             query?: never;
             header?: never;
@@ -620,10 +1712,30 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Server-sent events for one project: message_delta (streamed coordinator text), thread, thread_event (a main thread's are the project conversation), project, coordinator
-         * @description Server-sent events for one project: message_delta (streamed coordinator text), thread, thread_event (a main thread's are the project conversation), project, coordinator
+         * Download a file from the directories the project covers, as an attachment (nosniff). A blocked file is 403, and so is every file while config.project_files is off (the default)
+         * @description Download a file from the directories the project covers, as an attachment (nosniff). A blocked file is 403, and so is every file while config.project_files is off (the default)
          */
-        get: operations["apiV1ProjectsIdEventsGet"];
+        get: operations["apiV1ProjectsIdDirsFileGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/dirs/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List one level of the directories the project covers (a folder's path, a project's repositories and directories). An empty path lists those directories (path "<index>", dir their absolute path); "<index>/<relative path>" lists a folder inside one. Symlinks are listed, never followed; nothing outside the directories is reachable. Tingly Box's data folders and names that usually hold secrets (.env, keys, .git, …) are listed with blocked set and are not opened (403). The whole route is 403 while the project's config.project_files is off (the default)
+         * @description List one level of the directories the project covers (a folder's path, a project's repositories and directories). An empty path lists those directories (path "<index>", dir their absolute path); "<index>/<relative path>" lists a folder inside one. Symlinks are listed, never followed; nothing outside the directories is reachable. Tingly Box's data folders and names that usually hold secrets (.env, keys, .git, …) are listed with blocked set and are not opened (403). The whole route is 403 while the project's config.project_files is off (the default)
+         */
+        get: operations["apiV1ProjectsIdDirsTreeGet"];
         put?: never;
         post?: never;
         delete?: never;
@@ -659,11 +1771,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * What forking the project could copy: the library's files and size, the memory files and the schedules
+         * @description What forking the project could copy: the library's files and size, the memory files and the schedules
+         */
+        get: operations["apiV1ProjectsIdForkGet"];
         put?: never;
         /**
-         * Fork a project into a new one: its settings, library files and memory are copied; its conversation, threads and usage are not (the fork starts like a new project). A folder cannot be forked
-         * @description Fork a project into a new one: its settings, library files and memory are copied; its conversation, threads and usage are not (the fork starts like a new project). A folder cannot be forked
+         * Fork a project into a new one. Its settings and composer skills are always copied, its grants (GitHub approvals, auto-start) and IM chats never; the library, memory and schedules as the request says. Its conversation, threads and usage are not (the fork starts like a new project). The library is copied in the background: follow it at GET /projects/{id}/library/copy. A folder cannot be forked
+         * @description Fork a project into a new one. Its settings and composer skills are always copied, its grants (GitHub approvals, auto-start) and IM chats never; the library, memory and schedules as the request says. Its conversation, threads and usage are not (the fork starts like a new project). The library is copied in the background: follow it at GET /projects/{id}/library/copy. A folder cannot be forked
          */
         post: operations["apiV1ProjectsIdForkPost"];
         delete?: never;
@@ -736,6 +1852,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/library/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How far a fork's library copy is; an empty state when no copy runs or ran since the server started
+         * @description How far a fork's library copy is; an empty state when no copy runs or ran since the server started
+         */
+        get: operations["apiV1ProjectsIdLibraryCopyGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/library/file": {
         parameters: {
             query?: never;
@@ -755,6 +1891,30 @@ export interface paths {
          * @description Delete a library file
          */
         delete: operations["apiV1ProjectsIdLibraryFileDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/library/folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count what a library folder holds — files (symlinks and special files included, never followed), folders and the regular files' total size — so a delete can say what it removes. Same checks as DELETE: the library root and the scratch root (.tmp) are 400, as is any path through a symlink; truncated says the count stopped early and is a lower bound
+         * @description Count what a library folder holds — files (symlinks and special files included, never followed), folders and the regular files' total size — so a delete can say what it removes. Same checks as DELETE: the library root and the scratch root (.tmp) are 400, as is any path through a symlink; truncated says the count stopped early and is a lower bound
+         */
+        get: operations["apiV1ProjectsIdLibraryFolderGet"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a library folder and everything in it; it cannot be undone. confirm_name must be the folder's own name (its last path segment). The path is resolved inside the project's library: "..", a path through a symlink, the library root and the scratch root (.tmp) are 400; a missing folder (deleted by another request, say) is 404. Symlinks inside are removed themselves, never followed
+         * @description Delete a library folder and everything in it; it cannot be undone. confirm_name must be the folder's own name (its last path segment). The path is resolved inside the project's library: "..", a path through a symlink, the library root and the scratch root (.tmp) are 400; a missing folder (deleted by another request, say) is 404. Symlinks inside are removed themselves, never followed
+         */
+        delete: operations["apiV1ProjectsIdLibraryFolderDelete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -828,14 +1988,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Claude Code sessions in a folder
-         * @description List Claude Code sessions in a folder
+         * List the Claude Code sessions of a folder, or of one of a project's shared directories (?dir=, default its primary): each with whether it looks open in Claude Code and the thread it was imported as. Imports' copies are not listed. A worktree directory is refused with 400
+         * @description List the Claude Code sessions of a folder, or of one of a project's shared directories (?dir=, default its primary): each with whether it looks open in Claude Code and the thread it was imported as. Imports' copies are not listed. A worktree directory is refused with 400
          */
         get: operations["apiV1ProjectsIdLocal-sessionsGet"];
         put?: never;
         /**
-         * Load a Claude Code session in a folder
-         * @description Load a Claude Code session in a folder
+         * Import a copy of a Claude Code session of the folder or of a shared project directory as a thread that resumes the copy in that directory (the session itself is left as it was), or return the thread this project already imported it as. Refused with 409 when it looks open in Claude Code (unless force), and with 400 for a worktree directory
+         * @description Import a copy of a Claude Code session of the folder or of a shared project directory as a thread that resumes the copy in that directory (the session itself is left as it was), or return the thread this project already imported it as. Refused with 409 when it looks open in Claude Code (unless force), and with 400 for a worktree directory
          */
         post: operations["apiV1ProjectsIdLocal-sessionsPost"];
         delete?: never;
@@ -909,6 +2069,26 @@ export interface paths {
          * @description Set the output style from the agents' next turn; an empty style turns it off
          */
         put: operations["apiV1ProjectsIdOutput-stylePut"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The approvals and questions any of the project's threads is waiting on right now, oldest first, each naming its thread (thread_id): one read for a page that lists the threads, instead of /projects/threads/{id}/requests per thread. Answer one with /projects/threads/{id}/respond
+         * @description The approvals and questions any of the project's threads is waiting on right now, oldest first, each naming its thread (thread_id): one read for a page that lists the threads, instead of /projects/threads/{id}/requests per thread. Answer one with /projects/threads/{id}/respond
+         */
+        get: operations["apiV1ProjectsIdRequestsGet"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1044,6 +2224,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/thread-model-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview resetting worker profiles and models to follow this project.
+         * @description Preview resetting worker profiles and models to follow this project.
+         */
+        get: operations["apiV1ProjectsIdThread-model-resetGet"];
+        put?: never;
+        /**
+         * Confirm the preview and reset this project's workers without interrupting turns.
+         * @description Confirm the preview and reset this project's workers without interrupting turns.
+         */
+        post: operations["apiV1ProjectsIdThread-model-resetPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/threads": {
         parameters: {
             query?: never;
@@ -1152,914 +2356,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/threads": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first
-         * @description The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first
-         */
-        get: operations["apiV1ThreadsGet"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/permission-modes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The Claude Code permission modes a thread can run in
-         * @description The Claude Code permission modes a thread can run in
-         */
-        get: operations["apiV1ThreadsPermission-modesGet"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * A thread: its state, whether a turn is running and its background tasks
-         * @description A thread: its state, whether a turn is running and its background tasks
-         */
-        get: operations["apiV1ThreadsIdGet"];
-        put?: never;
-        post?: never;
-        /**
-         * Delete an archived thread for good: the branch (only with a merged PR, or force with confirm_branch; its commits stay under refs/tingly/trash/<branch>), scratch and settings files, and its rows. The project's library is kept
-         * @description Delete an archived thread for good: the branch (only with a merged PR, or force with confirm_branch; its commits stay under refs/tingly/trash/<branch>), scratch and settings files, and its rows. The project's library is kept
-         */
-        delete: operations["apiV1ThreadsIdDelete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/archive": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Archive the thread: stop it, free its worktree (its scratch too) and hide it, keeping the branch, the record and the transcript. Restore rebuilds the worktree. Refused with 409 and the blockers when the turn is running or the worktree is dirty
-         * @description Archive the thread: stop it, free its worktree (its scratch too) and hide it, keeping the branch, the record and the transcript. Restore rebuilds the worktree. Refused with 409 and the blockers when the turn is running or the worktree is dirty
-         */
-        post: operations["apiV1ThreadsIdArchivePost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/attachments": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Upload files for a message to the thread (multipart field "files")
-         * @description Upload files for a message to the thread (multipart field "files")
-         */
-        post: operations["apiV1ThreadsIdAttachmentsPost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/attachments/file": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Download an attachment of the thread
-         * @description Download an attachment of the thread
-         */
-        get: operations["apiV1ThreadsIdAttachmentsFileGet"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/auto-answer": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set when the thread answers a question with its suggested option by itself
-         * @description Set when the thread answers a question with its suggested option by itself
-         */
-        put: operations["apiV1ThreadsIdAuto-answerPut"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/btw": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question
-         * @description Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question
-         */
-        post: operations["apiV1ThreadsIdBtwPost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/cleanup": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * What archiving (or deleting, once archived) would free right now: sizes, blockers, warnings and what is kept
-         * @description What archiving (or deleting, once archived) would free right now: sizes, blockers, warnings and what is kept
-         */
-        get: operations["apiV1ThreadsIdCleanupGet"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/commands": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The composer commands (Agent Skills) for this thread: the project's .agents/skills, then its .claude/skills and .claude/commands for compatibility, with config.json commands as the lowest fallback. Built-ins are not included; a command's prompt is included for the picker's hover preview and the editor
-         * @description The composer commands (Agent Skills) for this thread: the project's .agents/skills, then its .claude/skills and .claude/commands for compatibility, with config.json commands as the lowest fallback. Built-ins are not included; a command's prompt is included for the picker's hover preview and the editor
-         */
-        get: operations["apiV1ThreadsIdCommandsGet"];
-        /**
-         * Replace the project's own composer skills, writing its .agents/skills/<name>/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name
-         * @description Replace the project's own composer skills, writing its .agents/skills/<name>/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name
-         */
-        put: operations["apiV1ThreadsIdCommandsPut"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/decisions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * A thread's decision cards, newest first: on a main thread the cards its coordinator asked; on a worker thread the cards its coordinator asked about it (answer and dismiss them on the main thread). With pending=true only those still waiting for an answer, without reading the transcript
-         * @description A thread's decision cards, newest first: on a main thread the cards its coordinator asked; on a worker thread the cards its coordinator asked about it (answer and dismiss them on the main thread). With pending=true only those still waiting for an answer, without reading the transcript
-         */
-        get: operations["apiV1ThreadsIdDecisionsGet"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/decisions/dismiss": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Close decision cards of a main thread without answering them: marked handled (the user answered in the chat or did it elsewhere) or dismissed. The cards stay in the conversation with that state; the coordinator is not woken, and reads the state in its history. Returns the cards it closed
-         * @description Close decision cards of a main thread without answering them: marked handled (the user answered in the chat or did it elsewhere) or dismissed. The cards stay in the conversation with that state; the coordinator is not woken, and reads the state in its history. Returns the cards it closed
-         */
-        post: operations["apiV1ThreadsIdDecisionsDismissPost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/effort": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set the thread's next-turn effort; empty restores its default
-         * @description Set the thread's next-turn effort; empty restores its default
-         */
-        put: operations["apiV1ThreadsIdEffortPut"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/events": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * A thread's events, oldest first; for a main thread, the project conversation
-         * @description A thread's events, oldest first; for a main thread, the project conversation
-         */
-        get: operations["apiV1ThreadsIdEventsGet"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/events/{eid}/action": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Run an action a proposal card offers: start or dismiss its proposals (empty indexes applies to all), or a custom action its service handles. The card keeps the result, so a dismissed proposal stays dismissed
-         * @description Run an action a proposal card offers: start or dismiss its proposals (empty indexes applies to all), or a custom action its service handles. The card keeps the result, so a dismissed proposal stays dismissed
-         */
-        post: operations["apiV1ThreadsIdEventsEidActionPost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/events/{eid}/choose": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Answer a decision card the coordinator asked in a main thread, by an option or (custom) in the user's own words; the answer reaches the coordinator as the user's message
-         * @description Answer a decision card the coordinator asked in a main thread, by an option or (custom) in the user's own words; the answer reaches the coordinator as the user's message
-         */
-        post: operations["apiV1ThreadsIdEventsEidChoosePost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/events/{eid}/start": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Start threads the coordinator proposed in a suggestions event of a main thread
-         * @description Start threads the coordinator proposed in a suggestions event of a main thread
-         */
-        post: operations["apiV1ThreadsIdEventsEidStartPost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/files": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The files the thread sent with send_file, newest first (at most 1000); missing marks one no longer in the library. Download one through the thread's attachments/file
-         * @description The files the thread sent with send_file, newest first (at most 1000); missing marks one no longer in the library. Download one through the thread's attachments/file
-         */
-        get: operations["apiV1ThreadsIdFilesGet"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/handoff": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Release the thread to a terminal: closes its process and returns the command that resumes it
-         * @description Release the thread to a terminal: closes its process and returns the command that resumes it
-         */
-        post: operations["apiV1ThreadsIdHandoffPost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/links/refresh": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Read the thread's issues and PRs from GitHub again now (the one named in the body, or all). Finished ones are read too. An item read under 30 seconds ago, or being read, answers recent without asking GitHub; while GitHub's request budget is nearly used up nothing is asked and the answer is limited. The readings arrive on the thread's event, as the background refresh's do; the answer only says what happened to each item. 404 when the thread has no such link.
-         * @description Read the thread's issues and PRs from GitHub again now (the one named in the body, or all). Finished ones are read too. An item read under 30 seconds ago, or being read, answers recent without asking GitHub; while GitHub's request budget is nearly used up nothing is asked and the answer is limited. The readings arrive on the thread's event, as the background refresh's do; the answer only says what happened to each item. 404 when the thread has no such link.
-         */
-        post: operations["apiV1ThreadsIdLinksRefreshPost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/merge": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Merge the thread's branch on GitHub: push it and open its PR (or find the open one), then squash-merge that PR, or leave it open as a merge request. The PR is recorded among the thread's links. Nothing changes in the local checkout.
-         * @description Merge the thread's branch on GitHub: push it and open its PR (or find the open one), then squash-merge that PR, or leave it open as a merge request. The PR is recorded among the thread's links. Nothing changes in the local checkout.
-         */
-        post: operations["apiV1ThreadsIdMergePost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/merge/draft": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The title and description a merge starts from: the open PR's own, or the branch's commits as `gh pr create --fill` takes them
-         * @description The title and description a merge starts from: the open PR's own, or the branch's commits as `gh pr create --fill` takes them
-         */
-        get: operations["apiV1ThreadsIdMergeDraftGet"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/messages": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Send a message to the thread; while a turn runs, mode says whether it is inserted into the turn or waits for the next one. To a main thread it goes to the coordinator, whose reply arrives on the event stream
-         * @description Send a message to the thread; while a turn runs, mode says whether it is inserted into the turn or waits for the next one. To a main thread it goes to the coordinator, whose reply arrives on the event stream
-         */
-        post: operations["apiV1ThreadsIdMessagesPost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/model": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set the model of the thread's next turn; empty restores its project or host profile default
-         * @description Set the model of the thread's next turn; empty restores its project or host profile default
-         */
-        put: operations["apiV1ThreadsIdModelPut"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/permission-mode": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set the permission mode of the thread's next turn
-         * @description Set the permission mode of the thread's next turn
-         */
-        put: operations["apiV1ThreadsIdPermission-modePut"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/profile": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set the launch profile of a folder thread's next turn (hosts with profiles only)
-         * @description Set the launch profile of a folder thread's next turn (hosts with profiles only)
-         */
-        put: operations["apiV1ThreadsIdProfilePut"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/prs/{number}/diff": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The changes of one of the thread's open PRs, head against its base: read from this checkout's refs, or from GitHub when they are not here (`source` says which)
-         * @description The changes of one of the thread's open PRs, head against its base: read from this checkout's refs, or from GitHub when they are not here (`source` says which)
-         */
-        get: operations["apiV1ThreadsIdPrsNumberDiffGet"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/prs/{number}/diff/file": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * One file of a PR's changes: its patch, left out when it is binary or too large
-         * @description One file of a PR's changes: its patch, left out when it is binary or too large
-         */
-        get: operations["apiV1ThreadsIdPrsNumberDiffFileGet"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/prs/{number}/resolve-conflicts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * The user's Resolve on a PR's conflict mark: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force. Nothing else is recorded: the mark stays while GitHub says the PR conflicts, and the readings after the thread's turn and GitHub calls take it away. 404 when the thread has no such link; 409 when it is not the thread's own open PR that GitHub last said conflicts, or the thread cannot take a message
-         * @description The user's Resolve on a PR's conflict mark: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force. Nothing else is recorded: the mark stays while GitHub says the PR conflicts, and the readings after the thread's turn and GitHub calls take it away. 404 when the thread has no such link; 409 when it is not the thread's own open PR that GitHub last said conflicts, or the thread cannot take a message
-         */
-        post: operations["apiV1ThreadsIdPrsNumberResolve-conflictsPost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/queue": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Take back every message of the user's waiting behind the running turn, a thread's or the coordinator's (a project's main thread), and return their text, oldest first, for the message box. Stop leaves them waiting; this is how they are dropped. Thread reports waiting for the coordinator are not taken back
-         * @description Take back every message of the user's waiting behind the running turn, a thread's or the coordinator's (a project's main thread), and return their text, oldest first, for the message box. Stop leaves them waiting; this is how they are dropped. Thread reports waiting for the coordinator are not taken back
-         */
-        delete: operations["apiV1ThreadsIdQueueDelete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/queue/{qid}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Take back a message held for after the running turn
-         * @description Take back a message held for after the running turn
-         */
-        delete: operations["apiV1ThreadsIdQueueQidDelete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/queue/{qid}/insert": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Add a message held for after the running turn to that turn now: the model reads it at its next step, without stopping the turn. 409 when the turn cannot take it (an agent that reads only between turns), is not running, or the message was already sent or taken back
-         * @description Add a message held for after the running turn to that turn now: the model reads it at its next step, without stopping the turn. 409 when the turn cannot take it (an agent that reads only between turns), is not running, or the message was already sent or taken back
-         */
-        post: operations["apiV1ThreadsIdQueueQidInsertPost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/queue/{qid}/interrupt": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Stop the running turn and answer a message held for after it in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting
-         * @description Stop the running turn and answer a message held for after it in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting
-         */
-        post: operations["apiV1ThreadsIdQueueQidInterruptPost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/reopen": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Reopen a resolved thread
-         * @description Reopen a resolved thread
-         */
-        post: operations["apiV1ThreadsIdReopenPost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/requests": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The approvals and questions the thread is waiting on right now, oldest first (empty once answered, expired or the turn ended): what to show to answer without opening the thread. Answer one with /threads/{id}/respond
-         * @description The approvals and questions the thread is waiting on right now, oldest first (empty once answered, expired or the turn ended): what to show to answer without opening the thread. Answer one with /threads/{id}/respond
-         */
-        get: operations["apiV1ThreadsIdRequestsGet"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/resolve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Resolve the thread; it stays readable and can be reopened
-         * @description Resolve the thread; it stays readable and can be reopened
-         */
-        post: operations["apiV1ThreadsIdResolvePost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/respond": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Answer a permission request or question the thread is waiting on
-         * @description Answer a permission request or question the thread is waiting on
-         */
-        post: operations["apiV1ThreadsIdRespondPost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/restart": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Stop the agent process and its work; the next message resumes the same session in a fresh process
-         * @description Stop the agent process and its work; the next message resumes the same session in a fresh process
-         */
-        post: operations["apiV1ThreadsIdRestartPost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/restore": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Restore an archived thread: it returns to the list and its worktree is rebuilt from the branch at the same path
-         * @description Restore an archived thread: it returns to the list and its worktree is rebuilt from the branch at the same path
-         */
-        post: operations["apiV1ThreadsIdRestorePost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/retry": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Re-run the failed turn: a crashed turn resumes from the agent's own transcript (the message is not re-sent), a turn that never reached the agent is sent again
-         * @description Re-run the failed turn: a crashed turn resumes from the agent's own transcript (the message is not re-sent), a turn that never reached the agent is sent again
-         */
-        post: operations["apiV1ThreadsIdRetryPost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/stop": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Interrupt the running turn; the process and its background tasks survive
-         * @description Interrupt the running turn; the process and its background tasks survive
-         */
-        post: operations["apiV1ThreadsIdStopPost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/subagents": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * A thread's subagents (its Agent calls), oldest first: to find one in a long transcript without reading it
-         * @description A thread's subagents (its Agent calls), oldest first: to find one in a long transcript without reading it
-         */
-        get: operations["apiV1ThreadsIdSubagentsGet"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/tasks/{task_id}/output": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The end of a background task's output
-         * @description The end of a background task's output
-         */
-        get: operations["apiV1ThreadsIdTasksTask_idOutputGet"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/tasks/{task_id}/stop": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Stop one background task
-         * @description Stop one background task
-         */
-        post: operations["apiV1ThreadsIdTasksTask_idStopPost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/threads/{id}/title": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Rename the thread
-         * @description Rename the thread
-         */
-        put: operations["apiV1ThreadsIdTitlePut"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2111,17 +2407,68 @@ export interface components {
             /** @description Field bindings */
             bindings: components["schemas"]["ChannelBinding"][];
         };
+        Bookmark: {
+            /** @description Field copy_id */
+            copy_id?: string;
+            /**
+             * Format: date-time
+             * @description Field created_at
+             */
+            created_at: string;
+            /** @description Field excerpt */
+            excerpt: string;
+            /** @description Field files */
+            files: components["schemas"]["Attachment"][];
+            /** @description Field folder */
+            folder: boolean;
+            /** @description Field id */
+            id: string;
+            /** @description Field main */
+            main: boolean;
+            /** @description Field path */
+            path: string;
+            /** @description Field project_id */
+            project_id: string;
+            /** @description Field project_name */
+            project_name: string;
+            /**
+             * @description Field role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /**
+             * @description Field side
+             * @enum {string}
+             */
+            side?: "question" | "answer";
+            /** @description Field text */
+            text?: string;
+            /** @description Field thread_id */
+            thread_id: string;
+            /** @description Field thread_title */
+            thread_title: string;
+        };
+        BookmarksResponse: {
+            /** @description Field bookmarks */
+            bookmarks: components["schemas"]["Bookmark"][];
+        };
         BrowseDirectoriesRequest: {
+            /** @description Field hidden */
+            hidden?: boolean;
             /** @description Field path */
             path: string;
         };
         BrowseDirectoriesResponse: {
+            /** @description Field absolute */
+            absolute: string;
             /** @description Field directories */
             directories: string[];
             /** @description Field home */
             home: string;
             /** @description Field path */
             path: string;
+            /** @description Field root */
+            root: string;
         };
         BtwRequest: {
             /** @description Field question */
@@ -2130,6 +2477,10 @@ export interface components {
         BtwResponse: {
             /** @description Field answer */
             answer: string;
+            /** @description Field answer_id */
+            answer_id: string;
+            /** @description Field question_id */
+            question_id: string;
             /** @description Field synthetic */
             synthetic?: boolean;
         };
@@ -2189,6 +2540,18 @@ export interface components {
             /** @description Field verbose */
             verbose: boolean;
         };
+        ChannelPatch: {
+            /** @description Field browser */
+            browser?: boolean;
+            /** @description Field im */
+            im?: boolean;
+        };
+        ChannelSwitches: {
+            /** @description Field browser */
+            browser: boolean;
+            /** @description Field im */
+            im: boolean;
+        };
         ChooseRequest: {
             /** @description Field custom */
             custom?: string;
@@ -2234,6 +2597,11 @@ export interface components {
             commands: components["schemas"]["CustomCommandInfo"][];
             /** @description Field editable */
             editable: boolean;
+        };
+        ConfigPatch: {
+            notifications?: components["schemas"]["NotificationPatch"];
+            /** @description Field project_files */
+            project_files?: boolean;
         };
         ConnectionDraft: {
             /** @description Field api_key */
@@ -2298,6 +2666,16 @@ export interface components {
             /** @description Field model */
             model?: string;
         };
+        CreateDirectoryRequest: {
+            /** @description Field name */
+            name: string;
+            /** @description Field path */
+            path: string;
+        };
+        CreateDirectoryResponse: {
+            /** @description Field absolute */
+            absolute: string;
+        };
         CreateProjectRequest: {
             /** @description Field directories */
             directories?: components["schemas"]["DirectorySpec"][];
@@ -2307,6 +2685,8 @@ export interface components {
             goal?: string;
             /** @description Field name */
             name?: string;
+            /** @description Field new_group */
+            new_group?: boolean;
             /** @description Field path */
             path?: string;
             /** @description Field primary_repo_path */
@@ -2375,6 +2755,10 @@ export interface components {
         DecisionsResponse: {
             /** @description Field decisions */
             decisions: components["schemas"]["ThreadEvent"][];
+        };
+        DeleteLibraryFolderRequest: {
+            /** @description Field confirm_name */
+            confirm_name: string;
         };
         DeleteProjectRequest: {
             /** @description Field confirm_name */
@@ -2474,15 +2858,6 @@ export interface components {
              */
             effort: "" | "low" | "medium" | "high" | "max";
         };
-        Event: {
-            /** @description Field data */
-            data: unknown;
-            /** @description Field project_id */
-            project_id: string;
-            threads?: components["schemas"]["ThreadCounts"];
-            /** @description Field type */
-            type: string;
-        };
         EventsResponse: {
             /** @description Field events */
             events: components["schemas"]["ThreadEvent"][];
@@ -2504,9 +2879,41 @@ export interface components {
             /** @description Field too_large */
             too_large?: boolean;
         };
+        ForkPreview: {
+            /**
+             * Format: int64
+             * @description Field library_bytes
+             */
+            library_bytes: number;
+            /**
+             * Format: int64
+             * @description Field library_files
+             */
+            library_files: number;
+            /**
+             * Format: int64
+             * @description Field memory_files
+             */
+            memory_files: number;
+            /**
+             * Format: int64
+             * @description Field schedules
+             */
+            schedules: number;
+        };
         ForkProjectRequest: {
+            /** @description Field library */
+            library?: boolean;
+            /** @description Field memory */
+            memory?: boolean;
             /** @description Field name */
             name?: string;
+            /** @description Field schedules */
+            schedules?: boolean;
+        };
+        ForkProjectResponse: {
+            library_copy: components["schemas"]["LibraryCopyStatus"];
+            project: components["schemas"]["Project"];
         };
         HandoffResponse: {
             /** @description Field command */
@@ -2562,7 +2969,108 @@ export interface components {
             /** @description Field root */
             root?: string;
         };
+        LaunchModelTier: {
+            /** @description Field alias */
+            alias: string;
+            /** @description Field model */
+            model: string;
+            /** @description Field provider_model */
+            provider_model?: string;
+            /** @description Field provider_name */
+            provider_name?: string;
+        };
+        LaunchModels: {
+            /** @description Field tiers */
+            tiers: components["schemas"]["LaunchModelTier"][];
+        };
+        LaunchProfile: {
+            /** @description Field id */
+            id: string;
+            /** @description Field name */
+            name: string;
+        };
+        LaunchProfilesResponse: {
+            /** @description Field profiles */
+            profiles: components["schemas"]["LaunchProfile"][];
+        };
+        LaunchQuota: {
+            /** @description Field balance */
+            balance: boolean;
+            /**
+             * Format: date-time
+             * @description Field fetched_at
+             */
+            fetched_at?: string;
+            /**
+             * @description Field freshness
+             * @example fresh
+             */
+            freshness?: string;
+            /** @description Field limit_reached */
+            limit_reached: boolean;
+            /**
+             * Format: date-time
+             * @description Field resets_at
+             */
+            resets_at?: string;
+            /** @description Field text */
+            text: string;
+            /** @description Field type */
+            type: string;
+            /**
+             * Format: double
+             * @description Field used_percent
+             */
+            used_percent: number;
+        };
+        LaunchRoute: {
+            /** @description Field provider_model */
+            provider_model?: string;
+            /** @description Field provider_name */
+            provider_name?: string;
+            /** @description Field quota */
+            quota: components["schemas"]["LaunchQuota"][];
+            /** @description Field requested_model */
+            requested_model?: string;
+            /** @description Field scenario */
+            scenario?: string;
+        };
+        LibraryCopyStatus: {
+            /**
+             * Format: int64
+             * @description Field bytes
+             */
+            bytes: number;
+            /**
+             * Format: int64
+             * @description Field bytes_total
+             */
+            bytes_total: number;
+            /** @description Field error */
+            error?: string;
+            /**
+             * Format: int64
+             * @description Field files
+             */
+            files: number;
+            /**
+             * Format: int64
+             * @description Field files_total
+             */
+            files_total: number;
+            /** @description Field source_project_id */
+            source_project_id?: string;
+            /** @description Field state */
+            state: string;
+        };
         LibraryEntry: {
+            /**
+             * @description Field blocked
+             * @enum {string}
+             */
+            blocked?: "app-data" | "sensitive";
+            /** @description Field dir */
+            dir?: string;
             /** @description Field kind */
             kind: string;
             /** @description Field name */
@@ -2599,6 +3107,27 @@ export interface components {
              * @description Field updated_at
              */
             updated_at: string;
+        };
+        LibraryFolderSummary: {
+            /**
+             * Format: int64
+             * @description Field bytes
+             */
+            bytes: number;
+            /**
+             * Format: int64
+             * @description Field files
+             */
+            files: number;
+            /**
+             * Format: int64
+             * @description Field folders
+             */
+            folders: number;
+            /** @description Field path */
+            path: string;
+            /** @description Field truncated */
+            truncated: boolean;
         };
         LibraryResponse: {
             /** @description Field dir */
@@ -2656,13 +3185,54 @@ export interface components {
              */
             pending: number;
         };
+        LiveTask: {
+            /** @description Field description */
+            description: string;
+            /** @description Field task_id */
+            task_id: string;
+            /** @description Field task_type */
+            task_type: string;
+        };
         LoadLocalSessionRequest: {
+            /** @description Field dir */
+            dir?: string;
+            /** @description Field force */
+            force?: boolean;
             /** @description Field session_id */
             session_id: string;
         };
+        LocalSession: {
+            /** @description Field live */
+            live?: boolean;
+            /**
+             * Format: int64
+             * @description Field pid
+             */
+            pid?: number;
+            /** @description Field session_id */
+            session_id: string;
+            /**
+             * Format: date-time
+             * @description Field started_at
+             */
+            started_at: string;
+            /** @description Field thread_id */
+            thread_id?: string;
+            /** @description Field thread_project_id */
+            thread_project_id?: string;
+            /** @description Field title */
+            title: string;
+            /**
+             * Format: date-time
+             * @description Field updated_at
+             */
+            updated_at: string;
+        };
         LocalSessionsResponse: {
+            /** @description Field dir */
+            dir: string;
             /** @description Field sessions */
-            sessions: components["schemas"]["SessionMetadata"][];
+            sessions: components["schemas"]["LocalSession"][];
         };
         MemoryFile: {
             /** @description Field name */
@@ -2786,6 +3356,20 @@ export interface components {
             /** @description Field models */
             models: components["schemas"]["Model"][];
         };
+        NotificationPatch: {
+            coordinator?: components["schemas"]["ChannelPatch"];
+            failures?: components["schemas"]["ChannelPatch"];
+            needs_you?: components["schemas"]["ChannelPatch"];
+            permissions?: components["schemas"]["ChannelPatch"];
+            threads?: components["schemas"]["ChannelPatch"];
+        };
+        Notifications: {
+            coordinator: components["schemas"]["ChannelSwitches"];
+            failures: components["schemas"]["ChannelSwitches"];
+            needs_you: components["schemas"]["ChannelSwitches"];
+            permissions: components["schemas"]["ChannelSwitches"];
+            threads: components["schemas"]["ChannelSwitches"];
+        };
         OKResponse: {
             /** @description Field ok */
             ok: boolean;
@@ -2867,6 +3451,7 @@ export interface components {
             archived_at?: string;
             /** @description Field auto_start_requests */
             auto_start_requests: boolean;
+            config?: components["schemas"]["ProjectConfig"];
             /** @description Field coordinator_auto_answer */
             coordinator_auto_answer: string;
             /**
@@ -2973,6 +3558,11 @@ export interface components {
              */
             updated_at: string;
         };
+        ProjectConfig: {
+            notifications: components["schemas"]["Notifications"];
+            /** @description Field project_files */
+            project_files: boolean;
+        };
         ProjectDefaultsResponse: {
             builtin: components["schemas"]["Project"];
             defaults: components["schemas"]["Project"];
@@ -3074,6 +3664,7 @@ export interface components {
             archived_at?: string;
             /** @description Field auto_start_requests */
             auto_start_requests: boolean;
+            config?: components["schemas"]["ProjectConfig"];
             /** @description Field coordinator_auto_answer */
             coordinator_auto_answer: string;
             /**
@@ -3380,64 +3971,6 @@ export interface components {
             /** @description Field mode */
             mode?: string;
         };
-        SessionMetadata: {
-            /**
-             * Format: int64
-             * @description Field cache_read_tokens
-             */
-            cache_read_tokens?: number;
-            /**
-             * Format: int64
-             * @description Field duration_ms
-             */
-            duration_ms?: number;
-            /**
-             * Format: date-time
-             * @description Field end_time
-             */
-            end_time?: string;
-            /** @description Field error */
-            error?: string;
-            /** @description Field first_message */
-            first_message?: string;
-            /**
-             * Format: int64
-             * @description Field input_tokens
-             */
-            input_tokens?: number;
-            /** @description Field last_assistant_message */
-            last_assistant_message?: string;
-            /** @description Field last_result */
-            last_result?: string;
-            /** @description Field last_user_message */
-            last_user_message?: string;
-            /**
-             * Format: int64
-             * @description Field num_turns
-             */
-            num_turns?: number;
-            /**
-             * Format: int64
-             * @description Field output_tokens
-             */
-            output_tokens?: number;
-            /** @description Field project_path */
-            project_path: string;
-            /** @description Field session_id */
-            session_id: string;
-            /**
-             * Format: date-time
-             * @description Field start_time
-             */
-            start_time: string;
-            /** @description Field status */
-            status: string;
-            /**
-             * Format: double
-             * @description Field total_cost_usd
-             */
-            total_cost_usd?: number;
-        };
         SetCommandsRequest: {
             /** @description Field commands */
             commands: components["schemas"]["CustomCommand"][];
@@ -3594,6 +4127,8 @@ export interface components {
              * @description Field auto_answer_since
              */
             auto_answer_since?: string;
+            /** @description Field background_tasks */
+            background_tasks?: components["schemas"]["LiveTask"][];
             /** @description Field base_branch */
             base_branch?: string;
             /** @description Field branch */
@@ -3643,6 +4178,8 @@ export interface components {
             head_branch?: string;
             /** @description Field id */
             id: string;
+            /** @description Field imported_from */
+            imported_from?: string;
             /**
              * Format: int64
              * @description Field input_tokens
@@ -3684,6 +4221,11 @@ export interface components {
             parent_id?: string;
             /** @description Field permission_mode */
             permission_mode?: string;
+            /**
+             * Format: date-time
+             * @description Field pinned_at
+             */
+            pinned_at?: string;
             /** @description Field profile */
             profile?: string;
             /** @description Field profile_override */
@@ -3732,6 +4274,8 @@ export interface components {
              * @description Field updated_at
              */
             updated_at: string;
+            /** @description Field wait_kind */
+            wait_kind?: string;
             /** @description Field wait_reason */
             wait_reason?: string;
             /**
@@ -3900,6 +4444,17 @@ export interface components {
             /** @description Field url */
             url: string;
         };
+        ThreadModelReset: {
+            /**
+             * Format: int64
+             * @description Field affected
+             */
+            affected: number;
+            /** @description Field model */
+            model: string;
+            /** @description Field profile */
+            profile: string;
+        };
         ThreadQueue: {
             /**
              * Format: int64
@@ -3989,6 +4544,7 @@ export interface components {
             archived?: boolean;
             /** @description Field auto_start_requests */
             auto_start_requests?: boolean;
+            config?: components["schemas"]["ConfigPatch"];
             /** @description Field coordinator_auto_answer */
             coordinator_auto_answer?: string;
             /**
@@ -4384,6 +4940,31 @@ export interface operations {
             };
         };
     };
+    apiV1ProjectsBookmarksGet: {
+        parameters: {
+            query?: {
+                /** @description Restrict access to this source project */
+                project?: string;
+                /** @description Restrict to this thread and include its saved side messages */
+                thread?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookmarksResponse"];
+                };
+            };
+        };
+    };
     "apiV1ProjectsChannel-bindingsGet": {
         parameters: {
             query?: {
@@ -4657,6 +5238,40 @@ export interface operations {
             };
         };
     };
+    apiV1ProjectsDirectoriesCreatePost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDirectoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateDirectoryResponse"];
+                };
+            };
+            /** @description a folder with that name already exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
     apiV1ProjectsDirectoriesInspectPost: {
         parameters: {
             query?: never;
@@ -4697,7 +5312,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Event"];
+                    "application/json": Record<string, never>;
                 };
             };
         };
@@ -4718,6 +5333,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectModelsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsProfilesGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaunchProfilesResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsProfilesModelsGet: {
+        parameters: {
+            query?: {
+                /** @description Launch profile id; empty is the host's default routing */
+                profile?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaunchModels"];
+                };
+            };
+            /** @description profile not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    apiV1ProjectsProfilesRouteGet: {
+        parameters: {
+            query?: {
+                /** @description Launch profile id; empty is the host's default routing */
+                profile?: string;
+                /** @description Model tier alias the session asks for; empty is the default tier */
+                tier?: string;
+                /** @description Model the latest turn asked for, used when the tier cannot be read */
+                model?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaunchRoute"];
+                };
+            };
+            /** @description profile not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
                 };
             };
         };
@@ -4763,6 +5466,1395 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectRuntimeResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsGet: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated thread statuses, e.g. waiting,failed (required) */
+                status?: string;
+                /** @description Leave out each thread's task and last report (empty), for a list that shows only rows */
+                brief?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadsResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsThreadsPermission-modesGet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionModesResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadDetailResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteThreadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OKResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdArchivePost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdAttachmentsPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdAttachmentsFileGet: {
+        parameters: {
+            query?: {
+                /** @description Path returned by the upload */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    "apiV1ProjectsThreadsIdAuto-answerPut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutoAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdBookmarksTargetPut: {
+        parameters: {
+            query?: {
+                /** @description Restrict access to this source project */
+                project?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Path parameter 'target' */
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OKResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdBookmarksTargetDelete: {
+        parameters: {
+            query?: {
+                /** @description Restrict access to this source project */
+                project?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Path parameter 'target' */
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OKResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdBtwPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BtwRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BtwResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdCleanupGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdCommandsGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdCommandsPut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCommandsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdDecisionsGet: {
+        parameters: {
+            query?: {
+                /** @description Only cards still waiting for an answer (neither answered nor closed) */
+                pending?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdDecisionsDismissPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissDecisionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdEffortPut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EffortRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdEventsGet: {
+        parameters: {
+            query?: {
+                /** @description An Agent call's request id: page through that subagent's steps instead of the thread's own conversation */
+                parent?: string;
+                /** @description Latest N events (of those before `before`); on the conversation, every older usage event comes too */
+                limit?: number;
+                /** @description An event id: only events older than it */
+                before?: string;
+                /** @description An event id: every event from it on (up to `before`), to extend a loaded page back to it in one read; limit does not apply */
+                from?: string;
+                /** @description A tool call's request id: that call's own events (the call, its result, its task events), on the conversation or among a subagent's steps, never clipped; nothing else applies */
+                call?: string;
+                /** @description RFC 3339 time: every event added or changed at or after it (its updated_at), subagent steps included; parent, limit, before and from do not apply */
+                since?: string;
+                /** @description Comma-separated tool names: every call of those tools on the conversation and its result; nothing else applies */
+                tools?: string;
+                /** @description Cut tool output to its first 256 bytes and, in a tool input over 512 bytes, the path, command and other summary fields to 512 bytes and every other string to 64, marking the event clipped; `call` returns one whole. Calls a page reads unopened (Agent, the checklist tools) are never cut */
+                clip?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdEventsEidActionPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Resource ID */
+                eid: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadEvent"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdEventsEidChoosePost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Resource ID */
+                eid: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadEvent"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdEventsEidStartPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Resource ID */
+                eid: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartSuggestionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadEvent"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdFilesGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishedFilesResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdForkPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdHandoffPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoffResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdLinksRefreshPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshLinksRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshLinksResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdMergePost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdMergeDraftGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeDraft"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdMessagesPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdModelPut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsThreadsIdPermission-modePut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PermissionModeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdPinPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdProfilePut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdPrsNumberDiffGet: {
+        parameters: {
+            query?: {
+                /** @description The PR's repository, owner/name; needed when the thread has that number in more than one repository */
+                repo?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Numeric count */
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Diff"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdPrsNumberDiffFileGet: {
+        parameters: {
+            query?: {
+                /** @description File path as listed by the diff */
+                path?: string;
+                /** @description Where a renamed file came from */
+                old_path?: string;
+                /** @description The PR's repository, owner/name; needed when the thread has that number in more than one repository */
+                repo?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Numeric count */
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileDiff"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsThreadsIdPrsNumberResolve-conflictsPost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Numeric count */
+                number: number;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveConflictsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+            /** @description no conflict to resolve now, or the thread cannot take a message */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdQueueDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClearQueueResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdQueueQidDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Resource ID */
+                qid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdQueueQidInsertPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Resource ID */
+                qid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+            /** @description the message is no longer waiting, or the running turn cannot take it now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdQueueQidInterruptPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Resource ID */
+                qid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+            /** @description the message is no longer waiting */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdReopenPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdRequestsGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdResolvePost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdRespondPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThreadRespondRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdRestartPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdRestorePost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdRetryPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description no failed turn */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdStopPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdSubagentsGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubagentsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdTasksTask_idOutputGet: {
+        parameters: {
+            query?: {
+                /** @description Bytes from the end (default 8192) */
+                tail?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Resource ID */
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOutputResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdTasksTask_idStopPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Resource ID */
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdTitlePut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TitleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdUnpinPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
                 };
             };
         };
@@ -5094,11 +7186,11 @@ export interface operations {
             };
         };
     };
-    apiV1ProjectsIdEventsGet: {
+    apiV1ProjectsIdDirsFileGet: {
         parameters: {
             query?: {
-                /** @description Send transcript entries the way GET /threads/{id}/events?clip=true reads them: long tool output and input cut and marked clipped */
-                clip?: boolean;
+                /** @description "<index>/<relative path>" from /projects/{id}/dirs/tree */
+                path?: string;
             };
             header?: never;
             path: {
@@ -5115,7 +7207,33 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Event"];
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdDirsTreeGet: {
+        parameters: {
+            query?: {
+                /** @description "<index>/<relative path>"; empty lists the covered directories */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryTreeResponse"];
                 };
             };
         };
@@ -5143,6 +7261,29 @@ export interface operations {
             };
         };
     };
+    apiV1ProjectsIdForkGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForkPreview"];
+                };
+            };
+        };
+    };
     apiV1ProjectsIdForkPost: {
         parameters: {
             query?: never;
@@ -5166,7 +7307,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Project"];
+                    "application/json": components["schemas"]["ForkProjectResponse"];
                 };
             };
         };
@@ -5266,6 +7407,29 @@ export interface operations {
             };
         };
     };
+    apiV1ProjectsIdLibraryCopyGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryCopyStatus"];
+                };
+            };
+        };
+    };
     apiV1ProjectsIdLibraryFileGet: {
         parameters: {
             query?: {
@@ -5306,6 +7470,63 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OKResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdLibraryFolderGet: {
+        parameters: {
+            query?: {
+                /** @description Library-relative folder */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFolderSummary"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdLibraryFolderDelete: {
+        parameters: {
+            query?: {
+                /** @description Library-relative folder */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteLibraryFolderRequest"];
+            };
+        };
         responses: {
             /** @description Successful response */
             200: {
@@ -5401,7 +7622,10 @@ export interface operations {
     };
     "apiV1ProjectsIdLocal-sessionsGet": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description One of the project's directories (default its primary); ignored for a folder */
+                dir?: string;
+            };
             header?: never;
             path: {
                 /** @description Resource ID */
@@ -5600,6 +7824,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OutputStyleResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdRequestsGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestsResponse"];
                 };
             };
         };
@@ -5809,6 +8056,57 @@ export interface operations {
             };
         };
     };
+    "apiV1ProjectsIdThread-model-resetGet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadModelReset"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsIdThread-model-resetPost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThreadModelReset"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadModelReset"];
+                };
+            };
+        };
+    };
     apiV1ProjectsIdThreadsGet: {
         parameters: {
             query?: never;
@@ -5974,1263 +8272,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TestResponse"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsGet: {
-        parameters: {
-            query?: {
-                /** @description Comma-separated thread statuses, e.g. waiting,failed (required) */
-                status?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThreadsResponse"];
-                };
-            };
-        };
-    };
-    "apiV1ThreadsPermission-modesGet": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PermissionModesResponse"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdGet: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThreadDetailResponse"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdDelete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        /** @description Request body */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DeleteThreadRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OKResponse"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdArchivePost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Thread"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdAttachmentsPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AttachmentsResponse"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdAttachmentsFileGet: {
-        parameters: {
-            query?: {
-                /** @description Path returned by the upload */
-                path?: string;
-            };
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-        };
-    };
-    "apiV1ThreadsIdAuto-answerPut": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        /** @description Request body */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AutoAnswerRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Thread"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdBtwPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        /** @description Request body */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BtwRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BtwResponse"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdCleanupGet: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CleanupResponse"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdCommandsGet: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CommandsResponse"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdCommandsPut: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        /** @description Request body */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetCommandsRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CommandsResponse"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdDecisionsGet: {
-        parameters: {
-            query?: {
-                /** @description Only cards still waiting for an answer (neither answered nor closed) */
-                pending?: boolean;
-            };
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DecisionsResponse"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdDecisionsDismissPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        /** @description Request body */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DismissDecisionsRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DecisionsResponse"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdEffortPut: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        /** @description Request body */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EffortRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Thread"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdEventsGet: {
-        parameters: {
-            query?: {
-                /** @description An Agent call's request id: page through that subagent's steps instead of the thread's own conversation */
-                parent?: string;
-                /** @description Latest N events (of those before `before`); on the conversation, every older usage event comes too */
-                limit?: number;
-                /** @description An event id: only events older than it */
-                before?: string;
-                /** @description An event id: every event from it on (up to `before`), to extend a loaded page back to it in one read; limit does not apply */
-                from?: string;
-                /** @description A tool call's request id: that call's own events (the call, its result, its task events), on the conversation or among a subagent's steps, never clipped; nothing else applies */
-                call?: string;
-                /** @description RFC 3339 time: every event added or changed at or after it (its updated_at), subagent steps included; parent, limit, before and from do not apply */
-                since?: string;
-                /** @description Comma-separated tool names: every call of those tools on the conversation and its result; nothing else applies */
-                tools?: string;
-                /** @description Cut tool output to its first 256 bytes and, in a tool input over 512 bytes, the path, command and other summary fields to 512 bytes and every other string to 64, marking the event clipped; `call` returns one whole. Calls a page reads unopened (Agent, the checklist tools) are never cut */
-                clip?: boolean;
-            };
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EventsResponse"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdEventsEidActionPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-                /** @description Resource ID */
-                eid: string;
-            };
-            cookie?: never;
-        };
-        /** @description Request body */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CardActionRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThreadEvent"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdEventsEidChoosePost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-                /** @description Resource ID */
-                eid: string;
-            };
-            cookie?: never;
-        };
-        /** @description Request body */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ChooseRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThreadEvent"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdEventsEidStartPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-                /** @description Resource ID */
-                eid: string;
-            };
-            cookie?: never;
-        };
-        /** @description Request body */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StartSuggestionsRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThreadEvent"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdFilesGet: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PublishedFilesResponse"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdHandoffPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HandoffResponse"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdLinksRefreshPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        /** @description Request body */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RefreshLinksRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RefreshLinksResponse"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdMergePost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        /** @description Request body */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MergeRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Thread"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdMergeDraftGet: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MergeDraft"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdMessagesPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        /** @description Request body */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SendRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Thread"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdModelPut: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        /** @description Request body */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ModelRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Thread"];
-                };
-            };
-        };
-    };
-    "apiV1ThreadsIdPermission-modePut": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        /** @description Request body */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PermissionModeRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Thread"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdProfilePut: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        /** @description Request body */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProfileRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Thread"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdPrsNumberDiffGet: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-                /** @description Numeric count */
-                number: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Diff"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdPrsNumberDiffFileGet: {
-        parameters: {
-            query?: {
-                /** @description File path as listed by the diff */
-                path?: string;
-                /** @description Where a renamed file came from */
-                old_path?: string;
-            };
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-                /** @description Numeric count */
-                number: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FileDiff"];
-                };
-            };
-        };
-    };
-    "apiV1ThreadsIdPrsNumberResolve-conflictsPost": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-                /** @description Numeric count */
-                number: number;
-            };
-            cookie?: never;
-        };
-        /** @description Request body */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ResolveConflictsRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Thread"];
-                };
-            };
-            /** @description no conflict to resolve now, or the thread cannot take a message */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdQueueDelete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClearQueueResponse"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdQueueQidDelete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-                /** @description Resource ID */
-                qid: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Thread"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdQueueQidInsertPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-                /** @description Resource ID */
-                qid: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Thread"];
-                };
-            };
-            /** @description the message is no longer waiting, or the running turn cannot take it now */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdQueueQidInterruptPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-                /** @description Resource ID */
-                qid: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Thread"];
-                };
-            };
-            /** @description the message is no longer waiting */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdReopenPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Thread"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdRequestsGet: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RequestsResponse"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdResolvePost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Thread"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdRespondPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        /** @description Request body */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ThreadRespondRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Thread"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdRestartPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Thread"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdRestorePost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Thread"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdRetryPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-            /** @description no failed turn */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdStopPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Thread"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdSubagentsGet: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SubagentsResponse"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdTasksTask_idOutputGet: {
-        parameters: {
-            query?: {
-                /** @description Bytes from the end (default 8192) */
-                tail?: number;
-            };
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-                /** @description Resource ID */
-                task_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskOutputResponse"];
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdTasksTask_idStopPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-                /** @description Resource ID */
-                task_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-        };
-    };
-    apiV1ThreadsIdTitlePut: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        /** @description Request body */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TitleRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Thread"];
                 };
             };
         };

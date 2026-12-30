@@ -9,9 +9,11 @@
 . "$(dirname "$0")/../lib.sh" "$@"
 go_workspace
 isolate_home
-xin sandbox go vet ./...
+mapfile -t pkgs < <(go_packages sandbox)
+[ "${#pkgs[@]}" -gt 0 ] || exit 0
+xin sandbox go vet "${pkgs[@]}"
 # shellcheck disable=SC2046 # go_short prints one word or nothing
-xin sandbox go test -race $(go_short) -v ./...
+xin sandbox go test -race $(go_short) -v "${pkgs[@]}"
 # Only bubblewrap's: the microVM suite needs KVM and a guest kernel and skips
 # in CI too (run it by hand, see sandbox/microvm).
 if [ -z "$DRY_RUN" ] && (cd "$ROOT/sandbox" && go test -count=1 -run TestConformance -v ./bwrap/) | grep -q 'SKIP: TestConformance'; then

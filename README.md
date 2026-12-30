@@ -35,7 +35,7 @@ Tingly Box **connects any agent to any model** — for you and your whole team, 
   * Care about the cache, efficient and cost-effective
   * Edge-cloud relay for sustained performance.
 * **[Gateway and workspace features](./docs/user-manual.md#gateway-navigation)**
-  * MCP tools and profiles, optional Power-ups (Bench, Guardrails, Skills), and Dashboard usage analytics
+  * MCP tools and profiles, built-in Bench (Experimental), optional Guardrails and Skills, and Dashboard usage analytics
   * Image API — image generation and editing through the same gateway, with a built-in playground
   * Remote Control — drive agents via Telegram, Weixin, WeCom, Feishu, Lark, and DingTalk
 * **Production-Ready**
@@ -161,6 +161,8 @@ Open **Gateway → Claude Code** or **Gateway → Agents** and follow the client
 <details>
 <summary><strong>Team - Shared Model Deployment</strong></summary>
 
+**Team is built into AI Gateway and always available. No global switch is required.** Disable an individual team or delete it when eligible without removing Team from navigation.
+
 Give your whole team one endpoint backed by centrally managed model rules. Each member gets a dedicated Team Key, and usage is tracked per user.
 
 1. Open Web UI like `http://localhost:12580`
@@ -176,7 +178,7 @@ Give your whole team one endpoint backed by centrally managed model rules. Each 
 <details>
 <summary><strong>Image API</strong></summary>
 
-Route image generation and editing through the same gateway. Point any OpenAI-compatible image client at `http://localhost:12580/tingly/imagegen` and configure routing rules in **Gateway → API → Image API**. To try prompts, open **Image** on desktop or **More → Image** on a phone.
+Route image generation and editing through the same gateway. Point any OpenAI-compatible image client at `http://localhost:12580/tingly/imagegen` and configure routing rules in **Gateway → API → Image API**. The drawing workspace is always available under **Image** on desktop or **More → Image** on a phone.
 
 ![Image Playground Demo](./docs/images/3-1-image-playground.png)
 
@@ -226,7 +228,7 @@ Tingly Box now supports remote control through popular IM platforms. Interact wi
 **Quick Setup**
 
 1. Open Web UI like `http://localhost:12580`
-2. Enable **Workspace** in **Preferences → Power-ups**, then open **Workspace → IM Bots**.
+2. Enable **Projects** in **Preferences → Power-ups**, then open **Projects → IM Bots**.
 3. Configure your preferred IM platform bot
 4. Start interacting with your agents remotely
 
@@ -433,7 +435,7 @@ Builds the frontend, embeds it into the binary, then compiles Go:
 task build
 ```
 
-The output binary is written to `./build/tingly-box`.
+The output binary is written to `./build/tingly-box`. A rerun skips what didn't change: `pnpm install` (until `package.json` or the lockfile changes), the frontend bundle (until `frontend/` changes; `task web:bundle --force` rebuilds it) and the link (until the Go code, the bundle or the commit changes). A local build reports its commit's time as Build Time, and `-dirty` after the commit when the tree has uncommitted changes. `task go:build` rebuilds just the binary with the UI already in `internal/web/dist`.
 
 ### 5. GUI binary (Wails) *(optional)*
 

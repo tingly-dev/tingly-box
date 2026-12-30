@@ -1,8 +1,8 @@
 // Package projects embeds Projects in another Go server, such as Tingly Box.
 //
 // The host builds an App with its own model access (Host), mounts the routes
-// on one of its swagger groups and starts the runtime. Everything under
-// /projects and /threads is served the same way the standalone tingly-project binary
+// on one of its swagger groups and starts the runtime. Every route under
+// /api/v1/projects is served the same way the standalone tingly-project binary
 // serves it, so the web UI talks to either one unchanged.
 //
 // The dependency runs one way: the host imports this package; this module
@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tingly-dev/tingly-box/agentboot"
+	"github.com/tingly-dev/agentboot"
 	"github.com/tingly-dev/tingly-box/projects/internal/config"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project"
@@ -30,6 +30,12 @@ import (
 
 // DirectoryAuthenticatedKey may be set only after the host has authenticated the request.
 const DirectoryAuthenticatedKey = projectmod.DirectoryAuthenticatedKey
+
+const RemoteEventsKey = projectmod.RemoteEventsKey
+
+type RemoteEvents = projectmod.RemoteEvents
+type EventFrame = projectmod.EventFrame
+type EventWatch = projectmod.EventWatch
 
 // Host is what Projects needs from the server embedding it. The coordinator
 // and threads are Claude Code sessions; the host decides where they reach
@@ -66,11 +72,25 @@ type (
 	// ChannelFile is a file a chat sent with a message.
 	ChannelFile = project.ChannelFile
 	// CommandSource lets a host supply config-defined composer commands
-	// (custom slash commands); see .design/custom-composer-commands.md.
+	// (custom slash commands); see the repo root .design/custom-composer-commands.md.
 	CommandSource = project.CommandSource
 	// CustomCommand is one config-defined composer command.
 	CustomCommand = project.CustomCommand
+	// ProfileSource serves Projects' profile API (launch profiles, their
+	// model tiers, a session's route and quota); without it Projects offers
+	// no profiles.
+	ProfileSource = project.ProfileSource
+	// LaunchProfile, LaunchModels, LaunchModelTier, LaunchRoute and LaunchQuota
+	// are its answers.
+	LaunchProfile   = project.LaunchProfile
+	LaunchModels    = project.LaunchModels
+	LaunchModelTier = project.LaunchModelTier
+	LaunchRoute     = project.LaunchRoute
+	LaunchQuota     = project.LaunchQuota
 )
+
+// ErrProfileNotFound is a ProfileSource's answer for an unknown profile.
+var ErrProfileNotFound = project.ErrProfileNotFound
 
 // DefaultDataDir is where Projects keeps its data when the host does not say
 // otherwise: $TINGLY_PROJECT_HOME, else ~/.tingly-project. It is deliberately
@@ -84,6 +104,10 @@ type Options struct {
 	// thread worktrees. Empty keeps everything in memory and a temporary
 	// directory, which is what OpenAPI generation needs.
 	DataDir string
+	// ProtectedDirs are folders of the host's (its config, credentials and
+	// database) that the project files tab never opens or serves, even inside
+	// a project's directory. Projects' own DataDir is always protected.
+	ProtectedDirs []string
 	// Host provides the models and the Claude Code environment. Required.
 	Host Host
 	// Agents runs coordinator and thread turns; nil uses the Claude Code
@@ -113,6 +137,7 @@ func New(opts Options) (*App, error) {
 		return nil, errors.New("projects: Options.Host is required")
 	}
 	dbPath, root := ":memory:", os.TempDir()
+	protected := append([]string{}, opts.ProtectedDirs...)
 	if opts.DataDir != "" {
 		dataDir, err := filepath.Abs(opts.DataDir)
 		if err != nil {
@@ -120,12 +145,13 @@ func New(opts Options) (*App, error) {
 		}
 		cfg := config.Config{DataDir: dataDir}
 		dbPath, root = cfg.DBPath(), cfg.ProjectsDir()
+		protected = append(protected, dataDir)
 	}
 	store, err := db.Open(dbPath, db.WithProjectsDir(root))
 	if err != nil {
 		return nil, err
 	}
-	deps := server.Deps{Store: store, Layout: project.Layout{Root: root}, Sessions: opts.Sessions}
+	deps := server.Deps{Store: store, Layout: project.Layout{Root: root, Protected: protected}, Sessions: opts.Sessions}
 	if opts.Agents != nil {
 		deps.Agents = &project.Agents{Service: opts.Agents}
 	}
@@ -134,8 +160,9 @@ func New(opts Options) (*App, error) {
 }
 
 // Register mounts every Projects route on api, the host's /api/v1 group
-// (behind whatever authentication the host applies to it). All paths start
-// with /projects or /threads.
+// (behind whatever authentication the host applies to it). Every path in the
+// spec starts with /projects; the old /threads paths are still mounted,
+// outside the spec, for one release.
 func (a *App) Register(api *swagger.RouteGroup) {
 	module.Mount(&module.Routes{API: api}, a.mods...)
 }
@@ -156,6 +183,17 @@ func (a *App) PublishFile(ctx context.Context, threadID, path, caption string) (
 // feature is switched on.
 func (a *App) Start(ctx context.Context) {
 	a.start.Do(func() { a.svc.Start(ctx) })
+}
+
+// ConfigChanged tells Projects that the host's agent configuration changed
+// (an applied Claude Code setting, a saved profile or gateway rule). Every
+// resident Claude Code process is brought to the new configuration without
+// waiting for its next turn: live controls are pushed, and a launch-time
+// change closes an idle process with no background work (its next turn
+// resumes the session). It returns at once; the refresh runs in the
+// background.
+func (a *App) ConfigChanged() {
+	a.svc.RefreshConfigsAsync()
 }
 
 // Close stops every thread's turn and Claude Code process, then closes the

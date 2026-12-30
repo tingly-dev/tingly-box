@@ -252,15 +252,14 @@ func (b *Bot) onMessageCreate(s *discordgo.Session, m *discordgo.MessageCreate) 
 
 // sendText sends a text message
 func (b *Bot) sendText(ctx context.Context, target string, opts *core.SendMessageOptions) (*core.SendResult, error) {
-	// Validate and chunk text if needed
-	if err := b.ValidateTextLength(opts.Text); err != nil {
+	// A long reply goes out as several messages, each within the limit.
+	chunks, err := b.SplitText(opts.Text)
+	if err != nil {
 		return nil, err
 	}
-
-	chunks := b.ChunkText(opts.Text)
 	var lastResult *core.SendResult
 
-	for _, chunk := range chunks {
+	for i, chunk := range chunks {
 		// Prepare send data
 		sendData := &discordgo.MessageSend{
 			Content: chunk,
@@ -273,7 +272,7 @@ func (b *Bot) sendText(ctx context.Context, target string, opts *core.SendMessag
 		}
 
 		// Add reply (only to first chunk)
-		if opts.ReplyTo != "" && chunk == chunks[0] {
+		if opts.ReplyTo != "" && i == 0 {
 			parts := parseDiscordMessageReference(opts.ReplyTo)
 			if len(parts) == 2 {
 				sendData.Reference = &discordgo.MessageReference{

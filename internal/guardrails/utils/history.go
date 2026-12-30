@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"sort"
 	"sync"
 	"time"
 
@@ -15,20 +14,18 @@ import (
 )
 
 type Entry struct {
-	Time            time.Time                     `json:"time"`
-	Scenario        string                        `json:"scenario"`
-	Model           string                        `json:"model"`
-	Provider        string                        `json:"provider"`
-	Direction       string                        `json:"direction"`
-	Phase           string                        `json:"phase"`
-	Verdict         string                        `json:"verdict"`
-	BlockMessage    string                        `json:"block_message,omitempty"`
-	Preview         string                        `json:"preview,omitempty"`
-	CommandName     string                        `json:"command_name,omitempty"`
-	CredentialRefs  []string                      `json:"credential_refs,omitempty"`
-	CredentialNames []string                      `json:"credential_names,omitempty"`
-	AliasHits       []string                      `json:"alias_hits,omitempty"`
-	Reasons         []guardrailscore.PolicyResult `json:"reasons,omitempty"`
+	Time         time.Time                     `json:"time"`
+	Scenario     string                        `json:"scenario"`
+	Model        string                        `json:"model"`
+	Provider     string                        `json:"provider"`
+	Direction    string                        `json:"direction"`
+	Phase        string                        `json:"phase"`
+	Verdict      string                        `json:"verdict"`
+	BlockMessage string                        `json:"block_message,omitempty"`
+	Preview      string                        `json:"preview,omitempty"`
+	CommandName  string                        `json:"command_name,omitempty"`
+	AliasHits    []string                      `json:"alias_hits,omitempty"`
+	Reasons      []guardrailscore.PolicyResult `json:"reasons,omitempty"`
 }
 
 type Store struct {
@@ -140,33 +137,6 @@ func writeFileAtomic(path string, data []byte) error {
 	return os.Rename(tmp, path)
 }
 
-func CollectCredentialRefs(result guardrailscore.Result) []string {
-	refSet := make(map[string]struct{})
-
-	for _, reason := range result.Reasons {
-		rawRefs, ok := reason.Evidence["credential_refs"]
-		if !ok {
-			continue
-		}
-		switch typed := rawRefs.(type) {
-		case []string:
-			for _, ref := range typed {
-				if ref != "" {
-					refSet[ref] = struct{}{}
-				}
-			}
-		case []interface{}:
-			for _, item := range typed {
-				if ref, ok := item.(string); ok && ref != "" {
-					refSet[ref] = struct{}{}
-				}
-			}
-		}
-	}
-
-	return sortedKeys(refSet)
-}
-
 func sameEntry(a, b Entry) bool {
 	return a.Scenario == b.Scenario &&
 		a.Model == b.Model &&
@@ -177,20 +147,6 @@ func sameEntry(a, b Entry) bool {
 		a.BlockMessage == b.BlockMessage &&
 		a.Preview == b.Preview &&
 		a.CommandName == b.CommandName &&
-		reflect.DeepEqual(a.CredentialRefs, b.CredentialRefs) &&
-		reflect.DeepEqual(a.CredentialNames, b.CredentialNames) &&
 		reflect.DeepEqual(a.AliasHits, b.AliasHits) &&
 		reflect.DeepEqual(a.Reasons, b.Reasons)
-}
-
-func sortedKeys(values map[string]struct{}) []string {
-	if len(values) == 0 {
-		return nil
-	}
-	out := make([]string, 0, len(values))
-	for value := range values {
-		out = append(out, value)
-	}
-	sort.Strings(out)
-	return out
 }

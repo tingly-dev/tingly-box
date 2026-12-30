@@ -2,6 +2,7 @@ package db
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -332,47 +333,105 @@ func (s *Store) ThreadCounts() (map[string]map[string]int, error) {
 
 // ---- Folders ----
 
-// FindFolder returns the folder project at path, matching spellings of the
-// same folder (trailing slash, symlink, case on case-insensitive systems).
-func (s *Store) FindFolder(path string) (*Project, error) {
-	key := PathKey(path)
-	var folders []Project
-	if err := s.db.Where("type = ?", ProjectFolder).Find(&folders).Error; err != nil {
-		return nil, err
-	}
-	for i := range folders {
-		if PathKey(folders[i].Path) == key {
-			return &folders[i], nil
-		}
-	}
-	return nil, ErrNotFound
+// FolderGroups returns the folder projects at path, matching spellings of the
+// same folder (trailing slash, symlink, case on case-insensitive systems). A
+// folder can have several groups, each its own project with its own sessions,
+// settings and chats (.design/workdir-groups.md); deleted ones are left out.
+// They come in path-lookup order: live groups before archived ones, then the
+// oldest first, so the first is the one a path alone means (FindFolder).
+func (s *Store) FolderGroups(path string) ([]Project, error) {
+	return s.folderGroups(CanonicalPath(path))
 }
 
-// OpenFolder returns the folder project for path, creating it when there is
-// none. An archived folder is brought back: asking for it is using it.
-func (s *Store) OpenFolder(path, name string) (*Project, error) {
-	path = CanonicalPath(path)
-	p, err := s.FindFolder(path)
-	switch {
-	case err == nil:
-		if p.ArchivedAt != nil {
-			p.ArchivedAt = nil
-			if err := s.SaveProject(p); err != nil {
-				return nil, err
-			}
-		}
-		return p, nil
-	case !errors.Is(err, ErrNotFound):
+// Stored paths are canonical. Never resolve symlinks on unrelated mounts
+// while holding the write transaction.
+func (s *Store) folderGroups(path string) ([]Project, error) {
+	key := FoldPath(path)
+	var folders []Project
+	err := s.db.Where("type = ? AND deleted_at IS NULL", ProjectFolder).
+		Order("archived_at IS NOT NULL, created_at, rowid").Find(&folders).Error
+	if err != nil {
 		return nil, err
 	}
-	if name = strings.TrimSpace(name); name == "" {
-		name = FolderName(path)
+	return slices.DeleteFunc(folders, func(f Project) bool { return FoldPath(f.Path) != key }), nil
+}
+
+// FindFolder returns the group a path alone names: the oldest live group of
+// the folder, else (all archived) the oldest archived one. A caller that knows
+// the group (a binding's target, a URL's id) reads it by id instead.
+func (s *Store) FindFolder(path string) (*Project, error) {
+	groups, err := s.FolderGroups(path)
+	if err != nil {
+		return nil, err
 	}
-	p = &Project{Type: ProjectFolder, Path: path, Name: name}
-	if err := s.CreateProject(p); err != nil {
+	if len(groups) == 0 {
+		return nil, ErrNotFound
+	}
+	return &groups[0], nil
+}
+
+// OpenFolder returns the folder project for path (FindFolder's group),
+// creating it when there is none. An archived folder is brought back: asking
+// for it is using it.
+func (s *Store) OpenFolder(path, name string) (*Project, error) {
+	return s.openFolder(path, name, false)
+}
+
+// NewFolderGroup adds a group for path even when the folder has one already,
+// so the same directory can be managed apart (its own sessions, settings and
+// chats). An empty name is the folder's name, or "<folder> (N)" once that is
+// taken.
+func (s *Store) NewFolderGroup(path, name string) (*Project, error) {
+	return s.openFolder(path, name, true)
+}
+
+// With no unique path constraint, serialize lookup, naming and insertion
+// in the same immediate transaction, including across database connections.
+func (s *Store) openFolder(path, name string, newGroup bool) (*Project, error) {
+	path = CanonicalPath(path)
+	var p *Project
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		store := &Store{db: tx}
+		groups, err := store.folderGroups(path)
+		if err != nil {
+			return err
+		}
+		if !newGroup && len(groups) > 0 {
+			p = &groups[0]
+			if p.ArchivedAt != nil {
+				p.ArchivedAt = nil
+				return store.SaveProject(p)
+			}
+			return nil
+		}
+		if name = strings.TrimSpace(name); name == "" {
+			name = suggestGroupName(FolderName(path), groups)
+		}
+		p = &Project{Type: ProjectFolder, Path: path, Name: name}
+		return store.CreateProject(p)
+	})
+	if err != nil {
 		return nil, err
 	}
 	return p, nil
+}
+
+func suggestGroupName(base string, groups []Project) string {
+	taken := map[string]bool{}
+	for _, g := range groups {
+		if g.ArchivedAt == nil {
+			taken[strings.ToLower(g.Name)] = true
+		}
+	}
+	if !taken[strings.ToLower(base)] {
+		return base
+	}
+	for n := 2; ; n++ {
+		name := fmt.Sprintf("%s (%d)", base, n)
+		if !taken[strings.ToLower(name)] {
+			return name
+		}
+	}
 }
 
 // ---- Threads ----
@@ -429,10 +488,9 @@ func (s *Store) GetThread(id string) (*Thread, error) {
 	return &t, nil
 }
 
-// SaveThread writes all fields of t except its links and grants (see
-// UpdateThreadLinks, UpdateThreadGrants).
+// SaveThread cannot restore stale links, grants or worker launch choices.
 func (s *Store) SaveThread(t *Thread) error {
-	return s.db.Omit("Links", "Grants").Save(t).Error
+	return s.db.Omit("Links", "Grants", "ProfileOverride", "ModelOverride").Save(t).Error
 }
 
 // SaveThreadUsage writes only what a turn's usage changed. A caller holding an
@@ -459,6 +517,21 @@ func (s *Store) SetThreadTitle(id, title string) error {
 	return s.db.Model(&Thread{}).Where("id = ?", id).UpdateColumn("title", title).Error
 }
 
+// SetThreadPinned pins a thread (at non-nil) or unpins it (nil), writing the
+// read-only PinnedAt column alone: neither UpdatedAt nor any other column
+// moves, so a pin never reorders "recently updated" and a save holding an
+// older copy of the row cannot undo it.
+func (s *Store) SetThreadPinned(id string, at *time.Time) error {
+	res := s.db.Exec("UPDATE threads SET pinned_at = ? WHERE id = ?", at, id)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // ListThreads returns a project's threads, most recently updated first. The
 // main thread is the project's conversation and is not listed.
 func (s *Store) ListThreads(projectID string) ([]Thread, error) {
@@ -479,6 +552,18 @@ func (s *Store) MainThreadBySession(sessionID string) (*Thread, error) {
 		return nil, ErrNotFound
 	}
 	return &t, err
+}
+
+// ThreadsOfSession returns the Claude Code threads, in any project and
+// archived or not, that are sessionID or a copy of it (ImportedFrom), newest
+// first.
+func (s *Store) ThreadsOfSession(sessionID string) ([]Thread, error) {
+	out := []Thread{}
+	if sessionID == "" {
+		return out, nil
+	}
+	err := s.db.Where("agent = ? AND (session_id = ? OR imported_from = ?)", AgentClaudeCode, sessionID, sessionID).Order("created_at DESC").Find(&out).Error
+	return out, err
 }
 
 // ListThreadsByStatus returns threads in any of the given statuses across
@@ -567,6 +652,18 @@ func (s *Store) UpdateThreadEvent(e *ThreadEvent) error {
 		UpdateColumns(map[string]any{"kind": e.Kind, "content": e.Content, "payload": e.Payload, "updated_at": e.UpdatedAt}).Error
 }
 
+// MoveThreadEventToNow moves event id to the end of its transcript, as if it
+// were written now, and returns it as stored: a user message shown where it
+// was sent is moved to where the agent actually took it up.
+func (s *Store) MoveThreadEventToNow(id string) (*ThreadEvent, error) {
+	now := time.Now()
+	if err := s.db.Model(&ThreadEvent{}).Where("id = ?", id).
+		UpdateColumns(map[string]any{"created_at": now, "updated_at": now.UTC()}).Error; err != nil {
+		return nil, err
+	}
+	return s.GetThreadEvent(id)
+}
+
 // StopRunningCompactions settles the compaction cards still running, which
 // only a turn of a process that is gone could have ended (the app stopped
 // mid-compaction, or an older build left them open): they read stopped.
@@ -618,6 +715,11 @@ func (s *Store) RecentThreadEventsOfKinds(threadID string, kinds []string, limit
 	return out, err
 }
 
+// Side exchanges live on the source host but are never transcript entries.
+func transcriptEvents(tx *gorm.DB) *gorm.DB {
+	return tx.Where("kind NOT IN ?", []string{EvBtwUser, EvBtwAssistant})
+}
+
 // PageThreadEvents returns part of a thread's transcript in order, and
 // whether older events were left out.
 func (s *Store) PageThreadEvents(threadID string, p EventPage) ([]ThreadEvent, bool, error) {
@@ -629,7 +731,7 @@ func (s *Store) PageThreadEvents(threadID string, p EventPage) ([]ThreadEvent, b
 		return out, false, err
 	}
 	if !p.Since.IsZero() {
-		err := s.db.Where("thread_id = ? AND updated_at >= ?", threadID, p.Since.UTC()).Order("created_at ASC, rowid ASC").Find(&out).Error
+		err := transcriptEvents(s.db).Where("thread_id = ? AND updated_at >= ?", threadID, p.Since.UTC()).Order("created_at ASC, rowid ASC").Find(&out).Error
 		return out, false, err
 	}
 	type position struct {
@@ -638,7 +740,7 @@ func (s *Store) PageThreadEvents(threadID string, p EventPage) ([]ThreadEvent, b
 	}
 	at := func(id string) (position, error) {
 		var pos position
-		if err := s.db.Raw("SELECT created_at, rowid FROM thread_events WHERE id = ? AND thread_id = ?", id, threadID).Scan(&pos).Error; err != nil {
+		if err := s.db.Raw("SELECT created_at, rowid FROM thread_events WHERE id = ? AND thread_id = ? AND kind NOT IN (?, ?)", id, threadID, EvBtwUser, EvBtwAssistant).Scan(&pos).Error; err != nil {
 			return pos, err
 		}
 		if pos.Rowid == 0 {
@@ -647,10 +749,10 @@ func (s *Store) PageThreadEvents(threadID string, p EventPage) ([]ThreadEvent, b
 		return pos, nil
 	}
 	if p.Call != "" {
-		err := s.db.Where("thread_id = ? AND request_id = ?", threadID, p.Call).Order("created_at ASC, rowid ASC").Find(&out).Error
+		err := transcriptEvents(s.db).Where("thread_id = ? AND request_id = ?", threadID, p.Call).Order("created_at ASC, rowid ASC").Find(&out).Error
 		return out, false, err
 	}
-	q := s.db.Where("thread_id = ? AND parent = ?", threadID, p.Parent)
+	q := transcriptEvents(s.db).Where("thread_id = ? AND parent = ?", threadID, p.Parent)
 	if p.Before != "" {
 		pos, err := at(p.Before)
 		if err != nil {
@@ -669,7 +771,7 @@ func (s *Store) PageThreadEvents(threadID string, p EventPage) ([]ThreadEvent, b
 			return nil, false, err
 		}
 		var older int64
-		if err := s.db.Model(&ThreadEvent{}).Where("thread_id = ? AND parent = ? AND (created_at < ? OR (created_at = ? AND rowid < ?))",
+		if err := transcriptEvents(s.db).Model(&ThreadEvent{}).Where("thread_id = ? AND parent = ? AND (created_at < ? OR (created_at = ? AND rowid < ?))",
 			threadID, p.Parent, pos.CreatedAt, pos.CreatedAt, pos.Rowid).Limit(1).Count(&older).Error; err != nil {
 			return nil, false, err
 		}
@@ -710,7 +812,7 @@ func (s *Store) FindThreadEvent(threadID, prefix string) (*ThreadEvent, error) {
 		return nil, ErrNotFound
 	}
 	var out []ThreadEvent
-	if err := s.db.Where("thread_id = ? AND id LIKE ?", threadID, prefix+"%").Limit(2).Find(&out).Error; err != nil {
+	if err := transcriptEvents(s.db).Where("thread_id = ? AND id LIKE ?", threadID, prefix+"%").Limit(2).Find(&out).Error; err != nil {
 		return nil, err
 	}
 	if len(out) != 1 {
@@ -722,7 +824,7 @@ func (s *Store) FindThreadEvent(threadID, prefix string) (*ThreadEvent, error) {
 // GetThreadEvent loads one event.
 func (s *Store) GetThreadEvent(id string) (*ThreadEvent, error) {
 	var e ThreadEvent
-	if err := s.db.First(&e, "id = ?", id).Error; err != nil {
+	if err := transcriptEvents(s.db).First(&e, "id = ?", id).Error; err != nil {
 		return nil, notFound(err)
 	}
 	return &e, nil
@@ -788,10 +890,10 @@ func (s *Store) ListPublishedFileEvents(projectID, threadID string, limit int) (
 func (s *Store) ListRecentThreadEvents(threadID string, limit int) ([]ThreadEvent, error) {
 	var out []ThreadEvent
 	if limit <= 0 {
-		err := s.db.Where("thread_id = ?", threadID).Order("created_at ASC, rowid ASC").Find(&out).Error
+		err := transcriptEvents(s.db).Where("thread_id = ?", threadID).Order("created_at ASC, rowid ASC").Find(&out).Error
 		return out, err
 	}
-	if err := s.db.Where("thread_id = ?", threadID).Order("created_at DESC, rowid DESC").Limit(limit).Find(&out).Error; err != nil {
+	if err := transcriptEvents(s.db).Where("thread_id = ?", threadID).Order("created_at DESC, rowid DESC").Limit(limit).Find(&out).Error; err != nil {
 		return nil, err
 	}
 	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {

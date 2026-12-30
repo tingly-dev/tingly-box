@@ -11,10 +11,6 @@ func IsVirtualTool(normalizedName string, registry *coretool.VirtualToolRegistry
 	if !ok {
 		return false
 	}
-	// Advisor is always treated as a virtual tool.
-	if sourceID == "advisor" || (sourceID == "builtin" && toolName == "advisor") {
-		return true
-	}
 	if registry == nil {
 		return false
 	}

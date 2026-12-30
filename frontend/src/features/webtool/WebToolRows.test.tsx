@@ -14,8 +14,8 @@ vi.mock('@/services/api', () => ({ api: { testWebTool: (...args: unknown[]) => t
 
 const setup: WebToolSetup = {
     tools: [
-        { name: 'mcp_web_search', backend: 'deepseek', backends: ['deepseek', 'serper', 'duckduckgo'], state: 'ready' },
-        { name: 'mcp_web_fetch', backend: 'deepseek', backends: ['deepseek', 'jina'], state: 'ready' },
+        { name: 'mcp_web_search', backend: 'deepseek', backends: ['deepseek', 'serper', 'duckduckgo', 'firecrawl'], state: 'ready' },
+        { name: 'mcp_web_fetch', backend: 'deepseek', backends: ['deepseek', 'jina', 'firecrawl'], state: 'ready' },
     ],
     keys: { DEEPSEEK_API_KEY: { set: true, hint: 'sk-…3f9a' }, SERPER_API_KEY: { set: false } },
 };
@@ -94,6 +94,18 @@ describe('WebToolRows', () => {
         fireEvent.click(row('mcp_web_search').getByRole('button', { name: 'webToolRows.test' }));
         expect(testWebTool).toHaveBeenCalledWith({ tool: 'mcp_web_search', backend: 'duckduckgo', key: undefined });
         expect(await screen.findByText(/webToolRows.testOk/)).toBeInTheDocument();
+    });
+
+    it('treats Firecrawl key as optional and ready for both Search and Fetch', () => {
+        render(<Harness value="mcp_web_search,mcp_web_fetch" />);
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: 'webToolRows.sourceFor:Web Search' }));
+        fireEvent.click(screen.getByRole('option', { name: 'Firecrawl webToolRows.keyOptional' }));
+        const fcKey = row('mcp_web_search').getByLabelText('webToolRows.keyFor:Web Search');
+        expect(fcKey).toBeEnabled();
+        expect(fcKey).toHaveAttribute('placeholder', 'webToolRows.firecrawlKeyOptional');
+        expect(state('mcp_web_search')).toBe('webToolRows.state.ready');
+        fireEvent.change(fcKey, { target: { value: 'fc-key' } });
+        expect(lastDraft.keys).toEqual({ FIRECRAWL_API_KEY: 'fc-key' });
     });
 
     it('tests with the unsaved key and shows the result', async () => {

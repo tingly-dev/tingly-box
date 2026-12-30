@@ -19,9 +19,9 @@ func TestGuardrailsBlocksClientToolAfterServerRound(t *testing.T) {
 	runServerToolTest(t, "TestGuardrailsBlocksClientToolAfterServerRound")
 }
 
-// TestGuardrailsCredentialAliasClientTool pins that response checks see the
-// model's masked output (not the restored secret) and that the client's tool
-// input carries the real credential.
-func TestGuardrailsCredentialAliasClientTool(t *testing.T) {
-	runServerToolTest(t, "TestGuardrailsCredentialAliasClientTool")
+// TestGuardrailsSensitiveAliasClientTool pins that response checks see the
+// model's masked output (not the restored value) and that the client's tool
+// input carries the real auto-detected value.
+func TestGuardrailsSensitiveAliasClientTool(t *testing.T) {
+	runServerToolTest(t, "TestGuardrailsSensitiveAliasClientTool")
 }

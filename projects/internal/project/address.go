@@ -152,8 +152,10 @@ func (s *Service) focus(b *db.ChannelBinding, p *db.Project, ref string) (string
 const threadListMax = 15
 
 // threadList lists the open sessions of the chat's project or folder, the
-// ones waiting on the user first (a project's conversation, #0, leads), and
-// marks the one the chat is on.
+// ones waiting on the user first (a project's conversation, #0, leads), marks
+// the one the chat is on, and stars a pinned session. The order is the list's
+// own: a pin marks a session without moving it, so /session N keeps meaning
+// what the last list said.
 func (s *Service) threadList(cur *db.Thread, p *db.Project) (string, error) {
 	threads, err := s.Store.ListThreads(p.ID)
 	if err != nil {
@@ -203,7 +205,11 @@ func (s *Service) threadList(cur *db.Thread, p *db.Project) (string, error) {
 			lines = append(lines, fmt.Sprintf("… and %d more on the web", len(open)-threadListMax))
 			break
 		}
-		line := fmt.Sprintf("#%d %s: %s", t.Seq, t.Title, threadStatusWord(t.Status))
+		marker := ""
+		if t.PinnedAt != nil {
+			marker = " ⭐"
+		}
+		line := fmt.Sprintf("#%d %s%s: %s", t.Seq, t.Title, marker, threadStatusWord(t.Status))
 		if t.ID == cur.ID {
 			line += " (this chat)"
 		}

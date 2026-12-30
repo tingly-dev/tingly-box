@@ -1,6 +1,7 @@
 import { api, unwrap, type Project, type ProjectSummary } from '../client';
 import { PROJECTS_CHANGED } from '../host/ProjectsHost';
-import { openEventStream, type ProjectEvent } from './useProjectEvents';
+import { listenEvents } from '../client/sharedEvents';
+import type { ProjectEvent } from './useProjectEvents';
 
 // The stream keeps the list fresh; the poll only catches what it may have dropped.
 export const POLL_MS = 5 * 60_000;
@@ -50,7 +51,7 @@ export function reloadProjectList(): void {
     if (document.visibilityState === 'hidden') return;
     const request = ++store.latest;
     store.sinceFetch = new Map();
-    unwrap(api.GET('/api/v1/projects'))
+    readList()
         .then((r) => {
             if (request !== store.latest) return;
             let list = r.projects;
@@ -126,10 +127,23 @@ export async function setProjectStarred(id: string, starred: boolean): Promise<v
     window.dispatchEvent(new Event(PROJECTS_CHANGED));
 }
 
+type ReadList = () => Promise<{ projects: ProjectSummary[] }>;
+
+const ownRead: ReadList = () => unwrap(api.GET('/api/v1/projects'));
+let readList: ReadList = ownRead;
+
+/**
+ * Where the list is read from: the host's shared read (ProjectsHost.readProjects)
+ * or, without it, a request of the list's own.
+ */
+export function setProjectListSource(source: ReadList | undefined): void {
+    readList = source ?? ownRead;
+}
+
 type AllEvents =(onEvent: (ev: ProjectEvent) => void, onReopen: () => void) => () => void;
 
-const ALL_EVENTS_URL = '/api/v1/projects/events';
-let allEvents: AllEvents = (on, reopen) => openEventStream(ALL_EVENTS_URL, on, reopen);
+const ownEvents: AllEvents = (on, reopen) => listenEvents('', on, reopen);
+let allEvents: AllEvents = ownEvents;
 
 /**
  * Where the stream comes from: the host's shared one (ProjectsHost.allEvents)
@@ -137,7 +151,7 @@ let allEvents: AllEvents = (on, reopen) => openEventStream(ALL_EVENTS_URL, on, r
  * start; the provider sets it before any page subscribes.
  */
 export function setAllEventsSource(source: AllEvents | undefined): void {
-    allEvents = source ?? ((on, reopen) => openEventStream(ALL_EVENTS_URL, on, reopen));
+    allEvents = source ?? ownEvents;
 }
 
 const onEvent = (ev: ProjectEvent) => {

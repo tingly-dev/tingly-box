@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // conflictThread is a worker thread of p with an open PR.
@@ -80,18 +81,18 @@ func TestTwoAnswersSayWhichCardAndThreadEachIsFor(t *testing.T) {
 	assert.Equal(t, "Drop the PR", ev2.Content)
 
 	head1 := strings.SplitN(got1, "\n", 2)[0]
-	assert.Contains(t, head1, `card="`+short(first.ID)+`"`)
+	assert.Contains(t, head1, `card="`+utils.Short(first.ID)+`"`)
 	assert.Contains(t, head1, `question="Resolve the conflicts of PR #2728?"`)
 	assert.Contains(t, head1, `thread="`+threadTag(a.Seq, "Fix login")+`"`)
-	assert.Contains(t, head1, `id="`+short(a.ID)+`"`)
+	assert.Contains(t, head1, `id="`+utils.Short(a.ID)+`"`)
 	assert.Contains(t, head1, `pr="2728"`)
 	assert.Contains(t, head1, `trust="principal"`)
 	assert.True(t, strings.HasSuffix(got1, "I'll handle it\n</event>"), got1)
 
 	head2 := strings.SplitN(got2, "\n", 2)[0]
-	assert.Contains(t, head2, `card="`+short(second.ID)+`"`)
+	assert.Contains(t, head2, `card="`+utils.Short(second.ID)+`"`)
 	assert.Contains(t, head2, `thread="`+threadTag(b.Seq, "Add export")+`"`)
-	assert.Contains(t, head2, `id="`+short(b.ID)+`"`)
+	assert.Contains(t, head2, `id="`+utils.Short(b.ID)+`"`)
 	assert.Contains(t, head2, `pr="2682"`, "a thread with one open PR names it")
 	assert.Contains(t, head2, `source="im"`)
 	assert.NotContains(t, head2, "2728")
@@ -102,7 +103,7 @@ func TestTwoAnswersSayWhichCardAndThreadEachIsFor(t *testing.T) {
 	want := fmt.Sprintf(`<event source="im" msg="%s" at="%s" kind="answer" card="%s" question="Resolve the conflicts of PR #2682?" thread="#%d Add export" id="%s" pr="2682" trust="principal">
 (System: answer to your decision card %s, about #%d Add export · PR #2682, "Resolve the conflicts of PR #2682?". The user picked option 3:)
 Drop the PR
-</event>`, short(ev2.ID), at, short(second.ID), b.Seq, short(b.ID), short(second.ID), b.Seq)
+</event>`, utils.Short(ev2.ID), at, utils.Short(second.ID), b.Seq, utils.Short(b.ID), utils.Short(second.ID), b.Seq)
 	assert.Equal(t, want, got2)
 	t.Logf("coordinator input for the second answer:\n%s", got2)
 }
@@ -132,7 +133,7 @@ func TestAnAnswerToACardWithoutASourceNamesTheCard(t *testing.T) {
 	require.NoError(t, err)
 	_, got := lastUserEvent(t, c, p)
 	head := strings.SplitN(got, "\n", 2)[0]
-	assert.Contains(t, head, `card="`+short(card.ID)+`"`)
+	assert.Contains(t, head, `card="`+utils.Short(card.ID)+`"`)
 	assert.Contains(t, head, `question="Ship now?"`)
 	assert.NotContains(t, head, "thread=")
 }
@@ -192,7 +193,7 @@ func TestACitedAnswerTellsTheThreadItsQuestion(t *testing.T) {
 	require.NoError(t, err)
 	ev, _ := lastUserEvent(t, c, p)
 
-	quote, err := c.quoteUser(p, []string{short(ev.ID)})
+	quote, err := c.quoteUser(p, []string{utils.Short(ev.ID)})
 	require.NoError(t, err)
 	assert.Contains(t, quote, "] I'll handle it")
 	assert.Contains(t, quote, `the user's pick on the decision card "Resolve the conflicts of PR #2728?"`)
@@ -205,7 +206,7 @@ func TestACitedAnswerTellsTheThreadItsQuestion(t *testing.T) {
 	_, err = c.Choose(t.Context(), p.MainThreadID, card.ID, 0, Source{})
 	require.NoError(t, err)
 	ev, _ = lastUserEvent(t, c, p)
-	quote, err = c.quoteUser(p, []string{short(ev.ID)})
+	quote, err = c.quoteUser(p, []string{utils.Short(ev.ID)})
 	require.NoError(t, err)
 	note := quote[strings.LastIndex(quote, "\n(")+1:]
 	assert.NotContains(t, note, "\n")
@@ -245,8 +246,8 @@ func TestTwoCardsInAChatAreToldApartBySource(t *testing.T) {
 	ev, got := lastUserEvent(t, c, f.project)
 	assert.Equal(t, "Drop the PR", ev.Content)
 	head := strings.SplitN(got, "\n", 2)[0]
-	assert.Contains(t, head, `card="`+short(second.ID)+`"`)
-	assert.Contains(t, head, `id="`+short(b.ID)+`"`)
+	assert.Contains(t, head, `card="`+utils.Short(second.ID)+`"`)
+	assert.Contains(t, head, `id="`+utils.Short(b.ID)+`"`)
 	assert.Contains(t, head, `source="im"`)
 }
 
@@ -279,4 +280,45 @@ func TestCustomAnswerSettlesTheCardInTheUsersWords(t *testing.T) {
 	assert.ErrorIs(t, err, ErrDecided, "a card answered in words is decided")
 	_, err = c.ChooseCustom(t.Context(), p.MainThreadID, card.ID, "again", Source{})
 	assert.ErrorIs(t, err, ErrDecided)
+}
+
+// A thread with PRs in two repositories: a card about the other repository's
+// PR is accepted, keeps its repository and names it; a number that is in
+// both needs the repository, and a repository the thread has no such PR in is
+// refused.
+func TestADecisionAboutAPRInAnotherRepository(t *testing.T) {
+	c, p := citeFixture(t)
+	th := &db.Thread{ProjectID: p.ID, Title: "SOCKS5 proxy", Status: db.ThreadIdle, Origin: "coordinator"}
+	require.NoError(t, c.store.CreateThread(th))
+	require.NoError(t, c.store.UpdateThreadLinks(th.ID, func(l []db.ThreadLink) []db.ThreadLink {
+		return append(l,
+			db.ThreadLink{Kind: db.LinkPR, Repo: "tingly-dev/tingly-box", Number: 3439, State: db.LinkStateOpen, Role: db.LinkOpened},
+			db.ThreadLink{Kind: db.LinkPR, Repo: "tingly-dev/tingly-ssh", Number: 13, State: db.LinkStateOpen, Role: db.LinkOpened})
+	}))
+	tid := th.ID[:8]
+
+	card := askAbout(t, c, p, `{"question":"Merge PR #13?",`+conflictOptions+`,"thread_id":"`+tid+`","number":13}`)
+	var d Decision
+	require.NoError(t, json.Unmarshal([]byte(card.Payload), &d))
+	assert.Equal(t, "tingly-dev/tingly-ssh", d.Repo)
+	assert.Equal(t, db.LinkPR, d.LinkKind)
+	assert.Equal(t, "tingly-dev/tingly-ssh#13", d.Ref, "a thread with PRs in two repositories names the repository")
+	assert.Contains(t, card.Content, "PR tingly-dev/tingly-ssh#13")
+
+	byRepo := askAbout(t, c, p, `{"question":"Merge it?",`+conflictOptions+`,"thread_id":"`+tid+`","repo":"tingly-dev/tingly-box","number":3439}`)
+	require.NoError(t, json.Unmarshal([]byte(byRepo.Payload), &d))
+	assert.Equal(t, "tingly-dev/tingly-box", d.Repo)
+
+	var bad Decision
+	require.NoError(t, json.Unmarshal([]byte(`{"question":"Q?","options":[{"label":"A"},{"label":"B"}],"recommended":0,"repo":"tingly-dev/tingly-box","number":13,"thread_id":"`+tid+`"}`), &bad))
+	_, err := c.requestDecision(t.Context(), p, bad)
+	assert.ErrorContains(t, err, "tingly-dev/tingly-box#13")
+
+	require.NoError(t, c.store.UpdateThreadLinks(th.ID, func(l []db.ThreadLink) []db.ThreadLink {
+		return append(l, db.ThreadLink{Kind: db.LinkPR, Repo: "tingly-dev/tingly-box", Number: 13, State: db.LinkStateMerged, Role: db.LinkOpened})
+	}))
+	var both Decision
+	require.NoError(t, json.Unmarshal([]byte(`{"question":"Q?","options":[{"label":"A"},{"label":"B"}],"recommended":0,"number":13,"thread_id":"`+tid+`"}`), &both))
+	_, err = c.requestDecision(t.Context(), p, both)
+	assert.ErrorContains(t, err, "repo", "#13 is in two repositories: the card must say which")
 }

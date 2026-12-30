@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tingly-dev/tingly-box/agentboot"
-	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
+	"github.com/tingly-dev/agentboot"
+	"github.com/tingly-dev/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/internal/server/module"
 	projectsapp "github.com/tingly-dev/tingly-box/projects"
 	"github.com/tingly-dev/tingly-box/remote/agent"
@@ -58,7 +58,7 @@ func echoAgents() *agentboot.AgentService {
 func TestChatToProjectAndBack(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	bridge := NewChatBridge()
-	app, err := projectsapp.New(projectsapp.Options{Host: echoHost{bridge: bridge}, Agents: echoAgents()})
+	app, err := projectsapp.New(projectsapp.Options{Host: echoHost{bridge: bridge}, Agents: echoAgents(), DataDir: t.TempDir()})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = app.Close() })
 
@@ -124,7 +124,7 @@ func TestChatToProjectAndBack(t *testing.T) {
 		} `json:"events"`
 	}
 	require.Eventually(t, func() bool {
-		call("GET", "/threads/"+p.MainThreadID+"/events", nil, &msgs)
+		call("GET", "/projects/threads/"+p.MainThreadID+"/events", nil, &msgs)
 		return len(msgs.Events) == 2
 	}, 5*time.Second, 20*time.Millisecond)
 	assert.Equal(t, "user", msgs.Events[0].Kind)

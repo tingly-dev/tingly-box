@@ -1,6 +1,7 @@
 package servertool_test
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -48,13 +49,20 @@ func TestPipeline_HooksCollected(t *testing.T) {
 	p := servertool.NewPipeline()
 	p.Register(stubProvider{
 		tool: coretool.VirtualTool{Name: "tool_a"},
-		hook: servertool.AdvisorHook{},
+		hook: stubHook{},
 	})
 	p.Register(stubProvider{
 		tool: coretool.VirtualTool{Name: "tool_b"},
 		// hook is nil — should not panic
 	})
 
-	exec := p.NewExecutor(nil, nil)
+	exec := p.NewExecutor(nil)
 	assert.NotNil(t, exec)
+}
+
+type stubHook struct{}
+
+func (stubHook) Match(string) bool { return true }
+func (stubHook) PrepareContext(ctx context.Context, _ []map[string]any) context.Context {
+	return ctx
 }

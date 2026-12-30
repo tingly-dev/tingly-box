@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/tingly-dev/tingly-box/agentboot/engine"
+	"github.com/tingly-dev/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
@@ -21,8 +21,8 @@ const (
 
 // RunningTasks is how many background tasks the thread's process runs now.
 func (m *Threads) RunningTasks(threadID string) int {
-	if m.backgroundCount != nil {
-		return m.backgroundCount(threadID)
+	if m.backgroundList != nil {
+		return len(m.backgroundList(threadID))
 	}
 	return len(m.engine.BackgroundTasks(m.sessionOf(threadID)))
 }
@@ -42,20 +42,25 @@ func (m *Threads) republish(threadID string) {
 
 // AnnotateOne is Annotate for a single thread.
 func (m *Threads) AnnotateOne(t *db.Thread) {
-	t.Insertable, t.RunningTasks = m.live(t)
+	t.Insertable, t.RunningTasks, t.BackgroundTasks = m.live(t)
 	t.Queue = m.queueOf(t)
+	t.WaitKind = m.waitKind(t)
 }
 
-// live reads t's two live facts, whether a message sent now would join its
-// running turn and how many background tasks its process runs, from one read
-// of its session's state. It reads the live session only: no store lookup.
-func (m *Threads) live(t *db.Thread) (insertable bool, tasks int) {
+// live reads t's live facts, whether a message sent now would join its
+// running turn and which background tasks its process runs (and how many),
+// from one read of its session's state. It reads the live session only: no
+// store lookup.
+func (m *Threads) live(t *db.Thread) (insertable bool, count int, tasks []db.LiveTask) {
 	if t.Agent == db.AgentLLM {
 		insertable = m.coordinatorInsertable != nil && m.coordinatorInsertable(t)
-		if m.backgroundCount != nil {
-			return insertable, m.backgroundCount(t.ID)
+		var live []engine.TaskBrief
+		if m.backgroundList != nil {
+			live = m.backgroundList(t.ID)
+		} else if m.engine != nil {
+			live = m.engine.BackgroundTasks(t.SessionID)
 		}
-		return insertable, len(m.engine.BackgroundTasks(t.SessionID))
+		return insertable, len(live), liveTasks(live)
 	}
 	m.mu.Lock()
 	sid, ok := m.sessionOfThread[t.ID]
@@ -67,11 +72,23 @@ func (m *Threads) live(t *db.Thread) (insertable bool, tasks int) {
 	if m.engine != nil && sid != "" {
 		st = m.engine.State(sid)
 	}
-	tasks = len(st.Tasks)
-	if m.backgroundCount != nil {
-		tasks = m.backgroundCount(t.ID)
+	list := st.Tasks
+	if m.backgroundList != nil {
+		list = m.backgroundList(t.ID)
 	}
-	return st.Injectable, tasks
+	return st.Injectable, len(list), liveTasks(list)
+}
+
+// liveTasks is the engine's task list as a thread carries it; nil when empty.
+func liveTasks(in []engine.TaskBrief) []db.LiveTask {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]db.LiveTask, len(in))
+	for i, t := range in {
+		out[i] = db.LiveTask{TaskID: t.TaskID, TaskType: t.TaskType, Description: t.Description}
+	}
+	return out
 }
 
 // queueOf is where t's turn waits for a slot, or nil. A folder thread waits in
@@ -101,9 +118,44 @@ func (m *Threads) queueOf(t *db.Thread) *db.ThreadQueue {
 // view) goes through it, so a count means the same everywhere.
 func (m *Threads) Annotate(ts []db.Thread) {
 	for i := range ts {
-		ts[i].Insertable, ts[i].RunningTasks = m.live(&ts[i])
+		ts[i].Insertable, ts[i].RunningTasks, ts[i].BackgroundTasks = m.live(&ts[i])
 		ts[i].Queue = m.queueOf(&ts[i])
+		ts[i].WaitKind = m.waitKind(&ts[i])
 	}
+}
+
+// waitKind is what a waiting thread waits for, from its pending requests: an
+// approval (permissions) or a question. Empty when it is not waiting, waits
+// for something else (a failed start, say), or its asks are not in hand yet —
+// a reader then treats it as a question, the quieter of the two. With several
+// requests pending, the oldest decides, as it is the one that stopped the
+// thread first.
+func (m *Threads) waitKind(t *db.Thread) string {
+	if t.Status != db.ThreadWaiting || m.engine == nil {
+		return ""
+	}
+	p := m.prompter(t.ID)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var oldest *askState
+	for _, st := range p.asks {
+		if st == nil || st.event == nil {
+			continue
+		}
+		if oldest == nil || st.opened.CreatedAt.Before(oldest.opened.CreatedAt) {
+			oldest = st
+		}
+	}
+	if oldest == nil {
+		return ""
+	}
+	switch oldest.kind {
+	case db.EvApproval:
+		return db.WaitApproval
+	case db.EvAsk:
+		return db.WaitAsk
+	}
+	return ""
 }
 
 func (m *Threads) holdGrace() time.Duration {

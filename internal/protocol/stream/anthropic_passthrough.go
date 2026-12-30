@@ -7,8 +7,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/anthropics/anthropic-sdk-go"
-	anthropicstream "github.com/anthropics/anthropic-sdk-go/packages/ssestream"
+	"github.com/anthropics/anthropic-sdk-go/v2"
+	anthropicstream "github.com/anthropics/anthropic-sdk-go/v2/packages/ssestream"
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/usage"
@@ -114,10 +114,14 @@ func HandleAnthropic(hc *protocol.HandleContext, streamResp *anthropicstream.Str
 			return acc.Result(), nil
 		}
 		if !hc.GinContext.Writer.Written() {
-			SendStreamingError(hc.GinContext, processErr)
+			if !SendAnthropicPolicyRefusal(hc.GinContext, processErr) {
+				SendStreamingError(hc.GinContext, processErr)
+			}
 			return acc.Result(), processErr
 		}
-		MarshalAndSendErrorEvent(hc.GinContext, processErr, "stream_failed")
+		if !sawMessageStop {
+			MarshalAndSendErrorEvent(hc.GinContext, processErr, "stream_failed")
+		}
 		return acc.Result(), processErr
 	}
 
@@ -238,10 +242,14 @@ func HandleAnthropicBeta(hc *protocol.HandleContext, streamResp *anthropicstream
 			return acc.Result(), nil
 		}
 		if !hc.GinContext.Writer.Written() {
-			SendStreamingError(hc.GinContext, processErr)
+			if !SendAnthropicPolicyRefusal(hc.GinContext, processErr) {
+				SendStreamingError(hc.GinContext, processErr)
+			}
 			return acc.Result(), processErr
 		}
-		MarshalAndSendErrorEvent(hc.GinContext, processErr, "stream_failed")
+		if !sawMessageStop {
+			MarshalAndSendErrorEvent(hc.GinContext, processErr, "stream_failed")
+		}
 		return acc.Result(), processErr
 	}
 

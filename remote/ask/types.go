@@ -3,7 +3,7 @@ package ask
 import (
 	"time"
 
-	"github.com/tingly-dev/tingly-box/agentboot"
+	"github.com/tingly-dev/agentboot"
 )
 
 // Type defines the type of user interaction

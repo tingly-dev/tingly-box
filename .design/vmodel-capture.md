@@ -122,10 +122,21 @@ not already in `raw/`:
  "method":"POST","target":"/v1/messages?beta=true","status":200}
 ```
 
-- `in` / `out` are byte ranges in `conn-N.in` / `conn-N.out`. A request starts
-  where the previous exchange on that connection ended (HTTP/1.1 clients do not
-  pipeline, so the offset sampled when the previous response completes is the
-  start of the next request); the last range ends at EOF. `meta`-like fields
+- `in` / `out` are byte ranges in `conn-N.in` / `conn-N.out`. A request's end
+  is decided by its **own framing**, read back from `conn-N.in`: the head up to
+  its blank line, then `Content-Length` bytes or the chunked framing through
+  its last trailer line; the next range starts there, and the last range ends
+  at EOF. The connection's *read offset* is not the boundary: `net/http` reads
+  ahead on a reused connection (a one-byte background read it starts while the
+  handler runs, to notice a client hang-up; a whole buffer when requests are
+  pipelined), so at `StateIdle` the offset can already hold the first bytes of
+  the next request — an earlier cut that sampled it there put the next
+  request's leading byte in the previous range, non-deterministically
+  (`TestBackgroundReadDoesNotExtendPreviousRange`,
+  `TestPipelinedRequestsKeepExactRanges`). A request the
+  server never finished reading (client hung up, body not drained) falls back
+  to the read offset and is marked `incomplete`; bytes that never became a
+  request get their own `unparsed` entry. `meta`-like fields
   (`method`, `target`, `status`) are for `grep`, nothing more.
 - `seq` is dense and 1-based in request-**arrival** order; lines are appended
   when the exchange ends, so with concurrent connections file order is

@@ -82,7 +82,9 @@ type Project struct {
 	ID string `gorm:"primaryKey;size:36" json:"id"`
 	// Type is project or folder.
 	Type string `gorm:"size:20;not null;default:project;index" json:"type"`
-	// Path is a folder project's canonical path (unique); empty for a project.
+	// Path is a folder project's canonical path; empty for a project. A folder
+	// can have several groups with the same path, told apart by id and Name
+	// (.design/workdir-groups.md).
 	Path string `gorm:"size:1000" json:"path,omitempty"`
 	// MainThreadID is the project's conversation, the thread its coordinator
 	// talks in; empty for a folder.
@@ -189,10 +191,20 @@ type Project struct {
 	// (1..100); the rest wait their turn. A project starts at
 	// DefaultMaxRunningThreads, and Open gives rows from before the field the
 	// same. A folder does not use it.
-	MaxRunningThreads int        `json:"max_running_threads"`
-	Paused            bool       `json:"paused"`
-	Starred           bool       `json:"starred"`
-	ArchivedAt        *time.Time `json:"archived_at,omitempty"`
+	MaxRunningThreads int `json:"max_running_threads"`
+	// ConfigJSON is the project's one wide config field (project_config.go):
+	// settings that belong to this project but do not need a column of their
+	// own, starting with the notification preferences. It is stored sparse and
+	// read through ParseProjectConfig, never as text.
+	ConfigJSON string `gorm:"column:config_json;type:text" json:"-"`
+	// Config is ConfigJSON as the API shows it: every setting present, with the
+	// defaults applied. It is filled when a project is read for a response and
+	// never stored; a project published without it (a memory change, a delete)
+	// leaves the reader's copy of the config alone.
+	Config     *ProjectConfig `gorm:"-" json:"config,omitempty"`
+	Paused     bool           `json:"paused"`
+	Starred    bool           `json:"starred"`
+	ArchivedAt *time.Time     `json:"archived_at,omitempty"`
 	// DeletedAt marks a deleted project: a soft delete that hides it from
 	// everything the app reads (GetProject, lists, routing, schedules) while
 	// its rows stay, so the cleanup view can say what is left on disk and
@@ -255,6 +267,12 @@ const (
 	ThreadResolved = "resolved"
 )
 
+// What a waiting thread waits for (Thread.WaitKind).
+const (
+	WaitApproval = "approval" // a permission request
+	WaitAsk      = "ask"      // a question
+)
+
 // RestingStatus is where an open thread rests when nothing runs and nothing
 // waits on the user: ready while its branch has commits that were not merged
 // from the Overview, idle otherwise. It is the one rule for it; see
@@ -289,6 +307,11 @@ type Thread struct {
 	// thread's process runs right now. It is read from the live process when a
 	// thread is sent out, never stored: the set dies with the process.
 	RunningTasks int `gorm:"-" json:"running_tasks"`
+	// BackgroundTasks are those tasks, as the process last reported them,
+	// read with RunningTasks and never stored: a thread frame carries them,
+	// so a page that shows them does not read the thread again when the set
+	// changes. Empty (left out) when none run.
+	BackgroundTasks []LiveTask `gorm:"-" json:"background_tasks,omitempty"`
 	// Insertable is true while a message sent now would join the turn in
 	// flight (a turn runs on a process whose agent reads input mid-turn). It
 	// is read from the live process like RunningTasks and never stored; when
@@ -308,6 +331,11 @@ type Thread struct {
 	Grants []ThreadGrant `gorm:"serializer:json;type:text" json:"grants,omitempty"`
 	// WaitReason says why a waiting thread needs the user.
 	WaitReason string `gorm:"type:text" json:"wait_reason,omitempty"`
+	// WaitKind is what a waiting thread waits for (WaitApproval, WaitAsk), read
+	// from its pending requests; empty when it waits for something else, or is
+	// not waiting. Never stored: it is filled in by Threads.Annotate, so the
+	// browser can tell an approval from a question without a second request.
+	WaitKind string `gorm:"-" json:"wait_kind,omitempty"`
 	// Queued is true while a working thread's turn waits for a free slot under
 	// its project's running limit; it has not started yet.
 	Queued bool `json:"queued,omitempty"`
@@ -321,6 +349,15 @@ type Thread struct {
 	// project directory for a main thread.
 	Cwd       string `gorm:"type:text" json:"cwd"`
 	SessionID string `gorm:"size:64" json:"session_id,omitempty"`
+	// ForkFrom and ForkAt are set on a fork until its first turn: that
+	// launch creates SessionID as a fork of the session ForkFrom, cut at its
+	// message ForkAt (agentboot ExecutionOptions.ForkFrom / ForkAt).
+	ForkFrom string `gorm:"size:64" json:"-"`
+	ForkAt   string `gorm:"size:64" json:"-"`
+	// ImportedFrom is the Claude Code session, started in a terminal, this
+	// thread was imported from (see project.LoadLocalSession): its own
+	// session is a fork of that one. Empty otherwise.
+	ImportedFrom string `gorm:"size:64;index" json:"imported_from,omitempty"`
 	// Model is the observed model for a project worker, or a folder thread's
 	// selected launch model. Never use a worker's observation as its choice.
 	Model string `gorm:"size:200" json:"model,omitempty"`
@@ -328,8 +365,8 @@ type Thread struct {
 	ReportedModel string `gorm:"size:200" json:"reported_model,omitempty"`
 	// ProfileOverride, ModelOverride, EffortOverride and PermissionMode are a
 	// project worker's own launch settings. They are copied from the project's
-	// thread defaults when the thread starts and never read back from the
-	// project afterwards, so changing the defaults reaches only later threads.
+	// thread defaults at start. After a bulk reset, nil profile + empty model
+	// follows both project defaults until an explicit worker choice.
 	// Empty model and effort mean the profile's (or connection's) default.
 	// ModelOverride is the requested model; folder threads keep theirs in Model.
 	// PermissionMode is empty only for a folder thread that follows its folder.
@@ -372,6 +409,11 @@ type Thread struct {
 	// MergedAt is set when the branch was merged from the Overview.
 	MergedAt   *time.Time `json:"merged_at,omitempty"`
 	ResolvedAt *time.Time `json:"resolved_at,omitempty"`
+	// PinnedAt is when the user pinned the thread to the top of its Overview
+	// (newest pin first), or nil when it is not pinned. It is read-only to
+	// GORM (->): only SetThreadPinned writes it, so a status or settings save
+	// holding an older copy of the row can never move a pin.
+	PinnedAt *time.Time `gorm:"->;index" json:"pinned_at,omitempty"`
 	// ArchivedAt hides a folder session from active work without resolving it.
 	ArchivedAt *time.Time `gorm:"index" json:"archived_at,omitempty"`
 	// WorktreeFreedAt is when the thread's worktree was freed (archive). Cwd
@@ -383,14 +425,16 @@ type Thread struct {
 
 // Thread event kinds.
 const (
-	EvUser       = "user"        // a message to the thread (from the user or the coordinator)
-	EvAssistant  = "assistant"   // the thread's text
-	EvFile       = "file"        // a file published by the thread
-	EvToolUse    = "tool_use"    // a tool call (content: tool name, payload: input)
-	EvToolResult = "tool_result" // a tool's output
-	EvApproval   = "approval"    // a permission request (payload: request + answer)
-	EvAsk        = "ask"         // a question for the user
-	EvSystem     = "system"      // lifecycle notes
+	EvBtwUser      = "btw_user"
+	EvBtwAssistant = "btw_assistant"
+	EvUser         = "user"        // a message to the thread (from the user or the coordinator)
+	EvAssistant    = "assistant"   // the thread's text
+	EvFile         = "file"        // a file published by the thread
+	EvToolUse      = "tool_use"    // a tool call (content: tool name, payload: input)
+	EvToolResult   = "tool_result" // a tool's output
+	EvApproval     = "approval"    // a permission request (payload: request + answer)
+	EvAsk          = "ask"         // a question for the user
+	EvSystem       = "system"      // lifecycle notes
 	// EvQueued is a message the user chose to send after the running turn,
 	// held until then (payload: state "held", "sent" or "removed", and the
 	// attachments). A held one shows above the composer; sending it adds the
@@ -414,11 +458,12 @@ const (
 
 // ThreadEvent is one step of a thread's transcript.
 type ThreadEvent struct {
-	ID       string `gorm:"primaryKey;size:36" json:"id"`
-	ThreadID string `gorm:"size:36;index;not null" json:"thread_id"`
-	Kind     string `gorm:"size:20;not null" json:"kind"`
-	Content  string `gorm:"type:text" json:"content"`
-	Payload  string `gorm:"type:text" json:"payload,omitempty"`
+	StarredAt *time.Time `json:"-"` // Shared bookmark metadata, independent of transcript synchronization.
+	ID        string     `gorm:"primaryKey;size:36" json:"id"`
+	ThreadID  string     `gorm:"size:36;index;not null" json:"thread_id"`
+	Kind      string     `gorm:"size:20;not null" json:"kind"`
+	Content   string     `gorm:"type:text" json:"content"`
+	Payload   string     `gorm:"type:text" json:"payload,omitempty"`
 	// Source says where a user event came from: empty for the web, im,
 	// thread (SourceRef is the sending thread) or system.
 	Source         string `gorm:"size:10" json:"source,omitempty"`
@@ -561,6 +606,14 @@ func (t *Thread) AddUsage(u Usage, at time.Time) {
 	}
 	t.LastTurnMS = u.DurationMS
 	t.LastTurnAt = &at
+}
+
+// LiveTask is one background task (a command, a subagent) of a thread's live
+// process (Thread.BackgroundTasks).
+type LiveTask struct {
+	TaskID      string `json:"task_id"`
+	TaskType    string `json:"task_type"`
+	Description string `json:"description"`
 }
 
 // ThreadQueue is where a queued thread's turn waits: Position 1 starts next,

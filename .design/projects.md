@@ -1,5 +1,7 @@
 # Projects 接入（宿主侧）
 
+> Projects 实时事件的域边界、连接复用和断线恢复见 [Projects 事件 ADR](projects-events.md)。
+
 > Coordinator 的持久 Claude Code 会话、共享路径、工具边界与中断恢复设计见 [Projects Coordinator 设计](../projects/.design/coordinator-session.md)。
 
 > 读者：要在 tingly-box 里挂上 Projects 的人。Projects 的代码在本仓库 `projects/`
@@ -27,8 +29,8 @@
 - `internal/server/module/projects/`：
   - `Host`：协调者和线程都走网关的 `claude_code` 场景，路由规则、用量和配额照常生效。
     `ClientFor` 用 model token 以 Anthropic Messages 调 `/tingly/claude_code`，不指定模型时用
-    该场景的默认档（`tbclient.ClaudeCodeDefaultModel`，即 Claude Code 的 `ANTHROPIC_MODEL`）；
-    `Models` 列该场景启用中的请求模型，默认档排第一；`ThreadEnv` 复用 `tbclient.GetClaudeCodeEnv`。
+    该场景的默认档（`agent.ClaudeCodeDefaultModel`，即 Claude Code 的 `ANTHROPIC_MODEL`）；
+    `Models` 列该场景启用中的请求模型，默认档排第一；`ThreadEnv` 走 `agent.ResolveAgentConfig` 的默认预设（与 `agent.ClaudeCodeDefaultEnv` 相同）。
   - `Handler`：给 Projects 单开一个 `/api/v1` 路由组（用户鉴权 + 开关闸门），只罩住它自己的路由。
 - `server_modules.go`：`newProjectsApp` 建 App，数据放 `<数据目录>/projects`，和主库分开；
   schema 生成时用内存库、不启动。服务停止时 `Close`，不留下线程的 `claude` 进程。
@@ -42,7 +44,7 @@
 
 ## 3. 前端
 
-状态：已完成。页面在 `/projects`、`/projects/:id`，由 `src/pages/projects/ProjectsRoute.tsx`
+状态：已完成。页面在 `/projects`、`/projects/:id`，由 `src/features/projects/ProjectsRoute.tsx`
 懒加载（包和它的文案都不进首屏，`dist/index.html` 的 modulepreload 里没有）；鉴权的
 `fetch` 在 `src/services/projectsApi.ts`，复用控制面 API 的 base URL 和 `Authorization`；
 独立版和嵌入版的 toast 共用 `@tingly/ui` 的 `NotificationProvider` 和 `notify`，保留 Projects 以消息为首参的 `useNotify()` 接口。mock 数据在 `src/mocks/projectsHandlers.ts`。
@@ -92,3 +94,18 @@ Desk 原来把文件夹叫“项目目录”（`desk.projectDirectory`），Proj
 （只改文案，key 不变）。“项目”筛选其实在 User prompts（`/prompt/user`）的录制页，
 筛的是录制时 IDE 打开的工作区，改叫“工作区” / Workspace / Рабочая область，
 筛选栏的文案也接上了 i18n（原来写死英文）。用量页（Dashboard）没有“项目”筛选。
+
+### 4.1 总称：Projects，不再叫 Workspace（2026-12-17）
+
+决定（用户选方案 A，“只改界面文字”）：这块功能的总称是 **Projects / 项目 / Проекты**，
+包括侧栏分组、扩展（Power-ups）开关、首次提示、开启对话框、浏览器标签标题、远程主机页的文案。
+工作目录（workdir / 文件夹会话）仍是它下面的一类，叫“工作目录”。中文避免再用“工作区”指这块功能；
+作功能名、容易被读成动词时加「」（如「开启「项目」」）。
+
+既有 i18n key（`layout.workspace*`、`workspaceHome.*`、`workspace.title`）、路由 `/workspace`、
+localStorage key 都不变，所以用户的
+设置、书签、已关的提示都不受影响。开关本来就叫 `projects`，API 本来就在 `/api/v1/projects`。
+
+仍叫 workspace 的是别的东西，不在此列：线程的目录模式（`workspace_mode`：shared / worktree）、
+git 工作区、绘图 / Design 工作区、MCP 来源面板、Team 空间、IDE 工作区（User prompts 筛选，见上）。
+`workspace-home.md`、`workspace-layout.md`、`workspace-onboarding.md` 里的“Workspace”是这次改名前写的，指的就是 Projects。

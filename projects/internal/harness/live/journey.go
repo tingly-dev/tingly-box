@@ -83,6 +83,22 @@ type Action struct {
 	Stop string `yaml:"stop"`
 	// Retry re-runs a thread's failed turn (the Retry button).
 	Retry string `yaml:"retry"`
+	// Fork forks a thread (its menu's Fork): a new thread "<title> (fork)"
+	// with a copy of its session. The source's session file must be the
+	// same at the end of the run, so don't write to the source after.
+	Fork string `yaml:"fork"`
+	// Set changes a thread's launch settings (the page's pickers) while its
+	// turn may be running: the model and/or the permission mode.
+	Set *SetAction `yaml:"set"`
+}
+
+// SetAction is the change a thread's settings pickers make.
+type SetAction struct {
+	Thread string `yaml:"thread"`
+	// Model is the thread's model; empty leaves it alone.
+	Model string `yaml:"model"`
+	// PermissionMode is the thread's permission mode; empty leaves it alone.
+	PermissionMode string `yaml:"permission_mode"`
 }
 
 type SuggestionsAction struct {
@@ -240,17 +256,19 @@ func (j *Journey) ModelID() string { id, _ := j.Model["id"].(string); return id 
 
 func (a Action) validate() error {
 	n := 0
-	for _, set := range []bool{a.Say != "", a.Message != nil, a.Approve != nil, a.Deny != nil, a.Answer != nil, a.Wait != nil, a.Served != "", a.Reached != "", a.Signal != "", a.StartSuggestions != nil, a.Choose != nil, a.Settle, a.RunSchedule, a.Stop != "", a.Retry != ""} {
+	for _, set := range []bool{a.Say != "", a.Message != nil, a.Approve != nil, a.Deny != nil, a.Answer != nil, a.Wait != nil, a.Served != "", a.Reached != "", a.Signal != "", a.StartSuggestions != nil, a.Choose != nil, a.Settle, a.RunSchedule, a.Stop != "", a.Retry != "", a.Set != nil, a.Fork != ""} {
 		if set {
 			n++
 		}
 	}
 	if n != 1 {
-		return fmt.Errorf("set exactly one of say, message, approve, deny, answer, wait, served, reached, signal, start_suggestions, choose, settle, run_schedule, stop, retry")
+		return fmt.Errorf("set exactly one of say, message, approve, deny, answer, wait, served, reached, signal, start_suggestions, choose, settle, run_schedule, stop, retry, set, fork")
 	}
 	switch {
 	case a.Message != nil && (a.Message.Thread == "" || a.Message.Content == ""):
 		return fmt.Errorf("message needs thread and content")
+	case a.Set != nil && (a.Set.Thread == "" || (a.Set.Model == "" && a.Set.PermissionMode == "")):
+		return fmt.Errorf("set needs thread and model or permission_mode")
 	case a.Message != nil && a.Message.Mode != "" && a.Message.Mode != "insert" && a.Message.Mode != "next_turn":
 		return fmt.Errorf("message.mode is insert or next_turn")
 	case a.Approve != nil && a.Approve.Thread == "", a.Deny != nil && a.Deny.Thread == "":
@@ -298,6 +316,14 @@ func (a Action) String() string {
 		return "stop " + a.Stop
 	case a.Retry != "":
 		return "retry " + a.Retry
+	case a.Fork != "":
+		return "fork " + a.Fork
+	case a.Set != nil:
+		what := a.Set.Model
+		if a.Set.PermissionMode != "" {
+			what += " mode " + a.Set.PermissionMode
+		}
+		return "set " + a.Set.Thread + " " + strings.TrimSpace(what)
 	}
 	return "signal " + a.Signal
 }

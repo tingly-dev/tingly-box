@@ -1,5 +1,6 @@
 import { Box, type SxProps, type Theme } from '@mui/material';
 import { useLazyThumbnail } from './imageThumbnails';
+import { transition } from '@tingly/ui/theme/motion';
 
 interface ThumbImageProps {
     src: string;
@@ -32,7 +33,7 @@ const ThumbImage: React.FC<ThumbImageProps> = ({ src, alt, edge, fit = 'cover', 
                         objectFit: fit,
                         display: 'block',
                         opacity: 0,
-                        transition: 'opacity 0.15s ease-out',
+                        transition: transition('opacity'),
                     }}
                 />
             )}

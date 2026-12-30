@@ -12,8 +12,8 @@ import (
 
 // GuardrailsState is the single source of truth for the guardrails runtime
 // pointer: the mutex-guarded swap/read primitives, and the lifecycle
-// operations (activation refresh, credential cache refresh) driven by config
-// edits, hot-reload, and server construction. It is owned by protocolserver
+// operations (activation refresh) driven by config edits, hot-reload, and
+// server construction. It is owned by protocolserver
 // (the gateway evaluates guardrails on live requests); the host server's
 // admin handlers reach it through the narrow GuardrailsRuntime interface
 // implemented by *Server via thin forwarding methods.
@@ -62,7 +62,6 @@ func cloneGuardrailsRuntime(src *guardrails.Guardrails) *guardrails.Guardrails {
 	cloned := &guardrails.Guardrails{}
 	cloned.SetPolicyEngine(src.PolicyEngine())
 	cloned.SetHistoryStore(src.HistoryStore())
-	cloned.SetCredentialCache(src.CredentialCacheSnapshot())
 	cloned.SetActivation(src.ConfigSnapshot(), src.IsActive())
 	return cloned
 }
@@ -116,41 +115,6 @@ func hasActiveGuardrailsPolicies(cfg guardrailscore.Config) bool {
 	return false
 }
 
-// Credential cache and activation state live alongside the runtime gate because
-// they are shared by request masking, history rendering, and runtime reloads.
-func (g *GuardrailsState) RefreshCredentialCache() error {
-	runtime := g.Current()
-	if runtime == nil {
-		return nil
-	}
-	if g.cfg == nil || g.cfg.ConfigDir == "" {
-		next := cloneGuardrailsRuntime(runtime)
-		next.SetCredentialCache(guardrails.NewCredentialCache())
-		g.SetRef(next)
-		return nil
-	}
-
-	store, err := g.cfg.CredentialStore()
-	if err != nil {
-		return err
-	}
-	credentials, err := store.List()
-	if err != nil {
-		return err
-	}
-	built := guardrails.BuildCredentialCache(credentials, g.SupportedScenarios())
-	next := cloneGuardrailsRuntime(runtime)
-	next.SetCredentialCache(built)
-	g.SetRef(next)
-	return nil
-}
-
-func (g *GuardrailsState) RefreshCredentialCacheOrWarn(context string) {
-	if err := g.RefreshCredentialCache(); err != nil {
-		logrus.WithError(err).Warnf("Guardrails credential cache refresh failed after %s", context)
-	}
-}
-
 func (g *GuardrailsState) refreshActivationState() {
 	runtime := g.Current()
 	if runtime == nil {
@@ -186,23 +150,16 @@ func (g *GuardrailsState) refreshActivationState() {
 	g.SetRef(next)
 }
 
-// Set swaps in a new runtime, carrying over the previous history store and
-// credential cache when the incoming runtime lacks them, then refreshes
-// activation and credential state. context labels warning logs.
+// Set swaps in a new runtime, carrying over the previous history store when
+// the incoming runtime lacks one, then refreshes activation state. context
+// labels warning logs.
 func (g *GuardrailsState) Set(runtime *guardrails.Guardrails, context string) {
 	prev := g.Current()
-	if runtime != nil && prev != nil {
-		if runtime.HistoryStore() == nil {
-			runtime.SetHistoryStore(prev.HistoryStore())
-		}
-		cache := runtime.CredentialCacheSnapshot()
-		if len(cache.ByID) == 0 && len(cache.ByScenario) == 0 {
-			runtime.SetCredentialCache(prev.CredentialCacheSnapshot())
-		}
+	if runtime != nil && prev != nil && runtime.HistoryStore() == nil {
+		runtime.SetHistoryStore(prev.HistoryStore())
 	}
 	g.SetRef(runtime)
 	if runtime != nil {
 		g.refreshActivationState()
-		g.RefreshCredentialCacheOrWarn(context)
 	}
 }

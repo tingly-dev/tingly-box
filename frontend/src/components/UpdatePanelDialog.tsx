@@ -1,4 +1,4 @@
-import { GitHub, AppRegistration as NPM, Refresh } from '@/components/icons';
+import { GitHub, AppRegistration as NPM, Refresh } from './icons';
 import { bareVersion, displayVersion } from '@/utils/version';
 import { host } from '@/host';
 import { Box, Button, Dialog, DialogActions, DialogContent, Divider, Stack, ToggleButton, ToggleButtonGroup, Typography, useTheme } from '@mui/material';
@@ -10,6 +10,7 @@ import { useVersion } from '@/contexts/VersionContext';
 import { CopyIconButton } from '@tingly/ui/components/CopyIconButton';
 import { Paper } from '@mui/material';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface UpdatePanelDialogProps {
     open: boolean;
@@ -130,12 +131,12 @@ export const UpdatePanelDialog: React.FC<UpdatePanelDialogProps> = ({ open, onCl
 
     const getStatusIcon = () => {
         if (checking) {
-            return <Refresh sx={{ fontSize: 32, color: statusPalette.main, animation: 'spin 1s linear infinite' }} />;
+            return <Refresh sx={{ fontSize: iconSize.display, color: statusPalette.main, animation: 'spin 1s linear infinite' }} />;
         }
         if (hasVersionUpdate) {
-            return <GitHub sx={{ fontSize: 32, color: statusPalette.main }} />;
+            return <GitHub sx={{ fontSize: iconSize.display, color: statusPalette.main }} />;
         }
-        return <Refresh sx={{ fontSize: 32, color: statusPalette.main }} />;
+        return <Refresh sx={{ fontSize: iconSize.display, color: statusPalette.main }} />;
     };
 
     const getStatusTitle = () => {
@@ -227,7 +228,7 @@ export const UpdatePanelDialog: React.FC<UpdatePanelDialogProps> = ({ open, onCl
                             color={hasVersionUpdate ? 'warning' : 'primary'}
                             onClick={handleCheckForUpdates}
                             disabled={checking}
-                            startIcon={checking ? <Refresh sx={{ fontSize: 18, animation: 'spin 1s linear infinite' }} /> : <Refresh />}
+                            startIcon={checking ? <Refresh sx={{ fontSize: iconSize.md, animation: 'spin 1s linear infinite' }} /> : <Refresh />}
                             fullWidth
                             sx={{ height: 48 }}
                         >
@@ -327,7 +328,7 @@ export const UpdatePanelDialog: React.FC<UpdatePanelDialogProps> = ({ open, onCl
                                     right: 8,
                                     top: '50%',
                                     transform: 'translateY(-50%)',
-                                    '&:hover': { color: 'primary.main', bgcolor: 'action.hover' },
+                                    '&:hover': { color: 'text.primary', bgcolor: 'action.hover' },
                                 }}
                             />
                         </Paper>

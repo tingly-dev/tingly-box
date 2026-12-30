@@ -26,4 +26,4 @@
 
 `cleanPromptReply` 去掉代码围栏、前缀和多余引号。结果卡最新在前，文字失焦时写回。点击原描述或缩略图可把输入和指令载回面板；重新提交新增一条，失败重试沿用原记录。
 
-`frontend/src/pages/image/prompt/` 下的 `promptRunStore.ts` 管理请求和中止，`PromptRunCard.tsx` 负责编辑和使用结果。离开页面不取消请求，删除记录或清空会中止相关请求；重新加载时遗留的进行中记录标为中断。历史保存在浏览器，不与绘画的生成记录混用。
+`frontend/src/features/image/prompt/` 下的 `promptRunStore.ts` 管理请求和中止，`PromptRunCard.tsx` 负责编辑和使用结果。离开页面不取消请求，删除记录或清空会中止相关请求；重新加载时遗留的进行中记录标为中断。历史保存在浏览器，不与绘画的生成记录混用。

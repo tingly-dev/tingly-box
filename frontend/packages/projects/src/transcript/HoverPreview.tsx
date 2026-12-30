@@ -1,9 +1,13 @@
+import { motion } from '@tingly/ui/theme/motion';
 import {Box, Fade, Paper, Popper, Typography} from '@mui/material';
+import { textRole } from '@tingly/ui/theme/text';
 import type {SxProps, Theme} from '@mui/material/styles';
-import {fontMono, fontSizes} from '@tingly/ui/theme/fonts';
+import {fontSizes} from '@tingly/ui/theme/fonts';
 import {radius} from '@tingly/ui/theme/radius';
 import type {FocusEvent, KeyboardEvent, PointerEvent, ReactNode} from 'react';
 import {useCallback, useEffect, useRef, useState} from 'react';
+import { Z_INDEX } from '@tingly/ui/theme/zIndex';
+import { chatPreview } from './chatTokens';
 
 // How long the pointer rests on a row before its preview shows, and how long
 // the preview lingers after the pointer leaves (time to cross the gap into it).
@@ -126,10 +130,10 @@ export const HoverPreview = ({render, disabled = false, children, sx, ...rest}: 
                     {name: 'flip', options: {fallbackPlacements: ['top-start']}},
                     {name: 'preventOverflow', options: {padding: 8}},
                 ]}
-                sx={{zIndex: (theme) => theme.zIndex.tooltip}}
+                sx={{zIndex: Z_INDEX.tooltip}}
             >
                 {({TransitionProps}) => (
-                    <Fade {...TransitionProps} timeout={100}>
+                    <Fade {...TransitionProps} timeout={motion.duration.fast}>
                         <Paper
                             ref={card}
                             elevation={4}
@@ -137,7 +141,7 @@ export const HoverPreview = ({render, disabled = false, children, sx, ...rest}: 
                             onPointerEnter={clear}
                             onClick={(e) => e.stopPropagation()}
                             sx={{
-                                width: 'max-content', minWidth: 240, maxWidth: 'min(640px, calc(100vw - 32px))',
+                                width: 'max-content', ...chatPreview,
                                 maxHeight: 'min(360px, 50vh)', overflow: 'auto', overscrollBehavior: 'contain',
                                 p: 1.25, borderRadius: radius.card, border: 1, borderColor: 'divider', userSelect: 'text', cursor: 'auto',
                             }}
@@ -161,7 +165,7 @@ export const PreviewSection = ({label, text, mono = true}: {label?: string; text
             sx={{
                 m: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word', color: 'text.primary',
                 ...(mono
-                    ? {fontFamily: fontMono, fontSize: fontSizes.sm, p: 0.75, borderRadius: radius.row, bgcolor: 'action.hover'}
+                    ? {...textRole.monoSmall, p: 0.75, borderRadius: radius.row, bgcolor: 'action.hover'}
                     : {fontFamily: 'inherit', fontSize: fontSizes.sm}),
             }}
         >

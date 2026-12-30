@@ -1,13 +1,15 @@
+import {BookmarkButton} from '../components/MessageBookmarks';
 import {Block, Build, Cancel, Check, CheckCircle, Close, ContentCopy, ErrorOutline, Help, Info, OpenInFull, Psychology, Robot, Terminal} from '@tingly/ui/icons';
-import {Alert, Box, Button, ButtonBase, Chip, CircularProgress, Collapse, Dialog, DialogContent, DialogTitle, IconButton, Paper, Stack, Tooltip, Typography} from '@mui/material';
+import { Alert, Box, Button, ButtonBase, CircularProgress, Collapse, Dialog, DialogContent, DialogTitle, IconButton, Paper, Stack, Tooltip, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import type {Theme} from '@mui/material/styles';
 import {useCopyFeedback} from '@tingly/ui';
 import {getReadableAccent} from '@tingly/ui/theme/status';
-import {fontMono, fontSizes} from '@tingly/ui/theme/fonts';
+import {fontSizes} from '@tingly/ui/theme/fonts';
 import {usePhoneShell} from '@tingly/ui/hooks/usePhoneShell';
 import type {TFunction} from 'i18next';
 import type {ReactNode} from 'react';
-import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {Fragment, memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {AttachmentsComponent, CodeBlockComponent, DraftStorage, SubagentSteps} from './context';
 import {TranscriptHostProvider, useDraft, useTranscriptHost} from './context';
@@ -15,7 +17,7 @@ import {CitedQuotes, LoadedMessagesProvider} from './CitedQuotes';
 import {splitQuote} from './citedQuote';
 import {CardHeader} from './CardHeader';
 import type {ActivityStep, CommandPayload, RequestBlock, RequestOutcome, TaskState, ThinkingStep, Todo, TodoGroup, ToolStep, TranscriptBlock, TranscriptEntry, WorkingVerb} from './model';
-import {CHECKLIST_TOOL, FOLD_MIN_CALLS, agentReport, agentStatus, approvalSubject, askQuestions, blockTime, firstNewBlock, formatTokens, hasFiles, uniqueFiles, todoGroups, requestOutcome, summarizeRun, toolSummary, workingState} from './model';
+import {CHECKLIST_TOOL, FOLD_MIN_CALLS, agentReport, agentStatus, approvalSubject, askQuestions, blockTime, firstNewBlock, formatTokens, hasFiles, uniqueFiles, todoGroups, requestOutcome, summarizeRun, toolImages, toolSummary, uniqueByPath, workingState} from './model';
 import ClampedText from './ClampedText';
 import Markdown from './Markdown';
 import QuestionCard from './QuestionCard';
@@ -27,7 +29,13 @@ import { radius } from '@tingly/ui/theme/radius';
 import { conversationText, messageSpacing, userBubble, userMessageWidth } from './conversationStyles';
 import {conciseBlock, type MessageDetail} from './messageDetail';
 import {messageCopyText} from './copyText';
+import {shareEqual} from './share';
 import {exactLabel, fullLabel, markLabel, metaTime, nextMidnight, timeMarks, type TimeMark} from './timeMarks';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
+import { fontWeights, textRole } from '@tingly/ui/theme/text';
+import { chatLeading, chatMark, chatOpacity, chatRow, chatRule, chatScroll } from './chatTokens';
 
 // Respond answers a request. remember asks to allow the tool from now on
 // without asking (offered only when the host passes rememberLabel); answers
@@ -73,10 +81,10 @@ interface TranscriptProps {
     onStopPending?: (message: TranscriptEntry) => void;
 }
 
-const mono = {fontFamily: fontMono, fontSize: fontSizes.sm};
+const mono = {...textRole.monoSmall};
 
 const preBox = {
-    ...mono, m: 0, p: 1, borderRadius: radius.row, maxHeight: 220, overflow: 'auto',
+    ...mono, m: 0, p: 1, borderRadius: radius.row, maxHeight: chatScroll.output, overflow: 'auto',
     whiteSpace: 'pre-wrap', wordBreak: 'break-word', bgcolor: 'action.hover', color: 'text.secondary',
 } as const;
 
@@ -90,12 +98,13 @@ const UserBubble = ({message, phone = false}: {message: TranscriptEntry; phone?:
     return (
         <Box sx={{display: 'flex', flexDirection: 'column', alignItems: 'flex-end'}}>
             {message.author && <Typography variant="caption" sx={{color: 'text.secondary', mb: 0.25}}>{message.author}</Typography>}
+            {/* What the message answers sits above it, like its author, not inside the user's words. */}
+            {message.context && message.content.trim() !== '' && <Typography variant="caption" sx={{color: 'text.secondary', mb: 0.25, maxWidth: userMessageWidth, textAlign: 'right'}}>{message.context}</Typography>}
             {files.length > 0 && (Attachments
                 ? <Box sx={{maxWidth: userMessageWidth}}><Attachments items={files}/></Box>
                 : <Typography variant="caption" sx={{color: 'text.secondary', mb: 0.5}}>{files.map((f) => f.name).join(', ')}</Typography>)}
             {message.content.trim() !== '' && (
                 <Box sx={{...userBubble, overflow: 'hidden'}}>
-                    {message.context && <Typography variant="caption" sx={{display: 'block', color: 'text.secondary', mb: 0.25}}>{message.context}</Typography>}
                     {phone
                         ? <ClampedText lines={10} bubble><Typography variant="body1" sx={conversationText}>{text}</Typography></ClampedText>
                         : <Typography variant="body1" sx={conversationText}>{text}</Typography>}
@@ -109,7 +118,7 @@ const UserBubble = ({message, phone = false}: {message: TranscriptEntry; phone?:
                     </Typography>
                     {stopPending && (
                         <Tooltip title={t('projects.transcript.stopPendingHint', {defaultValue: 'Send now: Stop only, no resend — the CLI reads this current-turn message in the new turn it starts afterwards. The current output is interrupted, but what was already produced and its tool results are kept. This is approximate — it depends on this note still showing.'})}>
-                            <Button size="small" color="error" aria-label={t('projects.transcript.stopPending', {defaultValue: 'Send now'})} onClick={() => stopPending(message)} sx={{minWidth: 0, px: 0.5, py: 0, fontSize: fontSizes.sm, lineHeight: 1.4}}>
+                            <Button size="small" color="error" aria-label={t('projects.transcript.stopPending', {defaultValue: 'Send now'})} onClick={() => stopPending(message)} sx={{minWidth: 0, px: 0.5, py: 0, fontSize: fontSizes.sm, lineHeight: chatLeading.meta}}>
                                 {t('projects.transcript.stopPending', {defaultValue: 'Send now'})}
                             </Button>
                         </Tooltip>
@@ -126,11 +135,17 @@ const sentCaptions = (messages: TranscriptEntry[]): Record<string, string> => Ob
     messages.flatMap((m) => (m.content.trim() ? (m.attachments ?? []).map((f) => [f.path, m.content.trim()]) : [])),
 );
 
+// A sent file's bookmark is its event's: the chip carries it (a row of files
+// has one footer for all of them).
+const sentEvents = (messages: TranscriptEntry[]): Record<string, string> => Object.fromEntries(
+    messages.flatMap((m) => (m.bookmarkable && m.id ? (m.attachments ?? []).map((f) => [f.path, m.id!]) : [])),
+);
+
 const AssistantText = ({message, phone = false}: {message: TranscriptEntry; phone?: boolean}) => {
     const {attachments: Attachments} = useTranscriptHost();
     if (hasFiles(message)) {
         const files = message.attachments ?? [];
-        return Attachments ? <Attachments items={files} align="flex-start" captions={sentCaptions([message])}/> : <Typography variant="caption">{files.map((f) => f.name).join(', ')}</Typography>;
+        return Attachments ? <Attachments items={files} align="flex-start" captions={sentCaptions([message])} events={sentEvents([message])}/> : <Typography variant="caption">{files.map((f) => f.name).join(', ')}</Typography>;
     }
     if (!message.content) return null;
     // A reply with a fenced code block is not outer-clamped: the phone code
@@ -151,7 +166,7 @@ const FilesGroup = ({messages}: {messages: TranscriptEntry[]}) => {
     return (
         <Box role="group" aria-label={t('projects.transcript.filesSent', {defaultValue: '{{count}} files sent', count: files.length})}>
             {Attachments
-                ? <Attachments items={files} align="flex-start" captions={sentCaptions(messages)}/>
+                ? <Attachments items={files} align="flex-start" captions={sentCaptions(messages)} events={sentEvents(messages)}/>
                 : <Typography variant="caption">{files.map((f) => f.name).join(', ')}</Typography>}
         </Box>
     );
@@ -185,13 +200,7 @@ const useExpanded = (expandAll: boolean, auto = false): [boolean, () => void] =>
 const TaskTag = ({task}: {task: TaskState}) => {
     const {t} = useTranslation();
     return (
-        <Chip
-            size="small"
-            variant="outlined"
-            icon={task.status === 'running' ? <CircularProgress size={10} sx={{ml: '6px !important'}}/> : undefined}
-            label={`${t('projects.transcript.background', {defaultValue: 'background'})} · ${statusLabel(t, task.status)}`}
-            sx={{height: 20, flexShrink: 0, color: 'text.secondary', '& .MuiChip-label': {px: 0.75, fontSize: fontSizes.micro}}}
-        />
+        <Tag look="outline" icon={task.status === 'running' ? <CircularProgress size={10} sx={{ml: '6px !important'}}/> : undefined} label={`${t('projects.transcript.background', {defaultValue: 'background'})} · ${statusLabel(t, task.status)}`} sx={{ flexShrink: 0 }} />
     );
 };
 
@@ -227,7 +236,7 @@ const OutcomeTag = ({outcome}: {outcome: RequestOutcome}) => {
             data-outcome={outcome}
             sx={{display: 'inline-flex', alignItems: 'center', gap: 0.25, flexShrink: 0, fontSize: fontSizes.sm, color: (theme) => outcomeColor(theme, outcome)}}
         >
-            {ok ? <Check sx={{fontSize: 13}}/> : <Block sx={{fontSize: 13}}/>}
+            {ok ? <Check sx={{fontSize: iconSize.xs}}/> : <Block sx={{fontSize: iconSize.xs}}/>}
             {label}
         </Box>
     );
@@ -254,9 +263,20 @@ const Section = ({label, children}: {label: string; children: string}) => (
     </Box>
 );
 
+// ToolImages shows the images tool calls showed the agent, as thumbnails that
+// open the host's preview; nothing without a host that can load them.
+const ToolImages = ({steps}: {steps: ActivityStep[]}) => {
+    const {attachments: Attachments} = useTranscriptHost();
+    // The same picture read twice is one upload: shown once.
+    const items = useMemo(() => uniqueByPath(toolImages(steps)), [steps]);
+    if (!Attachments || items.length === 0) return null;
+    return <Box data-tool-images sx={{pl: 2.5, pt: 0.5}}><Attachments items={items} align="flex-start"/></Box>;
+};
+
 // ToolRow is one tool call on one line: the tool and the concrete thing it
 // did (the command, the file), how its approval went when it needed one, and
-// whether it failed. Opened, it shows its input and its output.
+// whether it failed. Opened, it shows its input and its output. The images
+// its result showed the agent sit under the line, open or not.
 const ToolRow = ({step, live, expandAll, pendingRequestId}: {step: ToolStep; live: boolean; expandAll: boolean; pendingRequestId?: string}) => {
     const {t} = useTranslation();
     const [open, toggle] = useExpanded(expandAll);
@@ -306,9 +326,9 @@ const ToolRow = ({step, live, expandAll, pendingRequestId}: {step: ToolStep; liv
             <HoverPreview disabled={open} render={preview}>
                 <RowLine open={open} onToggle={toggle} error={failed}>
                     {live
-                        ? <CircularProgress size={12} sx={{flexShrink: 0, mx: 0.125}}/>
-                        : failed ? <ErrorOutline sx={{fontSize: 14, flexShrink: 0}}/> : <Build sx={{fontSize: 14, flexShrink: 0}}/>}
-                    <Typography variant="body2" sx={{fontWeight: 600, flexShrink: 0, color: 'inherit'}}>
+                        ? <CircularProgress size={12} sx={{flexShrink: 0, mx: 0.25}}/>
+                        : failed ? <ErrorOutline sx={{fontSize: iconSize.xs, flexShrink: 0}}/> : <Build sx={{fontSize: iconSize.xs, flexShrink: 0}}/>}
+                    <Typography variant="body2" sx={{fontWeight: fontWeights.semibold, flexShrink: 0, color: 'inherit'}}>
                         {step.name || t('projects.transcript.result', {defaultValue: 'Result'})}
                     </Typography>
                     <Typography variant="body2" noWrap sx={{...mono, flex: 1, minWidth: 0, color: 'inherit'}}>{summary}</Typography>
@@ -321,8 +341,9 @@ const ToolRow = ({step, live, expandAll, pendingRequestId}: {step: ToolStep; liv
                     )}
                 </RowLine>
             </HoverPreview>
+            {step.images && <ToolImages steps={[step]}/>}
             <Collapse in={open} unmountOnExit>
-                <Stack spacing={0.75} sx={{mt: 0.5, mb: 1, pl: 1.5, borderLeft: 2, borderColor: 'divider'}}>
+                <Stack spacing={0.75} sx={{mt: 0.5, mb: 1, pl: 1.5, borderLeft: chatRule.nest, borderColor: 'divider'}}>
                     {input && <Section label={t('projects.transcript.input', {defaultValue: 'Input'})}>{input}</Section>}
                     {cites.length > 0 && <CitedQuotes ids={cites}/>}
                     {step.result && <Section label={t('projects.transcript.output', {defaultValue: 'Output'})}>{step.result}</Section>}
@@ -354,12 +375,12 @@ const ThoughtRow = ({steps, live, expandAll}: {steps: ThinkingStep[]; live: bool
         <Box>
             <HoverPreview disabled={open} render={preview}>
                 <RowLine open={open} onToggle={toggle}>
-                    {live ? <CircularProgress size={12} sx={{flexShrink: 0, mx: 0.125}}/> : <Psychology sx={{fontSize: 14, flexShrink: 0}}/>}
+                    {live ? <CircularProgress size={12} sx={{flexShrink: 0, mx: 0.25}}/> : <Psychology sx={{fontSize: iconSize.xs, flexShrink: 0}}/>}
                     <Typography variant="body2" sx={{color: 'inherit'}}>{t('projects.transcript.thought', {defaultValue: 'Thought'})}</Typography>
                 </RowLine>
             </HoverPreview>
             <Collapse in={open} unmountOnExit>
-                <Stack spacing={1} sx={{mt: 0.5, mb: 1, pl: 1.5, borderLeft: 2, borderColor: 'divider'}}>
+                <Stack spacing={1} sx={{mt: 0.5, mb: 1, pl: 1.5, borderLeft: chatRule.nest, borderColor: 'divider'}}>
                     {steps.map((s, i) => (
                         <Typography key={i} variant="body2" color="text.secondary" sx={{fontStyle: 'italic', whiteSpace: 'pre-wrap'}}>{s.text}</Typography>
                     ))}
@@ -418,7 +439,7 @@ const ActivityRun = ({steps, live, hold = false, expandAll, pendingRequestId}: {
             <HoverPreview data-call-ids={open ? undefined : ids.join(' ') || undefined} disabled={open} render={() => <RunPreview steps={steps}/>}>
                 <RowLine open={open} onToggle={toggle} error={!open && sum.failed > 0 && !live}>
                     {/* The spinner belongs to the call that is running, in the rows below. */}
-                    <Info sx={{fontSize: 14, flexShrink: 0}}/>
+                    <Info sx={{fontSize: iconSize.xs, flexShrink: 0}}/>
                     <Typography variant="body2" noWrap sx={{flex: 1, minWidth: 0, color: 'inherit'}}>
                         {text}
                         {sum.durationMs !== undefined && <Box component="span" sx={{ml: 0.75}}>· {formatDuration(sum.durationMs)}</Box>}
@@ -430,8 +451,10 @@ const ActivityRun = ({steps, live, hold = false, expandAll, pendingRequestId}: {
                     )}
                 </RowLine>
             </HoverPreview>
+            {/* Folded, the run still shows what images it looked at; opened, each sits under its call. */}
+            {!open && <ToolImages steps={steps}/>}
             <Collapse in={open} unmountOnExit>
-                <Box sx={{mt: 0.5, mb: 1, pl: 1.5, borderLeft: 2, borderColor: 'divider'}}>
+                <Box sx={{mt: 0.5, mb: 1, pl: 1.5, borderLeft: chatRule.nest, borderColor: 'divider'}}>
                     <RunRows steps={steps} live={live} expandAll={expandAll} pendingRequestId={pendingRequestId}/>
                 </Box>
             </Collapse>
@@ -458,10 +481,10 @@ const RunPreview = ({steps}: {steps: ActivityStep[]}) => {
                 {rows.slice(0, RUN_PREVIEW_ROWS).map((r, i) => (
                     <Stack component="li" key={i} direction="row" spacing={0.75} sx={{alignItems: 'center', minWidth: 0, color: r !== 'thought' && r.isError ? (theme) => getReadableAccent(theme, 'error') : 'text.secondary'}}>
                         {r === 'thought'
-                            ? <><Psychology sx={{fontSize: 14, flexShrink: 0}}/><Typography variant="body2" sx={{color: 'inherit'}}>{t('projects.transcript.thought', {defaultValue: 'Thought'})}</Typography></>
+                            ? <><Psychology sx={{fontSize: iconSize.xs, flexShrink: 0}}/><Typography variant="body2" sx={{color: 'inherit'}}>{t('projects.transcript.thought', {defaultValue: 'Thought'})}</Typography></>
                             : <>
-                                {r.isError ? <ErrorOutline sx={{fontSize: 14, flexShrink: 0}}/> : <Build sx={{fontSize: 14, flexShrink: 0}}/>}
-                                <Typography variant="body2" sx={{fontWeight: 600, flexShrink: 0, color: 'text.primary'}}>{r.name || t('projects.transcript.result', {defaultValue: 'Result'})}</Typography>
+                                {r.isError ? <ErrorOutline sx={{fontSize: iconSize.xs, flexShrink: 0}}/> : <Build sx={{fontSize: iconSize.xs, flexShrink: 0}}/>}
+                                <Typography variant="body2" sx={{fontWeight: fontWeights.semibold, flexShrink: 0, color: 'text.primary'}}>{r.name || t('projects.transcript.result', {defaultValue: 'Result'})}</Typography>
                                 <Typography variant="body2" noWrap sx={{...mono, minWidth: 0, color: 'inherit'}}>{toolSummary(r.input)}</Typography>
                             </>}
                     </Stack>
@@ -491,7 +514,7 @@ const Subject = ({tool, input, inline = false}: {tool: string; input: unknown; i
         <Box
             component="pre"
             data-subject={subject.kind}
-            sx={{...mono, m: 0, p: 1, borderRadius: radius.row, bgcolor: 'action.hover', color: 'text.primary', whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 200, overflow: 'auto'}}
+            sx={{...mono, m: 0, p: 1, borderRadius: radius.row, bgcolor: 'action.hover', color: 'text.primary', whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: chatScroll.input, overflow: 'auto'}}
         >
             {subject.text}
         </Box>
@@ -508,14 +531,14 @@ const SettledRequest = ({block}: {block: RequestBlock}) => {
     const outcome = requestOutcome(block, false);
     return (
         <Stack data-request-id={message.request_id} direction="row" spacing={0.75} sx={{alignItems: 'flex-start', color: 'text.secondary', minWidth: 0}}>
-            {isAsk ? <Help sx={{fontSize: 14, mt: 0.375, flexShrink: 0}}/> : <Terminal sx={{fontSize: 14, mt: 0.375, flexShrink: 0}}/>}
+            {isAsk ? <Help sx={{fontSize: iconSize.xs, mt: 0.5, flexShrink: 0}}/> : <Terminal sx={{fontSize: iconSize.xs, mt: 0.5, flexShrink: 0}}/>}
             <Box sx={{flex: 1, minWidth: 0}}>
                 <Stack direction="row" spacing={0.75} sx={{alignItems: 'baseline', minWidth: 0}}>
                     {isAsk
                         ? <Typography variant="body2" sx={{color: 'inherit', wordBreak: 'break-word'}}>{message.content}</Typography>
                         : (
                             <>
-                                <Typography variant="body2" sx={{fontWeight: 600, flexShrink: 0, color: 'inherit'}}>{message.content}</Typography>
+                                <Typography variant="body2" sx={{fontWeight: fontWeights.semibold, flexShrink: 0, color: 'inherit'}}>{message.content}</Typography>
                                 <Subject tool={message.content} input={message.payload} inline/>
                             </>
                         )}
@@ -572,11 +595,12 @@ const RequestCard = ({block, onRespond}: {
         <Paper data-request-id={message.request_id} variant="outlined" sx={{p: 1.5, borderRadius: radius.card, borderColor: 'primary.main'}}>
             <CardHeader who={asker || t('projects.transcript.askerThread', {defaultValue: 'This thread'})}
                 kind={t('projects.transcript.kindApproval', {defaultValue: 'Approval'})}
+                at={message.timestamp}
                 auto={t('projects.transcript.autoNeverApproval', {defaultValue: 'Won’t auto-approve'})}
                 autoTitle={t('projects.transcript.autoNeverApprovalWhy', {defaultValue: 'A thread’s auto-answer answers questions, never approvals'})}/>
             <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1, mt: 0.5}}>
-                <Terminal sx={{fontSize: 16, color: 'primary.main'}}/>
-                <Typography variant="body2" sx={{fontWeight: 600, color: 'text.primary', fontSize: fontSizes.base, wordBreak: 'break-word'}}>
+                <Terminal sx={{fontSize: iconSize.sm, color: 'primary.main'}}/>
+                <Typography variant="body2" sx={{fontWeight: fontWeights.semibold, color: 'text.primary', fontSize: fontSizes.base, wordBreak: 'break-word'}}>
                     {t('projects.transcript.approvalTitle', {defaultValue: 'Allow {{tool}}?', tool: message.content})}
                 </Typography>
             </Stack>
@@ -625,6 +649,7 @@ export const PendingRequestCard = ({block, onRespond}: {block: RequestBlock; onR
                 title={message.content}
                 questions={askQuestions(message.payload)}
                 autoAt={message.autoAt}
+                at={message.timestamp}
                 onRespond={(...args) => onRespond(requestId, ...args)}
             />
         )
@@ -708,101 +733,142 @@ const shownBlocks = (blocks: TranscriptBlock[], pendingRequestId?: string, detai
 const holdsPending = (block: TranscriptBlock | undefined, pendingRequestId?: string): boolean =>
     block?.type === 'request' && !!pendingRequestId && block.message.request_id === pendingRequestId;
 
+// BlockRowProps are what one row draws from. Each is a primitive or an object
+// shared with the previous render when it did not change (shareEqual), so a
+// row whose block did not change skips rendering when another is added.
+interface BlockRowProps {
+    item: ShownBlock;
+    anchored: boolean;
+    phone: boolean;
+    // The row is the live end of a working turn (a run of calls), or the
+    // turn is live (an agent card); false on rows that do not show either.
+    live: boolean;
+    hold: boolean;
+    pendingRequestId?: string;
+    expandAll: boolean;
+    onRespond?: Respond;
+    // Bumped at local midnight: a message's time (today's shows only the
+    // hour) is drawn again with its date.
+    day: number;
+}
+
+const BlockRow = memo(({item: {block: b, index: i, files}, anchored, phone, live, hold, pendingRequestId, expandAll, onRespond}: BlockRowProps) => {
+    const {messageSource, renderCustom: renderHostCustom} = useTranscriptHost();
+    const anchor = anchored ? {'data-block': i} : {};
+    switch (b.type) {
+        case 'user':
+            return (
+                <Box {...anchor} data-message-id={b.message.id} sx={phone ? undefined : stampHost}>
+                    <UserBubble message={b.message} phone={phone}/>
+                    <MessageFooter at={b.message.timestamp} target={b.message.bookmarkable ? b.message.id : undefined} text={messageCopyText(b)} source={messageSource?.(b.message)} user phone={phone}/>
+                </Box>
+            );
+        case 'assistant':
+            if (files) {
+                return (
+                    <Box {...anchor} data-message-id={b.message.id} sx={phone ? undefined : stampHost}>
+                        <FilesGroup messages={files}/>
+                        <MessageFooter at={b.message.timestamp} user={false} phone={phone}/>
+                    </Box>
+                );
+            }
+            return (
+                <Box {...anchor} data-message-id={b.message.id} data-report-ids={b.message.reportIds?.join(' ')} sx={phone ? undefined : stampHost}>
+                    <AssistantText message={b.message} phone={phone}/>
+                    <MessageFooter at={b.message.timestamp} target={b.message.bookmarkable && !hasFiles(b.message) ? b.message.id : undefined} aliases={b.message.reportIds} text={messageCopyText(b)} user={false} phone={phone}/>
+                </Box>
+            );
+        case 'activity':
+            if (phone) return <Box {...anchor} sx={blockCv}><PhoneActivityRow steps={b.steps} live={live}/></Box>;
+            return <ActivityRun steps={b.steps} live={live} hold={hold} expandAll={expandAll} pendingRequestId={pendingRequestId}/>;
+        case 'agent':
+            return <AgentCard block={b} turnLive={live} expandAll={expandAll} pendingRequestId={pendingRequestId} onRespond={onRespond!}/>;
+        case 'request':
+            // On the phone the live request is docked above the composer,
+            // not repeated in the transcript.
+            if (phone && b.message.request_id && b.message.request_id === pendingRequestId) return null;
+            if (!b.message.request_id || b.message.request_id !== pendingRequestId) return <SettledRequest block={b}/>;
+            return <PendingRequestCard block={b} onRespond={onRespond!}/>;
+        case 'error':
+            if (phone) return <Box {...anchor} sx={blockCv}><PhoneErrorRow message={b.message}/></Box>;
+            return (
+                <Stack {...anchor} direction="row" spacing={0.75} sx={{alignItems: 'flex-start', color: (theme) => getReadableAccent(theme, 'error')}}>
+                    <ErrorOutline sx={{fontSize: iconSize.md, mt: 0.25}}/>
+                    <Typography variant="body2" sx={{color: 'inherit', whiteSpace: 'pre-wrap', wordBreak: 'break-word'}}>{b.message.content}</Typography>
+                </Stack>
+            );
+        case 'command':
+            return <Box {...anchor} sx={phone ? blockCv : undefined}><CommandCard message={b.message}/></Box>;
+        case 'system': {
+            // A host's lifecycle notes are often its own words; give
+            // its renderer the first look, then show the text quietly.
+            const hostNode = renderHostCustom?.(b.message);
+            if (hostNode) return <Box {...anchor}>{hostNode}</Box>;
+            return (
+                <Typography {...anchor} variant="body2" sx={{color: 'text.secondary', textAlign: 'center'}}>
+                    {b.message.content}
+                </Typography>
+            );
+        }
+        case 'custom':
+            if (renderHostCustom) {
+                const hostNode = renderHostCustom(b.message);
+                return hostNode != null ? <Box {...anchor}>{hostNode}</Box> : null;
+            }
+            return (
+                <Typography {...anchor} variant="body2" sx={{color: 'text.secondary', textAlign: 'center'}}>
+                    {b.message.content}
+                </Typography>
+            );
+    }
+    return null;
+});
+
+// The key a row keeps while the list grows: a request by its id (a card that
+// settles stays the same element), anything else by its block index.
+const rowKey = ({block, index}: ShownBlock): string | number =>
+    block.type === 'request' && block.message.request_id ? block.message.request_id : index;
+
 // BlockList renders a run of blocks: the conversation, or a subagent's own
 // work inside its card.
 const BlockList = ({blocks, pendingRequestId, working, expandAll, onRespond, anchored = false, newFrom = -1, timeMarked = false}: BlockListProps) => {
-    const {detail, renderCustom: renderHostCustom, messageSource} = useTranscriptHost();
+    const {detail, renderCustom: renderHostCustom} = useTranscriptHost();
     const phone = usePhoneShell();
-    useDayRollover(timeMarked);
-    const items = shownBlocks(blocks, pendingRequestId, detail, phone);
+    const day = useDayRollover(timeMarked);
+    // The rows of the last render, so the ones that did not change keep their objects.
+    const shown = useRef<ShownBlock[]>([]);
+    const items = shareEqual(shown.current, shownBlocks(blocks, pendingRequestId, detail, phone));
+    useEffect(() => { shown.current = items; });
     // A merged run of calls keeps its first index, so the divider goes
     // before the first item at or past newFrom.
     const dividerAt = newFrom >= 0 ? items.find((x) => x.index >= newFrom)?.index : undefined;
-    const render = ({block: b, index: i, last, files}: ShownBlock, at: number) => {
-            const anchor = anchored ? {'data-block': i} : {};
-            switch (b.type) {
-                case 'user':
-                    return (
-                        <Box key={i} {...anchor} sx={phone ? undefined : stampHost}>
-                            <UserBubble message={b.message} phone={phone}/>
-                            <MessageFooter at={b.message.timestamp} text={messageCopyText(b)} source={messageSource?.(b.message)} user phone={phone}/>
-                        </Box>
-                    );
-                case 'assistant':
-                    if (files) {
-                        return (
-                            <Box key={i} {...anchor} sx={phone ? undefined : stampHost}>
-                                <FilesGroup messages={files}/>
-                                <MessageFooter at={b.message.timestamp} user={false} phone={phone}/>
-                            </Box>
-                        );
-                    }
-                    return (
-                        <Box key={i} {...anchor} sx={phone ? undefined : stampHost}>
-                            <AssistantText message={b.message} phone={phone}/>
-                            <MessageFooter at={b.message.timestamp} text={messageCopyText(b)} user={false} phone={phone}/>
-                        </Box>
-                    );
-                case 'activity':
-                    if (phone) return <Box key={i} {...anchor} sx={blockCv}><PhoneActivityRow steps={b.steps} live={working && last}/></Box>;
-                    return <ActivityRun key={i} steps={b.steps} live={working && last} hold={holdsPending(items[at + 1]?.block, pendingRequestId)} expandAll={expandAll} pendingRequestId={pendingRequestId}/>;
-                case 'agent':
-                    return <AgentCard key={i} block={b} turnLive={working} expandAll={expandAll} pendingRequestId={pendingRequestId} onRespond={onRespond}/>;
-                case 'request':
-                    // On the phone the live request is docked above the composer,
-                    // not repeated in the transcript.
-                    if (phone && b.message.request_id && b.message.request_id === pendingRequestId) return null;
-                    if (!b.message.request_id || b.message.request_id !== pendingRequestId) return <SettledRequest key={b.message.request_id ?? i} block={b}/>;
-                    return <PendingRequestCard key={b.message.request_id} block={b} onRespond={onRespond}/>;
-                case 'error':
-                    if (phone) return <Box key={i} {...anchor} sx={blockCv}><PhoneErrorRow message={b.message}/></Box>;
-                    return (
-                        <Stack key={i} {...anchor} direction="row" spacing={0.75} sx={{alignItems: 'flex-start', color: (theme) => getReadableAccent(theme, 'error')}}>
-                            <ErrorOutline sx={{fontSize: 18, mt: 0.25}}/>
-                            <Typography variant="body2" sx={{color: 'inherit', whiteSpace: 'pre-wrap', wordBreak: 'break-word'}}>{b.message.content}</Typography>
-                        </Stack>
-                    );
-                case 'command':
-                    return <Box key={i} {...anchor} sx={phone ? blockCv : undefined}><CommandCard message={b.message}/></Box>;
-                case 'system': {
-                    // A host's lifecycle notes are often its own words; give
-                    // its renderer the first look, then show the text quietly.
-                    const custom = renderHostCustom?.(b.message);
-                    if (custom) return <Box key={i} {...anchor}>{custom}</Box>;
-                    return (
-                        <Typography key={i} {...anchor} variant="body2" sx={{color: 'text.secondary', textAlign: 'center'}}>
-                            {b.message.content}
-                        </Typography>
-                    );
-                }
-                case 'custom': {
-                    if (renderHostCustom) {
-                        const custom = renderHostCustom(b.message);
-                        if (custom != null) return <Box key={i} {...anchor}>{custom}</Box>;
-                        return null;
-                    }
-                    return (
-                        <Typography key={i} {...anchor} variant="body2" sx={{color: 'text.secondary', textAlign: 'center'}}>
-                            {b.message.content}
-                        </Typography>
-                    );
-                }
-            }
-    };
-    // A block a host chose not to draw takes no part in telling when time
-    // passed, or its marker would stand over nothing.
-    const nodes = items.map((item, at) => render(item, at));
-    const marks = timeMarked ? timeMarks(items.map((item, at) => (nodes[at] == null ? undefined : blockTime(item.block)))) : undefined;
+    const rows = items.map((item, at) => {
+        const b = item.block;
+        // A block a host chose not to draw takes no part in telling when time
+        // passed, or its marker would stand over nothing. (Asking the host
+        // here only reads whether it draws one; the row draws its own.)
+        const drawn = !(b.type === 'request' && phone && !!b.message.request_id && b.message.request_id === pendingRequestId)
+            && !(b.type === 'custom' && renderHostCustom && renderHostCustom(b.message) == null);
+        const node = (
+            <BlockRow key={rowKey(item)} item={item} day={day} anchored={anchored} phone={phone} expandAll={expandAll}
+                live={b.type === 'activity' ? working && item.last : b.type === 'agent' ? working : false}
+                hold={b.type === 'activity' && holdsPending(items[at + 1]?.block, pendingRequestId)}
+                pendingRequestId={b.type === 'activity' || b.type === 'agent' || b.type === 'request' ? pendingRequestId : undefined}
+                onRespond={b.type === 'agent' || b.type === 'request' ? onRespond : undefined}/>
+        );
+        return {item, node, drawn};
+    });
+    const marks = timeMarked ? timeMarks(rows.map(({item, drawn}) => (drawn ? blockTime(item.block) : undefined))) : undefined;
     return (
         <>
-            {items.map((item, at) => {
+            {rows.map(({item, node}, at) => {
                 const mark = marks?.get(at);
-                if (!mark && item.index !== dividerAt) return nodes[at];
+                if (!mark && item.index !== dividerAt) return node;
                 return (
                     <Fragment key={`mark-${item.index}`}>
                         {mark && <TimeDivider mark={mark}/>}
                         {item.index === dividerAt && <NewDivider/>}
-                        {nodes[at]}
+                        {node}
                     </Fragment>
                 );
             })}
@@ -811,14 +877,16 @@ const BlockList = ({blocks, pendingRequestId, working, expandAll, onRespond, anc
 };
 
 // useDayRollover re-renders at local midnight, so a "Today" marker turns
-// into "Yesterday" while the page stays open.
-const useDayRollover = (on: boolean) => {
-    const [, tick] = useState(0);
+// into "Yesterday" while the page stays open. It returns the day's count,
+// which the rows take so a message's time shows its date from then on.
+const useDayRollover = (on: boolean): number => {
+    const [day, tick] = useState(0);
     useEffect(() => {
         if (!on) return;
         const timer = setTimeout(() => tick((n) => n + 1), Math.max(1000, nextMidnight(serverNow()) - serverNow() + 1000));
         return () => clearTimeout(timer);
     });
+    return day;
 };
 
 // TimeDivider says when, between two blocks: quiet, centred, and named for
@@ -830,7 +898,7 @@ const TimeDivider = ({mark}: {mark: TimeMark}) => {
     return (
         <Stack role="separator" aria-label={full} title={full} data-time-divider={mark.day ? 'day' : 'hour'} direction="row" spacing={1.5} sx={{alignItems: 'center', color: 'text.secondary'}}>
             {line}
-            <Typography component="time" dateTime={mark.at} variant="caption" sx={{color: 'inherit', fontWeight: mark.day ? 600 : 400, whiteSpace: 'nowrap'}}>
+            <Typography component="time" dateTime={mark.at} variant="caption" sx={{color: 'inherit', fontWeight: mark.day ? fontWeights.semibold : fontWeights.regular, whiteSpace: 'nowrap'}}>
                 {markLabel(mark, i18n.language)}
             </Typography>
             {line}
@@ -848,7 +916,8 @@ const TimeDivider = ({mark}: {mark: TimeMark}) => {
 // display), so revealing them never moves the message.
 const stampHost = {
     position: 'relative',
-    '& .message-actions': {opacity: 0, pointerEvents: 'none', transition: 'opacity 120ms'},
+    '& .message-actions': {opacity: 0, pointerEvents: 'none', transition: transition('opacity')},
+    '& .message-actions:has([aria-pressed=true])': {opacity: 1, pointerEvents: 'auto'},
     '@media (hover: hover)': {'&:hover .message-actions, &:focus-within .message-actions': {opacity: 1, pointerEvents: 'auto'}},
     '@media (hover: none)': {'& .message-actions': {opacity: 1, pointerEvents: 'auto'}},
 } as const;
@@ -864,7 +933,7 @@ const MessageStamp = ({at}: {at?: string}) => {
     if (!exact) return null;
     return (
         <Typography className="message-stamp" component="time" dateTime={at} aria-hidden variant="caption"
-            sx={{color: 'text.secondary', fontSize: fontSizes.sm, lineHeight: 1.4, whiteSpace: 'nowrap', display: 'none', '@media (hover: hover)': {display: 'block'}}}>
+            sx={{color: 'text.secondary', fontSize: fontSizes.sm, lineHeight: chatLeading.meta, whiteSpace: 'nowrap', display: 'none', '@media (hover: hover)': {display: 'block'}}}>
             {exact}
         </Typography>
     );
@@ -886,9 +955,9 @@ const MessageCopyButton = ({text}: {text: string}) => {
                 aria-label={copied ? done : failed ? error : label}
                 data-copy-state={copied ? 'copied' : failed ? 'failed' : 'idle'}
                 onClick={() => copy(text)}
-                sx={{p: 0.625, color: copied ? 'success.main' : failed ? 'error.main' : 'text.secondary'}}
+                sx={{p: 0.75, color: copied ? 'success.main' : failed ? 'error.main' : 'text.secondary'}}
             >
-                {copied ? <Check sx={{fontSize: 14}}/> : failed ? <ErrorOutline sx={{fontSize: 14}}/> : <ContentCopy sx={{fontSize: 14}}/>}
+                {copied ? <Check sx={{fontSize: iconSize.xs}}/> : failed ? <ErrorOutline sx={{fontSize: iconSize.xs}}/> : <ContentCopy sx={{fontSize: iconSize.xs}}/>}
             </IconButton>
         </Tooltip>
     );
@@ -908,20 +977,21 @@ const MessageCopyButton = ({text}: {text: string}) => {
 // the line is already there and the actions join it.
 //
 // On a phone it is always shown, 44px tall, in the same order.
-type MessageFooterProps = {at?: string; text?: string; source?: ReactNode; user: boolean; phone?: boolean};
+type MessageFooterProps = {target?: string; aliases?: string[]; at?: string; text?: string; source?: ReactNode; user: boolean; phone?: boolean};
 
-const MessageFooter = ({at, text, source, user, phone = false}: MessageFooterProps) => {
+const MessageFooter = ({target, aliases, at, text, source, user, phone = false}: MessageFooterProps) => {
     const {i18n} = useTranslation();
     const hasSource = source != null && source !== false && source !== '';
     const sourceBox = hasSource && <Box sx={{minWidth: 0, display: 'flex'}}>{source}</Box>;
-    const copy = text !== undefined && <MessageCopyButton text={text}/>;
+    // A person's message with only files has nothing to copy but can still be saved.
+    const copy = (text !== undefined || target) && <>{text !== undefined && <MessageCopyButton text={text}/>}{target && <BookmarkButton target={target} aliases={aliases}/>}</>;
     // The copy icon's own padding would inset it from the reply's text edge.
-    const edge = user ? {} : {ml: -0.625};
+    const edge = user ? {} : {ml: -0.75};
     if (phone) {
         const shown = metaTime(at, i18n.language);
         const time = shown && <Typography component="time" dateTime={at} variant="caption" sx={{color: 'text.secondary', whiteSpace: 'nowrap'}}>{shown}</Typography>;
         return (
-            <Box className="message-footer" sx={{display: 'flex', alignItems: 'center', gap: 1, minHeight: 44, minWidth: 0, justifyContent: user ? 'flex-end' : 'flex-start', ...edge}}>
+            <Box className="message-footer" sx={{display: 'flex', alignItems: 'center', gap: 1, minHeight: chatRow.touch, minWidth: 0, justifyContent: user ? 'flex-end' : 'flex-start', ...edge}}>
                 {user ? <>{sourceBox}{time}{copy}</> : <>{copy}{time}{sourceBox}</>}
             </Box>
         );
@@ -956,13 +1026,13 @@ const PhoneActivityRow = ({steps, live}: {steps: ActivityStep[]; live: boolean})
                 onClick={() => setOpen(true)}
                 aria-haspopup="dialog"
                 sx={{
-                    width: '100%', minHeight: 44, justifyContent: 'flex-start', gap: 1, px: 1.25,
+                    width: '100%', minHeight: chatRow.touch, justifyContent: 'flex-start', gap: 1, px: 1.25,
                     border: 1, borderColor: 'divider', borderRadius: radius.row, bgcolor: 'background.paper',
                     color: 'text.secondary', textAlign: 'left',
                 }}
             >
-                {live ? <CircularProgress size={12}/> : <Info sx={{fontSize: 14}}/>}
-                <Typography variant="body2" sx={{fontWeight: 600, color: 'text.primary'}}>
+                {live ? <CircularProgress size={chatMark.status}/> : <Info sx={{fontSize: iconSize.xs}}/>}
+                <Typography variant="body2" sx={{fontWeight: fontWeights.semibold, color: 'text.primary'}}>
                     {t('projects.transcript.process', {defaultValue: 'Process'})}
                 </Typography>
                 {sum.durationMs !== undefined && (
@@ -990,9 +1060,9 @@ const PhoneErrorRow = ({message}: {message: TranscriptEntry}) => {
             <ButtonBase
                 onClick={() => setOpen(true)}
                 aria-haspopup="dialog"
-                sx={{width: '100%', minHeight: 44, justifyContent: 'flex-start', gap: 1, px: 0.5, color: (theme) => getReadableAccent(theme, 'error'), textAlign: 'left'}}
+                sx={{width: '100%', minHeight: chatRow.touch, justifyContent: 'flex-start', gap: 1, px: 0.5, color: (theme) => getReadableAccent(theme, 'error'), textAlign: 'left'}}
             >
-                <ErrorOutline sx={{fontSize: 18}}/>
+                <ErrorOutline sx={{fontSize: iconSize.md}}/>
                 <Typography variant="body2" noWrap sx={{flex: 1, minWidth: 0, color: 'inherit'}}>{message.content}</Typography>
                 <DisclosureChevron open={false}/>
             </ButtonBase>
@@ -1043,8 +1113,8 @@ export const CommandCard = ({message}: {message: TranscriptEntry}) => {
     return (
         <Box role="status" data-command={pl.name} sx={{border: 1, borderColor: 'divider', borderRadius: radius.row, px: 1.25, py: 0.75}}>
             <Stack direction="row" spacing={0.75} sx={{alignItems: 'center', color: failed ? (theme) => getReadableAccent(theme, 'warning') : 'text.secondary'}}>
-                {running ? <CircularProgress size={14}/> : failed ? <ErrorOutline sx={{fontSize: 16}}/> : stopped ? <Block sx={{fontSize: 16}}/> : <CheckCircle sx={{fontSize: 16}}/>}
-                <Typography variant="body2" sx={{color: 'inherit', fontWeight: 500}}>{title}</Typography>
+                {running ? <CircularProgress size={14}/> : failed ? <ErrorOutline sx={{fontSize: iconSize.sm}}/> : stopped ? <Block sx={{fontSize: iconSize.sm}}/> : <CheckCircle sx={{fontSize: iconSize.sm}}/>}
+                <Typography variant="body2" sx={{color: 'inherit', fontWeight: fontWeights.medium}}>{title}</Typography>
                 {parts.length > 0 && <Typography variant="caption" sx={{color: 'text.secondary'}}>{parts.join(' · ')}</Typography>}
                 {!isNew && pl.summary && (
                     <HoverPreview sx={{ml: 'auto !important'}} disabled={open} render={() => {
@@ -1072,9 +1142,9 @@ const NewDivider = () => {
     const {t} = useTranslation();
     return (
         <Stack role="separator" data-new-divider direction="row" spacing={1} sx={{alignItems: 'center', color: (theme) => getReadableAccent(theme, 'warning')}}>
-            <Box sx={{flex: 1, borderTop: 1, borderColor: 'currentColor', opacity: 0.4}}/>
-            <Typography variant="caption" sx={{color: 'inherit', fontWeight: 600}}>{t('projects.transcript.newSinceVisit', {defaultValue: 'New'})}</Typography>
-            <Box sx={{flex: 1, borderTop: 1, borderColor: 'currentColor', opacity: 0.4}}/>
+            <Box sx={{flex: 1, borderTop: 1, borderColor: 'currentColor', opacity: chatOpacity.rule}}/>
+            <Typography variant="caption" sx={{color: 'inherit', fontWeight: fontWeights.semibold}}>{t('projects.transcript.newSinceVisit', {defaultValue: 'New'})}</Typography>
+            <Box sx={{flex: 1, borderTop: 1, borderColor: 'currentColor', opacity: chatOpacity.rule}}/>
         </Stack>
     );
 };
@@ -1114,9 +1184,9 @@ const AgentCard = ({block, turnLive, expandAll, pendingRequestId, onRespond}: {
 
     const statusIcon = {
         running: <CircularProgress size={14}/>,
-        completed: <CheckCircle sx={{fontSize: 16, color: 'text.secondary'}}/>,
-        stopped: <Block sx={{fontSize: 16, color: 'text.secondary'}}/>,
-        failed: <Cancel sx={{fontSize: 16, color: (theme) => getReadableAccent(theme, 'error')}}/>,
+        completed: <CheckCircle sx={{fontSize: iconSize.sm, color: 'text.secondary'}}/>,
+        stopped: <Block sx={{fontSize: iconSize.sm, color: 'text.secondary'}}/>,
+        failed: <Cancel sx={{fontSize: iconSize.sm, color: (theme) => getReadableAccent(theme, 'error')}}/>,
     }[status];
 
     return (
@@ -1126,8 +1196,8 @@ const AgentCard = ({block, turnLive, expandAll, pendingRequestId, onRespond}: {
                 <DisclosureRow open={expanded} onToggle={phone ? () => setPhoneOpen(true) : toggle} chevron={false} sx={{py: 1, '& > .MuiBox-root, & > .MuiStack-root': {flex: 1, minWidth: 0}}}>
                     <Box>
                     <Stack direction="row" spacing={1} sx={{alignItems: 'center', minWidth: 0}}>
-                        <Robot sx={{fontSize: 18, color: 'text.secondary', flexShrink: 0}}/>
-                        <Typography variant="body2" noWrap sx={{fontWeight: 600, color: 'text.primary', minWidth: 0}}>
+                        <Robot sx={{fontSize: iconSize.md, color: 'text.secondary', flexShrink: 0}}/>
+                        <Typography variant="body2" noWrap sx={{fontWeight: fontWeights.semibold, color: 'text.primary', minWidth: 0}}>
                             {input.description || t('projects.transcript.subagent', {defaultValue: 'Subagent'})}
                         </Typography>
                         {(task?.subagentType || input.subagent_type) && (
@@ -1135,12 +1205,12 @@ const AgentCard = ({block, turnLive, expandAll, pendingRequestId, onRespond}: {
                                 {task?.subagentType || input.subagent_type}
                             </Typography>
                         )}
-                        {task?.background && (
-                            <Chip size="small" variant="outlined" label={t('projects.transcript.background', {defaultValue: 'background'})} sx={{height: 18, '& .MuiChip-label': {px: 0.75, fontSize: fontSizes.micro}}}/>
+                        {detail === 'detailed' && task?.background && (
+                            <Tag look="outline" label={t('projects.transcript.background', {defaultValue: 'background'})} size="sm" />
                         )}
                         <Box sx={{flex: 1}}/>
-                        <Stack direction="row" spacing={0.5} sx={{alignItems: 'center', flexShrink: 0}} title={statusLabel(t, status)}>
-                            {statusIcon}
+                        <Stack direction="row" spacing={0.5} sx={{alignItems: 'center', flexShrink: 0}} title={detail === 'detailed' || status === 'failed' ? statusLabel(t, status) : undefined}>
+                            {(detail === 'detailed' || status === 'failed') && statusIcon}
                         </Stack>
                         {subagents?.focus && (
                             <Tooltip title={t('projects.transcript.focusAgent', {defaultValue: 'Open on its own'})}>
@@ -1148,16 +1218,16 @@ const AgentCard = ({block, turnLive, expandAll, pendingRequestId, onRespond}: {
                                     size="small"
                                     aria-label={t('projects.transcript.focusAgent', {defaultValue: 'Open on its own'})}
                                     onClick={(e) => { e.stopPropagation(); subagents.focus?.(block.call.id); }}
-                                    sx={{p: 0.25, color: 'text.secondary'}}
+                                    sx={{p: iconButtonPadding.inline, color: 'text.secondary'}}
                                 >
-                                    <OpenInFull sx={{fontSize: 14}}/>
+                                    <OpenInFull sx={{fontSize: iconSize.xs}}/>
                                 </IconButton>
                             </Tooltip>
                         )}
                         <DisclosureChevron open={expanded}/>
                     </Stack>
-                    {(running && task?.activity) || meta ? (
-                        <Typography variant="caption" noWrap component="div" sx={{color: 'text.secondary', pl: 3.25, mt: 0.25}}>
+                    {detail === 'detailed' && ((running && task?.activity) || meta) ? (
+                        <Typography variant="caption" noWrap component="div" sx={{color: 'text.secondary', pl: 3, mt: 0.25}}>
                             {[running ? task?.activity : statusLabel(t, status), meta].filter(Boolean).join(' · ')}
                         </Typography>
                     ) : null}
@@ -1217,13 +1287,14 @@ const AgentBody = ({block, running, report, steps, expandAll, pendingRequestId, 
     showEarlier?: boolean;
 }) => {
     const {t} = useTranslation();
+    const {detail} = useTranscriptHost();
     const input = (block.call.input ?? {}) as {prompt?: string};
     return (
         <>
             {input.prompt && (
                 <Box>
                     <Typography variant="caption" sx={{color: 'text.secondary'}}>{t('projects.transcript.agentPrompt', {defaultValue: 'Asked to'})}</Typography>
-                    <Typography variant="body2" sx={{color: 'text.primary', whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 160, overflow: 'auto'}}>
+                    <Typography variant="body2" sx={{color: 'text.primary', whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: chatScroll.note, overflow: 'auto'}}>
                         {input.prompt}
                     </Typography>
                 </Box>
@@ -1251,7 +1322,7 @@ const AgentBody = ({block, running, report, steps, expandAll, pendingRequestId, 
                     <Markdown content={report}/>
                 </Box>
             )}
-            {running && block.children.length === 0 && (
+            {detail === 'detailed' && running && block.children.length === 0 && (
                 <Typography variant="body2" sx={{color: 'text.secondary'}}>{t('projects.transcript.working', {defaultValue: 'Working…'})}</Typography>
             )}
         </>
@@ -1294,7 +1365,7 @@ const WorkingLine = ({blocks, state, count}: {blocks: TranscriptBlock[]; state?:
     const elapsed = Number.isNaN(start) ? '' : formatDuration(Math.max(0, now - start));
     return (
         <Stack role="status" data-working direction="row" spacing={1} sx={{alignItems: 'center', color: 'text.secondary'}}>
-            <CircularProgress size={12}/>
+            <CircularProgress size={chatMark.status}/>
             <Typography variant="body2" sx={{color: 'inherit'}}>{t(`projects.transcript.verb_${verb}`, {defaultValue: VERB_DEFAULTS[verb], count})}</Typography>
             {elapsed && <Typography variant="body2" sx={{color: 'text.disabled', fontVariantNumeric: 'tabular-nums'}}>{elapsed}</Typography>}
         </Stack>
@@ -1339,11 +1410,11 @@ export const ChecklistCard = ({todos, working, history = [], task, taskOpen = fa
                         );
                     }}>
                         <DisclosureRow open={taskOpen} onToggle={onToggleTask} sx={{gap: 1}}>
-                            <Typography ref={taskLine} variant="body2" noWrap sx={{fontWeight: 600, color: 'text.primary', flex: 1, minWidth: 0}}>{title}</Typography>
+                            <Typography ref={taskLine} variant="body2" noWrap sx={{fontWeight: fontWeights.semibold, color: 'text.primary', flex: 1, minWidth: 0}}>{title}</Typography>
                         </DisclosureRow>
                     </HoverPreview>
                     <Collapse in={taskOpen} unmountOnExit>
-                        <Box sx={{px: 1.5, pb: 1.25, pt: 0.25, borderTop: 1, borderColor: 'divider', maxHeight: 260, overflowY: 'auto'}}>
+                        <Box sx={{px: 1.5, pb: 1.25, pt: 0.25, borderTop: 1, borderColor: 'divider', maxHeight: chatScroll.details, overflowY: 'auto'}}>
                             <Markdown content={title}/>
                         </Box>
                     </Collapse>
@@ -1352,7 +1423,7 @@ export const ChecklistCard = ({todos, working, history = [], task, taskOpen = fa
             {todos.length > 0 && (
                 <>
                     <DisclosureRow open={open} onToggle={() => setChoice(!open)} sx={{gap: 1, ...(title ? {borderTop: 1, borderColor: 'divider'} : {})}}>
-                        <Typography variant="body2" sx={{fontWeight: 600, color: 'text.primary', flexShrink: 0}}>{t('projects.transcript.checklist', {defaultValue: 'Progress'})}</Typography>
+                        <Typography variant="body2" sx={{fontWeight: fontWeights.semibold, color: 'text.primary', flexShrink: 0}}>{t('projects.transcript.checklist', {defaultValue: 'Progress'})}</Typography>
                         <Typography variant="body2" sx={{color: 'text.secondary', flexShrink: 0, fontVariantNumeric: 'tabular-nums'}}>
                             {t('projects.transcript.checklistCount', {defaultValue: '{{done}} of {{total}} done', done, total: todos.length})}
                         </Typography>
@@ -1360,19 +1431,19 @@ export const ChecklistCard = ({todos, working, history = [], task, taskOpen = fa
                         <Box sx={{flex: 1}}/>
                     </DisclosureRow>
                     <Collapse in={open} unmountOnExit>
-                        <Stack component="ul" spacing={0.5} sx={{m: 0, listStyle: 'none', px: 1.5, pb: 1, pt: 0.5, borderTop: 1, borderColor: 'divider', maxHeight: 220, overflowY: 'auto'}}>
+                        <Stack component="ul" spacing={0.5} sx={{m: 0, listStyle: 'none', px: 1.5, pb: 1, pt: 0.5, borderTop: 1, borderColor: 'divider', maxHeight: chatScroll.checklist, overflowY: 'auto'}}>
                             {todos.map((x, i) => (
                                 <Stack component="li" key={i} direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
-                                    <Box sx={{width: 16, height: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0}}>
+                                    <Box sx={{...chatMark.statusSlot, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0}}>
                                         {x.status === 'completed'
-                                            ? <CheckCircle sx={{fontSize: 16, color: 'text.secondary'}}/>
+                                            ? <CheckCircle sx={{fontSize: iconSize.sm, color: 'text.secondary'}}/>
                                             : x.status === 'in_progress' && working
-                                                ? <CircularProgress size={12}/>
-                                                : <Box sx={{width: 12, height: 12, borderRadius: '50%', border: 1.5, borderColor: x.status === 'in_progress' ? 'primary.main' : 'text.disabled'}}/>}
+                                                ? <CircularProgress size={chatMark.status}/>
+                                                : <Box sx={{width: chatMark.status, height: chatMark.status, borderRadius: '50%', border: chatMark.ring, borderColor: x.status === 'in_progress' ? 'primary.main' : 'text.disabled'}}/>}
                                     </Box>
                                     <Typography variant="body2" sx={{
                                         color: x.status === 'pending' ? 'text.secondary' : 'text.primary',
-                                        fontWeight: x.status === 'in_progress' ? 600 : 400,
+                                        fontWeight: x.status === 'in_progress' ? fontWeights.semibold : fontWeights.regular,
                                         textDecoration: x.status === 'completed' ? 'line-through' : 'none',
                                         textDecorationColor: 'text.disabled',
                                         wordBreak: 'break-word',
@@ -1387,13 +1458,13 @@ export const ChecklistCard = ({todos, working, history = [], task, taskOpen = fa
             )}
             {history.length > 0 && <>
                 <DisclosureRow open={historyOpen} onToggle={() => setHistoryOpen(!historyOpen)} sx={{borderTop: 1, borderColor: 'divider'}}>
-                    <Typography variant="body2" sx={{fontWeight: 600, color: 'text.primary'}}>
+                    <Typography variant="body2" sx={{fontWeight: fontWeights.semibold, color: 'text.primary'}}>
                         {t('projects.transcript.checklistHistory', {defaultValue: 'Previous task groups ({{count}})', count: history.length})}
                     </Typography>
                     <Box sx={{flex: 1}}/>
                 </DisclosureRow>
                 <Collapse in={historyOpen} unmountOnExit>
-                    <Stack spacing={1} sx={{maxHeight: 240, overflowY: 'auto', px: 1.5, pb: 1}}>
+                    <Stack spacing={1} sx={{maxHeight: chatScroll.history, overflowY: 'auto', px: 1.5, pb: 1}}>
                         {[...history].reverse().map((group) => <ChecklistCard key={group.id} todos={group.todos} working={false}/>)}
                     </Stack>
                 </Collapse>
@@ -1439,12 +1510,13 @@ const FocusBody = ({block, working, expandAll, onRespond, pendingRequestId}: {
     onRespond: Respond;
     pendingRequestId?: string;
 }) => {
+    const {detail} = useTranscriptHost();
     const steps = useSubagentSteps(block.call.id, true);
     const running = agentStatus(block, working) === 'running';
     return (
         <Stack spacing={messageSpacing}>
             <AgentBody block={block} running={running} report={agentReport(block)} steps={steps} expandAll={expandAll} pendingRequestId={pendingRequestId} onRespond={onRespond} showEarlier={false}/>
-            {running && block.children.length > 0 && <WorkingLine blocks={block.children}/>}
+            {detail === 'detailed' && running && block.children.length > 0 && <WorkingLine blocks={block.children}/>}
         </Stack>
     );
 };
@@ -1457,19 +1529,18 @@ const backgroundCount = (blocks: TranscriptBlock[], turnLive: boolean, hostCount
 };
 
 const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, detail = 'detailed', expandAll = false, onRespond, drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, newSince, hideChecklist = false, messageSource, renderCustom, onStopPending}: TranscriptProps) => {
-    // While a request waits, its card is the live part; otherwise the turn
-    // gets a line saying what it does and for how long. Background work
-    // outlives the turn: with the turn over, a line still says it runs. The
-    // concise view hides calls and results, so while a request waits it also
-    // keeps a line naming the wait.
-    const showWorking = working && !pendingRequestId;
+    // Concise keeps the conversation and actionable requests without lifecycle lines.
+    const showWorking = detail === 'detailed' && working && !pendingRequestId;
     const running = backgroundCount(blocks, working, backgroundTasks);
-    const showBackground = !working && running > 0;
-    const showWaiting = detail === 'concise' && working && !!pendingRequestId;
+    const showBackground = detail === 'detailed' && !working && running > 0;
     const groups = useMemo(() => todoGroups(blocks), [blocks]);
     const currentGroup = groups.at(-1);
     // The user's messages on the page, for a call's cited ids to read.
-    const users = useMemo(() => blocks.flatMap((b) => (b.type === 'user' ? [b.message] : [])), [blocks]);
+    // The same array while they do not change, so the rows reading it (cited
+    // quotes) are not drawn again for every streamed event.
+    const lastUsers = useRef<TranscriptEntry[]>([]);
+    const users = useMemo(() => shareEqual(lastUsers.current, blocks.flatMap((b) => (b.type === 'user' ? [b.message] : []))), [blocks]);
+    useEffect(() => { lastUsers.current = users; });
 
     return (
         <TranscriptHostProvider detail={detail} drafts={drafts} subagents={subagents} codeBlock={codeBlock} attachments={attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} messageSource={messageSource} renderCustom={renderCustom} stopPending={onStopPending}>
@@ -1479,7 +1550,6 @@ const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, det
                     <BlockList anchored timeMarked blocks={blocks} pendingRequestId={pendingRequestId} working={working} expandAll={expandAll} onRespond={onRespond} newFrom={firstNewBlock(blocks, newSince)}/>
                 </LoadedMessagesProvider>
                 {showWorking && <WorkingLine blocks={blocks}/>}
-                {showWaiting && <WorkingLine blocks={blocks} state="waiting"/>}
                 {showBackground && <WorkingLine blocks={blocks} state="background" count={running}/>}
             </Stack>
         </TranscriptHostProvider>

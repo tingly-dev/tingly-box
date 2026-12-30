@@ -170,13 +170,8 @@ func buildHours(tx *gorm.DB, from, to time.Time) error {
 	if err := clearBuckets(tx, hourTier, fromKey, toKey); err != nil {
 		return err
 	}
-	// The timestamp range prunes via the index; the strftime key guard is
-	// exact. Bind times converted to server-local so the driver formats them
-	// with the same offset the records were stored with.
-	scanStart := from.Add(-dstScanPad).In(time.Local)
-	scanEnd := to.Add(dstScanPad).In(time.Local)
 	const keyed = `FROM (SELECT strftime('%Y-%m-%d %H', timestamp) AS k, * FROM usage_records
-		WHERE timestamp >= ? AND timestamp < ?) WHERE k >= ? AND k < ?`
+		WHERE ` + usageTimeSQL + ` >= ? AND ` + usageTimeSQL + ` < ?)`
 
 	// provider_name is not part of the unique key (a provider renamed
 	// mid-hour must not split the group into two conflicting rows), so MAX()
@@ -186,7 +181,7 @@ func buildHours(tx *gorm.DB, from, to time.Time) error {
 		SELECT k, COALESCE(provider_uuid, ''), COALESCE(MAX(provider_name), ''), COALESCE(model, ''), COALESCE(user_id, ''),
 			`+rawSumSelect+`
 		`+keyed+`
-		GROUP BY k, provider_uuid, model, user_id`, scanStart, scanEnd, fromKey, toKey).Error; err != nil {
+		GROUP BY k, provider_uuid, model, user_id`, usageTimeKey(from), usageTimeKey(to)).Error; err != nil {
 		return err
 	}
 	if err := tx.Exec(`
@@ -194,7 +189,7 @@ func buildHours(tx *gorm.DB, from, to time.Time) error {
 		SELECT k, COALESCE(scenario, ''),
 			`+rawSumSelect+`
 		`+keyed+`
-		GROUP BY k, scenario`, scanStart, scanEnd, fromKey, toKey).Error; err != nil {
+		GROUP BY k, scenario`, usageTimeKey(from), usageTimeKey(to)).Error; err != nil {
 		return err
 	}
 	return markEmptyBuckets(tx, hourTier, from, to)

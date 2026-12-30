@@ -68,7 +68,7 @@ export function TextEditDialog({ open, title, intro, initialText, nameField, pla
                     />
                 </Stack>
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 <Box sx={{ flex: 1, pl: 1 }}>
                     <Typography variant="caption" color="text.secondary">
                         {t('common.tokensApprox', { value: formatTokens(estimateTokens(text)) })}

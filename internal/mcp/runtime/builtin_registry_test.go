@@ -58,6 +58,7 @@ func TestRegisterBuiltinTools_RestartPreservesAccessPolicies(t *testing.T) {
 		},
 		{
 			ID: mcptools.BuiltinAdvisorSourceID, Name: "Private reviewer", Enabled: typ.BoolPtr(true),
+			Origin: "builtin", Transport: mcptools.TransportInProcess,
 			Usage: &typ.MCPToolUsage{Client: false, Gateway: false},
 			ToolPolicies: map[string]typ.MCPToolPolicy{mcptools.BuiltinAdvisorToolName: {
 				Enabled: typ.BoolPtr(false), Usage: &typ.MCPToolUsage{Client: false, Gateway: true},
@@ -96,9 +97,9 @@ func TestRegisterBuiltinTools_RegistersWebtoolsSources(t *testing.T) {
 	)
 	require.NoError(t, err)
 	require.NotNil(t, saved)
-	// The Advisor is no longer a source; the two web-tool sources and the
-	// in-process Images source are seeded.
-	require.Len(t, saved.Sources, 3)
+	// The two web-tool sources and the in-process Images and Advisor sources
+	// are seeded.
+	require.Len(t, saved.Sources, 4)
 
 	var webtools, serverWebtools *typ.MCPSourceConfig
 	for i := range saved.Sources {
@@ -111,4 +112,33 @@ func TestRegisterBuiltinTools_RegistersWebtoolsSources(t *testing.T) {
 	}
 	require.NotNil(t, webtools)
 	require.NotNil(t, serverWebtools)
+}
+
+// A record left by the retired gateway Advisor (no transport, enabled, with
+// its old settings block) must become a valid, switched-off in-process source
+// on the next boot, however the config got that way (#3262).
+func TestRegisterBuiltinTools_ReplacesLegacyAdvisorRecord(t *testing.T) {
+	cfg := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{{
+		ID: mcptools.BuiltinAdvisorSourceID, Name: "Built-in Adviser", Enabled: typ.BoolPtr(true),
+		Visibility: typ.ToolVisibilityServer, Tools: []string{"advisor"},
+		ToolPolicies: map[string]typ.MCPToolPolicy{"advisor": {Enabled: typ.BoolPtr(true)}},
+	}}}
+	require.NoError(t, RegisterBuiltinTools(func() *typ.MCPRuntimeConfig { return cfg }, func(_ string, value interface{}) error {
+		cfg = value.(*typ.MCPRuntimeConfig)
+		return nil
+	}))
+	var advisor *typ.MCPSourceConfig
+	for i := range cfg.Sources {
+		if cfg.Sources[i].ID == mcptools.BuiltinAdvisorSourceID {
+			require.Nil(t, advisor, "exactly one advisor source")
+			advisor = &cfg.Sources[i]
+		}
+	}
+	require.NotNil(t, advisor)
+	require.Equal(t, mcptools.TransportInProcess, advisor.Transport)
+	require.Equal(t, "builtin", advisor.Origin)
+	require.Equal(t, typ.ToolVisibilityClient, advisor.Visibility)
+	require.False(t, typ.IsMCPSourceEnabled(*advisor), "the old switch meant something else; start off")
+	require.Empty(t, advisor.ToolPolicies)
+	require.Equal(t, mcptools.BuiltinAdvisorSourceName, advisor.Name)
 }

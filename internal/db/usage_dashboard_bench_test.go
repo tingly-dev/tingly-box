@@ -49,8 +49,8 @@ func seedDashboardUsage(tb testing.TB, store *UsageStore, n int) {
 	tb.Helper()
 	rng := rand.New(rand.NewSource(42))
 	scenarios := []string{"claude_code", "codex", "opencode", "anthropic", "openai"}
-	now := time.Now()
-	todayAge := int64(now.Sub(utcDayStart(now.Local())))
+	now := store.now()
+	todayAge := max(int64(now.Sub(utcDayStart(now.Local()))), 1) // Int63n panics on 0 (now exactly at UTC midnight)
 	records := make([]UsageRecord, n)
 	for i := range records {
 		var age time.Duration
@@ -115,8 +115,11 @@ func localMidnight(t time.Time) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.Local)
 }
 
-func dayRange(days int) (time.Time, time.Time) {
-	today := localMidnight(time.Now())
+func dayRange(days int) (time.Time, time.Time) { return dayRangeAt(time.Now(), days) }
+
+// dayRangeAt is dayRange as of now.
+func dayRangeAt(now time.Time, days int) (time.Time, time.Time) {
+	today := localMidnight(now)
 	return today.AddDate(0, 0, -(days - 1)), today.AddDate(0, 0, 1)
 }
 

@@ -253,6 +253,189 @@ func TestStreamingStillFlushes(t *testing.T) {
 	}
 }
 
+// A request's range ends where its own framing ends, not where the connection
+// happened to stop reading. net/http reads ahead on a reused connection: with
+// the next request already on the wire it sits in its buffer while the first
+// request is still being served, and at StateIdle the read offset is past the
+// first request's end. Here both requests go out in one write, so the
+// read-ahead covers the whole second request.
+func TestPipelinedRequestsKeepExactRanges(t *testing.T) {
+	tap, addr, stop := start(t, Options{Out: true}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer stop()
+
+	req1 := "POST /v1/messages?beta=true HTTP/1.1\r\nHost: x\r\nContent-Length: 11\r\n\r\n{\"a\":\"<\"}\n\n"
+	req2 := "GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n"
+	c, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	br := bufio.NewReader(c)
+	if _, err := c.Write([]byte(req1 + req2)); err != nil {
+		t.Fatal(err)
+	}
+	readResponse(t, br)
+	readResponse(t, br)
+	c.Close()
+
+	idx := waitIndex(t, tap.Dir(), 2)
+	in := rawFile(t, tap.Dir(), "conn-0001.in")
+	if got := string(in[idx[0].In[0]:idx[0].In[1]]); got != req1 {
+		t.Fatalf("first range = %q", got)
+	}
+	if got := string(in[idx[1].In[0]:idx[1].In[1]]); got != req2 {
+		t.Fatalf("second range = %q", got)
+	}
+}
+
+// The same read-ahead without pipelining: while the handler runs, net/http has
+// a one-byte background read pending on the connection (to notice a client
+// hang-up). If the next request's first byte arrives before the response
+// completes, that read consumes it and the read offset gets one byte ahead.
+// The first request's range must still stop at its own end.
+func TestBackgroundReadDoesNotExtendPreviousRange(t *testing.T) {
+	inHandler := make(chan struct{}, 1)
+	release := make(chan struct{})
+	tap, addr, stop := start(t, Options{Out: true}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/one" {
+			inHandler <- struct{}{}
+			<-release
+		}
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer stop()
+
+	req1 := "GET /one HTTP/1.1\r\nHost: x\r\n\r\n"
+	req2 := "GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n"
+	c, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	br := bufio.NewReader(c)
+	if _, err := c.Write([]byte(req1)); err != nil {
+		t.Fatal(err)
+	}
+	<-inHandler
+	if _, err := c.Write([]byte(req2)); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(20 * time.Millisecond) // let the background read take its byte
+	close(release)
+	readResponse(t, br)
+	readResponse(t, br)
+	c.Close()
+
+	idx := waitIndex(t, tap.Dir(), 2)
+	in := rawFile(t, tap.Dir(), "conn-0001.in")
+	if got := string(in[idx[0].In[0]:idx[0].In[1]]); got != req1 {
+		t.Fatalf("first range = %q (file %q)", got, in)
+	}
+	if got := string(in[idx[1].In[0]:idx[1].In[1]]); got != req2 {
+		t.Fatalf("second range = %q", got)
+	}
+}
+
+// A chunked body ends at its last trailer line whatever the read position is:
+// both requests arrive together, so the read-ahead runs through the chunked
+// framing into the next request.
+func TestChunkedBodyRangeEndsAtTrailer(t *testing.T) {
+	tap, addr, stop := start(t, Options{}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer stop()
+
+	req1 := "POST /x HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2;ext=1\r\nde\r\n0\r\nX-Trailer: t\r\n\r\n"
+	req2 := "GET /y HTTP/1.1\r\nHost: x\r\n\r\n"
+	c, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	br := bufio.NewReader(c)
+	if _, err := c.Write([]byte(req1 + req2)); err != nil {
+		t.Fatal(err)
+	}
+	readResponse(t, br)
+	readResponse(t, br)
+	c.Close()
+
+	idx := waitIndex(t, tap.Dir(), 2)
+	in := rawFile(t, tap.Dir(), "conn-0001.in")
+	if got := string(in[idx[0].In[0]:idx[0].In[1]]); got != req1 {
+		t.Fatalf("first range = %q", got)
+	}
+	if got := string(in[idx[1].In[0]:idx[1].In[1]]); got != req2 {
+		t.Fatalf("second range = %q", got)
+	}
+}
+
+// Bytes after the last complete request that never became one are still in
+// the file and get their own unparsed entry, rather than being folded into
+// the range of the request before them.
+func TestPartialNextRequestIsUnparsed(t *testing.T) {
+	tap, addr, stop := start(t, Options{}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer stop()
+
+	req1 := "GET /one HTTP/1.1\r\nHost: x\r\n\r\n"
+	tail := "GET /two HT"
+	c, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	br := bufio.NewReader(c)
+	if _, err := c.Write([]byte(req1)); err != nil {
+		t.Fatal(err)
+	}
+	readResponse(t, br)
+	if _, err := c.Write([]byte(tail)); err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+
+	idx := waitIndex(t, tap.Dir(), 2)
+	in := rawFile(t, tap.Dir(), "conn-0001.in")
+	if got := string(in[idx[0].In[0]:idx[0].In[1]]); got != req1 {
+		t.Fatalf("first range = %q", got)
+	}
+	if !idx[1].Unparsed || idx[1].Seq != 0 {
+		t.Fatalf("tail entry: %+v", idx[1])
+	}
+	if got := string(in[idx[1].In[0]:idx[1].In[1]]); got != tail {
+		t.Fatalf("tail range = %q (file %q)", got, in)
+	}
+}
+
+// A request whose body the server never finished reading (the client hung up)
+// keeps the range of everything that did arrive.
+func TestIncompleteBodyStaysInsideReadBytes(t *testing.T) {
+	tap, addr, stop := start(t, Options{}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(50 * time.Millisecond)
+	}))
+	defer stop()
+	c, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := "POST /x HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\nabc"
+	if _, err := c.Write([]byte(req)); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(20 * time.Millisecond)
+	c.Close()
+	idx := waitIndex(t, tap.Dir(), 1)
+	in := rawFile(t, tap.Dir(), "conn-0001.in")
+	if !idx[0].Incomplete || idx[0].In[1] != int64(len(in)) {
+		t.Fatalf("entry: %+v file=%q", idx[0], in)
+	}
+	if got := string(in[idx[0].In[0]:idx[0].In[1]]); got != req {
+		t.Fatalf("range = %q", got)
+	}
+}
+
 func TestRequestIDOptIn(t *testing.T) {
 	for _, on := range []bool{false, true} {
 		_, addr, stop := start(t, Options{RequestID: on}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

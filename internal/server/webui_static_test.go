@@ -292,9 +292,22 @@ func TestWebIndex_RevalidatesAndCompresses(t *testing.T) {
 
 func TestWebIndex_APIPathsStay404JSON(t *testing.T) {
 	e := newWebEngine(t, fullBuild(t))
-	for _, p := range []string{"/api/v1/nope", "/v1/nope", "/openai/x", "/anthropic/x", "/tingly/x"} {
+	for _, p := range []string{
+		"/api/v1/nope", "/v1/nope", "/openai/x", "/anthropic/x", "/tingly/x",
+		// Unversioned /api paths, e.g. the Amp CLI's thread-actor API.
+		"/api", "/api/", "/api/thread-actors", "/api/orbs/x",
+	} {
 		w := get(e, "GET", p)
 		if w.Code != 404 || !strings.Contains(w.Header().Get("Content-Type"), "json") {
+			t.Errorf("%s: code=%d type=%q", p, w.Code, w.Header().Get("Content-Type"))
+		}
+	}
+}
+
+func TestWebIndex_PagesNamedLikeAPIStillServeIndex(t *testing.T) {
+	e := newWebEngine(t, fullBuild(t))
+	for _, p := range []string{"/", "/agent/amp", "/apis", "/api-keys"} {
+		if w := get(e, "GET", p); w.Code != 200 || !strings.Contains(w.Header().Get("Content-Type"), "html") {
 			t.Errorf("%s: code=%d type=%q", p, w.Code, w.Header().Get("Content-Type"))
 		}
 	}

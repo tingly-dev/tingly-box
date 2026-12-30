@@ -9,7 +9,6 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/require"
-	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -33,7 +32,6 @@ func TestRoutingMatchesActualExposureAndKeepsOriginsIndependent(t *testing.T) {
 	}}
 	rt := NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
 	defer rt.Close()
-	rt.VirtualRegistry().Register(coretool.VirtualTool{Name: "advisor", Visibility: typ.ToolVisibilityServer, InputSchema: map[string]any{"type": "object"}})
 	ctx := context.Background()
 	snapshot := rt.Routing(ctx)
 	require.Len(t, snapshot.Sources, 1)
@@ -110,18 +108,4 @@ func routeToolNames(sources []RouteSource) []string {
 		}
 	}
 	return names
-}
-
-func TestRoutingAdvisorCannotGrantOrdinaryClientExecution(t *testing.T) {
-	cfg := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{{ID: "advisor", Transport: "advisor", Usage: &typ.MCPToolUsage{Client: true, Gateway: true}, ToolPolicies: map[string]typ.MCPToolPolicy{"advisor": {Usage: &typ.MCPToolUsage{Client: true, Gateway: true}}}}}, Profiles: []typ.MCPProfile{{ID: "reader", Tools: []typ.MCPProfileTool{{Name: NormalizeToolName("advisor", "advisor")}}}}}
-	rt := NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
-	defer rt.Close()
-	rt.VirtualRegistry().Register(coretool.VirtualTool{Name: "advisor", Visibility: typ.ToolVisibilityServer, InputSchema: map[string]any{"type": "object"}})
-	snapshot := rt.Routing(context.Background())
-	require.Empty(t, routeByID(t, snapshot, "reader").Sources)
-	actual, err := rt.ListClientSourceToolsForMCP(context.Background())
-	require.NoError(t, err)
-	require.Empty(t, actual)
-	// The Advisor is a dormant built-in now, not a source-backed Server Tool.
-	require.Empty(t, rt.ListServerToolsForInjection(context.Background()))
 }

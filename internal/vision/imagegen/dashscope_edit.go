@@ -3,6 +3,7 @@ package imagegen
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 )
@@ -89,7 +90,7 @@ func (c *dashscopeClient) Edit(ctx context.Context, req *EditRequest) (*Response
 	if len(out.Data) == 0 {
 		return nil, fmt.Errorf("imagegen: dashscope image edit returned no image data")
 	}
-	if err := inlineResultURLs(ctx, c.httpClient, req, out); err != nil {
+	if err := inlineResultURLs(ctx, http.DefaultClient, req, out); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -138,23 +139,27 @@ func (c *dashscopeClient) editQwenImage(ctx context.Context, req *EditRequest) (
 	if err != nil {
 		return nil, err
 	}
+	return c.multimodal(ctx, body)
+}
+
+func (c *dashscopeClient) multimodal(ctx context.Context, body *dashscopeMultimodalBody) (*Response, error) {
 	var parsed dashscopeMultimodalResponse
 	url := c.apiBase + "/services/aigc/multimodal-generation/generation"
 	if err := postJSON(ctx, c.httpClient, url, c.provider.GetAccessToken(), nil, body, &parsed); err != nil {
-		return nil, fmt.Errorf("imagegen: dashscope image edit: %w", err)
+		return nil, fmt.Errorf("imagegen: dashscope multimodal: %w", err)
 	}
 	if parsed.Code != "" {
-		return nil, fmt.Errorf("imagegen: dashscope image edit error %s: %s", parsed.Code, parsed.Message)
+		return nil, fmt.Errorf("imagegen: dashscope multimodal error %s: %s", parsed.Code, parsed.Message)
 	}
 	out := &Response{
 		Created: time.Now().Unix(),
-		Model:   req.Model,
+		Model:   body.Model,
 		Usage:   Usage{OutputTokens: parsed.Usage.ImageCount},
 	}
 	for _, choice := range parsed.Output.Choices {
 		for _, item := range choice.Message.Content {
 			if item.Image != "" {
-				out.Data = append(out.Data, Image{URL: item.Image})
+				out.addImage(item.Image, "")
 			}
 		}
 	}

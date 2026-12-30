@@ -31,33 +31,6 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 		swagger.WithRequestModel(guardrailsRegistryInstallRequest{}),
 		swagger.WithResponseModel(guardrailsRegistryInstallResponse{}),
 	)
-	rt.V1.GET("/guardrails/credentials", h.GetGuardrailsCredentials,
-		swagger.WithDescription("List protected credentials used by guardrails pseudonymization"),
-		swagger.WithTags("guardrails"),
-		swagger.WithResponseModel(protectedCredentialsListResponse{}),
-	)
-	rt.V1.GET("/guardrails/credential/:id", h.GetGuardrailsCredential,
-		swagger.WithDescription("Get a protected credential for the local editor dialog"),
-		swagger.WithTags("guardrails"),
-		swagger.WithResponseModel(protectedCredentialDetailEnvelope{}),
-	)
-	rt.V1.POST("/guardrails/credential", h.CreateGuardrailsCredential,
-		swagger.WithDescription("Create a protected credential for guardrails pseudonymization"),
-		swagger.WithTags("guardrails"),
-		swagger.WithRequestModel(protectedCredentialCreateRequest{}),
-		swagger.WithResponseModel(protectedCredentialMutationResponse{}),
-	)
-	rt.V1.PUT("/guardrails/credential/:id", h.UpdateGuardrailsCredential,
-		swagger.WithDescription("Update a protected credential for guardrails pseudonymization"),
-		swagger.WithTags("guardrails"),
-		swagger.WithRequestModel(protectedCredentialUpdateRequest{}),
-		swagger.WithResponseModel(protectedCredentialMutationResponse{}),
-	)
-	rt.V1.DELETE("/guardrails/credential/:id", h.DeleteGuardrailsCredential,
-		swagger.WithDescription("Delete a protected credential for guardrails pseudonymization"),
-		swagger.WithTags("guardrails"),
-		swagger.WithResponseModel(protectedCredentialDeleteResponse{}),
-	)
 	rt.V1.PUT("/guardrails/config", h.UpdateGuardrailsConfig,
 		swagger.WithDescription("Update guardrails config and reload engine"),
 		swagger.WithTags("guardrails"),
