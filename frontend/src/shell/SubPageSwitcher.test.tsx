@@ -230,14 +230,14 @@ describe('Gateway navigation', () => {
     it('owns each enabled Power-ups link exactly once and remembers its fold independently', () => {
         const items = renderHook(() => useActivityItems()).result.current;
         expect(items.some(item => item.key === 'powerups')).toBe(false);
-        const paths = ['/bench', '/guardrails', '/guardrails/groups', '/guardrails/rules', '/guardrails/history', '/prompt/skill'];
+        const paths = ['/bench', '/guardrails', '/prompt/skill'];
         for (const path of paths) {
             expect(resolveActiveActivity(items, path, 'image')).toBe('scenario');
             expect(items.flatMap(pathsOf).filter(p => p === path)).toHaveLength(1);
         }
-        const sheet = openSheet('/guardrails/groups');
+        const sheet = openSheet('/guardrails');
         expect(sheet.getAllByRole('link').map(a => a.getAttribute('href'))).toEqual(paths);
-        expect(sheet.getByRole('link', { current: 'page' })).toHaveAttribute('href', '/guardrails/groups');
+        expect(sheet.getByRole('link', { current: 'page' })).toHaveAttribute('href', '/guardrails');
         fireEvent.click(sheet.getByRole('button', { name: 'MCP' }));
         cleanup();
         const restored = openSheet('/agent/openai');

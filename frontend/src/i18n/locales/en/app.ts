@@ -292,10 +292,7 @@ export default {
       "lark": "Lark",
       "dingtalk": "DingTalk"
     },
-    "guardrails": "Guardrails",
-    "policyGroups": "Policy Groups",
-    "policies": "Policies",
-    "guardrailsHistory": "History",
+    "securityGuardrail": "Security Guardrail",
     "mcp": "MCP",
     "sources": "Sources",
     "credentials": "Credentials",

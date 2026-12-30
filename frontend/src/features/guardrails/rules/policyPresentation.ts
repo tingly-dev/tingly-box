@@ -1,5 +1,5 @@
 // Presentation helpers for rendering guardrail policies (effective state,
-// summaries). Pure module functions shared by RulesPage and GroupsPage.
+// summaries). Pure module functions shared by the policies modal and lists.
 import { DEFAULT_GROUP_ID, type DisplayPolicy, type GuardrailsPolicy, type PolicyGroup } from './types';
 import { ensureDefaultGroupMembership, normalizePolicyGroups } from './editorState';
 import { summarizeValues } from './listField';

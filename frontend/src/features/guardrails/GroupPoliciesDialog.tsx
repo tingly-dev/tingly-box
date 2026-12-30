@@ -1,13 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Tab, Tabs, Typography } from '@mui/material';
+import {
+    Box,
+    Button,
+    Dialog,
+    DialogActions,
+    DialogContent,
+    DialogTitle,
+    Stack,
+    Switch,
+    Tab,
+    Tabs,
+    Tooltip,
+    Typography,
+} from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { Rule } from '@/components/icons';
-import PageLayout from '@tingly/ui/components/PageLayout';
-import { space } from '@tingly/ui/theme/space';
-import ErrorState from '@tingly/ui/components/ErrorState';
-import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
-import { useLocation, useNavigate } from 'react-router-dom';
 import PolicyEditorDialog, { type PolicyEditorSession } from './rules/PolicyEditorDialog';
 import PolicyListSection from './rules/PolicyListSection';
 import RegistryCard from './rules/RegistryCard';
@@ -23,37 +32,63 @@ import {
     ensureDefaultGroupMembership,
     initialRowSelections,
     makeEditorState,
-    makeEditorStateFromDraft,
 } from './rules/editorState';
 import { policyNeedsDisable, policyNeedsEnableWithDefault } from './rules/policyPresentation';
 import {
     DEFAULT_GROUP_ID,
     type DisplayPolicy,
-    type EditorState,
+    type GuardrailsPolicy,
+    type PolicyGroup,
+    type RegistryPolicyEntry,
 } from './rules/types';
-import { useGuardrailsConfig } from './rules/useGuardrailsConfig';
 
-const GuardrailsRulesPage = () => {
+type GroupPoliciesDialogProps = {
+    open: boolean;
+    group: PolicyGroup | null;
+    groups: PolicyGroup[];
+    policies: GuardrailsPolicy[];
+    builtins: GuardrailsPolicy[];
+    supportedScenarios: string[];
+    registryURL: string;
+    registryPolicies: RegistryPolicyEntry[];
+    registryLoading: boolean;
+    registryLoadError: string | null;
+    onRetryRegistry: () => void;
+    onReloadPolicies: () => Promise<void>;
+    onToggleGroup: (groupId: string, enabled: boolean) => void;
+    onEditGroup: (group: PolicyGroup) => void;
+    // Deep link (?policyId= / ?ruleId=): open this policy's editor once.
+    initialPolicyId?: string | null;
+    onInitialPolicyConsumed?: () => void;
+    onClose: () => void;
+};
+
+// The former Policies page, now the modal behind a group's "Edit": the full
+// policy list (add / edit / enable / disable / delete / registry), plus an
+// in-group switch per row so the group's membership is managed in one place.
+const GroupPoliciesDialog = ({
+    open,
+    group,
+    groups,
+    policies,
+    builtins,
+    supportedScenarios,
+    registryURL,
+    registryPolicies,
+    registryLoading,
+    registryLoadError,
+    onRetryRegistry,
+    onReloadPolicies,
+    onToggleGroup,
+    onEditGroup,
+    initialPolicyId,
+    onInitialPolicyConsumed,
+    onClose,
+}: GroupPoliciesDialogProps) => {
     const notify = useNotify();
-    const location = useLocation();
-    const navigate = useNavigate();
-    const {
-        loading,
-        loadError,
-        groups,
-        policies,
-        builtins,
-        supportedScenarios,
-        loadPolicies,
-        registryURL,
-        registryPolicies,
-        registryLoading,
-        registryLoadError,
-        loadRegistry,
-    } = useGuardrailsConfig({ loadBuiltins: true, registry: true, requireScenarios: true });
-    const [pendingRegistryInstallIds, setPendingRegistryInstallIds] = useState<Set<string>>(() => readPendingRegistryInstallIds());
     const [pendingPolicyId, setPendingPolicyId] = useState<string | null>(null);
     const [pendingBulkPolicyAction, setPendingBulkPolicyAction] = useState<'enable' | 'disable' | null>(null);
+    const [pendingRegistryInstallIds, setPendingRegistryInstallIds] = useState<Set<string>>(() => readPendingRegistryInstallIds());
     const [selectedPolicyId, setSelectedPolicyId] = useState<string | null>(null);
     const [deletePolicyId, setDeletePolicyId] = useState<string | null>(null);
     const [selectedPolicyTab, setSelectedPolicyTab] = useState<'resource_access' | 'command_execution' | 'content'>(
@@ -62,24 +97,29 @@ const GuardrailsRulesPage = () => {
     const [editorOpen, setEditorOpen] = useState(false);
     const [editorSession, setEditorSession] = useState<PolicyEditorSession | null>(null);
 
+    // Pending registry installs survive an accidental reload in sessionStorage,
+    // as they did on the old Policies page.
+    useEffect(() => {
+        writePendingRegistryInstallIds(pendingRegistryInstallIds);
+    }, [pendingRegistryInstallIds]);
+
     const scenarioOptions = useMemo(() => supportedScenarios.filter(Boolean), [supportedScenarios]);
     const groupOptions = useMemo(
-        () => groups
-            .slice()
-            .sort((a, b) => {
-                if (a.id === DEFAULT_GROUP_ID) return -1;
-                if (b.id === DEFAULT_GROUP_ID) return 1;
-                return (a.name || a.id).localeCompare(b.name || b.id);
-            })
-            .map((group) => ({ value: group.id, label: group.name || group.id })),
+        () =>
+            groups
+                .slice()
+                .sort((a, b) => {
+                    if (a.id === DEFAULT_GROUP_ID) return -1;
+                    if (b.id === DEFAULT_GROUP_ID) return 1;
+                    return (a.name || a.id).localeCompare(b.name || b.id);
+                })
+                .map((item) => ({ value: item.id, label: item.name || item.id })),
         [groups]
     );
-    const groupsById = useMemo(
-        () => new Map(groups.map((group) => [group.id, group])),
-        [groups]
-    );
+    const groupsById = useMemo(() => new Map(groups.map((item) => [item.id, item])), [groups]);
     const builtinMap = useMemo(() => new Map(builtins.map((builtin) => [builtin.id, builtin])), [builtins]);
     const installedPolicyIds = useMemo(() => new Set(policies.map((policy) => policy.id)), [policies]);
+
     const displayPolicies = useMemo(() => {
         const merged: DisplayPolicy[] = policies.map((policy) => ({
             ...policy,
@@ -104,14 +144,15 @@ const GuardrailsRulesPage = () => {
                 builtinSummary: builtin.reason,
             });
         }
-        const rank = (policy: DisplayPolicy) => (policy.enabled === true ? 0 : 1);
         merged.sort((a, b) => {
+            const rank = (policy: DisplayPolicy) => (policy.enabled === true ? 0 : 1);
             const rankDiff = rank(a) - rank(b);
             if (rankDiff !== 0) return rankDiff;
             return (a.name || a.id).localeCompare(b.name || b.id);
         });
         return merged;
     }, [builtinMap, builtins, installedPolicyIds, policies]);
+
     const resourceAccessPolicies = useMemo(
         () => displayPolicies.filter((policy) => policy.kind === 'resource_access' || policy.kind === 'operation'),
         [displayPolicies]
@@ -125,40 +166,21 @@ const GuardrailsRulesPage = () => {
         [displayPolicies]
     );
     const selectedTabPolicies = useMemo(() => {
-        if (selectedPolicyTab === 'resource_access') {
-            return resourceAccessPolicies;
-        }
-        if (selectedPolicyTab === 'command_execution') {
-            return commandExecutionPolicies;
-        }
+        if (selectedPolicyTab === 'resource_access') return resourceAccessPolicies;
+        if (selectedPolicyTab === 'command_execution') return commandExecutionPolicies;
         return contentPolicies;
     }, [commandExecutionPolicies, contentPolicies, resourceAccessPolicies, selectedPolicyTab]);
     const selectedTabLabel = useMemo(() => {
-        if (selectedPolicyTab === 'resource_access') {
-            return 'Resource Access';
-        }
-        if (selectedPolicyTab === 'command_execution') {
-            return 'Command Execution';
-        }
+        if (selectedPolicyTab === 'resource_access') return 'Resource Access';
+        if (selectedPolicyTab === 'command_execution') return 'Command Execution';
         return 'Privacy';
     }, [selectedPolicyTab]);
 
+    // A deep link opens the policy editor as soon as the policy list has it.
     useEffect(() => {
-        writePendingRegistryInstallIds(pendingRegistryInstallIds);
-    }, [pendingRegistryInstallIds]);
-
-    // ?policyId= / ?ruleId= deep link. Note: unlike the other open paths this
-    // never resets the dialog's row selections (session.rows left undefined).
-    useEffect(() => {
-        const params = new URLSearchParams(location.search);
-        const policyId = params.get('policyId') || params.get('ruleId');
-        if (!policyId || policies.length === 0) {
-            return;
-        }
-        const policy = policies.find((item) => item.id === policyId);
-        if (!policy) {
-            return;
-        }
+        if (!open || !initialPolicyId) return;
+        const policy = policies.find((item) => item.id === initialPolicyId);
+        if (!policy) return;
         const prepared = makeEditorState(policy, scenarioOptions);
         setEditorSession({
             policyId: policy.id,
@@ -167,33 +189,8 @@ const GuardrailsRulesPage = () => {
             oversized: prepared.oversized,
         });
         setEditorOpen(true);
-        navigate('/guardrails/rules', { replace: true });
-    }, [location.search, navigate, policies, scenarioOptions]);
-
-    // newPolicyDraft location-state handoff. No producer exists in the app
-    // today (verified 2026-09); kept for the historical cross-page flow.
-    useEffect(() => {
-        const draft = (location.state as { newPolicyDraft?: Partial<EditorState> } | null)?.newPolicyDraft;
-        if (!draft) {
-            return;
-        }
-        if (supportedScenarios.length === 0) {
-            return;
-        }
-        const nextState = makeEditorStateFromDraft(draft, {
-            takenIds: policies.map((policy) => policy.id),
-            scenarioOptions,
-        });
-        setEditorSession({
-            policyId: null,
-            isNewPolicy: true,
-            state: nextState,
-            oversized: {},
-            rows: initialRowSelections(nextState),
-        });
-        setEditorOpen(true);
-        navigate('/guardrails/rules', { replace: true, state: null });
-    }, [location.state, navigate, policies, scenarioOptions, supportedScenarios]);
+        onInitialPolicyConsumed?.();
+    }, [open, initialPolicyId, onInitialPolicyConsumed, policies, scenarioOptions]);
 
     const openPolicyEditor = (policy: DisplayPolicy) => {
         const builtin = policy.isBuiltin ? builtinMap.get(policy.id) : undefined;
@@ -213,9 +210,13 @@ const GuardrailsRulesPage = () => {
 
     const handleNewPolicy = (kind?: 'resource_access' | 'command_execution' | 'content') => {
         const baseState = makeEditorState(undefined, scenarioOptions).state;
-        const nextState = kind
+        const kindState = kind
             ? applyKindDefaults(kind, baseState, { isNewPolicy: true, takenIds: policies.map((policy) => policy.id) })
             : baseState;
+        const nextState =
+            group && !kindState.groups.includes(group.id)
+                ? { ...kindState, groups: [...kindState.groups, group.id] }
+                : kindState;
         setEditorSession({
             policyId: null,
             isNewPolicy: true,
@@ -236,18 +237,42 @@ const GuardrailsRulesPage = () => {
                     ? await api.createGuardrailsPolicy(buildBuiltinPayload(builtin, enabled))
                     : await api.updateGuardrailsPolicy(policyId, {
                           enabled,
-                          ...(enabled
-                              ? { groups: ensureDefaultGroupMembership(installedPolicy?.groups) }
-                              : {}),
+                          ...(enabled ? { groups: ensureDefaultGroupMembership(installedPolicy?.groups) } : {}),
                       });
             if (!result?.success) {
                 notify.error(result?.error || 'Failed to update policy');
                 return;
             }
-            await loadPolicies(true);
+            await onReloadPolicies();
             notify.success(`Policy "${policyId}" updated.`);
         } catch (error: any) {
             notify.error(error?.message || 'Failed to update policy');
+        } finally {
+            setPendingPolicyId(null);
+        }
+    };
+
+    const handleToggleMembership = async (policy: DisplayPolicy, checked: boolean) => {
+        if (!group) return;
+        const current = Array.isArray(policy.groups) ? policy.groups : [];
+        const nextGroups = checked
+            ? Array.from(new Set([...current, group.id]))
+            : current.filter((groupId) => groupId !== group.id);
+        try {
+            setPendingPolicyId(policy.id);
+            const result = await api.updateGuardrailsPolicy(policy.id, { groups: nextGroups });
+            if (!result?.success) {
+                notify.error(result?.error || 'Failed to update policy group.');
+                return;
+            }
+            await onReloadPolicies();
+            notify.success(
+                checked
+                    ? `Policy "${policy.id}" added to ${group.name || group.id}.`
+                    : `Policy "${policy.id}" removed from ${group.name || group.id}.`
+            );
+        } catch (error: any) {
+            notify.error(error?.message || 'Failed to update policy group.');
         } finally {
             setPendingPolicyId(null);
         }
@@ -282,15 +307,13 @@ const GuardrailsRulesPage = () => {
                     id: policy.id,
                     result: await api.updateGuardrailsPolicy(policy.id, {
                         enabled,
-                        ...(enabled
-                            ? { groups: ensureDefaultGroupMembership(installedPolicy?.groups) }
-                            : {}),
+                        ...(enabled ? { groups: ensureDefaultGroupMembership(installedPolicy?.groups) } : {}),
                     }),
                 });
             }
 
             const failed = results.filter(({ result }) => !result?.success);
-            await loadPolicies(true);
+            await onReloadPolicies();
 
             if (failed.length > 0) {
                 notify.error(
@@ -314,9 +337,7 @@ const GuardrailsRulesPage = () => {
     };
 
     const handleDeletePolicy = async () => {
-        if (!deletePolicyId) {
-            return;
-        }
+        if (!deletePolicyId) return;
         try {
             setPendingPolicyId(deletePolicyId);
             const result = await api.deleteGuardrailsPolicy(deletePolicyId);
@@ -324,7 +345,7 @@ const GuardrailsRulesPage = () => {
                 notify.error(result?.error || 'Failed to delete policy');
                 return;
             }
-            await loadPolicies(true);
+            await onReloadPolicies();
             if (selectedPolicyId === deletePolicyId) {
                 setSelectedPolicyId(null);
                 setEditorOpen(false);
@@ -339,31 +360,23 @@ const GuardrailsRulesPage = () => {
     };
 
     const handleInstallRegistryPolicy = async (policyId: string) => {
-        if (pendingRegistryInstallIds.has(policyId)) {
-            return;
-        }
+        if (pendingRegistryInstallIds.has(policyId)) return;
         try {
             addPendingRegistryInstallId(policyId);
-            setPendingRegistryInstallIds((prev) => {
-                const next = new Set(prev);
-                next.add(policyId);
-                return next;
-            });
+            setPendingRegistryInstallIds((prev) => new Set(prev).add(policyId));
             const result = await api.installGuardrailsRegistryPolicy(policyId);
             if (!result?.success) {
                 notify.error(result?.error || 'Failed to install policy');
                 return;
             }
-            await loadPolicies(true);
+            await onReloadPolicies();
             notify.success(`Policy "${policyId}" installed.`);
         } catch (error: any) {
             notify.error(error?.message || 'Failed to install policy');
         } finally {
             removePendingRegistryInstallId(policyId);
             setPendingRegistryInstallIds((prev) => {
-                if (!prev.has(policyId)) {
-                    return prev;
-                }
+                if (!prev.has(policyId)) return prev;
                 const next = new Set(prev);
                 next.delete(policyId);
                 return next;
@@ -371,54 +384,43 @@ const GuardrailsRulesPage = () => {
         }
     };
 
-    return (
-        <PageLayout
-            loading={loading}
-            // A page header like Guardrails' Overview and Secrets, not a card of its own.
-            title="Policies"
-            subtitle="Policies define concrete rules. Groups are managed separately and control which policy sets are active. Built-in policies are marked directly in the list."
-            rightAction={
-                <Button variant="outlined" size="small" onClick={() => navigate('/guardrails/groups')}>
-                    Manage Groups
-                </Button>
-            }
-        >
-            <Stack spacing={space.stack}>
-                {loadError && <ErrorState onRetry={() => void loadPolicies()}>{loadError}</ErrorState>}
+    const groupEnabled = group?.enabled === true;
 
-                {/* The list's count, as Groups (n) and Events (n) on the sibling pages. */}
-                <UnifiedCard
-                    title={`Policies (${policies.length})`}
-                    size="full"
-                    rightAction={
-                        <Stack direction="row" spacing={1}>
-                            <Button
-                                variant="outlined"
-                                size="small"
-                                onClick={() => handleSetPoliciesEnabled(true)}
-                                disabled={pendingBulkPolicyAction !== null || selectedTabPolicies.length === 0}
-                            >
-                                Enable All
-                            </Button>
-                            <Button
-                                variant="outlined"
-                                size="small"
-                                onClick={() => handleSetPoliciesEnabled(false)}
-                                disabled={pendingBulkPolicyAction !== null || selectedTabPolicies.length === 0}
-                            >
-                                Disable All
-                            </Button>
-                            <Button
-                                variant="contained"
-                                size="small"
-                                startIcon={<Rule />}
-                                onClick={() => handleNewPolicy(selectedPolicyTab)}
-                            >
-                                New Policy
-                            </Button>
+    return (
+        <>
+            <Dialog open={open} onClose={onClose} disableRestoreFocus fullWidth maxWidth="lg">
+                <DialogTitle>
+                    <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ justifyContent: 'space-between', alignItems: { md: 'flex-start' } }}>
+                        <Box>
+                            <Typography variant="h6" component="div">
+                                {`Policies · ${group?.name || group?.id || ''}`}
+                            </Typography>
+                            <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5 }}>
+                                Tick the switch to include a policy in this group. Click a row to edit the policy itself.
+                            </Typography>
+                        </Box>
+                        <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                            <Tag label={group?.severity ? `${group.severity} severity` : 'medium severity'} look="outline" size="lg" />
+                            <Tag label={groupEnabled ? 'Enabled' : 'Disabled'} size="lg" />
+                            <Tooltip title="Change this group's name, severity and enabled state">
+                                <span>
+                                    <Switch
+                                        size="small"
+                                        checked={groupEnabled}
+                                        onChange={(e) => group && onToggleGroup(group.id, e.target.checked)}
+                                        slotProps={{ input: { 'aria-label': 'Enable group' } }}
+                                    />
+                                </span>
+                            </Tooltip>
+                            {group && (
+                                <Button size="small" variant="outlined" onClick={() => onEditGroup(group)}>
+                                    Group settings
+                                </Button>
+                            )}
                         </Stack>
-                    }
-                >
+                    </Stack>
+                </DialogTitle>
+                <DialogContent dividers>
                     <Stack spacing={2}>
                         <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
                             <Tabs
@@ -432,6 +434,42 @@ const GuardrailsRulesPage = () => {
                                 <Tab value="content" label={`Privacy (${contentPolicies.length})`} />
                             </Tabs>
                         </Box>
+                        <Stack
+                            direction={{ xs: 'column', sm: 'row' }}
+                            spacing={1}
+                            sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+                        >
+                            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                                {`Policies (${policies.length})`}
+                            </Typography>
+                            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                                <Button
+                                    variant="outlined"
+                                    size="small"
+                                    onClick={() => handleSetPoliciesEnabled(true)}
+                                    disabled={pendingBulkPolicyAction !== null || selectedTabPolicies.length === 0}
+                                >
+                                    Enable All
+                                </Button>
+                                <Button
+                                    variant="outlined"
+                                    size="small"
+                                    onClick={() => handleSetPoliciesEnabled(false)}
+                                    disabled={pendingBulkPolicyAction !== null || selectedTabPolicies.length === 0}
+                                >
+                                    Disable All
+                                </Button>
+                                <Button
+                                    variant="contained"
+                                    size="small"
+                                    startIcon={<Rule />}
+                                    onClick={() => handleNewPolicy(selectedPolicyTab)}
+                                >
+                                    New Policy
+                                </Button>
+                            </Stack>
+                        </Stack>
+
                         {selectedPolicyTab === 'resource_access' && (
                             <PolicyListSection
                                 title="Resource Access Policies"
@@ -445,6 +483,12 @@ const GuardrailsRulesPage = () => {
                                 onToggle={handleTogglePolicy}
                                 onDelete={setDeletePolicyId}
                                 onNew={handleNewPolicy}
+                                groupMembership={group ? {
+                                    groupId: group.id,
+                                    groupLabel: group.name || group.id,
+                                    onToggle: handleToggleMembership,
+                                    isInstalled: (policy) => installedPolicyIds.has(policy.id),
+                                } : undefined}
                             />
                         )}
                         {selectedPolicyTab === 'command_execution' && (
@@ -460,6 +504,12 @@ const GuardrailsRulesPage = () => {
                                 onToggle={handleTogglePolicy}
                                 onDelete={setDeletePolicyId}
                                 onNew={handleNewPolicy}
+                                groupMembership={group ? {
+                                    groupId: group.id,
+                                    groupLabel: group.name || group.id,
+                                    onToggle: handleToggleMembership,
+                                    isInstalled: (policy) => installedPolicyIds.has(policy.id),
+                                } : undefined}
                             />
                         )}
                         {selectedPolicyTab === 'content' && (
@@ -475,22 +525,31 @@ const GuardrailsRulesPage = () => {
                                 onToggle={handleTogglePolicy}
                                 onDelete={setDeletePolicyId}
                                 onNew={handleNewPolicy}
+                                groupMembership={group ? {
+                                    groupId: group.id,
+                                    groupLabel: group.name || group.id,
+                                    onToggle: handleToggleMembership,
+                                    isInstalled: (policy) => installedPolicyIds.has(policy.id),
+                                } : undefined}
                             />
                         )}
-                    </Stack>
-                </UnifiedCard>
 
-                <RegistryCard
-                    registryURL={registryURL}
-                    registryLoading={registryLoading}
-                    registryLoadError={registryLoadError}
-                    registryPolicies={registryPolicies}
-                    policies={policies}
-                    pendingRegistryInstallIds={pendingRegistryInstallIds}
-                    onRetry={() => loadRegistry(true)}
-                    onInstall={handleInstallRegistryPolicy}
-                />
-            </Stack>
+                        <RegistryCard
+                            registryURL={registryURL}
+                            registryLoading={registryLoading}
+                            registryLoadError={registryLoadError}
+                            registryPolicies={registryPolicies}
+                            policies={policies}
+                            pendingRegistryInstallIds={pendingRegistryInstallIds}
+                            onRetry={onRetryRegistry}
+                            onInstall={handleInstallRegistryPolicy}
+                        />
+                    </Stack>
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={onClose}>Done</Button>
+                </DialogActions>
+            </Dialog>
             <PolicyEditorDialog
                 open={editorOpen}
                 session={editorSession}
@@ -500,14 +559,12 @@ const GuardrailsRulesPage = () => {
                 selectedPolicyId={selectedPolicyId}
                 onSelectedPolicyIdChange={setSelectedPolicyId}
                 onClose={() => setEditorOpen(false)}
-                onReloadPolicies={() => loadPolicies(true)}
+                onReloadPolicies={onReloadPolicies}
             />
             <Dialog open={!!deletePolicyId} onClose={() => setDeletePolicyId(null)} disableRestoreFocus>
                 <DialogTitle>Delete policy</DialogTitle>
                 <DialogContent>
-                    <Typography variant="body2" sx={{
-                        color: "text.secondary"
-                    }}>
+                    <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                         {deletePolicyId
                             ? `Delete policy "${deletePolicyId}"? This will update the Guardrails config and reload the engine.`
                             : 'Delete this policy?'}
@@ -522,8 +579,8 @@ const GuardrailsRulesPage = () => {
                     </Button>
                 </DialogActions>
             </Dialog>
-        </PageLayout>
+        </>
     );
 };
 
-export default GuardrailsRulesPage;
+export default GroupPoliciesDialog;
