@@ -17,6 +17,9 @@ import {
 } from '../../utils/notify';
 import { radius } from '../../theme/radius';
 import { fontSizes } from '../../theme/fonts';
+import { elevation } from '../../theme/elevation';
+import { layers } from '../../theme/layers';
+import { Z_INDEX } from '../../theme/zIndex';
 
 // Above this, a toast collapses behind a "Show more" toggle instead of
 // dumping its full text in the user's face.
@@ -59,12 +62,12 @@ function NotificationToast({ item }: { item: NotifyItem }) {
         <Slide direction="left" in={open} appear>
           {action ? (
             <Box role="status" sx={{ display: 'flex', alignItems: 'stretch', bgcolor: 'background.paper',
-              borderRadius: radius.card, boxShadow: 4, overflow: 'hidden', borderLeft: 3, borderColor: `${item.severity}.main` }}>
+              borderRadius: radius.card, boxShadow: elevation.floating, overflow: 'hidden', borderLeft: 3, borderColor: `${item.severity}.main` }}>
               <ButtonBase
                 title={action.label}
                 disabled={!open}
                 onClick={() => { handleClose(); action.onClick(); }}
-                sx={{ flex: 1, minWidth: 0, px: 1.75, py: 1.5, gap: 1, textAlign: 'left', justifyContent: 'space-between',
+                sx={{ flex: 1, minWidth: 0, px: 2, py: 1.5, gap: 1, textAlign: 'left', justifyContent: 'space-between',
                   '&:hover': { bgcolor: 'action.hover' },
                   '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 } }}
               >
@@ -109,7 +112,7 @@ function NotificationToast({ item }: { item: NotifyItem }) {
                 width: '100%',
                 alignItems: 'flex-start',
                 bgcolor: 'background.paper',
-                boxShadow: 3,
+                boxShadow: elevation.floating,
                 borderLeft: 3,
                 borderColor: `${item.severity}.main`,
                 '& .MuiAlert-message': { overflowWrap: 'anywhere', minWidth: 0 },
@@ -157,11 +160,11 @@ function NotificationStack() {
     <Box
       sx={{
         position: 'fixed',
-        top: { xs: 'calc(env(safe-area-inset-top, 0px) + 10px)', sm: 24 },
-        right: { xs: 10, sm: 24 },
-        zIndex: (theme) => theme.zIndex.snackbar + 1,
-        width: { xs: 'calc(100% - 20px)', sm: 'calc(100% - 48px)' },
-        maxWidth: 400,
+        top: { xs: `calc(env(safe-area-inset-top, 0px) + ${layers.toast.inset.xs}px)`, sm: layers.toast.inset.sm },
+        right: layers.toast.inset,
+        zIndex: Z_INDEX.toast,
+        width: { xs: `calc(100% - ${layers.toast.inset.xs * 2}px)`, sm: `calc(100% - ${layers.toast.inset.sm * 2}px)` },
+        maxWidth: layers.toast.maxWidth,
         display: 'flex',
         flexDirection: 'column',
         pointerEvents: 'none',

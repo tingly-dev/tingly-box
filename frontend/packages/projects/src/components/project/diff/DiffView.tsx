@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, IconButton, InputAdornment, Skeleton, TextField, Tooltip, Typography } from '@mui/material';
+import { textRole, fontWeights } from '@tingly/ui/theme/text';
+import { Alert, Box, Button, Checkbox, FormControlLabel, IconButton, InputAdornment, Skeleton, TextField, Tooltip, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { useTranslation } from 'react-i18next';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { api, unwrap, type Diff, type DiffFile, type FileDiff } from '../../../client';
 import { ArrowForward, KeyboardArrowDown, KeyboardArrowUp, Search } from '../../icons';
@@ -11,6 +13,7 @@ import { DiffTreeList } from './DiffTreeList';
 import { DiffPatchView } from './DiffPatchView';
 import { buildTree, treeOrder } from './diffTree';
 import { filterFiles, firstReviewable, loadViewed, parsePatch, saveViewed, tooLargeToShow, viewedSignature, type ParsedPatch, type ViewedMap } from './diffModel';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 type Loaded =
     | { state: 'loading' }
@@ -171,8 +174,8 @@ export function DiffView({ threadId, number, repo, diff }: { threadId: string; n
                     </Box>
                     {!!diff.files_omitted && <Typography sx={{ fontSize: fontSizes.sm, color: 'warning.main' }}>{t('thread.diff.omitted', { count: diff.files_omitted })}</Typography>}
                     <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap' }}>
-                        <Chip size="small" clickable variant={hideGenerated ? 'filled' : 'outlined'} color={hideGenerated ? 'primary' : 'default'} label={t('thread.diff.hideGenerated')} onClick={() => setHideGenerated((v) => !v)} />
-                        <Chip size="small" clickable variant={unviewedOnly ? 'filled' : 'outlined'} color={unviewedOnly ? 'primary' : 'default'} label={t('thread.diff.unviewedOnly')} onClick={() => setUnviewedOnly((v) => !v)} />
+                        <Tag look={hideGenerated ? 'soft' : 'outline'} tone={hideGenerated ? 'primary' : 'neutral'} label={t('thread.diff.hideGenerated')} onClick={() => setHideGenerated((v) => !v)} size="lg" />
+                        <Tag look={unviewedOnly ? 'soft' : 'outline'} tone={unviewedOnly ? 'primary' : 'neutral'} label={t('thread.diff.unviewedOnly')} onClick={() => setUnviewedOnly((v) => !v)} size="lg" />
                     </Box>
                 </Box>
                 {indexes.length === 0
@@ -190,13 +193,13 @@ export function DiffView({ threadId, number, repo, diff }: { threadId: string; n
                     <>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.5, minHeight: 40, borderBottom: 1, borderColor: 'divider' }}>
                             <Box sx={{ flex: 1, minWidth: 0 }}>
-                                <Typography noWrap title={selected.path} sx={{ fontFamily: fontMono, fontSize: fontSizes.md, fontWeight: 600 }}>
-                                    {selected.old_path && <><Box component="span" sx={{ color: 'text.secondary', fontWeight: 400 }}>{splitPath(selected.old_path).name}</Box> <ArrowForward sx={{ fontSize: 12, verticalAlign: 'middle' }} /> </>}
+                                <Typography noWrap title={selected.path} sx={{ ...textRole.mono, fontWeight: fontWeights.semibold }}>
+                                    {selected.old_path && <><Box component="span" sx={{ color: 'text.secondary', fontWeight: fontWeights.regular }}>{splitPath(selected.old_path).name}</Box> <ArrowForward sx={{ fontSize: iconSize.xs, verticalAlign: 'middle' }} /> </>}
                                     {selected.path}
                                 </Typography>
                                 {selected.old_path && <Typography noWrap sx={{ fontSize: fontSizes.micro, color: 'text.secondary' }}>{t('thread.diff.renamedFrom', { path: selected.old_path })}</Typography>}
                             </Box>
-                            <Typography component="span" sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, whiteSpace: 'nowrap' }}>
+                            <Typography component="span" sx={{ ...textRole.monoSmall, whiteSpace: 'nowrap' }}>
                                 <Box component="span" sx={{ color: 'success.main' }}>+{fmt(selected.additions)}</Box> <Box component="span" sx={{ color: 'error.main' }}>−{fmt(selected.deletions)}</Box>
                             </Typography>
                             <FormControlLabel sx={{ m: 0, '& .MuiFormControlLabel-label': { fontSize: fontSizes.sm } }} label={t('thread.diff.viewed')}
@@ -218,7 +221,7 @@ function Notice({ title, body, action, onAction }: { title: string; body: string
     return (
         <Box sx={{ m: 2, p: 2, display: 'flex', alignItems: 'center', gap: 2, bgcolor: 'action.hover', borderRadius: radius.row }}>
             <Box sx={{ flex: 1 }}>
-                <Typography sx={{ fontSize: fontSizes.base, fontWeight: 600 }}>{title}</Typography>
+                <Typography sx={{ fontSize: fontSizes.base, fontWeight: fontWeights.semibold }}>{title}</Typography>
                 <Typography sx={{ fontSize: fontSizes.md, color: 'text.secondary' }}>{body}</Typography>
             </Box>
             {action && <Button size="small" variant="outlined" onClick={onAction}>{action}</Button>}

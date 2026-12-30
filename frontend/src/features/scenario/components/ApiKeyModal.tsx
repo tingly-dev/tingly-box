@@ -13,6 +13,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { transition } from '@tingly/ui/theme/motion';
 
 interface ApiKeyModalProps {
     open: boolean;
@@ -62,7 +63,7 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                                 backgroundColor: 'grey.200',
                                 borderColor: 'primary.main'
                             },
-                            transition: 'all 0.2s ease-in-out',
+                            transition: transition('all'),
                             title: t('apiKeyModal.clickToCopy')
                         }}
                     >

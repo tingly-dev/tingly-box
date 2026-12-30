@@ -1,9 +1,9 @@
 import {ContentCopy as CopyIcon, Edit as CustomIcon, Close as CloseIcon, Code as CodeIcon, Refresh as RefreshIcon, Block as BlockIcon, Delete as DeleteIcon} from '@/components/icons';
+import { textRole } from '@tingly/ui/theme/text';
 import {api} from '@/services/api';
 import {notify} from '@/utils/notify';
 import {capabilityEnabled, isPairingRequired} from '@/types/bot';
 import type {BotSettings, NotifyTarget} from '@/types/bot';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import {loadNotifyTargets} from './notifyTargets';
 import NotifyTestDialog from './NotifyTestDialog';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
@@ -18,7 +18,6 @@ import {
     Alert,
     Box,
     Button,
-    Chip,
     CircularProgress,
     Collapse,
     IconButton,
@@ -28,6 +27,7 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import {useCallback, useEffect, useState} from 'react';
 import {PLATFORM_BRAND_ICONS} from '@/constants/platformGuides';
 import {writeToClipboard} from '@tingly/ui/utils/clipboard';
@@ -35,6 +35,7 @@ import {useTranslation} from 'react-i18next';
 import {EntityLabel, aliasOrName, bareId} from '@tingly/ui';
 import {useEntityLabels} from '../entity/useEntityLabels';
 import { radius } from '@tingly/ui/theme/radius';
+import { transition } from '@tingly/ui/theme/motion';
 
 // BotNotifyGroup is one bot's panel on the IM Notify page: a header (name +
 // platform + the enabled switch that governs whether this bot can be driven)
@@ -88,7 +89,7 @@ const ProbeResultLine: React.FC<{result: ChatProbeResult; onDismiss: () => void}
             sx={{py: 0.5, borderRadius: radius.row, '& .MuiAlert-message': {width: '100%'}}}
         >
             <Box sx={{display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap'}}>
-                <Chip label={result.capability} size="small" sx={{textTransform: 'capitalize', fontWeight: 600}} />
+                <Tag label={result.capability} size="lg" sx={{ textTransform: 'capitalize' }} />
                 <Typography variant="body2" sx={{fontWeight: 600, color: v.severity === 'success' ? 'success.main' : v.severity === 'error' ? 'error.main' : 'warning.main'}}>
                     {v.label}
                 </Typography>
@@ -108,7 +109,7 @@ const ProbeResultLine: React.FC<{result: ChatProbeResult; onDismiss: () => void}
                 </Tooltip>
             </Box>
             <Collapse in={showRaw}>
-                <Box sx={{mt: 1, p: 1, bgcolor: 'action.hover', borderRadius: radius.row, fontFamily: fontMono, fontSize: fontSizes.sm, whiteSpace: 'pre-wrap', wordBreak: 'break-all'}}>
+                <Box sx={{mt: 1, p: 1, bgcolor: 'action.hover', borderRadius: radius.row, ...textRole.monoSmall, whiteSpace: 'pre-wrap', wordBreak: 'break-all'}}>
                     {JSON.stringify(result.raw ?? result, null, 2)}
                 </Box>
             </Collapse>
@@ -283,7 +284,7 @@ const BotNotifyGroup: React.FC<BotNotifyGroupProps> = ({bot, target: selectedTar
                 border: '1px solid',
                 borderColor: 'divider',
                 borderRadius: radius.card,
-                transition: 'background-color 0.18s ease-out',
+                transition: transition('background-color'),
             }}
         >
             {/* Header: platform + bot name, one status line, refresh, switch. */}

@@ -1,4 +1,5 @@
 import { Search } from '../../icons';
+import { form } from '../../theme/forms';
 import { InputAdornment, TextField, type TextFieldProps } from '@mui/material';
 
 // Unified compact search input: 32px tall with a small search icon.
@@ -22,7 +23,7 @@ export function SearchField({ slotProps, sx, ...rest }: TextFieldProps) {
                         </InputAdornment>
                     ),
                     ...inputSlot,
-                    sx: { height: 32, ...inputSlot.sx },
+                    sx: { height: form.height.dense, ...inputSlot.sx },
                 },
             }}
             sx={sx}

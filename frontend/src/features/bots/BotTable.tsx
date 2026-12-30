@@ -1,3 +1,4 @@
+import Tag from '@tingly/ui/components/Tag';
 import StatusDot from '@tingly/ui/components/StatusDot';
 import { quietDangerIconSx } from '@tingly/ui/theme/selection';
 import { getReadableAccent } from '@tingly/ui/theme/status';
@@ -9,7 +10,6 @@ import {EntityLabel} from '@tingly/ui';
 import {useEntityLabels} from './entity/useEntityLabels';
 import {
     Box,
-    Chip,
     IconButton,
     Stack,
     Switch,
@@ -25,8 +25,8 @@ import {
 import {useCallback, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Link as RouterLink} from 'react-router-dom';
-import { radius } from '@tingly/ui/theme/radius';
 import { tableFrameSx } from '@tingly/ui/theme/table';
+import { cardRowSx } from '@tingly/ui/theme/card';
 
 // BotTable is the RESOURCE table for connected bots — the table counterpart
 // of ApiKeyTable, replacing the former BotCard. Every bot, across every
@@ -56,8 +56,8 @@ interface BotTableProps {
 // A capability chip: a status dot carries on/off, the label stays neutral;
 // an off capability is dashed (it can still be opened to turn it on).
 export const capabilityChipProps = (on: boolean) => ({
-    size: 'small' as const,
-    variant: 'outlined' as const,
+    size: 'lg' as const,
+    look: 'outline' as const,
     icon: <StatusDot tone={on ? 'success' : 'muted'} sx={{ml: '8px !important', mr: '-2px !important'}}/>,
     sx: {color: on ? 'text.primary' : 'text.secondary', borderStyle: on ? 'solid' : 'dashed'},
 });
@@ -152,13 +152,7 @@ const BotTable: React.FC<BotTableProps> = ({
                             const restarting = isRestarting?.(bot.uuid!) ?? false;
 
                             return (
-                                <TableRow
-                                    key={bot.uuid}
-                                    hover
-                                    sx={{
-                                        '& > .MuiTableCell-root': {py: 1.25},
-                                    }}
-                                >
+                                <TableRow key={bot.uuid} hover>
                                     {/* Status */}
                                     <TableCell>
                                         <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
@@ -184,8 +178,8 @@ const BotTable: React.FC<BotTableProps> = ({
                                     {/* Capability chips open the selected bot’s settings. */}
                                     <TableCell>
                                         <Box sx={{display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap'}}>
-                                            <Chip {...(onCapabilityClick ? {onClick: () => onCapabilityClick(bot, 'remote_control')} : {component: RouterLink, to: '/remote-agent', clickable: true})} label={t('bots.card.remoteAgentChip', {defaultValue: 'Remote'})} {...capabilityChipProps(isMounted)}/>
-                                            <Chip {...(onCapabilityClick ? {onClick: () => onCapabilityClick(bot, 'notify')} : {component: RouterLink, to: '/notify', clickable: true})} label={t('bots.card.notifyChip', {defaultValue: 'Notify'})} {...capabilityChipProps(isNotified)}/>
+                                            <Tag {...(onCapabilityClick ? {onClick: () => onCapabilityClick(bot, 'remote_control')} : {component: RouterLink, to: '/remote-agent', clickable: true})} label={t('bots.card.remoteAgentChip', {defaultValue: 'Remote'})} {...capabilityChipProps(isMounted)}/>
+                                            <Tag {...(onCapabilityClick ? {onClick: () => onCapabilityClick(bot, 'notify')} : {component: RouterLink, to: '/notify', clickable: true})} label={t('bots.card.notifyChip', {defaultValue: 'Notify'})} {...capabilityChipProps(isNotified)}/>
                                         </Box>
                                     </TableCell>
                                     {/* Actions */}
@@ -245,7 +239,7 @@ const BotTable: React.FC<BotTableProps> = ({
                     const toggling = isToggling?.(bot.uuid!) ?? false;
                     const restarting = isRestarting?.(bot.uuid!) ?? false;
                     return (
-                        <Box key={bot.uuid} sx={{p: 1.5, border: 1, borderColor: 'divider', borderRadius: radius.card}}>
+                        <Box key={bot.uuid} sx={cardRowSx}>
                             <Stack direction="row" sx={{alignItems: 'flex-start', justifyContent: 'space-between', gap: 1}}>
                                 <Box sx={{minWidth: 0}}>
                                     <EntityLabel {...entities.bot(bot)} copy/>
@@ -256,8 +250,8 @@ const BotTable: React.FC<BotTableProps> = ({
                                 </Stack>
                             </Stack>
                             <Stack direction="row" spacing={0.75} sx={{mt: 1, flexWrap: 'wrap'}}>
-                                <Chip {...(onCapabilityClick ? {onClick: () => onCapabilityClick(bot, 'remote_control')} : {component: RouterLink, to: '/remote-agent', clickable: true})} label={t('bots.card.remoteAgentChip', {defaultValue: 'Remote'})} {...capabilityChipProps(isMounted)}/>
-                                <Chip {...(onCapabilityClick ? {onClick: () => onCapabilityClick(bot, 'notify')} : {component: RouterLink, to: '/notify', clickable: true})} label={t('bots.card.notifyChip', {defaultValue: 'Notify'})} {...capabilityChipProps(isNotified)}/>
+                                <Tag {...(onCapabilityClick ? {onClick: () => onCapabilityClick(bot, 'remote_control')} : {component: RouterLink, to: '/remote-agent', clickable: true})} label={t('bots.card.remoteAgentChip', {defaultValue: 'Remote'})} {...capabilityChipProps(isMounted)}/>
+                                <Tag {...(onCapabilityClick ? {onClick: () => onCapabilityClick(bot, 'notify')} : {component: RouterLink, to: '/notify', clickable: true})} label={t('bots.card.notifyChip', {defaultValue: 'Notify'})} {...capabilityChipProps(isNotified)}/>
                             </Stack>
                             <Stack direction="row" spacing={0.5} sx={{alignItems: 'center', justifyContent: 'flex-end', mt: 1.25, pt: 1, borderTop: 1, borderColor: 'divider'}}>
                                 <IconButton size="small" aria-label={t('remoteControl.card.restartBot', {defaultValue: 'Restart Bot'})} onClick={() => onRestart(bot.uuid!)} disabled={!isActive || toggling || restarting}><RestartIcon fontSize="small"/></IconButton>

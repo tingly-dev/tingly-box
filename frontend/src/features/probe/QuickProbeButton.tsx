@@ -15,6 +15,8 @@ import { DEFAULT_AXES } from './probeConfig';
 import { CopyBlock, Journey, StatusBar } from './ResultSections';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 interface QuickProbeButtonProps {
     ruleUuid: string;
@@ -23,13 +25,17 @@ interface QuickProbeButtonProps {
     model?: string;
     /** Increment to trigger a run externally (e.g. the page-level "test all"). */
     runSignal?: number;
+    /** Like `runSignal`, but for a run the user asked for from the rule's ⋯ menu: the verdict opens in the details dialog instead of a pill. */
+    menuRunSignal?: number;
+    /** Narrow layouts: no ⚡ button (the ⋯ menu runs the test); only a spinner while running, and a pill for a "test all" verdict. */
+    compact?: boolean;
 }
 
 // QuickProbeButton: one-click streaming probe for a rule, living in the rule
 // card header. No menu, no dialog up front — click "Test", get a compact
 // verdict pill (status + latency) in place. Clicking the pill opens the full
 // ProbeDialog pre-loaded with this result for the journey/response details.
-export const QuickProbeButton: React.FC<QuickProbeButtonProps> = ({ ruleUuid, ruleName, scenario, model, runSignal }) => {
+export const QuickProbeButton: React.FC<QuickProbeButtonProps> = ({ ruleUuid, ruleName, scenario, model, runSignal, menuRunSignal, compact = false }) => {
     const { t } = useTranslation();
     const theme = useTheme();
     const [running, setRunning] = useState(false);
@@ -46,7 +52,7 @@ export const QuickProbeButton: React.FC<QuickProbeButtonProps> = ({ ruleUuid, ru
         };
     }, []);
 
-    const run = useCallback(async () => {
+    const run = useCallback(async (openDetails = false) => {
         if (needsModel) return;
         setRunning(true);
         setResult(null);
@@ -62,6 +68,7 @@ export const QuickProbeButton: React.FC<QuickProbeButtonProps> = ({ ruleUuid, ru
         if (!mounted.current) return;
         setResult(res);
         setRunning(false);
+        if (openDetails) setDialogOpen(true);
     }, [ruleUuid, scenario, isDecision, needsModel]);
 
     // External trigger: run when the signal increments (skipped while already
@@ -72,6 +79,14 @@ export const QuickProbeButton: React.FC<QuickProbeButtonProps> = ({ ruleUuid, ru
         lastSignal.current = runSignal;
         if (!running) void run();
     }, [runSignal, running, run]);
+
+    // The ⋯ menu's "Quick test": same run, the verdict opens in the details dialog.
+    const lastMenuSignal = useRef(menuRunSignal ?? 0);
+    useEffect(() => {
+        if (menuRunSignal === undefined || menuRunSignal <= lastMenuSignal.current) return;
+        lastMenuSignal.current = menuRunSignal;
+        if (!running) void run(true);
+    }, [menuRunSignal, running, run]);
 
     const ok = result?.success === true;
     const pillColor = ok ? theme.palette.success.main : theme.palette.error.main;
@@ -98,9 +113,9 @@ export const QuickProbeButton: React.FC<QuickProbeButtonProps> = ({ ruleUuid, ru
                             }}
                         >
                             {ok ? (
-                                <CheckIcon sx={{ fontSize: 14, color: pillColor }} />
+                                <CheckIcon sx={{ fontSize: iconSize.xs, color: pillColor }} />
                             ) : (
-                                <ErrorIcon sx={{ fontSize: 14, color: pillColor }} />
+                                <ErrorIcon sx={{ fontSize: iconSize.xs, color: pillColor }} />
                             )}
                             <Typography
                                 sx={{
@@ -121,22 +136,23 @@ export const QuickProbeButton: React.FC<QuickProbeButtonProps> = ({ ruleUuid, ru
                                     e.stopPropagation();
                                     setResult(null);
                                 }}
-                                sx={{ p: 0.25, color: alpha(pillColor, 0.7), '&:hover': { color: pillColor } }}
+                                sx={{ p: iconButtonPadding.inline, color: alpha(pillColor, 0.7), '&:hover': { color: pillColor } }}
                             >
-                                <CloseIcon sx={{ fontSize: 12 }} />
+                                <CloseIcon sx={{ fontSize: iconSize.xs }} />
                             </IconButton>
                         </Box>
                     </Tooltip>
                 </Fade>
             )}
 
-            <Tooltip title={needsModel ? t('decisionTry.concreteModel', { defaultValue: 'Use the Decisions test card to enter a model for this rule.' }) : t('probe.quickTest')}>
+            {compact && running && <CircularProgress size={16} thickness={5} aria-label={t('ruleHeader.test')} />}
+            {!compact && <Tooltip title={needsModel ? t('decisionTry.concreteModel', { defaultValue: 'Use the Decisions test card to enter a model for this rule.' }) : t('probe.quickTest')}>
                 <span>
                     {/* Icon only, the same size as the "⋯" and fold icons beside it;
                         the label is the tooltip and the aria-label. */}
                     <IconButton
                         size="small"
-                        onClick={run}
+                        onClick={() => run()}
                         disabled={running || needsModel}
                         aria-label={t('ruleHeader.test')}
                         sx={{ color: 'text.secondary', '&:hover': { backgroundColor: 'action.hover' } }}
@@ -144,7 +160,7 @@ export const QuickProbeButton: React.FC<QuickProbeButtonProps> = ({ ruleUuid, ru
                         {running ? <CircularProgress size={16} thickness={5} /> : <BoltIcon fontSize="small" />}
                     </IconButton>
                 </span>
-            </Tooltip>
+            </Tooltip>}
 
             {isDecision ? (
                 <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="md" fullWidth>
@@ -153,7 +169,7 @@ export const QuickProbeButton: React.FC<QuickProbeButtonProps> = ({ ruleUuid, ru
                         {result && <><StatusBar result={result} /><Journey result={result} targetType="rule" targetName={ruleName} scenario={scenario} model={model} bypassed={false} />
                             {result.data?.decision_response && <CopyBlock text={JSON.stringify(result.data.decision_response, null, 2)} maxHeight="40vh" />}</>}
                     </DialogContent>
-                    <DialogActions><Button onClick={run} disabled={running || needsModel}>{t('probe.rerun')}</Button><Button onClick={() => setDialogOpen(false)}>{t('common.close')}</Button></DialogActions>
+                    <DialogActions><Button onClick={() => run()} disabled={running || needsModel}>{t('probe.rerun')}</Button><Button onClick={() => setDialogOpen(false)}>{t('common.close')}</Button></DialogActions>
                 </Dialog>
             ) : <ProbeDialog
                 open={dialogOpen}

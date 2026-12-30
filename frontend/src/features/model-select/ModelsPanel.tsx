@@ -7,12 +7,12 @@ import { ArrowBack as ArrowBackIcon } from '@/components/icons';
 import {
     Box,
     Button,
-    Chip,
     CircularProgress,
     IconButton,
     Stack,
     Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Provider } from '@/types/provider';
 import type { ProviderQuota, ProviderUsage } from '@/types/quota';
@@ -45,6 +45,8 @@ import { getStatusColor } from '@tingly/ui/theme/status';
 import { useTranslation } from 'react-i18next';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { ProviderLabel } from '@/components/ProviderLogo';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { buttonMinWidth, iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 // Convert ProviderModelData.quota (the generated, wire-shaped ProviderUsage —
 // its windows carry a bare `kind?: string`) to the app's narrower
@@ -354,7 +356,7 @@ export function ModelsPanel({
                             onClick={() => refreshModels(provider.uuid)}
                             disabled={isRefreshing}
                             title="Fetch the latest model list from the provider"
-                            sx={{ minWidth: 100 }}
+                            sx={{ minWidth: buttonMinWidth }}
                         >
                             {isRefreshing ? 'Refreshing models…' : 'Refresh models'}
                         </Button>
@@ -364,7 +366,7 @@ export function ModelsPanel({
                                 size="small"
                                 startIcon={<EditIcon />}
                                 onClick={() => editProvider(provider)}
-                                sx={{ minWidth: 100 }}
+                                sx={{ minWidth: buttonMinWidth }}
                             >
                                 Edit Provider
                             </Button>
@@ -376,7 +378,7 @@ export function ModelsPanel({
                                 color="warning"
                                 startIcon={<BugReportIcon />}
                                 onClick={handleDevTestRemoveModels}
-                                sx={{ minWidth: 100 }}
+                                sx={{ minWidth: buttonMinWidth }}
                                 title="Dev: Randomly mark some models as 'new' for testing"
                             >
                                 Test New
@@ -402,15 +404,7 @@ export function ModelsPanel({
                             Recent searches
                         </Typography>
                         {searchHistory.map((term) => (
-                            <Chip
-                                key={term}
-                                label={term}
-                                size="small"
-                                variant="outlined"
-                                onClick={() => handleSearchChange(provider.uuid, term)}
-                                onDelete={() => forgetSearch(term)}
-                                sx={{ fontFamily: fontMono, maxWidth: 220 }}
-                            />
+                            <Tag key={term} label={term} look="outline" onClick={() => handleSearchChange(provider.uuid, term)} onDelete={() => forgetSearch(term)} size="lg" sx={{ fontFamily: fontMono, maxWidth: 220 }} />
                         ))}
                     </Stack>
                 )}
@@ -469,7 +463,7 @@ export function ModelsPanel({
                         <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
                             Starred Models
                         </Typography>
-                        <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, 1fr)`, gap: 0.8 }}>
+                        <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, 1fr)`, gap: 0.75 }}>
                             {providerModels[provider.uuid].star_models!.map((starModel) => (
                                 <ModelCard
                                     key={`${provider.uuid}:${starModel}`}
@@ -487,7 +481,7 @@ export function ModelsPanel({
 
                 {/* All Models Section */}
                 <Box sx={{ minHeight: 200 }}>
-                    <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, 1fr)`, gap: 0.8 }}>
+                    <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, 1fr)`, gap: 0.75 }}>
                         <AddCustomModelCard onClick={() => onCustomModelEdit(provider)} />
                         {paginatedItems.map(({ model, type }) => {
                             const modelSelected = isModelSelected(model);
@@ -632,7 +626,7 @@ export function ModelsPanel({
                                 onClick={() => refreshQuota(provider.uuid)}
                                 disabled={isRefreshingQuota}
                                 sx={{
-                                    p: 0.5,
+                                    p: iconButtonPadding.compact,
                                     color: 'text.primary',
                                     '&:hover': {
                                         bgcolor: 'action.hover',
@@ -642,7 +636,7 @@ export function ModelsPanel({
                             >
                                 <RefreshIcon
                                     sx={{
-                                        fontSize: 16,
+                                        fontSize: iconSize.sm,
                                         ...(isRefreshingQuota && {
                                             '@keyframes spin': {
                                                 '0%': { transform: 'rotate(0deg)' },

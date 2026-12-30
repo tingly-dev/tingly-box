@@ -107,7 +107,6 @@
 
 | 文档 | 内容 | 状态 / 阅读边界 |
 |---|---|---|
-| [afk.md](./afk.md) | AFK — Agent Framework Kit | 设计说明；局部实施状态见正文 |
 | [agentboot-primitives.md](./agentboot-primitives.md) | AgentBoot 原语（唯一的原语文档）：会话、消息、控制、事件、提问、状态、工具七个原语；命令和 skill 属于用户输入；新功能＝新的一种控制或事件；会话是常驻的服务；服务化约定；分阶段；决定、不采用与待定 | 原语已定；P1–P3b、R1–R7、R4b 已实现，R8 与 P4–P6 待定 |
 | [agentboot-runtime.md](./agentboot-runtime.md) | AgentBoot 运行时：按原语记实现决定（常驻进程与进程池、崩溃续接、插入、在线控制、侧问与压缩、事件转换、提问簿、状态快照与对 CLI 状态的观测、宿主工具、代码组织）及不采用 | 已实现（Claude Code 适配） |
 | [composer-input-history.md](./composer-input-history.md) | Composer 输入历史：`useInputHistory`（@tingly/ui）的按键与光标规则、菜单优先、IME、来源合并与本地存储 | 已实现 |
@@ -214,6 +213,7 @@
 | [i18n.md](./i18n.md) | 前端 i18n 文案按功能大类分文件 | 现行契约 |
 | [theme.md](./theme.md) | Theme system notes | 设计说明；局部实施状态见正文 |
 | [visual-system.md](./visual-system.md) | 视觉规范与整体升级 — 审计、目标规范、分步计划 | 第一轮已合并；第二轮进行中 |
+| [spacing-tokens.md](./spacing-tokens.md) | 间距 token — 4px 阶梯、语义别名、`space` 守卫 | 已实现 |
 | [gui-host-bridge.md](./gui-host-bridge.md) | Host bridge: one frontend for the browser tab and the desktop window | 设计说明；局部实施状态见正文 |
 | [gui-packaging.md](./gui-packaging.md) | Desktop GUI packaging | 设计说明；局部实施状态见正文 |
 | [macos-signing.md](./macos-signing.md) | macOS Developer ID 签名与公证：模式、Apple 要求、要配的 secrets 与获取步骤 | 现行；脚本 `build/darwin/sign.sh` |

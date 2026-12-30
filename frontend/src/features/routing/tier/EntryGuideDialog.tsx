@@ -14,6 +14,7 @@ import {
     useMediaQuery,
     useTheme,
 } from '@mui/material';
+import { textRole } from '@tingly/ui/theme/text';
 import { Close as CloseIcon } from '@/components/icons';
 import React, { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -21,9 +22,11 @@ import { AGENT_APPLY_STEP, AGENT_INSTALL_STEP, AGENT_VERIFY_STEP, ROUTING_GUIDE_
 import { StaticGraphViewer } from './StaticGraphViewer';
 import { GuideToolbarPreview } from './GuideToolbarPreview';
 import { GuideLanguageToggle } from './GuideLanguageToggle';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { overlay } from '@tingly/ui/theme/overlay';
+import { space } from '@tingly/ui/theme/space';
+import { buttonMinWidth } from '@tingly/ui/theme/buttons';
 
 export interface EntryGuideDialogProps {
     open: boolean;
@@ -250,7 +253,7 @@ export const EntryGuideDialog: React.FC<EntryGuideDialogProps> = ({
                         </Box>
 
                         {currentStep.panel ? (
-                            <Box sx={{ bgcolor: 'background.default', p: { xs: 2, sm: 3 }, borderRadius: radius.row, border: '1px solid', borderColor: 'divider' }}>
+                            <Box sx={{ bgcolor: 'background.default', p: space.panel, borderRadius: radius.row, border: '1px solid', borderColor: 'divider' }}>
                                 {currentStep.panel === 'install' && agent && (
                                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                                         {[
@@ -259,7 +262,7 @@ export const EntryGuideDialog: React.FC<EntryGuideDialogProps> = ({
                                         ].filter((row) => row.command).map((row) => (
                                             <Box key={row.label}>
                                                 <Typography variant="caption" sx={{ color: 'text.secondary' }}>{row.label}</Typography>
-                                                <Box sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, p: 1, borderRadius: radius.row, bgcolor: 'action.hover', wordBreak: 'break-all' }}>
+                                                <Box sx={{ ...textRole.monoSmall, p: 1, borderRadius: radius.row, bgcolor: 'action.hover', wordBreak: 'break-all' }}>
                                                     {row.command}
                                                 </Box>
                                             </Box>
@@ -287,7 +290,7 @@ export const EntryGuideDialog: React.FC<EntryGuideDialogProps> = ({
                         {/* Static Graph Diagram */}
                         <Box sx={{
                             bgcolor: 'background.default',
-                            p: { xs: 2, sm: 3 },
+                            p: space.panel,
                             display: 'flex',
                             flexDirection: 'column',
                             alignItems: 'center',
@@ -335,7 +338,7 @@ export const EntryGuideDialog: React.FC<EntryGuideDialogProps> = ({
                     onClick={handleBack}
                     variant="outlined"
                     size="small"
-                    sx={{ minWidth: 100 }}
+                    sx={{ minWidth: buttonMinWidth }}
                 >
                     {t('rule.routing.guide.previous', { defaultValue: 'Previous' })}
                 </Button>
@@ -343,7 +346,7 @@ export const EntryGuideDialog: React.FC<EntryGuideDialogProps> = ({
                     onClick={handleNext}
                     variant="contained"
                     size="small"
-                    sx={{ minWidth: 100 }}
+                    sx={{ minWidth: buttonMinWidth }}
                 >
                     {safeActiveStep === totalSteps - 1
                         ? t('rule.routing.guide.gotIt', { defaultValue: 'Got it!' })

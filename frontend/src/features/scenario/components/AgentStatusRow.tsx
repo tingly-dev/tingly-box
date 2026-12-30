@@ -98,7 +98,7 @@ export const AgentStatusRow: React.FC<AgentStatusRowProps> = ({
                         <Box>
                             <Typography variant="caption" sx={{ display: 'block', mb: 0.5 }}>{t('clientConfigStatus.outdatedTooltip', { path })}</Typography>
                             {diffs.map((d: { key?: string; applied?: string; expected?: string }) => (
-                                <Box key={d.key} sx={{ fontFamily: fontMono, fontSize: 11, lineHeight: 1.5 }}>
+                                <Box key={d.key} sx={{ fontFamily: fontMono, fontSize: fontSizes.micro, lineHeight: 1.5 }}>
                                     {d.key}: {d.applied || '—'} → {d.expected || '—'}
                                 </Box>
                             ))}

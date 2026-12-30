@@ -2,12 +2,13 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import CardGrid from '@tingly/ui/components/CardGrid';
 import { displayVersion } from '@/utils/version';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
-import UnifiedCard from '@tingly/ui/components/UnifiedCard';
+import SectionCard from '@tingly/ui/components/SectionCard';
 import { Logout, Refresh as RefreshIcon, CheckCircle as IconCircleCheck, Cancel as IconCircleX, Info as IconInfoCircle, Lock as IconLock, License as IconLicense, GitHub as IconBrandGithub, Translate as IconLanguage, Brush as IconBrush, Computer as IconInterface, Check as IconCheck, AccessTime as IconClock, Router as IconRouter, tablerMui } from '@/components/icons';
 import { IconPalette } from '@tabler/icons-react';
 import { UpdatePanelDialog } from '@/components/UpdatePanelDialog';
 import { CopyIconButton } from '@tingly/ui/components/CopyIconButton';
-import { Box, Button, CircularProgress, Divider, IconButton, InputAdornment, Link, Stack, Switch, TextField, Tooltip, Typography, Chip, type SxProps, type Theme } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
+import { Box, Button, Grid, CircularProgress, Divider, IconButton, InputAdornment, Link, Stack, Switch, TextField, Tooltip, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -19,10 +20,11 @@ import { useThemeMode } from '@/contexts/ThemeContext';
 import { useNotify } from '@/hooks/useNotify';
 import { api } from '@/services/api';
 import { getThemeOptions } from '@tingly/ui/theme/options';
-import { softSelectedSx } from '@tingly/ui/theme/selection';
 import { SUPPORTED_LANGUAGES, resolveLanguage } from '@/i18n';
 import { setShellPref, shellChoices, shownChoice, useUiShell } from '@/shell/uiShell';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 const IconPaletteMui = tablerMui(IconPalette);
 
@@ -31,7 +33,7 @@ const IconPaletteMui = tablerMui(IconPalette);
 const LABEL_WIDTH = 140;
 
 // Cards span the full page width (consistent with every other page); only the
-// *content* inside each card is capped (via UnifiedCard.contentMaxWidth) so
+// *content* inside each card is capped (via the Box maxWidth in each SectionCard) so
 // settings rows and inputs don't stretch uncomfortably wide on big screens.
 const CONTENT_MAX_WIDTH = 720;
 
@@ -64,19 +66,6 @@ const SettingsRow = ({
         {action}
     </Box>
 );
-
-/**
- * chipSx — one selected/unselected Chip style, shared by Language + Theme.
- */
-const chipSx = (selected: boolean): SxProps<Theme> => (theme) => ({
-    border: '1px solid',
-    borderColor: selected ? 'transparent' : 'divider',
-    cursor: 'pointer',
-    '& .MuiChip-icon': { color: 'inherit' },
-    ...(selected
-        ? softSelectedSx(theme)
-        : { bgcolor: 'action.hover', color: 'text.primary', fontWeight: 400, '&:hover': { bgcolor: 'action.selected' } }),
-});
 
 /**
  * ThemePalettePreview — swatches for the *currently active* theme, so
@@ -224,257 +213,261 @@ const System = () => {
                 {/* Server Status — "Is the gateway healthy?" Actions sit on
                     the Server row itself (trailing icons), matching how the
                     About card keeps its copy button on the Version row. */}
-                <UnifiedCard
-                    grid={{ xs: 12, md: 12 }}
-                    title={t('system.serverStatus.title')}
-                    titleHeadingLevel={1}
-                    size="full"
-                    contentMaxWidth={CONTENT_MAX_WIDTH}
-                >
-                    <Stack spacing={1.5}>
-                        <SettingsRow
-                            icon={
-                                serverStatus?.server_running ? (
-                                    <IconCircleCheck sx={{ fontSize: 16, color: 'success.main' }} />
-                                ) : (
-                                    <IconCircleX sx={{ fontSize: 16, color: isServerStatusAvailable ? 'error.main' : 'text.secondary' }} />
-                                )
-                            }
-                            label={t('system.serverStatus.server')}
-                            action={
-                                <Stack direction="row" spacing={0.5}>
-                                    <Tooltip title={t('system.serverStatus.forceLogout')} arrow>
-                                        <IconButton
-                                            onClick={handleForceLogout}
-                                            size="small"
-                                            aria-label={t('system.serverStatus.forceLogout')}
-                                        >
-                                            <Logout sx={{ fontSize: 16 }} />
-                                        </IconButton>
-                                    </Tooltip>
-                                    <Tooltip title={t('system.serverStatus.refreshStatus')} arrow>
-                                        <IconButton
-                                            onClick={() => { loadServerStatus(); checkHealth(); }}
-                                            size="small"
-                                            aria-label={t('system.serverStatus.refreshStatus')}
-                                        >
-                                            {checking ? <CircularProgress size={16} /> : <RefreshIcon sx={{ fontSize: 16 }} />}
-                                        </IconButton>
-                                    </Tooltip>
-                                </Stack>
-                            }
-                        >
-                            <Typography variant="body2" sx={{ color: 'text.primary' }}>
-                                {serverStatusLabel}
-                                {isHealthy && (
-                                    <Typography component="span" variant="body2" sx={{ color: 'success.main', ml: 1 }}>
-                                        · {t('system.status.connected')}
-                                    </Typography>
-                                )}
-                            </Typography>
-                        </SettingsRow>
-                        {serverStatus?.uptime && (
-                            <SettingsRow icon={<IconClock sx={{ fontSize: 16 }} />} label={t('system.status.uptime')}>
+                <Grid size={12}>
+                    <SectionCard title={t('system.serverStatus.title')} titleComponent="h1" padded>
+                    <Box sx={{ maxWidth: CONTENT_MAX_WIDTH }}>
+                        <Stack spacing={1.5}>
+                            <SettingsRow
+                                icon={
+                                    serverStatus?.server_running ? (
+                                        <IconCircleCheck sx={{ fontSize: iconSize.sm, color: 'success.main' }} />
+                                    ) : (
+                                        <IconCircleX sx={{ fontSize: iconSize.sm, color: isServerStatusAvailable ? 'error.main' : 'text.secondary' }} />
+                                    )
+                                }
+                                label={t('system.serverStatus.server')}
+                                action={
+                                    <Stack direction="row" spacing={0.5}>
+                                        <Tooltip title={t('system.serverStatus.forceLogout')} arrow>
+                                            <IconButton
+                                                onClick={handleForceLogout}
+                                                size="small"
+                                                aria-label={t('system.serverStatus.forceLogout')}
+                                            >
+                                                <Logout sx={{ fontSize: iconSize.sm }} />
+                                            </IconButton>
+                                        </Tooltip>
+                                        <Tooltip title={t('system.serverStatus.refreshStatus')} arrow>
+                                            <IconButton
+                                                onClick={() => { loadServerStatus(); checkHealth(); }}
+                                                size="small"
+                                                aria-label={t('system.serverStatus.refreshStatus')}
+                                            >
+                                                {checking ? <CircularProgress size={16} /> : <RefreshIcon sx={{ fontSize: iconSize.sm }} />}
+                                            </IconButton>
+                                        </Tooltip>
+                                    </Stack>
+                                }
+                            >
                                 <Typography variant="body2" sx={{ color: 'text.primary' }}>
-                                    {serverStatus.uptime}
+                                    {serverStatusLabel}
+                                    {isHealthy && (
+                                        <Typography component="span" variant="body2" sx={{ color: 'success.main', ml: 1 }}>
+                                            · {t('system.status.connected')}
+                                        </Typography>
+                                    )}
                                 </Typography>
                             </SettingsRow>
-                        )}
-                        <SettingsRow
-                            icon={<IconInfoCircle sx={{ fontSize: 16, color: 'text.secondary' }} />}
-                            label={t('system.about.version')}
-                            action={
-                                <CopyIconButton
-                                    value={shownVersion}
-                                    label={t('system.about.copyVersion')}
-                                    copiedLabel={t('common.copied')}
-                                    iconSize={16}
-                                    tooltipPlacement="top"
-                                    tooltipArrow
-                                    onCopied={() => notify.success(t('system.about.versionCopied'))}
-                                />
-                            }
-                        >
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                                <Tooltip
-                                    title={hasUpdate && latestVersion ? t('system.about.updateAvailable', { version: displayVersion(latestVersion) }) : t('system.about.checkUpdate')}
-                                    placement="top"
-                                    arrow
-                                >
-                                    <Typography
-                                        component="span"
-                                        variant="body2"
-                                        onClick={showUpdateDialog}
-                                        sx={{
-                                            color: 'text.primary',
-                                            cursor: 'pointer',
-                                            transition: 'color 0.2s ease',
-                                            '&:hover': { color: 'primary.main' },
-                                        }}
-                                    >
-                                        {shownVersion}
+                            {serverStatus?.uptime && (
+                                <SettingsRow icon={<IconClock sx={{ fontSize: iconSize.sm }} />} label={t('system.status.uptime')}>
+                                    <Typography variant="body2" sx={{ color: 'text.primary' }}>
+                                        {serverStatus.uptime}
                                     </Typography>
-                                </Tooltip>
-                                {hasUpdate && latestVersion && (
-                                    <Typography
-                                        component="span"
-                                        variant="caption"
-                                        onClick={showUpdateDialog}
-                                        sx={{
-                                            color: 'warning.main',
-                                            cursor: 'pointer',
-                                            '&:hover': { textDecoration: 'underline' },
-                                        }}
+                                </SettingsRow>
+                            )}
+                            <SettingsRow
+                                icon={<IconInfoCircle sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} />}
+                                label={t('system.about.version')}
+                                action={
+                                    <CopyIconButton
+                                        value={shownVersion}
+                                        label={t('system.about.copyVersion')}
+                                        copiedLabel={t('common.copied')}
+                                        iconSize={16}
+                                        tooltipPlacement="top"
+                                        tooltipArrow
+                                        onCopied={() => notify.success(t('system.about.versionCopied'))}
+                                    />
+                                }
+                            >
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                                    <Tooltip
+                                        title={hasUpdate && latestVersion ? t('system.about.updateAvailable', { version: displayVersion(latestVersion) }) : t('system.about.checkUpdate')}
+                                        placement="top"
+                                        arrow
                                     >
-                                        {t('system.about.available')} → {displayVersion(latestVersion)}
-                                    </Typography>
-                                )}
-                            </Box>
-                        </SettingsRow>
-                    </Stack>
-                </UnifiedCard>
+                                        <Typography
+                                            component="span"
+                                            variant="body2"
+                                            onClick={showUpdateDialog}
+                                            sx={{
+                                                color: 'text.primary',
+                                                cursor: 'pointer',
+                                                transition: transition('color'),
+                                                '&:hover': { color: 'primary.main' },
+                                            }}
+                                        >
+                                            {shownVersion}
+                                        </Typography>
+                                    </Tooltip>
+                                    {hasUpdate && latestVersion && (
+                                        <Typography
+                                            component="span"
+                                            variant="caption"
+                                            onClick={showUpdateDialog}
+                                            sx={{
+                                                color: 'warning.main',
+                                                cursor: 'pointer',
+                                                '&:hover': { textDecoration: 'underline' },
+                                            }}
+                                        >
+                                            {t('system.about.available')} → {displayVersion(latestVersion)}
+                                        </Typography>
+                                    )}
+                                </Box>
+                            </SettingsRow>
+                        </Stack>
+                    </Box>
+                    </SectionCard>
+                </Grid>
 
 
                 {/* Preferences — "How do I want the UI to behave?" */}
-                <UnifiedCard grid={{ xs: 12, md: 12 }} title={t('system.preferences.title')} size="full" contentMaxWidth={CONTENT_MAX_WIDTH}>
-                    <Stack spacing={1.5}>
-                        <SettingsRow icon={<IconLanguage sx={{ fontSize: 16 }} />} label={t('system.language.title')}>
-                            {SUPPORTED_LANGUAGES.map(({ code, labelKey }) => (
-                                <Chip
-                                    key={code}
-                                    label={t(labelKey)}
-                                    onClick={() => changeLanguage(code)}
-                                    size="small"
-                                    sx={chipSx(resolveLanguage(i18n.language) === code)}
-                                />
-                            ))}
-                        </SettingsRow>
-
-                        <SettingsRow icon={<IconBrush sx={{ fontSize: 16 }} />} label={t('common.theme')}>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                                {themeOptions.map(({ value, label, renderIcon }) => (
-                                    <Chip
-                                        key={value}
-                                        icon={renderIcon({ size: 14 })}
-                                        label={label}
-                                        onClick={() => setTheme(value)}
-                                        size="small"
-                                        sx={chipSx(themeMode === value)}
+                <Grid size={12}>
+                    <SectionCard title={t('system.preferences.title')} padded>
+                    <Box sx={{ maxWidth: CONTENT_MAX_WIDTH }}>
+                        <Stack spacing={1.5}>
+                            <SettingsRow icon={<IconLanguage sx={{ fontSize: iconSize.sm }} />} label={t('system.language.title')}>
+                                {SUPPORTED_LANGUAGES.map(({ code, labelKey }) => (
+                                    <Tag
+                                        key={code}
+                                        label={t(labelKey)}
+                                        onClick={() => changeLanguage(code)} size="lg" tone={resolveLanguage(i18n.language) === code ? 'primary' : 'neutral'} look={resolveLanguage(i18n.language) === code ? 'soft' : 'outline'}
                                     />
                                 ))}
-                            </Box>
-                        </SettingsRow>
-                        <SettingsRow icon={<IconInterface sx={{ fontSize: 16 }} />} label={t('mobile.shell.title')}>
-                            <Box>
+                            </SettingsRow>
+
+                            <SettingsRow icon={<IconBrush sx={{ fontSize: iconSize.sm }} />} label={t('common.theme')}>
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                                    {shellChoices().map((choice) => (
-                                        <Chip
-                                            key={choice}
-                                            label={t(`mobile.shell.${choice}`)}
-                                            onClick={() => setShellPref(choice)}
-                                            size="small"
-                                            sx={chipSx(shownChoice(shellPref) === choice)}
+                                    {themeOptions.map(({ value, label, renderIcon }) => (
+                                        <Tag
+                                            key={value}
+                                            icon={renderIcon({ size: 14 })}
+                                            label={label}
+                                            onClick={() => setTheme(value)} size="lg" tone={themeMode === value ? 'primary' : 'neutral'} look={themeMode === value ? 'soft' : 'outline'}
                                         />
                                     ))}
                                 </Box>
-                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>{t('mobile.shell.hint')}</Typography>
-                            </Box>
-                        </SettingsRow>
-                        <SettingsRow icon={<IconPaletteMui sx={{ fontSize: 16 }} />} label={t('system.preferences.themePalette')}>
-                            <ThemePalettePreview />
-                        </SettingsRow>
-                    </Stack>
-                </UnifiedCard>
+                            </SettingsRow>
+                            <SettingsRow icon={<IconInterface sx={{ fontSize: iconSize.sm }} />} label={t('mobile.shell.title')}>
+                                <Box>
+                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                                        {shellChoices().map((choice) => (
+                                            <Tag
+                                                key={choice}
+                                                label={t(`mobile.shell.${choice}`)}
+                                                onClick={() => setShellPref(choice)} size="lg" tone={shownChoice(shellPref) === choice ? 'primary' : 'neutral'} look={shownChoice(shellPref) === choice ? 'soft' : 'outline'}
+                                            />
+                                        ))}
+                                    </Box>
+                                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>{t('mobile.shell.hint')}</Typography>
+                                </Box>
+                            </SettingsRow>
+                            <SettingsRow icon={<IconPaletteMui sx={{ fontSize: 16 }} />} label={t('system.preferences.themePalette')}>
+                                <ThemePalettePreview />
+                            </SettingsRow>
+                        </Stack>
+                    </Box>
+                    </SectionCard>
+                </Grid>
 
                 {/* Proxy — "How does TB reach upstream?" Env-proxy policy +
                     reusable URL preset, kept on their own card. */}
-                <UnifiedCard grid={{ xs: 12, md: 12 }} title={t('system.proxy.title')} size="full" contentMaxWidth={CONTENT_MAX_WIDTH}>
-                    <Stack spacing={2}>
-                        {/* Env-proxy policy — an honest switch, not a flip-chip.
-                            The off-state is just "off" (no `common.direct`
-                            reuse, which collided with the network "direct"). */}
-                        <Box>
-                            <SettingsRow icon={<IconRouter sx={{ fontSize: 16 }} />} label={t('system.proxy.respectEnvProxy.label')}>
-                                {respectEnvProxy !== null && (
-                                    <Box sx={{ display: 'flex', justifyContent: 'flex-end', width: '100%' }}>
-                                        <Switch
-                                            checked={respectEnvProxy}
-                                            onChange={toggleProxy}
-                                            size="small"
-                                        />
-                                    </Box>
-                                )}
-                            </SettingsRow>
-                            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
-                                {t('system.proxy.respectEnvProxy.helper')}
-                            </Typography>
-                        </Box>
+                <Grid size={12}>
+                    <SectionCard title={t('system.proxy.title')} padded>
+                    <Box sx={{ maxWidth: CONTENT_MAX_WIDTH }}>
+                        <Stack spacing={2}>
+                            {/* Env-proxy policy — an honest switch, not a flip-chip.
+                                The off-state is just "off" (no `common.direct`
+                                reuse, which collided with the network "direct"). */}
+                            <Box>
+                                <SettingsRow icon={<IconRouter sx={{ fontSize: iconSize.sm }} />} label={t('system.proxy.respectEnvProxy.label')}>
+                                    {respectEnvProxy !== null && (
+                                        <Box sx={{ display: 'flex', justifyContent: 'flex-end', width: '100%' }}>
+                                            <Switch
+                                                checked={respectEnvProxy}
+                                                onChange={toggleProxy}
+                                                size="small"
+                                            />
+                                        </Box>
+                                    )}
+                                </SettingsRow>
+                                <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
+                                    {t('system.proxy.respectEnvProxy.helper')}
+                                </Typography>
+                            </Box>
 
-                        <Divider />
+                            <Divider />
 
-                        {/* Reusable proxy URL preset — description on its own
-                            line, then the input + Save below. */}
-                        <Box>
-                            <SettingsRow icon={<IconLock sx={{ fontSize: 16 }} />} label={t('system.proxy.globalProxyUrl.label')}>
-                                {null}
-                            </SettingsRow>
-                            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>
-                                {t('system.proxy.globalProxyUrl.helper')}
-                            </Typography>
-                            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', width: '100%' }}>
-                                <TextField
-                                    size="small"
-                                    fullWidth
-                                    value={globalProxyInput}
-                                    onChange={(e) => setGlobalProxyInput(e.target.value)}
-                                    placeholder="http://127.0.0.1:7890"
-                                    slotProps={{
-                                        input: globalProxyUrl && globalProxyInput === globalProxyUrl ? {
-                                            endAdornment: (
-                                                <InputAdornment position="end">
-                                                    <Tooltip title={t('common.saved', { defaultValue: 'Saved' })} arrow>
-                                                        <IconCheck sx={{ fontSize: 16, color: 'success.main' }} />
-                                                    </Tooltip>
-                                                </InputAdornment>
-                                            )
-                                        } : undefined
-                                    }}
-                                />
-                                <Button
-                                    size="small"
-                                    variant="contained"
-                                    onClick={saveGlobalProxyUrl}
-                                    disabled={proxyUrlSaving || globalProxyInput === globalProxyUrl}
-                                    sx={{ whiteSpace: 'nowrap', minWidth: 72 }}
-                                >
-                                    {proxyUrlSaving ? <CircularProgress size={14} color="inherit" /> : t('common.save')}
-                                </Button>
-                            </Stack>
-                        </Box>
-                    </Stack>
-                </UnifiedCard>
+                            {/* Reusable proxy URL preset — description on its own
+                                line, then the input + Save below. */}
+                            <Box>
+                                <SettingsRow icon={<IconLock sx={{ fontSize: iconSize.sm }} />} label={t('system.proxy.globalProxyUrl.label')}>
+                                    {null}
+                                </SettingsRow>
+                                <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>
+                                    {t('system.proxy.globalProxyUrl.helper')}
+                                </Typography>
+                                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', width: '100%' }}>
+                                    <TextField
+                                        size="small"
+                                        fullWidth
+                                        value={globalProxyInput}
+                                        onChange={(e) => setGlobalProxyInput(e.target.value)}
+                                        placeholder="http://127.0.0.1:7890"
+                                        slotProps={{
+                                            input: globalProxyUrl && globalProxyInput === globalProxyUrl ? {
+                                                endAdornment: (
+                                                    <InputAdornment position="end">
+                                                        <Tooltip title={t('common.saved', { defaultValue: 'Saved' })} arrow>
+                                                            <IconCheck sx={{ fontSize: iconSize.sm, color: 'success.main' }} />
+                                                        </Tooltip>
+                                                    </InputAdornment>
+                                                )
+                                            } : undefined
+                                        }}
+                                    />
+                                    <Button
+                                        size="small"
+                                        variant="contained"
+                                        onClick={saveGlobalProxyUrl}
+                                        disabled={proxyUrlSaving || globalProxyInput === globalProxyUrl}
+                                        sx={{ whiteSpace: 'nowrap', minWidth: 72 }}
+                                    >
+                                        {proxyUrlSaving ? <CircularProgress size={14} color="inherit" /> : t('common.save')}
+                                    </Button>
+                                </Stack>
+                            </Box>
+                        </Stack>
+                    </Box>
+                    </SectionCard>
+                </Grid>
 
                 {/* About — "What is this?" */}
-                <UnifiedCard title={t('system.about.title')} size="full" contentMaxWidth={CONTENT_MAX_WIDTH}>
-                    <Stack spacing={1.5}>
-                        <SettingsRow icon={<IconLicense sx={{ fontSize: 16, color: 'text.secondary' }} />} label={t('system.about.license')}>
-                            <Typography variant="body2" sx={{ color: 'text.primary' }}>
-                                MPL-2.0 + Commercial
-                            </Typography>
-                        </SettingsRow>
+                <Grid size={12}>
+                    <SectionCard title={t('system.about.title')} padded>
+                    <Box sx={{ maxWidth: CONTENT_MAX_WIDTH }}>
+                        <Stack spacing={1.5}>
+                            <SettingsRow icon={<IconLicense sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} />} label={t('system.about.license')}>
+                                <Typography variant="body2" sx={{ color: 'text.primary' }}>
+                                    MPL-2.0 + Commercial
+                                </Typography>
+                            </SettingsRow>
 
-                        <SettingsRow icon={<IconBrandGithub sx={{ fontSize: 16, color: 'text.secondary' }} />} label={t('system.about.github')}>
-                            <Link
-                                href="https://github.com/tingly-dev/tingly-box"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                sx={{ typography: 'body2', color: 'primary.main', textDecoration: 'none', '&:hover': { textDecoration: 'underline' } }}
-                            >
-                                tingly-dev/tingly-box
-                            </Link>
-                        </SettingsRow>
-                    </Stack>
-                </UnifiedCard>
+                            <SettingsRow icon={<IconBrandGithub sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} />} label={t('system.about.github')}>
+                                <Link
+                                    href="https://github.com/tingly-dev/tingly-box"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    sx={{ typography: 'body2', color: 'primary.main', textDecoration: 'none', '&:hover': { textDecoration: 'underline' } }}
+                                >
+                                    tingly-dev/tingly-box
+                                </Link>
+                            </SettingsRow>
+                        </Stack>
+                    </Box>
+                    </SectionCard>
+                </Grid>
 
             </CardGrid>
             {/* Update Panel Dialog */}

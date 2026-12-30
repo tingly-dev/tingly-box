@@ -8,6 +8,7 @@ import { getQuotaTrackColor } from '@/theme/dataviz';
 import { getStatusColor, quotaTone } from '@tingly/ui/theme/status';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { transition } from '@tingly/ui/theme/motion';
 
 interface QuotaBarItemProps {
   window: QuotaWindow;
@@ -177,7 +178,7 @@ export function QuotaBarItem({ window, showDetails = false, percentLabel, barCol
                 width: `${remainingPercent}%`,
                 bgcolor: barColor,
                 borderRadius: radius.row,
-                transition: 'width 0.3s ease',
+                transition: transition('width', 'slow'),
               }}
             />
           </Box>

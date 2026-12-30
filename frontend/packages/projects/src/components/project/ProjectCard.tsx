@@ -10,9 +10,12 @@ import { setProjectStarred } from '../../hooks/projectListStore';
 import { useNotify } from '../../hooks/useNotify';
 import { Branch, Pause, Settings, Star, StarBorder } from '../icons';
 import { ThreadStateMark } from './threads/threadStatus';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { quietIconSx } from '@tingly/ui/theme/states';
+import { transition } from '@tingly/ui/theme/motion';
 
 /** The card's corner buttons: quiet until hovered, like the sidebar's row star. */
-const CORNER_BUTTON_SX = { color: 'text.secondary', '&:hover': { color: 'primary.main' }, '& svg': { fontSize: 16 } } as const;
+const CORNER_BUTTON_SX = { ...quietIconSx, '& svg': { fontSize: iconSize.sm } } as const;
 
 export function ProjectCard({ p }: { p: ProjectSummary }) {
     const { t, i18n } = useTranslation('projects');
@@ -32,13 +35,12 @@ export function ProjectCard({ p }: { p: ProjectSummary }) {
         <Card variant="outlined" sx={{
             position: 'relative',
             borderRadius: radius.card,
-            '&:hover': { borderColor: 'text.disabled' },
             // The corner shows a set star always; the rest waits for hover or
             // focus, and touch screens (no hover) always show it.
             '&:hover .card-corner-btn, &:focus-within .card-corner-btn': { opacity: 1 },
             '@media (hover: none)': { '& .card-corner-btn': { opacity: 1 } },
         }}>
-            <CardActionArea onClick={() => navigate(routes.project(p.id))} sx={{ p: 2.25, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch', justifyContent: 'flex-start' }}>
+            <CardActionArea onClick={() => navigate(routes.project(p.id))} sx={{ p: 2, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch', justifyContent: 'flex-start' }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <Typography variant="h5" noWrap sx={{ flex: 1 }}>{p.name}</Typography>
                     {/* Room for the corner, whose buttons sit outside the link (a button cannot sit inside one). */}
@@ -58,13 +60,13 @@ export function ProjectCard({ p }: { p: ProjectSummary }) {
                 </Box>
                 {repos.length > 0 && (
                     <Typography variant="caption" color="text.secondary" noWrap sx={{ mt: 0.75, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                        <Branch sx={{ fontSize: 13 }} />{repos.map((r) => r.path.split('/').pop()).join(' · ')}
+                        <Branch sx={{ fontSize: iconSize.xs }} />{repos.map((r) => r.path.split('/').pop()).join(' · ')}
                     </Typography>
                 )}
                 <Typography variant="caption" color="text.secondary" sx={{ mt: 1 }}>{t('projects.updated', { time: timeAgo(p.updated_at, i18n.language) })}</Typography>
             </CardActionArea>
             <Box sx={{ position: 'absolute', top: 14, right: 12, display: 'flex', alignItems: 'center', gap: 0.25 }}>
-                {p.paused && <Pause sx={{ fontSize: 16, mr: 0.5 }} color="warning" />}
+                {p.paused && <Pause sx={{ fontSize: iconSize.sm, mr: 0.5 }} color="warning" />}
                 <Tooltip title={p.starred ? t('common.unstar') : t('common.star')}>
                     <IconButton
                         className="card-corner-btn"
@@ -72,7 +74,7 @@ export function ProjectCard({ p }: { p: ProjectSummary }) {
                         aria-label={p.starred ? t('common.unstar') : t('common.star')}
                         aria-pressed={p.starred}
                         onClick={() => void setProjectStarred(p.id, !p.starred).catch((e: Error) => notify(e.message, 'error'))}
-                        sx={{ ...CORNER_BUTTON_SX, opacity: p.starred ? 1 : 0, transition: 'opacity 120ms', '&:focus-visible': { opacity: 1 }, ...(p.starred && { color: 'primary.main' }) }}
+                        sx={{ ...CORNER_BUTTON_SX, opacity: p.starred ? 1 : 0, transition: transition('opacity'), '&:focus-visible': { opacity: 1 }, ...(p.starred && { color: 'primary.main' }) }}
                     >
                         {p.starred ? <Star /> : <StarBorder />}
                     </IconButton>
@@ -83,7 +85,7 @@ export function ProjectCard({ p }: { p: ProjectSummary }) {
                         size="small"
                         aria-label={t('projectSettings.title')}
                         onClick={() => navigate(`${routes.project(p.id)}?settings=basic`)}
-                        sx={{ ...CORNER_BUTTON_SX, opacity: 0, transition: 'opacity 120ms', '&:focus-visible': { opacity: 1 } }}
+                        sx={{ ...CORNER_BUTTON_SX, opacity: 0, transition: transition('opacity'), '&:focus-visible': { opacity: 1 } }}
                     >
                         <Settings />
                     </IconButton>

@@ -3,6 +3,8 @@ import { Menu, MenuItem, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material';
 import { KeyboardArrowDown } from '../../icons';
 import { fontSizes } from '../../theme/fonts';
+import { iconSize } from '../../theme/iconSize';
+import { form } from '../../theme/forms';
 
 export interface TimeRangeOption<T extends string> {
     value: T;
@@ -10,7 +12,7 @@ export interface TimeRangeOption<T extends string> {
 }
 
 /** Same height as the small outlined selects beside it in the toolbars. */
-export const TOOLBAR_CONTROL_HEIGHT = 36;
+export const TOOLBAR_CONTROL_HEIGHT = form.height.compact;
 
 const MORE = '__more';
 const NO_MORE: never[] = [];
@@ -79,7 +81,7 @@ export default function TimeRangeControl<T extends string>({
                         sx={{ pr: 0.75 }}
                     >
                         {moreSelected?.label ?? moreLabel}
-                        <KeyboardArrowDown sx={{ fontSize: 16, ml: 0.25 }} />
+                        <KeyboardArrowDown sx={{ fontSize: iconSize.sm, ml: 0.25 }} />
                     </ToggleButton>
                 )}
             </ToggleButtonGroup>

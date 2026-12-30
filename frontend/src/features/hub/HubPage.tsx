@@ -1,13 +1,13 @@
 import { displayVersion } from '@/utils/version';
 import {
     Box,
-    Chip,
     IconButton,
     Paper,
     Stack,
     Tooltip,
     Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { useTranslation } from 'react-i18next';
 import { host } from '@/host';
 import { AiAgents, BarChart, Lock, Settings, TextSnippet } from '@/components/icons';
@@ -17,6 +17,13 @@ import { ProviderQuotaPanel } from '@/features/credential/ProviderQuotaPanel';
 import { controlFetch } from '@/services/openapi';
 import { SHELL_ROUTES } from '@/routes/shellRoutes';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { chartSwatch } from '@tingly/ui/theme/chart';
+import { quietIconSx } from '@tingly/ui/theme/states';
+import { fontWeights } from '@tingly/ui/theme/text';
+
+/** Brand mark in the masthead (px), the activity bar's mark scaled to the compact header. */
+const BRAND_MARK = 28;
 
 // HubPage is the tray's compact panel — a dedicated small window (see
 // gui/wails3/systray.go's useSystray) separate from the main app window. It
@@ -47,11 +54,11 @@ export default function HubPage() {
     // The main window's rail, in its order and with its icons and labels, so a
     // jump from the panel lands where the same icon would have taken you.
     const navItems = [
-        { path: SHELL_ROUTES.agent, label: t('layout.nav.home'), icon: <AiAgents sx={{ fontSize: 20 }} /> },
-        { path: SHELL_ROUTES.dashboard, label: t('layout.dashboard'), icon: <BarChart sx={{ fontSize: 20 }} /> },
-        { path: SHELL_ROUTES.credentials, label: t('layout.nav.credential'), icon: <Lock sx={{ fontSize: 20 }} /> },
-        { path: SHELL_ROUTES.logs, label: t('layout.logs'), icon: <TextSnippet sx={{ fontSize: 20 }} /> },
-        { path: SHELL_ROUTES.system, label: t('layout.system'), icon: <Settings sx={{ fontSize: 20 }} /> },
+        { path: SHELL_ROUTES.agent, label: t('layout.nav.home'), icon: <AiAgents sx={{ fontSize: iconSize.lg }} /> },
+        { path: SHELL_ROUTES.dashboard, label: t('layout.dashboard'), icon: <BarChart sx={{ fontSize: iconSize.lg }} /> },
+        { path: SHELL_ROUTES.credentials, label: t('layout.nav.credential'), icon: <Lock sx={{ fontSize: iconSize.lg }} /> },
+        { path: SHELL_ROUTES.logs, label: t('layout.logs'), icon: <TextSnippet sx={{ fontSize: iconSize.lg }} /> },
+        { path: SHELL_ROUTES.system, label: t('layout.system'), icon: <Settings sx={{ fontSize: iconSize.lg }} /> },
     ];
 
     return (
@@ -68,16 +75,16 @@ export default function HubPage() {
             {/* Header: identity + status, like a menu-bar app's masthead */}
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 0.5, pt: 0.25 }}>
                 {/* Same brand mark the app's activity bar uses */}
-                <Box component="img" src="/assets/icon.svg" alt="" sx={{ width: 28, height: 28, borderRadius: radius.row }} />
+                <Box component="img" src="/assets/icon.svg" alt="" sx={{ width: BRAND_MARK, height: BRAND_MARK, borderRadius: radius.row }} />
                 <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography variant="subtitle2" sx={{ fontWeight: 600, lineHeight: 1.3 }} noWrap>
+                    <Typography variant="subtitle2" sx={{ fontWeight: fontWeights.semibold, lineHeight: 1.3 }} noWrap>
                         {t('hub.title')}
                     </Typography>
                     <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                         <Box
                             sx={{
-                                width: 6,
-                                height: 6,
+                                width: chartSwatch.dot,
+                                height: chartSwatch.dot,
                                 borderRadius: '50%',
                                 bgcolor: isHealthy ? 'success.main' : 'error.main',
                                 flexShrink: 0,
@@ -93,13 +100,7 @@ export default function HubPage() {
                     dev builds report an unknown version and would otherwise
                     always flag one. */}
                 {hasUpdate && versionKnown && (
-                    <Chip
-                        size="small"
-                        label={t('hub.status.updateAvailable')}
-                        color="info"
-                        variant="outlined"
-                        onClick={() => openMainWindow(SHELL_ROUTES.system)}
-                    />
+                    <Tag label={t('hub.status.updateAvailable')} tone="info" look="outline" onClick={() => openMainWindow(SHELL_ROUTES.system)} size="lg" />
                 )}
             </Stack>
 
@@ -107,7 +108,7 @@ export default function HubPage() {
             <Paper elevation={0} sx={{ borderRadius: radius.card, bgcolor: 'background.paper', display: 'flex', justifyContent: 'space-around', py: 0.5 }}>
                 {navItems.map(({ path, label, icon }) => (
                     <Tooltip key={path} title={label} arrow>
-                        <IconButton aria-label={label} onClick={() => openMainWindow(path)} sx={{ color: 'text.secondary', '&:hover': { color: 'primary.main' } }}>
+                        <IconButton aria-label={label} onClick={() => openMainWindow(path)} sx={quietIconSx}>
                             {icon}
                         </IconButton>
                     </Tooltip>

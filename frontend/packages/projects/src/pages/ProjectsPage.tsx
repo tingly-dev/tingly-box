@@ -14,7 +14,9 @@ import { useNotify } from '../hooks/useNotify';
 import { PROJECTS_CHANGED, useProjectsHost } from '../host/ProjectsHost';
 import { useProjectList } from '../hooks/useProjectList';
 import { orderProjects } from '../utils/projectOrder';
-import { EmptyState, GuideButton, PageHeader, StepGuide, useDocumentTitle, useStepGuide } from '@tingly/ui';
+import { EmptyState, GuideButton, PageContainer, PageHeader, StepGuide, useDocumentTitle, useStepGuide } from '@tingly/ui';
+import { space } from '@tingly/ui/theme/space';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 // Search shows once a tab lists more projects than this.
 const SEARCH_FROM = 6;
@@ -127,7 +129,7 @@ export default function ProjectsPage() {
         <Box sx={{ flex: 1, overflowY: 'auto' }}>
             {/* Standalone, the top-left corner belongs to the floating sidebar
                 button; a host's layout keeps its own navigation clear. */}
-            <Box sx={{ maxWidth: 1040, mx: 'auto', px: { xs: 2, md: embedded ? 3 : 4 }, pt: embedded ? { xs: 2, md: 3 } : { xs: 7, md: 5 }, pb: 6 }}>
+            <PageContainer width="default" inset={embedded ? 'embedded' : 'standalone'}>
                 <PageHeader
                     title={t('projects.title')}
                     subtitle={t('projects.intro')}
@@ -136,7 +138,7 @@ export default function ProjectsPage() {
                         <Button color="inherit" startIcon={<Settings />} onClick={() => { setHost(undefined); setEditingDefaults(true); }}>{t('projectDefaults.open')}</Button>
                         <Button variant="contained" startIcon={<Add />} onClick={() => { setHost(undefined); setCreating(true); }}>{t('projects.new')}</Button>
                     </>}
-                    sx={{ mb: 3 }}
+                    sx={{ mb: space.header }}
                 />
 
                 {guide.shown && <StepGuide steps={[1, 2, 3].map((n) => ({ text: t(`workspace.projectsStep${n}`), done: n === 1 && guide.offer }))} sx={{ mb: 3 }} />}
@@ -157,13 +159,13 @@ export default function ProjectsPage() {
 
                 {tab === 'deleted' ? (
                     deleted === null ? <Skeleton variant="rounded" height={64} /> : deleted.length === 0 ? (
-                        <EmptyState icon={<Folder sx={{ fontSize: 40 }} />} title={t('deletion.noDeleted')} />
+                        <EmptyState icon={<Folder />} title={t('deletion.noDeleted')} />
                     ) : (
                         <Stack spacing={1}>
                             {deleted.map((p) => (
                                 <Box key={p.id} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, border: 1, borderColor: 'divider', borderRadius: radius.card, px: 2, py: 1.5 }}>
                                     <Box sx={{ flex: 1, minWidth: 0 }}>
-                                        <Typography sx={{ fontWeight: 600 }} noWrap>{p.name}</Typography>
+                                        <Typography sx={{ fontWeight: fontWeights.semibold }} noWrap>{p.name}</Typography>
                                         <Typography variant="body2" color="text.secondary">{t('deletion.deletedAt', { time: timeAgo(p.deleted_at, i18n.language) })}</Typography>
                                     </Box>
                                     <Button onClick={() => void restore(p.id)} color="inherit">{t('deletion.restore')}</Button>
@@ -178,7 +180,7 @@ export default function ProjectsPage() {
                     </Box>
                 ) : projects.length === 0 ? (
                     <EmptyState
-                        icon={<Folder sx={{ fontSize: 40 }} />}
+                        icon={<Folder />}
                         title={q ? t('projects.noneFound') : tab === 'archived' ? t('projects.noArchived') : t('projects.emptyTitle')}
                         description={!q && tab === 'active' ? t('projects.emptyBody') : undefined}
                         primaryAction={!q && tab === 'active' ? { label: t('projects.new'), onClick: () => { setHost(undefined); setCreating(true); } } : undefined}
@@ -188,7 +190,7 @@ export default function ProjectsPage() {
                         {projects.map((p) => <ProjectCard key={p.id} p={p} />)}
                     </Box>
                 )}
-            </Box>
+            </PageContainer>
             <ProjectLeftoversDialog projectId={leftovers} onClose={() => setLeftovers(null)} onRestore={leftovers ? () => void restore(leftovers) : undefined} />
             <NewProjectDialog
                 host={host}

@@ -21,6 +21,7 @@ import type { Provider } from '@/types/provider';
 import { fontMono } from '@tingly/ui/theme/fonts';
 import { mobile } from '@tingly/ui/theme/mobile';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 export interface PhoneRuleTargetsProps {
     record: ConfigRecord;
@@ -209,7 +210,7 @@ function TargetRow({ service, providers, active, ruleUuid, onOpen, onEditProvide
                         provider={provider}
                         size={14}
                         gap={0.5}
-                        leading={warning ? <WarningIcon sx={{ fontSize: 16, color: 'warning.main', flexShrink: 0 }} /> : undefined}
+                        leading={warning ? <WarningIcon sx={{ fontSize: iconSize.sm, color: 'warning.main', flexShrink: 0 }} /> : undefined}
                     >
                         <Typography variant="caption" noWrap color={warning ? 'warning.main' : 'text.secondary'}>
                             {provider?.name ?? t('rule.service.selectProvider')}

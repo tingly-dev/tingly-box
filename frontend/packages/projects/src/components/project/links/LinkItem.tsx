@@ -11,6 +11,11 @@ import { peekRowSx, useLinkPeek } from './useLinkPeek';
 import { canShowFiles, PrDiffDialog } from './PrDiffDialog';
 import { canResolveConflicts, useResolveConflicts } from './ConflictBadge';
 import { pill } from '../pillStyle';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { elevation } from '@tingly/ui/theme/elevation';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
+import { Z_INDEX } from '@tingly/ui/theme/zIndex';
+import { linkRow, panelWidth } from '../../../theme/tokens';
 
 export { pill };
 
@@ -71,8 +76,8 @@ export function FilesButton({ link, onClick }: { link: ThreadLink; onClick: () =
     return (
         <Tooltip title={t('links.files')}>
             <IconButton size="small" aria-label={t('links.filesOf', { ref: `${link.repo}#${link.number}` })} onClick={onClick}
-                sx={{ p: 0.25, color: 'text.secondary', '@media (pointer: coarse)': { minWidth: 36, minHeight: 36 } }}>
-                <DiffIcon sx={{ fontSize: 16 }} />
+                sx={{ p: iconButtonPadding.inline, color: 'text.secondary', '@media (pointer: coarse)': { minWidth: 36, minHeight: 36 } }}>
+                <DiffIcon sx={{ fontSize: iconSize.sm }} />
             </IconButton>
         </Tooltip>
     );
@@ -98,7 +103,7 @@ export function LinkItem({ link, surface, thread, threadId, trail, siblings }: {
         onResolve: live && canResolveConflicts(thread, link) ? resolve.start : undefined,
     });
     const actions = live && (
-        <Box sx={{ display: 'flex', alignItems: 'center', flexShrink: 0, ...(cfg.layout === 'stacked' ? { mt: '-2px' } : {}) }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', flexShrink: 0, ...(cfg.layout === 'stacked' ? { mt: -0.25 } : {}) }}>
             {showFiles && <FilesButton link={link} onClick={() => setFiles(true)} />}
             {cfg.actions.some((a) => a !== 'files') && peek.actions}
         </Box>
@@ -136,7 +141,7 @@ export function LinkItem({ link, surface, thread, threadId, trail, siblings }: {
     }
     if (cfg.layout === 'stacked') {
         return (
-            <Stack {...rowProps} direction="row" spacing={0.75} sx={{ alignItems: 'flex-start', minWidth: 0, py: 0.625, borderTop: 1, borderColor: 'divider', ...revealSx }}>
+            <Stack {...rowProps} direction="row" spacing={0.75} sx={{ alignItems: 'flex-start', minWidth: 0, py: 0.75, borderTop: 1, borderColor: 'divider', ...revealSx }}>
                 <LinkIcon link={link} />
                 <Box sx={{ minWidth: 0, flex: 1 }}>
                     {title({ ...clip, display: 'block', fontSize: fontSizes.sm, lineHeight: 1.4 })}
@@ -171,7 +176,7 @@ export function LinkItem({ link, surface, thread, threadId, trail, siblings }: {
     return (
         <Box {...rowProps} data-link-line={`${link.kind}-${link.number}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 30, px: 1.25, minWidth: 0, ...revealSx }}>
             <Box component="span" sx={{ display: 'inline-flex', flexShrink: 0, '& svg': { mt: 0 } }}><LinkIcon link={link} /></Box>
-            {cfg.kindName && <Box component="span" sx={{ width: 84, flexShrink: 0, color: 'text.secondary', whiteSpace: 'nowrap' }}>{t(link.kind === 'pr' ? 'strip.pr' : 'strip.issue')}</Box>}
+            {cfg.kindName && <Box component="span" sx={{ width: linkRow.kindWidth, flexShrink: 0, color: 'text.secondary', whiteSpace: 'nowrap' }}>{t(link.kind === 'pr' ? 'strip.pr' : 'strip.issue')}</Box>}
             {/* The title keeps a readable width and the state wraps under it where the line is narrow (a phone, with its big touch buttons). */}
             <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 0.75, color: 'text.primary' }}>
                 {title({ ...clip, flex: '1 1 7rem' })}
@@ -201,10 +206,10 @@ export function LinkCardTip({ thread, links, renderTrigger }: { thread: Thread; 
         <ClickAwayListener onClickAway={close}>
             <span style={{ display: 'inline-flex' }}>
                 <Tooltip open={open} onOpen={() => setOpen(true)} onClose={() => { if (!pinned) setOpen(false); }} enterDelay={300} enterNextDelay={300}
-                    title={<Box data-link-card sx={{ py: 0.25, width: 500, maxWidth: '100%', fontSize: fontSizes.sm, lineHeight: 1.4, color: 'text.secondary' }}>{links.map((l) => <LinkItem key={linkKey(l)} link={l} thread={thread} surface="card" />)}</Box>}
+                    title={<Box data-link-card sx={{ py: 0.25, width: panelWidth.peek, maxWidth: '100%', fontSize: fontSizes.sm, lineHeight: 1.4, color: 'text.secondary' }}>{links.map((l) => <LinkItem key={linkKey(l)} link={l} thread={thread} surface="card" />)}</Box>}
                     slotProps={{
-                        popper: { sx: { zIndex: (th) => th.zIndex.modal - 1 } },
-                        tooltip: { onClick: (e: MouseEvent) => { stop(e); setPinned(true); }, onKeyDown: stop, sx: { bgcolor: 'background.paper', color: 'text.primary', boxShadow: 3, border: 1, borderColor: 'divider', maxWidth: 520, px: 0 } },
+                        popper: { sx: { zIndex: Z_INDEX.belowModal } },
+                        tooltip: { onClick: (e: MouseEvent) => { stop(e); setPinned(true); }, onKeyDown: stop, sx: { bgcolor: 'background.paper', color: 'text.primary', boxShadow: elevation.floating, border: 1, borderColor: 'divider', maxWidth: 520, px: 0 } },
                     }}>
                     {renderTrigger(open, pin)}
                 </Tooltip>

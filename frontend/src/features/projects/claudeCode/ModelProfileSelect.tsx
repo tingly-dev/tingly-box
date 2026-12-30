@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import {Box, Button, Divider, Menu, MenuList, Typography, useMediaQuery, useTheme} from '@mui/material';
 import {useTranslation} from 'react-i18next';
 import {MenuChoiceItem} from '@tingly/ui';
@@ -6,6 +7,8 @@ import {ArrowBack, AutoAwesome, ChevronRight, ExpandMore, Route} from '@/compone
 import {composerPickerMenuProps, launchProfiles, TailText, useMachine, type LaunchModels as ModelChoice, type LaunchModelTier as ModelTier, type LaunchProfile} from '@tingly/projects';
 import {fontMono, fontSizes} from '@tingly/ui/theme/fonts';
 import {radius} from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { form } from '@tingly/ui/theme/forms';
 
 interface Props {
     /** The effective profile whose tiers are offered ('' is the main routing). */
@@ -108,7 +111,7 @@ const ModelProfileSelect = ({profile, model, disabled, outlined, onProfileChange
     const branch = (level: 0 | 1, open: () => void, isOpen: boolean) => ({
         'aria-haspopup': 'menu' as const,
         'aria-expanded': isOpen,
-        trailing: <ChevronRight sx={{fontSize: 16}} />,
+        trailing: <ChevronRight sx={{fontSize: iconSize.sm}} />,
         onClick: (e: React.MouseEvent<HTMLElement>) => {
             parentRows.current[level] = e.currentTarget;
             open();
@@ -139,7 +142,7 @@ const ModelProfileSelect = ({profile, model, disabled, outlined, onProfileChange
                     label={options.length === 1 ? concrete(tier) : tierLabel(tier.alias)}
                     description={tier.provider_name ? `${concrete(tier)} @ ${tier.provider_name}` : tier.model}
                     labelSx={{fontSize: fontSizes.base}}
-                    descriptionSx={{fontFamily: fontMono, fontSize: fontSizes.sm}} />
+                    descriptionSx={{...textRole.monoSmall}} />
             ))}
             {!options.length && result && id !== undefined && (
                 <MenuChoiceItem selected={checked === ''} onClick={() => pick('')} label={tierLabel('')} />
@@ -180,7 +183,7 @@ const ModelProfileSelect = ({profile, model, disabled, outlined, onProfileChange
                 sx={outlined ? {
                     // A normal form control: full width, bordered, aligned with
                     // the settings fields around it.
-                    width: '100%', maxWidth: 'none', minWidth: 0, height: 40, boxSizing: 'border-box',
+                    width: '100%', maxWidth: 'none', minWidth: 0, height: form.height.regular, boxSizing: 'border-box',
                     border: 1, borderColor: 'divider', borderRadius: radius.row, px: 1.5,
                     color: 'text.primary', fontWeight: 400, fontSize: fontSizes.base, textAlign: 'left',
                     textTransform: 'none', justifyContent: 'space-between',
@@ -194,7 +197,7 @@ const ModelProfileSelect = ({profile, model, disabled, outlined, onProfileChange
                 }}
             >
                 <Box component="span" sx={{display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, flex: 1}}>
-                    {!outlined && <AutoAwesome sx={{fontSize: 14, flexShrink: 0}} />}
+                    {!outlined && <AutoAwesome sx={{fontSize: iconSize.xs, flexShrink: 0}} />}
                     <TailText mono value={modelLabel} />
                 </Box>
             </Button>
@@ -223,7 +226,7 @@ const ModelProfileSelect = ({profile, model, disabled, outlined, onProfileChange
                     <MenuList sx={column} autoFocusItem={!expanded} aria-label={modelLabel}>
                         {showProfileLevelEntry && <>
                             <MenuChoiceItem {...branch(0, () => { setExpanded(true); setPreview(undefined); }, expanded)}
-                                icon={<Route sx={{fontSize: 16}} />} label={profileTitle} description={profileName}
+                                icon={<Route sx={{fontSize: iconSize.sm}} />} label={profileTitle} description={profileName}
                                 labelSx={{fontSize: fontSizes.base}} descriptionSx={{fontSize: fontSizes.sm}} />
                             <Divider />
                         </>}
@@ -233,7 +236,7 @@ const ModelProfileSelect = ({profile, model, disabled, outlined, onProfileChange
                 {expanded && (!compact || preview === undefined) && (
                     <MenuList sx={{...column, ...(!compact && {width: 248})}} autoFocusItem={preview === undefined} aria-label={profileTitle}>
                         {compact && <>
-                            <MenuChoiceItem onClick={back} icon={<ArrowBack sx={{fontSize: 16}} />}
+                            <MenuChoiceItem onClick={back} icon={<ArrowBack sx={{fontSize: iconSize.sm}} />}
                                 label={t('claudeSession.model', {defaultValue: 'Model'})} description={modelLabel} />
                             <Divider />
                         </>}
@@ -241,14 +244,14 @@ const ModelProfileSelect = ({profile, model, disabled, outlined, onProfileChange
                             <MenuChoiceItem key={id} selected={profile === id}
                                 {...branch(1, () => setPreview(id), preview === id)}
                                 label={title(id)} description={id || undefined}
-                                labelSx={{fontSize: fontSizes.base}} descriptionSx={{fontFamily: fontMono, fontSize: fontSizes.sm}} />
+                                labelSx={{fontSize: fontSizes.base}} descriptionSx={{...textRole.monoSmall}} />
                         ))}
                     </MenuList>
                 )}
                 {preview !== undefined && (
                     <MenuList key={preview} sx={column} autoFocusItem aria-label={title(preview)}>
                         {compact && <>
-                            <MenuChoiceItem onClick={back} icon={<ArrowBack sx={{fontSize: 16}} />} label={title(preview)} />
+                            <MenuChoiceItem onClick={back} icon={<ArrowBack sx={{fontSize: iconSize.sm}} />} label={title(preview)} />
                             <Divider />
                         </>}
                         {modelRows(preview === profile ? current : other, preview)}

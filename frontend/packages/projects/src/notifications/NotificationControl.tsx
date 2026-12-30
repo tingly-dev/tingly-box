@@ -15,6 +15,9 @@ import { Bell, BellOff, Info } from '../components/icons';
 import { useNotifications } from './useNotifications';
 import { notificationPermission } from './browser';
 import { readSession, writeSession } from '../utils/storage';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { fontWeights } from '@tingly/ui/theme/text';
+import { panelSx } from '../theme/tokens';
 
 // Set once the entry ask has happened in this visit.
 const ASKED_ON_ENTRY = 'notifications.askedOnEntry';
@@ -55,9 +58,9 @@ export function NotificationControl() {
     const label = t('notifyControl.label');
     const tip = t(`notifyControl.tip_${status}`);
     const warn = status === 'blocked' || status === 'insecure';
-    const icon = status === 'on' ? <Bell sx={{ fontSize: 20, color: 'primary.main' }} />
-        : status === 'ask' ? <Bell sx={{ fontSize: 20 }} />
-            : <BellOff sx={{ fontSize: 20 }} />;
+    const icon = status === 'on' ? <Bell sx={{ fontSize: iconSize.lg, color: 'primary.main' }} />
+        : status === 'ask' ? <Bell sx={{ fontSize: iconSize.lg }} />
+            : <BellOff sx={{ fontSize: iconSize.lg }} />;
 
     return (
         <>
@@ -82,10 +85,10 @@ export function NotificationControl() {
                 onClose={() => setAnchor(null)}
                 anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
                 transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-                slotProps={{ paper: { role: 'dialog', 'aria-label': label, sx: { width: 320, maxWidth: '92vw', p: 1.5 } } }}
+                slotProps={{ paper: { role: 'dialog', 'aria-label': label, sx: { ...panelSx('notice'), p: 1.5 } } }}
             >
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Typography sx={{ flex: 1, fontSize: fontSizes.base, fontWeight: 600 }}>{t('notifyControl.purpose')}</Typography>
+                    <Typography sx={{ flex: 1, fontSize: fontSizes.base, fontWeight: fontWeights.semibold }}>{t('notifyControl.purpose')}</Typography>
                     {(status === 'on' || status === 'off') && (
                         <Switch
                             size="small"
@@ -111,11 +114,11 @@ export function NotificationControl() {
 
                 {warn && (
                     <Box sx={{ mt: 1 }}>
-                        <Typography sx={{ fontSize: fontSizes.sm, fontWeight: 600, color: (theme) => getReadableAccent(theme, 'warning') }}>{t(`notifyControl.${status}`)}</Typography>
+                        <Typography sx={{ fontSize: fontSizes.sm, fontWeight: fontWeights.semibold, color: (theme) => getReadableAccent(theme, 'warning') }}>{t(`notifyControl.${status}`)}</Typography>
                         <Box sx={{ display: 'flex', gap: 0.75, alignItems: 'flex-start', mt: 0.75 }}>
-                            <Info sx={{ fontSize: 16, mt: 0.25, color: 'text.secondary' }} />
+                            <Info sx={{ fontSize: iconSize.sm, mt: 0.25, color: 'text.secondary' }} />
                             <Box>
-                                <Typography sx={{ fontSize: fontSizes.sm, fontWeight: 600 }}>{t('notifyControl.howTo')}</Typography>
+                                <Typography sx={{ fontSize: fontSizes.sm, fontWeight: fontWeights.semibold }}>{t('notifyControl.howTo')}</Typography>
                                 <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>{t(`notifyControl.${status}Body`)}</Typography>
                             </Box>
                         </Box>

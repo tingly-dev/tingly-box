@@ -3,9 +3,10 @@ import { Box, IconButton, Tooltip, Typography } from '@mui/material';
 import { Add, ChevronRight, ExpandMore, Settings } from '../../icons';
 import { fontSizes } from '../../theme/fonts';
 import { iconSize } from '../../theme/iconSize';
+import { quietIconSx } from '../../theme/states';
 
 /** The header's buttons (gear, "+"): quiet until hovered. */
-const HEADER_BUTTON_SX = { color: 'text.secondary', '&:hover': { color: 'primary.main' } } as const;
+const HEADER_BUTTON_SX = quietIconSx;
 
 export interface SidebarGroupHeaderProps {
     title: string;

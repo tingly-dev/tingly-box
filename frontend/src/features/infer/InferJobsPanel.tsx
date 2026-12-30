@@ -2,6 +2,7 @@
 // mounted by Layout while Infer is on, shows their progress with Pause /
 // Resume / Retry, and one toast says when a model is ready
 // (.design/infer-extension.md §0.1). Hidden while nothing is installing.
+import { Z_INDEX } from '@tingly/ui/theme/zIndex';
 import { Box, Button, IconButton, LinearProgress, Paper, Stack, Typography } from '@mui/material';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -34,7 +35,7 @@ export default function InferJobsPanel() {
             elevation={6}
             role="status"
             aria-live="polite"
-            sx={{ position: 'fixed', right: 16, bottom: 16, width: { xs: 'calc(100% - 32px)', sm: 340 }, p: 1.5, zIndex: (theme) => theme.zIndex.snackbar }}
+            sx={{ position: 'fixed', right: 16, bottom: 16, width: { xs: 'calc(100% - 32px)', sm: 340 }, p: 1.5, zIndex: Z_INDEX.snackbar }}
         >
             <Typography variant="subtitle2" sx={{ mb: 1 }}>
                 {active

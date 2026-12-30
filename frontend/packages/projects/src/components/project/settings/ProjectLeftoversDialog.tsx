@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
+import { textRole, fontWeights } from '@tingly/ui/theme/text';
+import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { useTranslation } from 'react-i18next';
 import { api, unwrap, type ProjectLeftover, type ProjectLeftovers } from '../../../client';
 import { formatBytes } from '../../../utils/format';
 import { CopyIconButton } from '@tingly/ui';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
-const mono = { fontFamily: fontMono, fontSize: fontSizes.sm } as const;
+const mono = { ...textRole.monoSmall } as const;
 
 /** One thing still on disk: what it is, where, how big, and whether removing it loses work. */
 function Row({ item }: { item: ProjectLeftover }) {
@@ -18,11 +19,11 @@ function Row({ item }: { item: ProjectLeftover }) {
     return (
         <Box sx={{ border: 1, borderColor: 'divider', borderRadius: radius.card, px: 1.5, py: 1 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                <Typography sx={{ fontWeight: 600 }}>{t(`deletion.kind.${item.kind}`)}</Typography>
+                <Typography sx={{ fontWeight: fontWeights.semibold }}>{t(`deletion.kind.${item.kind}`)}</Typography>
                 {thread && <Typography variant="body2" color="text.secondary" noWrap sx={{ minWidth: 0 }}>{thread}</Typography>}
                 <Box sx={{ flex: 1 }} />
-                {item.uncommitted && <Chip size="small" color="warning" variant="outlined" label={t('deletion.uncommitted')} />}
-                {item.unpushed && <Chip size="small" color="warning" variant="outlined" label={t('deletion.unpushed')} />}
+                {item.uncommitted && <Tag tone="warning" look="outline" label={t('deletion.uncommitted')} size="lg" />}
+                {item.unpushed && <Tag tone="warning" look="outline" label={t('deletion.unpushed')} size="lg" />}
                 {item.kind !== 'branch' && <Typography variant="body2" color="text.secondary">{formatBytes(item.bytes)}</Typography>}
             </Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.5 }}>
@@ -65,7 +66,7 @@ export function ProjectLeftoversView({ projectId }: { projectId: string }) {
     return (
         <Stack spacing={1.5}>
             <Typography variant="body2" color="text.secondary">{t('deletion.leftoversIntro')}</Typography>
-            <Typography sx={{ fontWeight: 600 }}>
+            <Typography sx={{ fontWeight: fontWeights.semibold }}>
                 {items.length === 0 ? t('deletion.nothingLeft') : t('deletion.summary', { count: items.length, size: formatBytes(report.bytes_total) })}
             </Typography>
             {items.map((item, i) => <Row key={`${item.kind}:${item.path ?? ''}:${item.branch ?? ''}:${i}`} item={item} />)}
@@ -87,7 +88,7 @@ export function ProjectLeftoversDialog({ projectId, onClose, onRestore }: Dialog
         <Dialog open={!!projectId} onClose={onClose} maxWidth="md" fullWidth>
             <DialogTitle>{t('deletion.leftoversTitle')}</DialogTitle>
             <DialogContent>{projectId && <ProjectLeftoversView projectId={projectId} />}</DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 {onRestore && <Button onClick={onRestore} color="inherit">{t('deletion.restore')}</Button>}
                 <Box sx={{ flex: 1 }} />
                 <Button variant="contained" onClick={onClose}>{t('deletion.doneButton')}</Button>

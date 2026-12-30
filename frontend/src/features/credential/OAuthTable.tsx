@@ -30,11 +30,12 @@ import {useCallback, useEffect, useState} from "react";
 import {useDeleteConfirm} from '@/hooks/useDeleteConfirm';
 import {useRowOverflowMenu} from "@tingly/ui/hooks/useRowOverflowMenu";
 import type {Provider} from '@/types/provider';
-import { tableFrameSx } from '@tingly/ui/theme/table';
+import { containerRoot } from '@tingly/ui/theme/responsive';
+
 
 interface OAuthTableProps {
     providers: Provider[];
-    view?: "table" | "list" | "card";
+    view?: "table" | "card";
     onEdit?: (providerUuid: string) => void;
     onToggle?: (providerUuid: string) => void;
     proxy?: ProxyControl;
@@ -157,7 +158,9 @@ const OAuthTable = ({
     return (
         <TableContainer
             sx={{
-                ...(view === "table" && {...tableFrameSx, containerType: "inline-size"}),
+                // The table card around this (`.design/table-flattening.md`) is the frame; the
+                // container query still measures this box.
+                ...(view === "table" && containerRoot),
                 overflowX: "auto",
             }}
         >

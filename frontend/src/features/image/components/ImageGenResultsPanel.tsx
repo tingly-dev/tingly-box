@@ -11,6 +11,9 @@ import PanelAction from './PanelAction';
 import { buildGalleryTiles } from './imageGenSession';
 import type { GenerationRun, ImportedImage, SelectedImage } from '../ImageGenPlayground.types';
 import { radius } from '@tingly/ui/theme/radius';
+import { quietTextButtonSx } from '@tingly/ui/theme/states';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { imageWorkspace } from '../imageTokens';
 
 // One timeline for the results panel: images brought in to work on and
 // images the model produced, in the order they arrived. Two lists would
@@ -138,7 +141,7 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
             sx={{
                 minWidth: 0,
                 minHeight: 0,
-                height: { xs: 'clamp(510px, 70svh, 740px)', lg: '100%' },
+                height: { xs: imageWorkspace.stackedResultsHeight, lg: '100%' },
                 border: '1px solid',
                 borderColor: 'divider',
                 borderRadius: radius.card,
@@ -169,7 +172,7 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
                         color: 'text.secondary',
                         textAlign: 'center'
                     }}>
-                    <Photo sx={{ fontSize: 44, opacity: 0.45 }} />
+                    <Photo sx={{ fontSize: iconSize.hero, opacity: 0.45 }} />
                     <Typography variant="subtitle2" sx={{
                         color: "text.secondary"
                     }}>
@@ -186,7 +189,7 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
                             color="inherit"
                             startIcon={<FileUpload fontSize="small" />}
                             onClick={() => importFileInputRef.current?.click()}
-                            sx={{ color: 'text.secondary', '&:hover': { color: 'primary.main' } }}
+                            sx={quietTextButtonSx}
                         >
                             {importLabel}
                         </Button>
@@ -195,7 +198,7 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
                             color="inherit"
                             startIcon={<ContentPaste fontSize="small" />}
                             onClick={onImportFromClipboard}
-                            sx={{ color: 'text.secondary', '&:hover': { color: 'primary.main' } }}
+                            sx={quietTextButtonSx}
                         >
                             {importClipboardLabel}
                         </Button>

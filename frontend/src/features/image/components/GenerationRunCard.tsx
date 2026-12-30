@@ -1,3 +1,4 @@
+import Tag from '@tingly/ui/components/Tag';
 import {
     Box,
     Button,
@@ -21,6 +22,8 @@ import ThumbImage from '../ThumbImage';
 import { THUMB_EDGE_CARD } from '../imageThumbnails';
 import type { GenerationRun, SelectedImage } from '../ImageGenPlayground.types';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 interface GenerationRunCardProps {
     run: GenerationRun;
@@ -95,9 +98,9 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
                     onClick={() => { onReuse(runActions); }}
                     aria-label={reuseLabel}
                     data-testid="imagegen-reuse-run"
-                    sx={{ p: 0.5, color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
+                    sx={{ p: iconButtonPadding.compact, color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
                 >
-                    <RestartAlt sx={{ fontSize: 16 }} />
+                    <RestartAlt sx={{ fontSize: iconSize.sm }} />
                 </IconButton>
             </Tooltip>
             {/* The moment a setup is worth keeping is when it just worked,
@@ -109,9 +112,9 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
                         onClick={() => { onSaveAsProfile(runActions); }}
                         aria-label={saveAsProfileLabel}
                         data-testid="imagegen-save-run-as-profile"
-                        sx={{ p: 0.5, color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
+                        sx={{ p: iconButtonPadding.compact, color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
                     >
-                        <Palette sx={{ fontSize: 16 }} />
+                        <Palette sx={{ fontSize: iconSize.sm }} />
                     </IconButton>
                 </Tooltip>
             )}
@@ -125,9 +128,9 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
                         onClick={onRemoveClick}
                         aria-label={removeRunLabel}
                         data-testid="imagegen-remove-run"
-                        sx={{ p: 0.5, color: 'text.secondary', '&:hover': { color: 'error.main' } }}
+                        sx={{ p: iconButtonPadding.compact, color: 'text.secondary', '&:hover': { color: 'error.main' } }}
                     >
-                        <Close sx={{ fontSize: 16 }} />
+                        <Close sx={{ fontSize: iconSize.sm }} />
                     </IconButton>
                 </Tooltip>
             )}
@@ -220,9 +223,7 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
                                 <Typography variant="caption" noWrap title={runMeta} sx={{ maxWidth: '45%', color: 'text.secondary' }}>
                                     {run.model} · {run.size}
                                 </Typography>
-                                <Typography variant="caption" sx={{ color: 'primary.main', bgcolor: 'action.selected', px: 1, borderRadius: radius.chip }}>
-                                    {countLabel}
-                                </Typography>
+                                <Tag component="span" tone="primary" label={countLabel} />
                                 <Stack direction="row" sx={{ ml: 'auto', alignItems: 'center', gap: 0.5 }}>
                                     {slotCount > 1 && returned > 0 && (
                                         <Button size="small" onClick={() => onCompare(run.id)}>
@@ -283,7 +284,7 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
                                                     })}
                                                 />
                                                 <Box className="image-preview-overlay" sx={zoomScrimSx}>
-                                                    <ZoomIn sx={{ fontSize: 30 }} />
+                                                    <ZoomIn sx={{ fontSize: iconSize.display }} />
                                                 </Box>
                                             </ButtonBase>
                                             <IconButton

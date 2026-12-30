@@ -1,5 +1,6 @@
-import { transition } from '@tingly/ui/theme/motion';
+import { motion, transition } from '@tingly/ui/theme/motion';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { form } from '@tingly/ui/theme/forms';
 import {
     Box,
     Collapse,
@@ -15,6 +16,7 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
+import { textRole } from '@tingly/ui/theme/text';
 import { InfoOutlined as InfoOutlinedIcon } from '@/components/icons';
 import { ExpandMore as ExpandMoreIcon } from '@/components/icons';
 import { AdvancedSection } from '@tingly/ui/components/AdvancedSection';
@@ -25,6 +27,7 @@ import { useAppLanguage } from '@/hooks/useAppLanguage';
 import { has1M } from '@/features/routing/rule-card/modelNameUtils';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 // ClaudeCodePrefs mirrors the Go struct in internal/agent/prefs.go.
 // Keys are the literal Claude Code env var names so the object can be
@@ -918,7 +921,7 @@ const FieldRow: React.FC<FieldRowProps> = ({ field, text, oneMTooltip, modelFrom
                 columnGap: 2,
                 rowGap: 1,
                 px: 1.5,
-                py: 1.1,
+                py: 1,
                 minHeight: 56,
             }}
         >
@@ -977,7 +980,7 @@ const FieldRow: React.FC<FieldRowProps> = ({ field, text, oneMTooltip, modelFrom
                             slotProps={{
                                 input: {
                                     readOnly: true,
-                                    sx: { fontFamily: fontMono, fontSize: fontSizes.md, color: 'text.secondary' },
+                                    sx: { ...textRole.mono, color: 'text.secondary' },
                                 },
                             }}
                         />
@@ -1048,7 +1051,7 @@ const Section: React.FC<SectionProps> = ({ group, lang, prefs, setPrefs, compact
                     alignItems: 'center',
                     gap: 1.5,
                     px: 1.5,
-                    py: 1.15,
+                    py: 1.25,
                     bgcolor: 'action.hover',
                     cursor: hasAdvancedFields ? 'pointer' : 'default',
                 }}
@@ -1068,14 +1071,14 @@ const Section: React.FC<SectionProps> = ({ group, lang, prefs, setPrefs, compact
                         sx={{
                             transition: transition('transform', 'base'),
                             transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                            p: 0.5,
+                            p: iconButtonPadding.compact,
                         }}
                     >
                         <ExpandMoreIcon fontSize="small" />
                     </IconButton>
                 )}
             </Box>
-            <Collapse in={expanded} timeout={300}>
+            <Collapse in={expanded} timeout={motion.duration.slow}>
                 <Stack divider={<Divider flexItem sx={{ mx: 1.5 }} />} sx={{ borderTop: '1px solid', borderColor: 'divider' }}>
                     {fields.map(f => (
                         <FieldRow
@@ -1117,11 +1120,11 @@ const SettingsRowSection: React.FC<{
     control: React.ReactNode;
 }> = ({ title, hint, label, tooltip, settingsKey, control }) => (
     <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: radius.card, overflow: 'hidden' }}>
-        <Box sx={{ px: 1.5, py: 1.15, bgcolor: 'action.hover' }}>
+        <Box sx={{ px: 1.5, py: 1.25, bgcolor: 'action.hover' }}>
             <Typography variant="subtitle1" sx={{ fontWeight: 600, color: 'text.primary', lineHeight: 1.35 }}>{title}</Typography>
             <Typography variant="body2" sx={{ mt: 0.25, color: 'text.secondary', lineHeight: 1.45 }}>{hint}</Typography>
         </Box>
-        <Box sx={{ display: 'grid', gridTemplateColumns: CLAUDE_CONFIG_ROW_COLUMNS, alignItems: 'center', columnGap: 2, rowGap: 1, px: 1.5, py: 1.1, minHeight: 56, borderTop: '1px solid', borderColor: 'divider' }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: CLAUDE_CONFIG_ROW_COLUMNS, alignItems: 'center', columnGap: 2, rowGap: 1, px: 1.5, py: 1, minHeight: 56, borderTop: '1px solid', borderColor: 'divider' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
                 <Typography variant="body2" noWrap sx={{
                     fontWeight: 600,
@@ -1187,16 +1190,15 @@ const DefaultModeSection: React.FC<{
                             slotProps: { paper: { sx: { maxHeight: 320, width: 360 } }, list: { sx: { py: 0.5 } } },
                         }}
                         sx={{
-                            height: 40,
+                            height: form.height.regular,
                             '& .MuiSelect-select': {
                                 display: 'flex',
                                 alignItems: 'center',
-                                py: 1,
                             },
                         }}
                     >
                         {CLAUDE_CODE_DEFAULT_MODE_OPTIONS.map((mode) => (
-                            <MenuItem key={mode} value={mode} sx={{ minHeight: 40, py: 1 }}>
+                            <MenuItem key={mode} value={mode} sx={{ py: 1 }}>
                                 <Tooltip title={text[mode].description} arrow placement="left">
                                     <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 2, width: '100%' }}>
                                         <Typography variant="body2">{text[mode].label}</Typography>

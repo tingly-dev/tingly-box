@@ -24,6 +24,7 @@ import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
 import PolicyLimitsDialog from '@/features/routing/limits/PolicyLimitsDialog';
 import { keyLimitStore } from '@/features/routing/limits/usePolicyDraft';
 import { teamHost } from '@/utils/team';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 export type SharingKeyTableActions = Pick<
     ComponentProps<typeof SharingKeysTable>,
@@ -292,7 +293,7 @@ export function useSharingKeyActions({ teams, onChanged, host }: UseSharingKeyAc
                         variant="contained"
                         onClick={handleCreateToken}
                         disabled={creatingToken || !newTokenName.trim()}
-                        startIcon={creatingToken ? <CircularProgress size={16} /> : <IconPlus sx={{ fontSize: 18 }} />}
+                        startIcon={creatingToken ? <CircularProgress size={16} /> : <IconPlus sx={{ fontSize: iconSize.md }} />}
                     >
                         {t('sharingKeys.createToken')}
                     </Button>

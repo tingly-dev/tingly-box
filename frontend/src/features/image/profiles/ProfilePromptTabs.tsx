@@ -1,9 +1,14 @@
 import { memo, useState } from 'react';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { Box, ButtonBase, IconButton, InputBase, Stack, Tooltip } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { Add, Close } from '@/components/icons';
 import type { ProfilePrompt } from '../imageProfileTypes';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
+import { imageScrollMax } from '../imageTokens';
 
 interface Props {
     prompts: ProfilePrompt[];
@@ -37,7 +42,7 @@ const ProfilePromptTabs: React.FC<Props> = ({ prompts, activeId, onSelect, onAdd
             direction="row"
             role="tablist"
             aria-label={t('imageProfile.prompts', { defaultValue: 'Prompts' })}
-            sx={{ alignItems: 'center', gap: 0.25, flexWrap: 'wrap', maxHeight: 96, overflowY: 'auto', mb: -1 }}
+            sx={{ alignItems: 'center', gap: 0.25, flexWrap: 'wrap', maxHeight: imageScrollMax.promptTabs, overflowY: 'auto', mb: -1 }}
         >
             {prompts.map((item, index) => {
                 const active = item.id === activeId;
@@ -56,7 +61,7 @@ const ProfilePromptTabs: React.FC<Props> = ({ prompts, activeId, onSelect, onAdd
                             }}
                             inputProps={{ 'aria-label': t('imageProfile.renamePrompt', { defaultValue: 'Prompt name' }) }}
                             sx={{
-                                fontSize: 13,
+                                fontSize: fontSizes.md,
                                 px: 1,
                                 height: 28,
                                 width: 120,
@@ -92,7 +97,7 @@ const ProfilePromptTabs: React.FC<Props> = ({ prompts, activeId, onSelect, onAdd
                                     overflow: 'hidden',
                                     whiteSpace: 'nowrap',
                                     height: 28,
-                                    fontSize: 13,
+                                    fontSize: fontSizes.md,
                                     fontWeight: active ? 600 : 400,
                                     color: active ? 'text.primary' : 'text.secondary',
                                     borderRadius: radius.chip,
@@ -108,17 +113,17 @@ const ProfilePromptTabs: React.FC<Props> = ({ prompts, activeId, onSelect, onAdd
                                 size="small"
                                 onClick={() => onRemove(item.id)}
                                 aria-label={t('imageProfile.removePrompt', { defaultValue: 'Remove {{name}}', name: labelOf(item, index) })}
-                                sx={{ p: 0.25, mr: 0.25, opacity: 0, transition: 'opacity 120ms', '&:focus-visible': { opacity: 1 } }}
+                                sx={{ p: 0.25, mr: 0.25, opacity: 0, transition: transition('opacity'), '&:focus-visible': { opacity: 1 } }}
                             >
-                                <Close sx={{ fontSize: 14 }} />
+                                <Close sx={{ fontSize: iconSize.xs }} />
                             </IconButton>
                         )}
                     </Box>
                 );
             })}
             <Tooltip title={t('imageProfile.addPrompt', { defaultValue: 'New prompt' })}>
-                <IconButton size="small" onClick={onAdd} aria-label={t('imageProfile.addPrompt', { defaultValue: 'New prompt' })} sx={{ p: 0.5 }}>
-                    <Add sx={{ fontSize: 16 }} />
+                <IconButton size="small" onClick={onAdd} aria-label={t('imageProfile.addPrompt', { defaultValue: 'New prompt' })} sx={{ p: iconButtonPadding.compact }}>
+                    <Add sx={{ fontSize: iconSize.sm }} />
                 </IconButton>
             </Tooltip>
         </Stack>

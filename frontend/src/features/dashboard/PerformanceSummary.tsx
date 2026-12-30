@@ -1,11 +1,11 @@
 import { identityQuery } from './identityScope';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Box, CircularProgress, Paper, Typography } from '@mui/material';
+import { Box, CircularProgress, Typography } from '@mui/material';
 import { scopedUsage } from './usageScope';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-import { radius } from '@tingly/ui/theme/radius';
 import { formatLatency } from '@/utils/formatLatency';
+import SectionCard from '@tingly/ui/components/SectionCard';
 
 interface MetricPercentiles {
     sample_count: number;
@@ -93,14 +93,15 @@ export default function PerformanceSummary({ queryParams }: { queryParams: Perfo
     ];
 
     return (
-        <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: radius.card, backgroundColor: 'background.paper', boxShadow: 'none', overflow: 'hidden', display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
-            <Box sx={{ px: 2.25, pt: 2, pb: 0.75, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>{t('dashboard.performance.title', { defaultValue: 'Response Performance' })}</Typography>
-                {loading && <CircularProgress size={18} />}
-            </Box>
-            <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', pb: 0.5, '& > * + *': { borderTop: '1px solid', borderColor: 'divider' } }}>
+        <SectionCard
+            title={t('dashboard.performance.title', { defaultValue: 'Response Performance' })}
+            actions={loading ? <CircularProgress size={18} /> : undefined}
+            sx={{ display: 'flex', flexDirection: 'column', flex: 1 }}
+            bodySx={{ flex: 1, display: 'flex', flexDirection: 'column' }}
+        >
+            <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', '& > * + *': { borderTop: '1px solid', borderColor: 'divider' } }}>
                 {PERCENTILES.map(({ key, label }) => (
-                    <Box key={key} sx={{ px: 2.25, py: 0.75, minWidth: 0, flex: 1, display: 'grid', gridTemplateColumns: '40px repeat(3, minmax(0, 1fr))', alignItems: 'center', columnGap: 1 }}>
+                    <Box key={key} sx={{ px: 2, py: 0.75, minWidth: 0, flex: 1, display: 'grid', gridTemplateColumns: '40px repeat(3, minmax(0, 1fr))', alignItems: 'center', columnGap: 1 }}>
                         <Typography sx={{ color: 'text.disabled', fontSize: fontSizes.sm, fontWeight: 500 }}>{label.toLowerCase()}</Typography>
                         {metrics.map((metric) => {
                             const value = formatMetricValue(metric.metric, metric.kind, key);
@@ -114,6 +115,6 @@ export default function PerformanceSummary({ queryParams }: { queryParams: Perfo
                     </Box>
                 ))}
             </Box>
-        </Paper>
+        </SectionCard>
     );
 }

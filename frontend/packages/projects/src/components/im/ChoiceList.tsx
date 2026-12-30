@@ -1,7 +1,9 @@
+import Tag from '@tingly/ui/components/Tag';
 import type { ReactNode } from 'react';
 import { Box, ButtonBase, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 export interface Choice {
     key: string;
@@ -33,8 +35,9 @@ export function ChoiceList({ items, value, onChange, label }: { items: Choice[];
                         sx={{
                             display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: 1.25, width: '100%', textAlign: 'left',
                             px: 1.25, py: 1, borderRadius: radius.row, border: 1, borderColor: selected ? 'primary.main' : 'divider',
-                            bgcolor: selected ? 'action.selected' : 'transparent', opacity: c.disabled ? 0.55 : 1,
-                            '&:hover': { borderColor: selected ? 'primary.main' : 'text.disabled' },
+                            bgcolor: selected ? 'action.selected' : 'transparent',
+                            '&:hover': { bgcolor: selected ? 'action.selected' : 'action.hover' },
+                            '&.Mui-disabled': { color: 'text.disabled', ...(!selected && { borderColor: 'action.disabledBackground' }) },
                             '&.Mui-focusVisible': { outline: 2, outlineColor: 'primary.main', outlineStyle: 'solid', outlineOffset: 1 },
                         }}
                     >
@@ -43,13 +46,11 @@ export function ChoiceList({ items, value, onChange, label }: { items: Choice[];
                         </Box>
                         {c.lead}
                         <Box sx={{ minWidth: 0, flex: 1 }}>
-                            <Typography component="div" noWrap sx={{ fontWeight: 600, fontSize: fontSizes.base, lineHeight: 1.35 }}>{c.title}</Typography>
+                            <Typography component="div" noWrap sx={{ fontWeight: fontWeights.semibold, fontSize: fontSizes.base, lineHeight: 1.35 }}>{c.title}</Typography>
                             {c.subtitle && <Typography noWrap color="text.secondary" sx={{ fontSize: fontSizes.sm, lineHeight: 1.4 }}>{c.subtitle}</Typography>}
                         </Box>
                         {c.chip && (
-                            <Box component="span" sx={{ flexShrink: 0, px: 0.9, py: 0.15, borderRadius: radius.chip, fontSize: fontSizes.micro, fontWeight: 600, color: 'text.secondary', border: 1, borderColor: 'divider' }}>
-                                {c.chip}
-                            </Box>
+                            <Tag component="span" look="outline" label={c.chip} sx={{ flexShrink: 0 }} />
                         )}
                     </ButtonBase>
                 );

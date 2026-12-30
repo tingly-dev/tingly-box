@@ -14,6 +14,8 @@ import { spin, stop, subRowSx, subRowsSx } from './linkView';
 import { LinkItem } from './LinkItem';
 export { rowParts } from './linkView';
 import { NumberedTitle, threadRef, ThreadStateMark } from '../threads/threadStatus';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 /** Whether an item matches a search term (trimmed, lower case): its title, `#N`, `repo#N`, or a thread it belongs to. */
 export function linkMatches({ link, owner }: ProjectLink, term: string): boolean {
@@ -127,7 +129,7 @@ export function ProjectLinks({ projectId, threads, coordinator, onOpen, lead, qu
             <Box component="section" aria-label={label} sx={{ mb: 1.5 }}>
                 <DisclosureRow open={unfolded} onToggle={() => setFolds([key], unfolded)} aria-controls={bodyId} aria-label={`${label} ${list.length}`}
                     sx={{ gap: 1, py: 0.5, '@media (pointer: coarse)': { minHeight: mobile.tapMin } }}>
-                    <Box component="span" sx={{ fontSize: fontSizes.sm, fontWeight: 600 }}>{label}</Box>
+                    <Box component="span" sx={{ fontSize: fontSizes.sm, fontWeight: fontWeights.semibold }}>{label}</Box>
                     <Box component="span" sx={{ fontSize: fontSizes.sm, color: 'text.disabled' }}>{list.length}</Box>
                 </DisclosureRow>
                 <Collapse in={unfolded} timeout={timeout} id={bodyId}>
@@ -144,7 +146,7 @@ export function ProjectLinks({ projectId, threads, coordinator, onOpen, lead, qu
                 {said && <Typography role="status" sx={{ fontSize: fontSizes.sm, color: 'text.secondary', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{said}</Typography>}
                 {anyOpen && (
                     <IconButton size="small" aria-label={busy ? t('links.refreshing') : t('links.refreshAll')} title={t('links.refreshAll')} aria-busy={busy} disabled={busy} onClick={() => void run()} sx={{ color: 'text.secondary' }}>
-                        {busy ? <Spinner sx={{ fontSize: 18, animation: `${spin} 1s linear infinite` }} /> : <Refresh sx={{ fontSize: 18 }} />}
+                        {busy ? <Spinner sx={{ fontSize: iconSize.md, animation: `${spin} 1s linear infinite` }} /> : <Refresh sx={{ fontSize: iconSize.md }} />}
                     </IconButton>
                 )}
             </Box>

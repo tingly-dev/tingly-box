@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMediaQuery } from '@mui/material';
+import { media } from '@tingly/ui/theme/responsive';
 
 const STORAGE_KEY = 'layout.sidebarCollapsed';
 
@@ -10,7 +11,7 @@ const STORAGE_KEY = 'layout.sidebarCollapsed';
 // A first-time user (no saved preference yet) always starts expanded — the
 // sidebar is how they discover the agent pages, so it must not be hidden on
 // their very first screen.
-const NARROW_DESKTOP_QUERY = '(min-width:900px) and (max-width:1199.95px)';
+const NARROW_DESKTOP_QUERY = media.between('md', 'lg');
 
 export const useSidebarCollapsed = () => {
     const [collapsed, setCollapsed] = useState<boolean>(() => localStorage.getItem(STORAGE_KEY) === 'true');

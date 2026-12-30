@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Box, Button, Chip, Stack, TextField, Typography } from '@mui/material';
+import { Box, Button, Stack, TextField, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import type { MCPProfile } from './types';
 
 const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+$/;
@@ -40,12 +41,7 @@ export default function GitHubScope({
             </Typography>
             <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, mb: 1 }}>
                 {repos.map((repo) => (
-                    <Chip
-                        key={repo}
-                        label={repo}
-                        disabled={busy}
-                        onDelete={() => onSave({ ...profile, github_repos: repos.filter((r) => r !== repo) })}
-                    />
+                    <Tag key={repo} label={repo} disabled={busy} onDelete={() => onSave({ ...profile, github_repos: repos.filter((r) => r !== repo) })} size="lg" />
                 ))}
             </Stack>
             <Stack direction="row" spacing={1}>

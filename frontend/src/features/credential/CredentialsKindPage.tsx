@@ -1,12 +1,12 @@
 // Credentials → System and Tools (.design/credentials-section.md). Built from
-// the AI keys page's pieces: PageHeader + one Surface, a SectionTitle per
-// group, tableFrameSx tables, the bordered action group, the row overflow menu,
+// the AI keys page's pieces: PageHeader + one table card per group, a SectionTitle per
+// group, table-card groups, the bordered action group, the row overflow menu,
 // ConfirmPopover, the token modal and Access control's rotate dialog.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-    Alert, Box, Button, Divider, IconButton, Menu, MenuItem, Stack,
+    Alert, Box, Button, Divider, IconButton, Menu, MenuItem, Paper, Stack,
     Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material';
 import { Add, ContentCopy, MoreVert, OpenInNew, Visibility, VpnKey, Warning } from '@/components/icons';
@@ -20,7 +20,7 @@ import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
 import { useCopyFeedback } from '@tingly/ui/hooks/useCopyFeedback';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import { tableFrameSx } from '@tingly/ui/theme/table';
+import { tableCardSx, tableHeaderBarSx } from '@tingly/ui/theme/table';
 import { SectionTitle } from './SectionTitle';
 import { SecretValueModal } from './SecretValueModal';
 import { TokenResetSuccessAlert } from './TokenResetSuccessAlert';
@@ -31,6 +31,9 @@ import { api } from '@/services/api';
 import { listCredentials, revealCredential, rotateCredential, type Credential, type CredentialKind } from './credentialsApi';
 import { remoteHostsApi } from '@/features/remoteHosts/api';
 import { CredentialEditor, type EditTarget } from './CredentialEditors';
+import { space } from '@tingly/ui/theme/space';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
+import ErrorState from '@tingly/ui/components/ErrorState';
 
 const GROUPS: Record<CredentialKind, string[]> = {
     system: ['access', 'sharing', 'remote', 'signing'],
@@ -230,7 +233,7 @@ export default function CredentialsKindPage({ kind }: { kind: CredentialKind }) 
         }
         const hasMenu = row.revealable || Boolean(homeOf(row));
         return (
-            <TableRow key={row.id} hover sx={{ '& > .MuiTableCell-root': { py: 1.25 } }}>
+            <TableRow key={row.id} hover>
                 <TableCell>
                     <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                         <StatusDot tone={st === 'set' ? 'success' : st === 'invalid' ? 'error' : 'muted'} size={8} />
@@ -249,7 +252,7 @@ export default function CredentialsKindPage({ kind }: { kind: CredentialKind }) 
                     <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                         {row.revealable && (
                             <Tooltip title={k('actions.reveal')}>
-                                <IconButton size="small" sx={{ p: 0.25 }} aria-label={`${k('actions.reveal')} ${name(row)}`} onClick={e => setRevealAsk({ row, anchor: e.currentTarget, copy: false })}>
+                                <IconButton size="small" sx={{ p: iconButtonPadding.inline }} aria-label={`${k('actions.reveal')} ${name(row)}`} onClick={e => setRevealAsk({ row, anchor: e.currentTarget, copy: false })}>
                                     <Visibility fontSize="small" />
                                 </IconButton>
                             </Tooltip>
@@ -283,12 +286,12 @@ export default function CredentialsKindPage({ kind }: { kind: CredentialKind }) 
     const count = rows.length;
     return (
         <PageLayout loading={loading}>
-            <Stack spacing={2.5}>
+            <Stack spacing={space.stack}>
                 <PageHeader
                     title={k(`${kind}.title`)}
                     subtitle={count === 0 ? k(`${kind}.subtitle`) : `${k(`${kind}.subtitle`)} · ${k('count', { count })}`}
                 />
-                {error && <Alert severity="error">{error}</Alert>}
+                {error && <ErrorState onRetry={() => void load()}>{error}</ErrorState>}
                 {rotated && (
                     <TokenResetSuccessAlert
                         title={k('rotated.title', { name: name(rotated.row) })}
@@ -302,8 +305,8 @@ export default function CredentialsKindPage({ kind }: { kind: CredentialKind }) 
                         onAcknowledge={() => setRotated(null)}
                     />
                 )}
-                <Surface padding={{ xs: 2, sm: 2.5 }}>
-                    {count === 0 && !error ? (
+                {count === 0 && !error ? (
+                    <Surface padding={space.card}>
                         <EmptyState
                             icon={<VpnKey />}
                             title={k(`${kind}.emptyTitle`)}
@@ -311,24 +314,26 @@ export default function CredentialsKindPage({ kind }: { kind: CredentialKind }) 
                             primaryAction={isTools ? { label: k('tools.setUpWebSearch'), icon: <Add />, onClick: () => setEditing({ kind: 'webtool' }) } : undefined}
                             secondaryAction={isTools ? { label: k('tools.connectBot'), onClick: () => navigate('/bots/overview') } : undefined}
                         />
-                    ) : (
-                        <Stack spacing={3} divider={<Divider />}>
-                            {groups.map(g => (
-                                <Box key={g.group}>
+                    </Surface>
+                ) : (
+                    <Stack spacing={2}>
+                        {groups.map(g => (
+                            <Paper key={g.group} elevation={0} sx={tableCardSx}>
+                                <Box sx={tableHeaderBarSx}>
                                     <SectionTitle label={k(`groups.${g.group}`)} count={g.rows.length} />
-                                    <TableContainer sx={{ ...tableFrameSx, overflowX: 'auto' }}>
-                                        <Table sx={{ tableLayout: 'fixed', width: '100%', minWidth: COLUMNS.reduce((s, c) => s + c.width, 0) }}>
-                                            <TableHead>
-                                                <TableRow>{COLUMNS.map(c => <TableCell key={c.key} sx={{ width: c.width }}>{k(`columns.${c.key}`)}</TableCell>)}</TableRow>
-                                            </TableHead>
-                                            <TableBody>{g.rows.map(renderRow)}</TableBody>
-                                        </Table>
-                                    </TableContainer>
                                 </Box>
-                            ))}
-                        </Stack>
-                    )}
-                </Surface>
+                                <TableContainer sx={{ overflowX: 'auto' }}>
+                                    <Table sx={{ tableLayout: 'fixed', width: '100%', minWidth: COLUMNS.reduce((s, c) => s + c.width, 0) }}>
+                                        <TableHead>
+                                            <TableRow>{COLUMNS.map(c => <TableCell key={c.key} sx={{ width: c.width }}>{k(`columns.${c.key}`)}</TableCell>)}</TableRow>
+                                        </TableHead>
+                                        <TableBody>{g.rows.map(renderRow)}</TableBody>
+                                    </Table>
+                                </TableContainer>
+                            </Paper>
+                        ))}
+                    </Stack>
+                )}
             </Stack>
 
             {/* Overflow menu: as on the AI keys table */}

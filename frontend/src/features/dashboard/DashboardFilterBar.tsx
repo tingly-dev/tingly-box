@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { textRole } from '@tingly/ui/theme/text';
 import {
     Box,
     Divider,
@@ -31,6 +32,8 @@ import TimeRangeControl, { TOOLBAR_CONTROL_HEIGHT } from '@tingly/ui/components/
 import { USAGE_MORE_RANGES, USAGE_PRESET_RANGES, usageRangeOption } from './usageRanges';
 import { identityQuery, teamScopeId, teamScopeValue } from './identityScope';
 import type { Translate } from '@tingly/ui/utils/translate';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { container, containerRoot } from '@tingly/ui/theme/responsive';
 
 // Owner label is rendered through t() so a live language switch updates it;
 // sharing-key labels carry their own display name instead.
@@ -41,10 +44,7 @@ const identityLabel = (t: Translate, identity: UsageIdentity): string =>
 
 // Shared by the provider and sharing-key pickers so both group the same way.
 const GROUP_SUBHEADER_SX = {
-    fontWeight: 600,
-    fontSize: fontSizes.micro,
-    textTransform: 'uppercase',
-    letterSpacing: '0.05em',
+    ...textRole.eyebrow,
     lineHeight: '28px',
     pt: 1,
     pl: 1.5,
@@ -68,7 +68,6 @@ const TOOLBAR_WIDE_PX = 1100;
 const SELECT_SX = {
     borderRadius: radius.row,
     height: TOOLBAR_CONTROL_HEIGHT,
-    '& .MuiOutlinedInput-input': { py: 0.75 },
 } as const;
 
 /**
@@ -159,7 +158,7 @@ export default function DashboardFilterBar({
     return (
         // The Paper is the size container, so the layout reacts to the toolbar's own
         // width (sidebar collapsed or not), not the viewport's.
-        <Paper variant="outlined" sx={{ containerType: 'inline-size', px: 1.5, py: 1, borderRadius: radius.card }}>
+        <Paper variant="outlined" sx={{ ...containerRoot, px: 1.5, py: 1, borderRadius: radius.card }}>
             <Box
                 sx={{
                     display: 'flex',
@@ -167,7 +166,7 @@ export default function DashboardFilterBar({
                     justifyContent: 'space-between',
                     columnGap: 1.5,
                     // Too narrow for one row: range / auto / refresh first, filters below.
-                    [`@container (max-width: ${TOOLBAR_STACK_PX}px)`]: {
+                    [container.max(TOOLBAR_STACK_PX)]: {
                         flexDirection: 'column',
                         alignItems: 'stretch',
                         rowGap: 1.25,
@@ -183,22 +182,22 @@ export default function DashboardFilterBar({
                         gap: 1,
                         minWidth: 0,
                         // Plenty of room: let the selects show their full labels.
-                        [`@container (min-width: ${TOOLBAR_ROOMY_PX}px)`]: {
+                        [container.min(TOOLBAR_ROOMY_PX)]: {
                             '& > .MuiFormControl-root': { width: 116 },
                             '& > .MuiFormControl-root:nth-of-type(2)': { width: 150 },
                             '& > .MuiFormControl-root:nth-of-type(4)': { width: 156 },
                         },
-                        [`@container (min-width: ${TOOLBAR_WIDE_PX}px)`]: {
+                        [container.min(TOOLBAR_WIDE_PX)]: {
                             '& > .MuiFormControl-root': { width: 150 },
                             '& > .MuiFormControl-root:nth-of-type(4)': { width: 170 },
                         },
-                        [`@container (max-width: ${TOOLBAR_STACK_PX}px)`]: {
+                        [container.max(TOOLBAR_STACK_PX)]: {
                             display: 'grid',
                             gridTemplateColumns: 'repeat(4, minmax(0, 1fr)) auto',
                             '& > .MuiFormControl-root': { width: '100%' },
                             '& > .MuiDivider-root': { display: 'none' },
                         },
-                        [`@container (max-width: ${TOOLBAR_GRID2_PX}px)`]: {
+                        [container.max(TOOLBAR_GRID2_PX)]: {
                             // The extra column exists only while the clear button does; otherwise
                             // the third filter would flow into it and the grid would read 3 + 1.
                             gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
@@ -276,7 +275,7 @@ export default function DashboardFilterBar({
                             // too long for the select and gets cut off.
                             renderValue={() => scopedTeam ? (
                                 <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
-                                    <Users sx={{ fontSize: 16, color: 'text.secondary' }} />
+                                    <Users sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} />
                                     {scopedTeam.name}
                                 </Box>
                             ) : selectedIdentityLabel}
@@ -351,7 +350,7 @@ export default function DashboardFilterBar({
                         alignItems: 'center',
                         gap: 1,
                         ml: 'auto',
-                        [`@container (max-width: ${TOOLBAR_STACK_PX}px)`]: { ml: 0, order: -1 },
+                        [container.max(TOOLBAR_STACK_PX)]: { ml: 0, order: -1 },
                     }}
                 >
                     <TimeRangeControl
@@ -361,7 +360,7 @@ export default function DashboardFilterBar({
                         moreLabel={t('dashboard.overview.rangeMore', { defaultValue: 'More' })}
                         presets={USAGE_PRESET_RANGES.map((range) => usageRangeOption(t, range))}
                         more={USAGE_MORE_RANGES.map((range) => usageRangeOption(t, range))}
-                        sx={{ [`@container (max-width: ${TOOLBAR_STACK_PX}px)`]: { flex: 1, '& .MuiToggleButton-root': { flex: 1 } } }}
+                        sx={{ [container.max(TOOLBAR_STACK_PX)]: { flex: 1, '& .MuiToggleButton-root': { flex: 1 } } }}
                     />
                     <Divider orientation="vertical" flexItem sx={{ mx: 0.5, my: 0.5 }} />
                     <FormControlLabel

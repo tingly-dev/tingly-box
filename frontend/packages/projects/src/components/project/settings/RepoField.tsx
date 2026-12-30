@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Box, Button, Chip, IconButton, Tooltip, Typography } from '@mui/material';
+import { Box, Button, IconButton, Tooltip, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { useTranslation } from 'react-i18next';
 import { api, onHost, unwrap, type components, type Project } from '../../../client';
 import { Branch, Close, OpenInNew, Warning } from '../../icons';
@@ -8,6 +9,7 @@ import { PathInput } from '../../common/PathInput';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { WorkspaceModeSwitcher } from './WorkspaceModeSwitcher';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 export interface RepoEntry {
     root: string;
@@ -92,26 +94,26 @@ export function RepoField({ value, onChange, primary = value[0]?.root ?? '', onP
                     </Typography>
                     {r.kind === 'git' && <Box sx={{ width: { xs: 'auto', sm: 116 }, maxWidth: { xs: 120, sm: 'none' }, flexShrink: 0, minWidth: 0, display: 'flex', alignItems: 'center', gap: 0.5 }}>
                         <Tooltip title={branchURL(r.remote_url, r.branch) ? t('repo.baseOnRemote', { host: 'GitHub' }) : t('repo.baseHint')}>
-                            <Chip size="small" variant="outlined" icon={<Branch sx={{ fontSize: 14 }} />} label={r.branch} title={r.branch} {...newTab(branchURL(r.remote_url, r.branch))}
-                                sx={{ ...mono, fontSize: fontSizes.sm, minWidth: 0, maxWidth: '100%', '& .MuiChip-label': { overflow: 'hidden', textOverflow: 'ellipsis', px: 0.75 } }} />
+                            <Tag look="outline" size="lg" icon={<Branch sx={{ fontSize: iconSize.xs }} />} label={r.branch} title={r.branch} {...newTab(branchURL(r.remote_url, r.branch))}
+                                sx={{ ...mono, fontSize: fontSizes.sm, minWidth: 0, maxWidth: '100%', '& .MuiChip-label': { overflow: 'hidden', textOverflow: 'ellipsis' } }} />
                         </Tooltip>
                         {r.remote_url && (
                             <Tooltip title={r.remote_url}>
                                 <IconButton size="small" component="a" href={r.remote_url} target="_blank" rel="noopener noreferrer" aria-label={t('repo.openRemote', { url: r.remote_url })}
                                     sx={{ flexShrink: 0, width: { xs: 32, sm: 24 }, height: { xs: 32, sm: 24 }, border: 1, borderColor: 'divider', borderRadius: radius.chip, color: 'text.secondary' }}>
-                                    <OpenInNew sx={{ fontSize: 14 }} />
+                                    <OpenInNew sx={{ fontSize: iconSize.xs }} />
                                 </IconButton>
                             </Tooltip>
                         )}
                     </Box>}
                     {r.dirty && (
                         <Tooltip title={t('repo.dirtyHint')}>
-                            <Warning sx={{ fontSize: 16 }} color="warning" />
+                            <Warning sx={{ fontSize: iconSize.sm }} color="warning" />
                         </Tooltip>
                     )}
                     {r.empty && (
                         <Tooltip title={t('repo.emptyHint')}>
-                            <Chip size="small" variant="outlined" color="warning" label={t('repo.noCommits')} sx={{ fontSize: fontSizes.sm }} />
+                            <Tag look="outline" tone="warning" label={t('repo.noCommits')} size="lg" />
                         </Tooltip>
                     )}
                     <WorkspaceModeSwitcher value={r.workspace_mode} disabled={r.kind !== 'git'} label={`${t('repo.mode')} ${r.root}`}

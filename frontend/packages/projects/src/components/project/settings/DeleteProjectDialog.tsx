@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { api, unwrap, type Project } from '../../../client';
 import { useNotify } from '../../../hooks/useNotify';
 import { Check, Close } from '../../icons';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface Props {
     project: Project;
@@ -50,11 +51,11 @@ export function DeleteProjectDialog({ project, open, onClose, onDeleted }: Props
                 <Stack spacing={2} sx={{ pt: 0.5 }}>
                     <Box sx={{ display: 'grid', gap: 0.75 }}>
                         <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
-                            <Close sx={{ fontSize: 16, mt: '2px', color: 'error.main' }} />
+                            <Close sx={{ fontSize: iconSize.sm, mt: 0.25, color: 'error.main' }} />
                             <Typography variant="body2" color="text.primary">{t('deletion.body')}</Typography>
                         </Box>
                         <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
-                            <Check sx={{ fontSize: 16, mt: '2px', color: 'success.main' }} />
+                            <Check sx={{ fontSize: iconSize.sm, mt: 0.25, color: 'success.main' }} />
                             <Typography variant="body2" color="text.primary">{t('deletion.keeps')}</Typography>
                         </Box>
                     </Box>
@@ -71,7 +72,7 @@ export function DeleteProjectDialog({ project, open, onClose, onDeleted }: Props
                     />
                 </Stack>
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 <Button onClick={onClose} color="inherit" disabled={busy}>{t('common.cancel')}</Button>
                 <Button variant="contained" color="error" startIcon={busy ? <CircularProgress size={16} color="inherit" /> : undefined}
                     onClick={() => void submit()} disabled={!matches || busy}>

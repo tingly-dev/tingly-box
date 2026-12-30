@@ -27,7 +27,7 @@ Route: `/dashboard/:timeRange`, where `timeRange ∈ today | yesterday | 3d | 7d
 
 `today` and `yesterday` are hourly views backed by minute-level time series. The other ranges are daily views.
 
-The range is picked with the shared segmented `TimeRangeControl` (`components/TimeRangeControl.tsx`): `Today | 7D | 30D` are one click away and `Yesterday | 3D | 90D` sit behind a trailing **More** segment, which shows the chosen range ("90D ▾") while one of them is active. Team Usage uses the same control and the same ranges (`features/dashboard/usageRanges.ts`); Quota History and Guardrails History use the control with their own presets and no More. The filter selects beside it share its 36px height and the 8px input radius.
+The range is picked with the shared segmented `TimeRangeControl` (`components/TimeRangeControl.tsx`): `Today | Yesterday | 7D` are one click away and `3D | 30D | 90D` sit behind a trailing **More** segment, which shows the chosen range ("90D ▾") while one of them is active. Team Usage uses the same control and the same ranges (`features/dashboard/usageRanges.ts`); Quota History and Guardrails History use the control with their own presets and no More. The filter selects beside it share its 36px height and the 8px input radius.
 
 Four global filters (Agent, Provider, Model, Account) apply to the stat cards, chart, request view, performance card, activity heatmap, and Usage by Model table:
 

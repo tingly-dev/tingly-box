@@ -1,4 +1,5 @@
-import { Box, Chip, CircularProgress, Popover, Stack, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
+import { Box, CircularProgress, Popover, Stack, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
 import { alpha, type Theme } from '@mui/material/styles';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -305,18 +306,17 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
                         {summary.map((item) => (
                             <Tooltip key={item.key} arrow title={`${item.label}: ${item.value}`}>
-                                <Chip
-                                    size="small"
+                                <Tag
                                     // A colon keeps the plugin name distinct from its value
                                     // ("Vision Proxy: Off"), which a bare space blurs once the
                                     // value is more than one word ("Thinking By Client").
                                     label={`${item.label}: ${item.value}`}
-                                    color={item.warn ? 'warning' : item.active ? 'primary' : 'default'}
-                                    variant={item.active ? 'filled' : 'outlined'}
-                                    // A plugin at its default is quiet: a light hairline, not the dark default outline.
+                                    tone={item.warn ? 'warning' : item.active ? 'primary' : 'neutral'}
+                                    look={item.active ? 'soft' : 'outline'}
+                                    size="lg"
                                     // maxWidth lets a long value ("DuckDuckGo / Jina Reader") end in an
                                     // ellipsis on a narrow card; the tooltip has it in full.
-                                    sx={item.active ? { maxWidth: '100%' } : { maxWidth: '100%', borderColor: 'divider', color: 'text.secondary' }}
+                                    sx={{ maxWidth: '100%' }}
                                     aria-haspopup={item.key === 'webTool' ? 'dialog' : 'true'}
                                     onClick={(e) => (item.key === 'webTool' ? openWebTool() : setPanelAnchor(e.currentTarget))}
                                 />
@@ -330,7 +330,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                         anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
                         slotProps={{ paper: { sx: { mt: 0.5, p: 2, width: 600, maxWidth: 'calc(100vw - 32px)' } } }}
                     >
-                        <Stack spacing={1.75}>
+                        <Stack spacing={2}>
                             {isChatShaped && panelRow('Thinking', (
                                 <ToggleButtonGroup
                                     exclusive

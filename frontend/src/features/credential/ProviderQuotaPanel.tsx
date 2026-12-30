@@ -11,6 +11,7 @@ import { quotaRemainingPercent, quotaToWindows, tightestWindow, type ProviderQuo
 import { api } from '@/services/api';
 import { SHELL_ROUTES } from '@/routes/shellRoutes';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface HubProvider {
     uuid: string;
@@ -116,7 +117,7 @@ export function ProviderQuotaPanel({ onNavigate }: { onNavigate: (path: string) 
                         onClick={(e) => setSortAnchor(e.currentTarget)}
                         disabled={quotaRows.length < 2}
                     >
-                        <Sort sx={{ fontSize: 16 }} />
+                        <Sort sx={{ fontSize: iconSize.sm }} />
                     </IconButton>
                     <Menu
                         anchorEl={sortAnchor}
@@ -143,7 +144,7 @@ export function ProviderQuotaPanel({ onNavigate }: { onNavigate: (path: string) 
                         onClick={() => void refreshAllQuotas()}
                         disabled={providers.length === 0 || refreshing.size > 0}
                     >
-                        <Refresh sx={{ fontSize: 16 }} />
+                        <Refresh sx={{ fontSize: iconSize.sm }} />
                     </IconButton>
                 </Box>
             </Stack>
@@ -207,7 +208,7 @@ export function ProviderQuotaPanel({ onNavigate }: { onNavigate: (path: string) 
                 <Button
                     size="small"
                     fullWidth
-                    endIcon={<ChevronRight sx={{ fontSize: 16 }} />}
+                    endIcon={<ChevronRight sx={{ fontSize: iconSize.sm }} />}
                     onClick={() => onNavigate(SHELL_ROUTES.quotaHistory)}
                     sx={{ justifyContent: 'space-between', textTransform: 'none', color: 'text.secondary' }}
                 >

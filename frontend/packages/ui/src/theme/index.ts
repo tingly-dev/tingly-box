@@ -7,6 +7,7 @@ import { lightPalette, lightTokens } from './palettes/light';
 import { darkPalette, darkTokens } from './palettes/dark';
 import { claudePalette, claudeTokens } from './palettes/claude';
 import { dsPalette, dsTokens } from './palettes/ds';
+import { muiZIndex } from './zIndex';
 import { createComponents } from './components/factory';
 import { dsExtraComponents } from './components/ds';
 
@@ -38,6 +39,7 @@ const createAppTheme = (mode: ResolvedThemeMode, language = 'en') => {
       palette,
       typography: baseTypography(textColors.primary, textColors.secondary, textColors.disabled),
       shape: baseShape,
+      zIndex: muiZIndex,
       components: baseComponents,
     },
     { components: createComponents(tokens) },

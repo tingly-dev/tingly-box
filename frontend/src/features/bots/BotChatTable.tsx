@@ -210,7 +210,7 @@ export default function BotChatTable({ bot, access, bindings, profileName, onEna
                                                 <StatusDot tone={shown ? 'warning' : 'success'} />
                                                 <span>{text.outcome(shown?.reason, withBindings)}</span>
                                             </Typography>
-                                            <Typography noWrap sx={{ fontSize: fontSizes.sm, color: 'text.secondary', pl: 1.6 }}>{who(row.subject)}</Typography>
+                                            <Typography noWrap sx={{ fontSize: fontSizes.sm, color: 'text.secondary', pl: 1.5 }}>{who(row.subject)}</Typography>
                                         </TableCell>
                                         <TableCell align="right" sx={{ pr: 1.5 }}>
                                             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 0.5, flexWrap: 'wrap', '& button': { minWidth: 0, whiteSpace: 'nowrap' } }}>

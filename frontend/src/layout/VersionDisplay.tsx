@@ -4,6 +4,8 @@ import React, { type ReactNode } from 'react';
 import { useVersion } from '@/contexts/VersionContext';
 import { Check, Refresh, UpgradeOutlined } from '@/components/icons';
 import { elevation } from '@tingly/ui/theme/elevation';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 interface VersionDisplayProps {
     /**
@@ -57,7 +59,7 @@ export const VersionDisplay: React.FC<VersionDisplayProps> = ({
             return {
                 show: true,
                 color: 'info' as const,
-                icon: <Refresh sx={{ fontSize: 10, animation: 'spin 1s linear infinite' }} />,
+                icon: <Refresh sx={{ fontSize: iconSize.xs, animation: 'spin 1s linear infinite' }} />,
                 tooltip: 'Checking for updates...',
             };
         }
@@ -66,7 +68,7 @@ export const VersionDisplay: React.FC<VersionDisplayProps> = ({
             return {
                 show: true,
                 color: 'warning' as const,
-                icon: <UpgradeOutlined sx={{ fontSize: 10 }} />,
+                icon: <UpgradeOutlined sx={{ fontSize: iconSize.xs }} />,
                 tooltip: 'New version available - click to update',
             };
         }
@@ -75,7 +77,7 @@ export const VersionDisplay: React.FC<VersionDisplayProps> = ({
             return {
                 show: true,
                 color: 'success' as const,
-                icon: <Check sx={{ fontSize: 10 }} />,
+                icon: <Check sx={{ fontSize: iconSize.xs }} />,
                 tooltip: 'Up to date',
             };
         }
@@ -106,7 +108,7 @@ export const VersionDisplay: React.FC<VersionDisplayProps> = ({
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
                 cursor: isInteractive ? 'pointer' : 'default',
-                transition: 'color 0.2s ease',
+                transition: transition('color'),
                 ...(isInteractive && {
                     '&:hover': {
                         color: 'primary.main',
@@ -203,7 +205,7 @@ const IndicatorBadge: React.FC<{ color: IndicatorBadgeColor; children: ReactNode
             justifyContent: 'center',
             boxShadow: elevation.raised,
             flexShrink: 0,
-            transition: 'transform 0.2s ease',
+            transition: transition('transform', 'base'),
         }}
     >
         {children}

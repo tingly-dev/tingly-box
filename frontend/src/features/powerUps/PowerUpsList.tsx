@@ -4,7 +4,8 @@
 //   inline  — full width, on System → Experimental (the landing spot of
 //             ExperimentalFeatureGate, so it can highlight the asked-for row).
 // .design/power-ups.md.
-import { Alert, Box, Chip, ListItemButton, Stack, Switch, Tooltip, Typography } from '@mui/material';
+import { Alert, Box, ListItemButton, Stack, Switch, Tooltip, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { alpha } from '@mui/material/styles';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,7 +14,7 @@ import { Science as IconFlask } from '@/components/icons';
 import { useFeatureFlags } from '@/contexts/FeatureFlagsContext';
 import { useHiddenScenarios } from '@/features/scenario/scenarioRegistry';
 import { useBotPlatformSummary } from '@/layout/useBotPlatformSummary';
-import { fontSizes } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 import { radius } from '@tingly/ui/theme/radius';
 import type { PowerUpFlag } from '@/constants/powerUpFlags';
 import { POWER_UPS, powerUpName, type PowerUpDef } from './registry';
@@ -59,7 +60,7 @@ export const PowerUpsList: React.FC<PowerUpsListProps> = ({ variant, highlight, 
     );
     const inline = variant === 'inline';
 
-    const iconSx = { fontSize: 20, color: 'text.secondary' };
+    const iconSx = { fontSize: iconSize.lg, color: 'text.secondary' };
     const rows: Row[] = [
         // VModel — the built-in synthetic providers (onboarding, demos,
         // dry-runs). The same switch shows the VModel scenario and Credentials
@@ -165,15 +166,9 @@ export const PowerUpsList: React.FC<PowerUpsListProps> = ({ variant, highlight, 
                                                     : t('scenarioOverview.powerUps.betaTooltip')}
                                                 arrow
                                             >
-                                                <Chip
-                                                    size="small"
-                                                    color={row.stage === 'exp' ? 'warning' : 'info'}
-                                                    variant="outlined"
-                                                    label={row.stage === 'exp'
+                                                <Tag tone={row.stage === 'exp' ? 'warning' : 'info'} look="outline" label={row.stage === 'exp'
                                                         ? t('scenarioOverview.powerUps.experimental')
-                                                        : t('scenarioOverview.powerUps.beta')}
-                                                    sx={{ height: 18, fontSize: fontSizes.micro }}
-                                                />
+                                                        : t('scenarioOverview.powerUps.beta')} size="sm" />
                                             </Tooltip>
                                         )}
                                         {row.enabled && row.status && (

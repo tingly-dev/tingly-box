@@ -33,6 +33,9 @@ import {
 } from './ImageGenPlayground.chrome';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { grid } from '@tingly/ui/theme/responsive';
+import { imageThumb } from '../imageTokens';
 
 // Up to three of a run's reference images, in the corner of its tile. In a
 // grid of finished pictures there is otherwise nothing to say a tile came from
@@ -75,11 +78,11 @@ const TileSourceBadge: React.FC<{ sources: string[]; onOpen: (index: number) => 
                         })}
                         sx={{ display: 'block', borderRadius: radius.chip, overflow: 'hidden', '&:hover, &:focus-visible': { outline: '1px solid', outlineColor: 'common.white' } }}
                     >
-                        <ThumbImage src={src} alt="" edge={THUMB_EDGE_BADGE} sx={{ width: 22, height: 22 }} />
+                        <ThumbImage src={src} alt="" edge={THUMB_EDGE_BADGE} sx={{ width: imageThumb.badge, height: imageThumb.badge }} />
                     </ButtonBase>
                 ))}
                 {sources.length > shown.length && (
-                    <Typography variant="caption" sx={{ px: 0.25, color: 'common.white', fontSize: 10 }}>
+                    <Typography variant="caption" sx={{ px: 0.25, color: 'common.white', fontSize: fontSizes.micro }}>
                         +{sources.length - shown.length}
                     </Typography>
                 )}
@@ -245,7 +248,7 @@ const ImageGenGalleryDialog: React.FC<ImageGenGalleryDialogProps> = ({
                                         onClick={() => setQuery('')}
                                         aria-label={t('playground.gallery.clearSearch', { defaultValue: 'Clear the search' })}
                                     >
-                                        <Close sx={{ fontSize: 16 }} />
+                                        <Close sx={{ fontSize: iconSize.sm }} />
                                     </IconButton>
                                 </InputAdornment>
                             ) : undefined,
@@ -290,7 +293,7 @@ const ImageGenGalleryDialog: React.FC<ImageGenGalleryDialogProps> = ({
                         data-testid="imagegen-gallery-grid"
                         sx={{
                             display: 'grid',
-                            gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 190px), 1fr))',
+                            gridTemplateColumns: grid.fill(190),
                             gap: 1.5,
                             alignContent: 'start',
                         }}
@@ -377,8 +380,8 @@ const ImageGenGalleryDialog: React.FC<ImageGenGalleryDialogProps> = ({
                                             />
                                             <Box className="tile-zoom" sx={zoomScrimSx}>
                                                 {tile.kind === 'import'
-                                                    ? <Edit sx={{ fontSize: 28 }} />
-                                                    : <RestartAlt sx={{ fontSize: 28 }} />}
+                                                    ? <Edit sx={{ fontSize: iconSize.xl }} />
+                                                    : <RestartAlt sx={{ fontSize: iconSize.xl }} />}
                                             </Box>
                                         </ButtonBase>
                                     )}

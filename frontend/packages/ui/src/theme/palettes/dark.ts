@@ -84,7 +84,7 @@ export const darkPalette: ThemePalette = {
       cache: { main: '#94a3b8', gradient: 'rgba(148, 163, 184, 0.7)' },
     },
     chart: {
-      grid: 'rgba(255, 255, 255, 0.06)',
+      grid: 'rgba(255, 255, 255, 0.12)',
       axis: 'rgba(255, 255, 255, 0.18)',
       tooltipBg: '#181c26',
       tooltipBorder: 'rgba(255, 255, 255, 0.12)',

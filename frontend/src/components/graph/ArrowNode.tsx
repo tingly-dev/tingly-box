@@ -1,6 +1,7 @@
 import { Box, styled } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import React from 'react';
+import { graphArrow } from '@tingly/ui/theme/chart';
 
 export type ArrowDirection = 'forward' | 'back' | 'down' | 'bidirectional';
 
@@ -16,7 +17,7 @@ const ArrowContainer = styled(Box)(({ theme }) => ({
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    color: alpha(theme.palette.text.secondary, 0.7),
+    color: alpha(theme.palette.text.secondary, graphArrow.opacity),
 }));
 
 interface SvgArrowProps {
@@ -94,10 +95,10 @@ const DownArrow: React.FC<SvgArrowProps> = ({ strokeWidth, length, arrowHeadSize
 
 export const ArrowNode: React.FC<ArrowNodeProps> = ({
     direction = 'forward',
-    size = 32,
-    strokeWidth = 1.75,
-    length = 30,
-    arrowHeadSize = 5,
+    size = graphArrow.box,
+    strokeWidth = graphArrow.stroke,
+    length = graphArrow.length,
+    arrowHeadSize = graphArrow.head,
 }) => {
     const arrowProps = { strokeWidth, length, arrowHeadSize };
 

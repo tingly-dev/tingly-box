@@ -15,7 +15,7 @@ import {
     LabelList,
 } from 'recharts';
 import { useTheme } from '@mui/material/styles';
-import { getThemeChartStyles } from '../chartStyles';
+
 import { ChartWrapper, LegendItem, CustomTooltip, LowCacheSummaryChip, LowCacheMark } from './components';
 import {
     formatChartData,
@@ -24,7 +24,7 @@ import {
 } from './utils';
 import { lowCacheTone } from './lowCache';
 import type { TimeSeriesData, SeriesVisibility, SeriesKey } from './types';
-import { chartCursorFill } from '@/theme/dataviz';
+import { getChartColors, chartHeight, chartMargin, chartAxis, chartLine, chartTick } from '@tingly/ui/theme/chart';
 
 interface DailyTokenHistoryChartProps {
     data: TimeSeriesData[];
@@ -35,7 +35,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export function DailyTokenHistoryChart({ data }: DailyTokenHistoryChartProps) {
     const theme = useTheme();
     const { t } = useTranslation();
-    const chartStyles = getThemeChartStyles(theme);
+    const colors = getChartColors(theme);
 
     const chartData = formatChartData(data, true, DAY_MS);
     const labelInterval = calculateLabelInterval(chartData.length);
@@ -88,90 +88,91 @@ export function DailyTokenHistoryChart({ data }: DailyTokenHistoryChartProps) {
         );
     };
 
+    const legend = hasData ? (
+        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+            <LegendItem
+                label={t('dashboard.chart.cacheRead', { defaultValue: 'Cache Read' })}
+                color={colors.series.cache}
+                visible={visibleSeries.cache}
+                onToggle={() => toggleSeries('cache')}
+            />
+            <LegendItem
+                label={t('dashboard.chart.input', { defaultValue: 'Input' })}
+                color={colors.series.input}
+                visible={visibleSeries.input}
+                onToggle={() => toggleSeries('input')}
+            />
+            <LegendItem
+                label={t('dashboard.chart.output', { defaultValue: 'Output' })}
+                color={colors.series.output}
+                visible={visibleSeries.output}
+                onToggle={() => toggleSeries('output')}
+            />
+        </Box>
+    ) : undefined;
+
     return (
-        <ChartWrapper title={t('dashboard.chart.dailyTitle', { defaultValue: 'Token Usage Over Time (Daily)' })} hasData={hasData}>
+        <ChartWrapper title={t('dashboard.chart.dailyTitle', { defaultValue: 'Token Usage Over Time (Daily)' })} hasData={hasData} actions={legend}>
             {hasData ? (
                 <>
-                    <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 3, mb: 1 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 3 }}>
-                            <LegendItem
-                                label={t('dashboard.chart.cacheRead', { defaultValue: 'Cache Read' })}
-                                color={chartStyles.token.cache.main}
-                                visible={visibleSeries.cache}
-                                onToggle={() => toggleSeries('cache')}
-                            />
-                            <LegendItem
-                                label={t('dashboard.chart.input', { defaultValue: 'Input' })}
-                                color={chartStyles.token.input.main}
-                                visible={visibleSeries.input}
-                                onToggle={() => toggleSeries('input')}
-                            />
-                            <LegendItem
-                                label={t('dashboard.chart.output', { defaultValue: 'Output' })}
-                                color={chartStyles.token.output.main}
-                                visible={visibleSeries.output}
-                                onToggle={() => toggleSeries('output')}
-                            />
-                        </Box>
-                        <Box sx={{ ml: 'auto' }}>
-                            <LowCacheSummaryChip points={chartData} />
-                        </Box>
+                    <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1, '&:empty': { display: 'none' } }}>
+                        <LowCacheSummaryChip points={chartData} />
                     </Box>
-                    <ResponsiveContainer width="100%" height={280}>
+                    <ResponsiveContainer width="100%" height={chartHeight.standard}>
                         <BarChart
                             key={chartData.length ? `${chartData.length}-${chartData[0].timestamp}` : 'empty'}
                             data={chartData}
                             barGap={barConfig.barGap}
                             barCategoryGap={barConfig.barCategoryGap}
-                            margin={{ top: 12, right: 5, bottom: 5, left: 5 }}
+                            margin={chartMargin.standard}
                         >
                             <defs>
                                 <linearGradient id="colorInput" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="5%" stopColor={chartStyles.token.input.main} stopOpacity={0.95} />
-                                    <stop offset="95%" stopColor={chartStyles.token.input.main} stopOpacity={0.75} />
+                                    <stop offset="5%" stopColor={colors.series.input} stopOpacity={0.95} />
+                                    <stop offset="95%" stopColor={colors.series.input} stopOpacity={0.75} />
                                 </linearGradient>
                                 <linearGradient id="colorOutput" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="5%" stopColor={chartStyles.token.output.main} stopOpacity={0.95} />
-                                    <stop offset="95%" stopColor={chartStyles.token.output.main} stopOpacity={0.75} />
+                                    <stop offset="5%" stopColor={colors.series.output} stopOpacity={0.95} />
+                                    <stop offset="95%" stopColor={colors.series.output} stopOpacity={0.75} />
                                 </linearGradient>
                                 <linearGradient id="colorCache" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="5%" stopColor={chartStyles.token.cache.main} stopOpacity={0.95} />
-                                    <stop offset="95%" stopColor={chartStyles.token.cache.main} stopOpacity={0.75} />
+                                    <stop offset="5%" stopColor={colors.series.cache} stopOpacity={0.95} />
+                                    <stop offset="95%" stopColor={colors.series.cache} stopOpacity={0.75} />
                                 </linearGradient>
                             </defs>
                             <CartesianGrid
-                                strokeDasharray="3 3"
-                                stroke={chartStyles.chart.grid}
-                                strokeOpacity={0.6}
+                                strokeDasharray={chartLine.gridDash}
+                                stroke={colors.grid}
+                                strokeOpacity={chartLine.gridOpacity}
                                 vertical={false}
                             />
                             <XAxis
                                 dataKey="time"
-                                tick={{ fontSize: 12, fill: theme.palette.text.secondary, fontWeight: 500 }}
+                                tick={chartTick(theme)}
                                 tickLine={false}
-                                axisLine={{ stroke: chartStyles.chart.axis, strokeWidth: 1.5 }}
+                                axisLine={{ stroke: colors.axis, strokeWidth: chartLine.axisWidth }}
                                 interval={labelInterval}
                                 padding={{left: 8, right: 44}}
-                                height={50}
+                                height={chartAxis.standard.xHeight}
                             />
                             <YAxis
                                 tickFormatter={formatYAxis}
-                                tick={{ fontSize: 12, fill: theme.palette.text.secondary, fontWeight: 500 }}
+                                tick={chartTick(theme)}
                                 tickLine={false}
-                                axisLine={{ stroke: chartStyles.chart.axis, strokeWidth: 1.5 }}
-                                width={60}
+                                axisLine={{ stroke: colors.axis, strokeWidth: chartLine.axisWidth }}
+                                width={chartAxis.standard.yWidth}
                             />
                             <Tooltip
                                 content={<CustomTooltip />}
-                                cursor={{ fill: chartCursorFill }}
+                                cursor={{ fill: colors.cursorFill }}
                             />
                             <Bar
                                 dataKey="cacheTokens"
                                 name={t('dashboard.chart.cacheRead', { defaultValue: 'Cache Read' })}
                                 stackId="tokens"
                                 hide={!visibleSeries.cache}
-                                stroke={chartStyles.token.cache.main}
-                                strokeWidth={0.5}
+                                stroke={colors.series.cache}
+                                strokeWidth={chartLine.barEdge}
                                 strokeOpacity={0.8}
                                 isAnimationActive={true}
                                 animationBegin={0}
@@ -182,8 +183,8 @@ export function DailyTokenHistoryChart({ data }: DailyTokenHistoryChartProps) {
                                     <Cell
                                         key={`cache-${index}`}
                                         fill={entry.cacheTokens > 0 ? 'url(#colorCache)' : 'transparent'}
-                                        stroke={entry.cacheTokens > 0 ? chartStyles.token.cache.main : 'transparent'}
-                                        strokeWidth={0.5}
+                                        stroke={entry.cacheTokens > 0 ? colors.series.cache : 'transparent'}
+                                        strokeWidth={chartLine.barEdge}
                                     />
                                 ))}
                                 {topVisibleSeries === 'cache' && (
@@ -194,8 +195,8 @@ export function DailyTokenHistoryChart({ data }: DailyTokenHistoryChartProps) {
                                 dataKey="inputTokens"
                                 name={t('dashboard.chart.inputTokens', { defaultValue: 'Input Tokens' })}
                                 fill="url(#colorInput)"
-                                stroke={chartStyles.token.input.main}
-                                strokeWidth={0.5}
+                                stroke={colors.series.input}
+                                strokeWidth={chartLine.barEdge}
                                 strokeOpacity={0.8}
                                 stackId="tokens"
                                 isAnimationActive={true}
@@ -211,8 +212,8 @@ export function DailyTokenHistoryChart({ data }: DailyTokenHistoryChartProps) {
                                 dataKey="outputTokens"
                                 name={t('dashboard.chart.outputTokens', { defaultValue: 'Output Tokens' })}
                                 fill="url(#colorOutput)"
-                                stroke={chartStyles.token.output.main}
-                                strokeWidth={0.5}
+                                stroke={colors.series.output}
+                                strokeWidth={chartLine.barEdge}
                                 strokeOpacity={0.8}
                                 stackId="tokens"
                                 isAnimationActive={true}

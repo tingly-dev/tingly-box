@@ -1,6 +1,7 @@
 import {Box} from '@mui/material';
 import { oauthBrandColors } from '@/theme/brand';
 import {Claude, Codex, Gemini, Google, Kimi, Qwen, Qoder, WorkBuddy, XAI, ZCode} from '@/components/BrandIcons';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 export interface OAuthProvider {
     id: string;
@@ -169,7 +170,7 @@ export const FALLBACK_OAUTH_PROVIDERS: OAuthProvider[] = [
         name: 'Mock',
         displayName: 'Mock OAuth',
         description: 'Test OAuth flow with mock provider',
-        icon: <Box sx={{fontSize: 32}}>🧪</Box>,
+        icon: <Box sx={{fontSize: iconSize.display}}>🧪</Box>,
         color: oauthBrandColors.generic,
         enabled: true,
         dev: true,

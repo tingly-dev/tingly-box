@@ -54,6 +54,6 @@ describe('Image Library in the phone shell', () => {
         cleanup();
         at('', false);
         const grid = screen.getByText('rain.png').closest('button')!.parentElement as HTMLElement;
-        expect(grid).toHaveStyle({ gridTemplateColumns: 'repeat(auto-fill, minmax(168px, 1fr))' });
+        expect(grid).toHaveStyle({ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 168px), 1fr))' });
     });
 });

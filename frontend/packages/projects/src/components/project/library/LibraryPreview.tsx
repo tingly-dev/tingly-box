@@ -7,6 +7,8 @@ import { apiFetch } from '../../../client';
 import { ChevronLeft, ChevronRight, Close, Download } from '../../icons';
 import { CodeBlock, Markdown } from '../../Markdown';
 import { formatBytes } from '../../../utils/format';
+import { fontWeights } from '@tingly/ui/theme/text';
+import { libraryBox, panelMax } from '../../../theme/tokens';
 
 export interface PreviewFile {
     path: string;
@@ -213,7 +215,7 @@ export function LibraryPreview({ projectId, srcOf, file, siblings = NO_SIBLINGS,
         <Dialog open={!!file} onClose={onClose} maxWidth="lg" fullWidth aria-labelledby="library-preview-title" onKeyDown={onKeyDown}
             slotProps={{ transition: { onExited: () => setShown(null) }, paper: { ref: paper, tabIndex: -1 } }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, pl: 3, pr: 1.5, pt: 1.5, pb: 1 }}>
-                <Typography id="library-preview-title" component="h2" noWrap title={shown?.path} sx={{ flex: 1, minWidth: 0, fontFamily: fontMono, fontSize: fontSizes.base, fontWeight: 600 }}>
+                <Typography id="library-preview-title" component="h2" noWrap title={shown?.path} sx={{ flex: 1, minWidth: 0, fontFamily: fontMono, fontSize: fontSizes.base, fontWeight: fontWeights.semibold }}>
                     {shown?.name}
                 </Typography>
                 {shown && !blocked && <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0, mr: 0.5 }}>{formatBytes(shown.size)}</Typography>}
@@ -246,10 +248,10 @@ export function LibraryPreview({ projectId, srcOf, file, siblings = NO_SIBLINGS,
                 {body.state === 'blocked' && note(t(shown?.blocked === 'app-data' ? 'projectFiles.blockedAppData' : 'projectFiles.blockedSensitive'), false)}
                 {body.state === 'pdf' && shown && (
                     // The browser's PDF viewer, in its own frame: the blob is typed application/pdf and checked to be one.
-                    <Box component="iframe" src={body.url} title={shown.name} sx={{ width: '100%', height: '72vh', border: 0, borderRadius: radius.card, bgcolor: 'action.hover' }} />
+                    <Box component="iframe" src={body.url} title={shown.name} sx={{ width: '100%', height: panelMax.preview, border: 0, borderRadius: radius.card, bgcolor: 'action.hover' }} />
                 )}
                 {body.state === 'code' && (
-                    <Box sx={{ width: '100%', maxHeight: '72vh', overflow: 'auto', '& > div': { my: 0 } }}>
+                    <Box sx={{ width: '100%', maxHeight: panelMax.preview, overflow: 'auto', '& > div': { my: 0 } }}>
                         {body.text.length <= HIGHLIGHT_LIMIT
                             ? <CodeBlock code={body.text} language={body.language} />
                             : <Box component="pre" sx={{ m: 0, p: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: fontMono, fontSize: fontSizes.base, lineHeight: 1.55, bgcolor: 'action.hover', borderRadius: radius.card }}>{body.text}</Box>}
@@ -257,15 +259,15 @@ export function LibraryPreview({ projectId, srcOf, file, siblings = NO_SIBLINGS,
                 )}
                 {body.state === 'image' && shown && (
                     <Box component="img" src={body.url} alt={shown.name} onError={() => setBody({ state: 'error', message: '' })}
-                        sx={{ display: 'block', maxWidth: '100%', maxHeight: '72vh', objectFit: 'contain', borderRadius: radius.card, bgcolor: 'action.hover' }} />
+                        sx={{ display: 'block', maxWidth: '100%', maxHeight: panelMax.preview, objectFit: 'contain', borderRadius: radius.card, bgcolor: 'action.hover' }} />
                 )}
                 {body.state === 'text' && body.markdown && (
-                    <Box sx={{ width: '100%', maxWidth: 880, maxHeight: '72vh', overflow: 'auto', p: 1.5 }}>
+                    <Box sx={{ width: '100%', maxWidth: libraryBox.previewTextMax, maxHeight: panelMax.preview, overflow: 'auto', p: 1.5 }}>
                         <Markdown conversation safe text={body.text} />
                     </Box>
                 )}
                 {body.state === 'text' && !body.markdown && (
-                    <Box component="pre" sx={{ m: 0, p: 1.5, width: '100%', maxHeight: '72vh', overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: fontMono, fontSize: fontSizes.base, lineHeight: 1.55, bgcolor: 'action.hover', borderRadius: radius.card }}>{body.text}</Box>
+                    <Box component="pre" sx={{ m: 0, p: 1.5, width: '100%', maxHeight: panelMax.preview, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: fontMono, fontSize: fontSizes.base, lineHeight: 1.55, bgcolor: 'action.hover', borderRadius: radius.card }}>{body.text}</Box>
                 )}
             </DialogContent>
         </Dialog>

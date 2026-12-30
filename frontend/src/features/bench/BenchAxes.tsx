@@ -12,6 +12,8 @@ import { protocolAvailability, visionAvailable, type ProbeAxes } from '@/feature
 import { templatesForProtocol, MESSAGE_ID, type ContentTemplate } from './contentOptions';
 import type { BenchTarget } from './benchState';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 // BenchAxes: every probe axis resident, no Advanced fold — the page exists
 // so that all knobs are visible and composable (.design/bench.md §2). Not a
@@ -92,7 +94,7 @@ const ContentMenu: React.FC<{
         <MenuChoiceItem key={id} selected={id === contentId} onClick={() => pick(id)} sx={{ maxWidth: 380 }}
             label={primary}
             description={secondary}
-            labelSx={{ fontSize: fontSizes.md, fontWeight: 600, whiteSpace: 'normal' }}
+            labelSx={{ fontSize: fontSizes.md, fontWeight: fontWeights.semibold, whiteSpace: 'normal' }}
             descriptionSx={{ fontSize: fontSizes.micro, whiteSpace: 'normal' }} />
     );
     return (
@@ -102,8 +104,8 @@ const ContentMenu: React.FC<{
                 size="small"
                 variant="outlined"
                 onClick={(e) => setAnchor(e.currentTarget)}
-                sx={{ justifyContent: 'space-between', textTransform: 'none', fontWeight: 400, py: 0.75 }}
-                endIcon={<ExpandMore sx={{ fontSize: 18 }} />}
+                sx={{ justifyContent: 'space-between', textTransform: 'none', fontWeight: fontWeights.regular, py: 0.75 }}
+                endIcon={<ExpandMore sx={{ fontSize: iconSize.md }} />}
             >
                 <Typography variant="body2" noWrap sx={{ flex: 1, textAlign: 'left' }}>
                     {label}
@@ -264,13 +266,13 @@ export const BenchAxes: React.FC<{
                     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
                         {t('bench.plugins', { defaultValue: 'Plugins' })}
                         <Tooltip title={t('bench.pluginsQ', { defaultValue: 'flag overlay · this request only' })}>
-                            <HelpOutline tabIndex={0} sx={{ fontSize: 12, color: 'text.disabled', cursor: 'help' }} />
+                            <HelpOutline tabIndex={0} sx={{ fontSize: iconSize.xs, color: 'text.disabled', cursor: 'help' }} />
                         </Tooltip>
                     </Box>
                 }
             >
                 {!pluginsActive && (
-                    <Typography variant="caption" sx={{ color: 'warning.main', display: 'block', lineHeight: 1.4, mb: 1 }}>
+                    <Typography variant="caption" sx={{ color: 'warning.main', display: 'block', mb: 1 }}>
                         {t('bench.pluginsDirect', { defaultValue: 'Direct bypasses TB. Flags are TB middleware, so they cannot apply here — switch Scope to “Through TB” to test flags.' })}
                     </Typography>
                 )}

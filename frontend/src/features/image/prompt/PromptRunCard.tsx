@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { Box, Button, CircularProgress, IconButton, Stack, TextField, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { IconTextPlus } from '@tabler/icons-react';
@@ -7,6 +8,7 @@ import { DeleteOutline, Palette, Refresh, tablerMui } from '@/components/icons';
 import type { PromptRunBase } from './promptRunStore';
 import { usePromptEditor } from './PromptAssistant';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 const TextPlus = tablerMui(IconTextPlus);
 
@@ -68,7 +70,7 @@ const PromptRunCard = ({ run, aside, header, pendingLabel, failedHint, onCommit,
                         onChange={(event) => setDraft(event.target.value)}
                         onBlur={commit}
                         slotProps={{ htmlInput: { 'aria-label': t('imagePrompt.promptField', { defaultValue: 'Prompt' }) } }}
-                        sx={{ '& .MuiInputBase-root': { fontSize: 13, lineHeight: 1.55 } }}
+                        sx={{ '& .MuiInputBase-root': { fontSize: fontSizes.md, lineHeight: 1.55 } }}
                     />
                 )}
                 <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
@@ -99,20 +101,20 @@ const PromptRunCard = ({ run, aside, header, pendingLabel, failedHint, onCommit,
                                     </Button>
                                 </>
                             ) : (
-                                <Button size="small" variant="outlined" disabled={!draft.trim()} startIcon={<Palette sx={{ fontSize: 16 }} />} onClick={() => onUse(draft)}>
+                                <Button size="small" variant="outlined" disabled={!draft.trim()} startIcon={<Palette sx={{ fontSize: iconSize.sm }} />} onClick={() => onUse(draft)}>
                                     {t('imagePrompt.usePlayground')}
                                 </Button>
                             )}
                         </>
                     )}
                     {run.status === 'failed' && (
-                        <Button size="small" startIcon={<Refresh sx={{ fontSize: 16 }} />} onClick={onRetry}>
+                        <Button size="small" startIcon={<Refresh sx={{ fontSize: iconSize.sm }} />} onClick={onRetry}>
                             {t('imagePrompt.retry', { defaultValue: 'Retry' })}
                         </Button>
                     )}
                     <Tooltip title={t('imagePrompt.remove', { defaultValue: 'Remove' })}>
                         <IconButton size="small" onClick={() => onRemove(run.id)} aria-label={t('imagePrompt.remove', { defaultValue: 'Remove' })}>
-                            <DeleteOutline sx={{ fontSize: 16 }} />
+                            <DeleteOutline sx={{ fontSize: iconSize.sm }} />
                         </IconButton>
                     </Tooltip>
                 </Stack>

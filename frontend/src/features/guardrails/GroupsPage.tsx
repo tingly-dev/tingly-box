@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-    Alert,
     Box,
     Button,
-    Chip,
     Dialog,
     DialogActions,
     DialogContent,
@@ -18,12 +16,15 @@ import {
     Typography,
     Stack,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import {
     Add,
     DeleteOutline,
     LockOutlined,
 } from '@/components/icons';
 import PageLayout from '@tingly/ui/components/PageLayout';
+import { space } from '@tingly/ui/theme/space';
+import ErrorState from '@tingly/ui/components/ErrorState';
 import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
@@ -32,6 +33,8 @@ import { buildPolicySummary } from './rules/policyPresentation';
 import { DEFAULT_GROUP_ID, type GuardrailsPolicy, type PolicyGroup } from './rules/types';
 import { useGuardrailsConfig } from './rules/useGuardrailsConfig';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { cardPanelSx } from '@tingly/ui/theme/card';
 
 type GroupEditorState = {
     id: string;
@@ -260,8 +263,8 @@ const GuardrailsGroupsPage = () => {
                 </Button>
             }
         >
-            <Stack spacing={3}>
-                {loadError && <Alert severity="error">{loadError}</Alert>}
+            <Stack spacing={space.stack}>
+                {loadError && <ErrorState onRetry={() => void loadConfig()}>{loadError}</ErrorState>}
 
                 <UnifiedCard title={`Groups (${groups.length})`} size="full">
                     <List dense sx={{ border: '1px solid', borderColor: 'divider', borderRadius: radius.card, py: 0, overflow: 'hidden' }}>
@@ -306,8 +309,8 @@ const GuardrailsGroupsPage = () => {
                                                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                                     {group.name || group.id}
                                                 </Typography>
-                                                {isDefaultGroup && <LockOutlined sx={{ fontSize: 16, color: 'text.secondary' }} />}
-                                                {selected && <Chip size="small" color="primary" label="Selected" />}
+                                                {isDefaultGroup && <LockOutlined sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} />}
+                                                {selected && <Tag tone="primary" label="Selected" size="lg" />}
                                             </Stack>
                                         </Box>
 
@@ -341,7 +344,7 @@ const GuardrailsGroupsPage = () => {
                                                 justifyContent: { xs: 'space-between', md: 'flex-end' },
                                                 flexShrink: 0
                                             }}>
-                                            <Chip size="small" label={group.enabled === true ? 'Enabled' : 'Disabled'} />
+                                            <Tag label={group.enabled === true ? 'Enabled' : 'Disabled'} size="lg" />
                                             <Switch
                                                 size="small"
                                                 checked={group.enabled === true}
@@ -433,7 +436,7 @@ const GuardrailsGroupsPage = () => {
                                                         flexWrap: "wrap"
                                                     }}>
                                                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{policy.name || policy.id}</Typography>
-                                                    <Chip size="small" label={buildPolicyKindLabel(policy)} variant="outlined" />
+                                                    <Tag label={buildPolicyKindLabel(policy)} look="outline" size="lg" />
                                                 </Stack>
                                                 <Typography
                                                     variant="caption"
@@ -477,7 +480,7 @@ const GuardrailsGroupsPage = () => {
                 <DialogTitle>{editingGroupId ? 'Edit Group' : 'New Group'}</DialogTitle>
                 <DialogContent>
                     <Stack spacing={2} sx={{ pt: 1 }}>
-                        <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: radius.card, p: 2 }}>
+                        <Box sx={cardPanelSx}>
                             <Stack spacing={2}>
                                 <Typography variant="subtitle2">Basic Settings</Typography>
                                 <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
@@ -502,7 +505,7 @@ const GuardrailsGroupsPage = () => {
                             </Stack>
                         </Box>
 
-                        <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: radius.card, p: 2 }}>
+                        <Box sx={cardPanelSx}>
                             <Stack spacing={2}>
                                 <Typography variant="subtitle2">Group State</Typography>
 
@@ -525,14 +528,7 @@ const GuardrailsGroupsPage = () => {
                                             { value: 'medium', label: 'Medium' },
                                             { value: 'high', label: 'High' },
                                         ].map((option) => (
-                                            <Chip
-                                                key={option.value}
-                                                label={option.label}
-                                                clickable
-                                                color={groupEditorState.severity === option.value ? 'primary' : 'default'}
-                                                variant={groupEditorState.severity === option.value ? 'filled' : 'outlined'}
-                                                onClick={() => setGroupEditorState((state) => ({ ...state, severity: option.value }))}
-                                            />
+                                            <Tag key={option.value} label={option.label} tone={groupEditorState.severity === option.value ? 'primary' : 'neutral'} look={groupEditorState.severity === option.value ? 'soft' : 'outline'} onClick={() => setGroupEditorState((state) => ({ ...state, severity: option.value }))} size="lg" />
                                         ))}
                                     </Stack>
                                     <FormHelperText sx={{ mt: 1 }}>Used for risk grouping and UI labeling.</FormHelperText>

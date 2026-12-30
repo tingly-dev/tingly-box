@@ -28,8 +28,9 @@ import type {Provider} from '@/types/provider';
 import type {ConfigRecord} from './RoutingGraphTypes';
 import {useResponsesToggle} from './useResponsesToggle';
 import { overlay } from '@tingly/ui/theme/overlay';
-import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
+import { useNarrow } from '@tingly/ui/hooks/useNarrow';
 import { PhoneRuleTargets } from './rule-card/PhoneRuleTargets';
+import { transitions } from '@tingly/ui/theme/motion';
 
 // Routing mode controls display behavior
 export type RoutingMode = 'smart' | 'direct' | 'auto';
@@ -128,7 +129,7 @@ export interface UnifiedRoutingGraphProps {
 const StyledCard = styled(Card, {
     shouldForwardProp: (prop) => prop !== 'active',
 })<{ active: boolean }>(({active, theme}) => ({
-    transition: 'border-color 0.16s ease, background-color 0.16s ease, opacity 0.16s ease, box-shadow 0.18s ease',
+    transition: transitions({ fast: ['border-color', 'background-color', 'opacity'], base: ['box-shadow'] }),
     opacity: active ? 1 : 0.6,
     filter: active ? 'none' : 'grayscale(0.3)',
     border: active ? '1px solid' : '2px dashed',
@@ -211,7 +212,7 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
     const {t} = useTranslation();
     const isExpanded = !collapsible || expanded;
     // Phone shell: no room for the graph — the rule's targets are a list.
-    const phone = usePhoneShell();
+    const narrow = useNarrow();
 
     // Ref for the scrollable container
     const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -651,7 +652,7 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
 
             {/* Graph Content */}
             <Collapse in={isExpanded} timeout="auto" unmountOnExit>
-                {phone ? (
+                {narrow ? (
                     <PhoneRuleTargets
                         record={record}
                         providers={providers}

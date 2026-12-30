@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import { Box, Button, Collapse, LinearProgress, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import type { Thread } from '../../../client';
 import { Check } from '../../icons';
@@ -11,12 +12,13 @@ import { ThreadStateMark } from './threadStatus';
 import { formatTokens, timeAgo } from '../../../utils/format';
 import { cacheHitPct, contextFill, contextGlance, formatTurnDuration } from '../../../utils/usage';
 import { readLocal, writeLocal } from '../../../utils/storage';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /** How wide a thread panel must be to carry the rail beside the conversation. */
 export const RAIL_MIN_PANEL = 880;
 export const RAIL_WIDTH = 288;
 
-const mono = { fontFamily: fontMono, fontSize: fontSizes.sm } as const;
+const mono = { ...textRole.monoSmall } as const;
 
 /**
  * Whether the info rail sits beside a conversation: the box must be wide
@@ -187,7 +189,7 @@ export function CopyValue({ value, copy }: { value: string; /** What a click cop
                 sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, minWidth: 0, maxWidth: '100%', cursor: 'copy', borderRadius: radius.row, '&:hover': { bgcolor: 'action.hover' } }}>
                 <Box ref={textRef} component="span" sx={{ ...mono, overflow: 'hidden', whiteSpace: 'nowrap' }}>{shown}</Box>
                 <Box ref={probeRef} component="span" aria-hidden sx={{ ...mono, position: 'absolute', visibility: 'hidden', whiteSpace: 'pre' }}>{PROBE}</Box>
-                {copied && <Check sx={{ fontSize: 14, flexShrink: 0, color: 'primary.main' }} />}
+                {copied && <Check sx={{ fontSize: iconSize.xs, flexShrink: 0, color: 'primary.main' }} />}
             </Box>
         </Tooltip>
     );

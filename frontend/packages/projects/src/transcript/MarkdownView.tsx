@@ -18,6 +18,7 @@ import { FileLink, MessageLink, ReferenceTag, SafeLink, useReferences } from './
 import { libraryPathOf } from './libraryPaths';
 import { referencesConfig, REF_TAG } from './referenceTokens';
 import type { ReferenceIndex } from './references';
+import { chatScroll } from './chatTokens';
 
 // Plain text of a rendered node tree: a fenced block's code reaches the code
 // component as parsed children, but a code block takes a string.
@@ -32,7 +33,7 @@ const textOf = (node: ReactNode): string => {
 const PlainCode = ({code}: {code: string; language: string}) => (
     <Box
         component="pre"
-        sx={{fontFamily: fontMono, fontSize: fontSizes.inlineCode, m: 0, my: 1.5, p: 1.5, borderRadius: radius.row, bgcolor: 'action.hover', overflow: 'auto', maxHeight: 480}}
+        sx={{fontFamily: fontMono, fontSize: fontSizes.inlineCode, m: 0, my: 1.5, p: 1.5, borderRadius: radius.row, bgcolor: 'action.hover', overflow: 'auto', maxHeight: chatScroll.plainCode}}
     >
         {code}
     </Box>
@@ -49,7 +50,7 @@ const codeFor = (Block?: CodeBlockComponent, safe = false) => function Code({blo
     const inline = (
         <Box
             component="code"
-            sx={{fontFamily: fontMono, fontSize: fontSizes.inlineCode, px: 0.5, py: 0.125, borderRadius: radius.chip, bgcolor: 'action.hover'}}
+            sx={{fontFamily: fontMono, fontSize: fontSizes.inlineCode, px: 0.5, py: 0.25, borderRadius: radius.chip, bgcolor: 'action.hover'}}
         >
             {children}
         </Box>

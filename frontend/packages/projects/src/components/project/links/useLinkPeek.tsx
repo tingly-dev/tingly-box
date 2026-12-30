@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Box, Drawer, IconButton, Paper, Popover, Popper, useMediaQuery } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { mobile, PHONE_QUERY, safeAreaBottom } from '@tingly/ui/theme/mobile';
+import { mobile, PHONE_QUERY } from '@tingly/ui/theme/mobile';
 import { api, unwrap, type ThreadLink } from '../../../client';
 import { describeOutcome, useLinkRefresh } from '../../../hooks/useLinkRefresh';
 import { Info, Refresh, Spinner } from '../../icons';
 import { LinkDetails } from './LinkDetails';
 import { spin, visuallyHidden } from './linkView';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
+import { Z_INDEX } from '@tingly/ui/theme/zIndex';
+import { panelMax } from '../../../theme/tokens';
 
 /** How long the pointer rests on a row before its details float up, and how long it may leave (to cross to the popover) before they go. */
 const HOVER_OPEN_MS = 350;
@@ -14,7 +18,7 @@ const HOVER_CLOSE_MS = 200;
 
 /** The class the row's hover rule reveals: refresh and details are hidden until the row is looked at, never out of the tab order, and always there where there is no hover. */
 export const peekRowSx = {
-    '& .link-act': { opacity: 0, transition: 'opacity 120ms' },
+    '& .link-act': { opacity: 0, transition: transition('opacity') },
     '&:hover .link-act, &:focus-within .link-act, & .link-act[data-keep]': { opacity: 1 },
     '@media (hover: none)': { '& .link-act': { opacity: 1 } },
 } as const;
@@ -76,12 +80,12 @@ export function useLinkPeek(link: ThreadLink, threadId: string | undefined, abov
         <Box className="link-act" data-keep={busy || mode === 'pinned' ? '' : undefined} sx={{ display: 'flex', flexShrink: 0, alignItems: 'center' }}>
             {threadId && (
                 <IconButton size="small" aria-label={busy ? t('links.refreshing') : t('links.refresh')} title={t('links.refresh')} aria-busy={busy} disabled={busy} onClick={() => void run()} sx={actionSx}>
-                    {busy ? <Spinner sx={{ fontSize: 16, animation: `${spin} 1s linear infinite` }} /> : <Refresh sx={{ fontSize: 16 }} />}
+                    {busy ? <Spinner sx={{ fontSize: iconSize.sm, animation: `${spin} 1s linear infinite` }} /> : <Refresh sx={{ fontSize: iconSize.sm }} />}
                 </IconButton>
             )}
             <IconButton ref={detailsRef} size="small" aria-label={t('links.detailsOf', { ref: `${link.repo}#${link.number}` })} title={t('links.details')} aria-haspopup="dialog" aria-expanded={mode === 'pinned'}
                 onClick={() => { keep(); setMode((m) => (m === 'pinned' ? null : 'pinned')); }} sx={actionSx}>
-                <Info sx={{ fontSize: 16 }} />
+                <Info sx={{ fontSize: iconSize.sm }} />
             </IconButton>
         </Box>
     );
@@ -90,15 +94,15 @@ export function useLinkPeek(link: ThreadLink, threadId: string | undefined, abov
             <Box role="status" sx={visuallyHidden}>{said}</Box>
             {mode === 'hover' && !phone && (
                 // A preview floats over the page without hiding it from a screen reader, taking focus or the pointer; pressing the button makes it a real popover.
-                <Popper open anchorEl={anchor} placement={above ? 'top-start' : 'bottom-start'} sx={{ zIndex: (theme) => theme.zIndex.modal }}>
-                    <Paper role="dialog" aria-label={link.title} elevation={8} onPointerEnter={keep} onPointerLeave={leave} sx={{ maxWidth: '92vw' }}>{details}</Paper>
+                <Popper open anchorEl={anchor} placement={above ? 'top-start' : 'bottom-start'} sx={{ zIndex: Z_INDEX.modal }}>
+                    <Paper role="dialog" aria-label={link.title} elevation={8} onPointerEnter={keep} onPointerLeave={leave} sx={{ maxWidth: panelMax.width }}>{details}</Paper>
                 </Popper>
             )}
             {mode === 'pinned' && (phone
-                ? <Drawer anchor="bottom" open onClose={closePinned} slotProps={{ paper: { role: 'dialog', 'aria-label': link.title, sx: { borderTopLeftRadius: (theme) => theme.spacing(mobile.sheetRadius), borderTopRightRadius: (theme) => theme.spacing(mobile.sheetRadius), pb: safeAreaBottom } } }}>{details}</Drawer>
+                ? <Drawer anchor="bottom" open onClose={closePinned} slotProps={{ paper: { role: 'dialog', 'aria-label': link.title } }}>{details}</Drawer>
                 : <Popover open anchorEl={anchor} onClose={closePinned}
                     anchorOrigin={{ vertical: above ? 'top' : 'bottom', horizontal: 'left' }} transformOrigin={{ vertical: above ? 'bottom' : 'top', horizontal: 'left' }}
-                    slotProps={{ paper: { role: 'dialog', 'aria-label': link.title, sx: { maxWidth: '92vw' } } }}>
+                    slotProps={{ paper: { role: 'dialog', 'aria-label': link.title, sx: { maxWidth: panelMax.width } } }}>
                     {details}
                 </Popover>)}
         </>

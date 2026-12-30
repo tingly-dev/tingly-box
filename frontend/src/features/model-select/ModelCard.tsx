@@ -13,6 +13,7 @@ import { getModelCardActiveColor, getModelCardStateStyles, modelCardTransition, 
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface ModelCardProps {
     model: string;
@@ -103,7 +104,7 @@ export default function ModelCard({
                 // When a corner mark is shown (NEW top-left, selected check
                 // top-right, test status bottom-left), keep room for it on both
                 // sides so a long centred name wraps before reaching it.
-                px: (isSelected || showNewBadge || probe.result) ? '22px' : 1,
+                px: (isSelected || showNewBadge || probe.result) ? 2.5 : 1,
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
@@ -166,7 +167,7 @@ export default function ModelCard({
                             position: 'absolute',
                             top: 4,
                             right: 4,
-                            fontSize: 16,
+                            fontSize: iconSize.sm,
                             color: (theme) => getModelCardActiveColor(theme),
                             ...(phone && phoneRowCheckSx),
                         }}
@@ -182,7 +183,7 @@ export default function ModelCard({
                             color: 'white',
                             fontSize: fontSizes.micro,
                             px: 0.5,
-                            py: 0.2,
+                            py: 0.25,
                             borderRadius: radius.row,
                             fontWeight: 600,
                         }}

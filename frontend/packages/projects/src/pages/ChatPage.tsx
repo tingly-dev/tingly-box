@@ -15,14 +15,17 @@ import { useChosenModel } from '../hooks/useStartChat';
 import { useAppData } from '../contexts/AppDataContext';
 import { formatTokens } from '../utils/format';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import { radius } from '@tingly/ui/theme/radius';
+import { transition } from '@tingly/ui/theme/motion';
+import { fontWeights } from '@tingly/ui/theme/text';
+import { conversationText, userBubble } from '../transcript/conversationStyles';
+import { chatColumn, chatMark, chatRow } from '../transcript/chatTokens';
 
-const COLUMN = { maxWidth: 780, mx: 'auto', width: '100%', px: { xs: 2, md: 3 } } as const;
+const COLUMN = { maxWidth: chatColumn.page, mx: 'auto', width: '100%', px: { xs: 2, md: 3 } } as const;
 
 function UserBubble({ text }: { text: string }) {
     return (
         <Box sx={{ display: 'flex', justifyContent: 'flex-end', my: 2 }}>
-            <Box sx={{ maxWidth: '85%', bgcolor: 'action.hover', borderRadius: radius.card, px: 1.75, py: 1, whiteSpace: 'pre-wrap', wordBreak: 'break-word', color: 'text.primary', fontSize: fontSizes.base, lineHeight: 1.65 }}>
+            <Box sx={{ ...conversationText, ...userBubble }}>
                 {text}
             </Box>
         </Box>
@@ -52,7 +55,7 @@ function AssistantActions({ msg, isLast, onRegenerate, disabled }: { msg: Messag
             {(msg.stop_reason === 'max_tokens' || msg.stop_reason === 'length') && (
                 <Typography variant="caption" color="text.secondary">{t('chat.truncated')}</Typography>
             )}
-            <Typography className="meta" variant="caption" sx={{ ml: 1, fontFamily: fontMono, transition: 'opacity .15s' }}>
+            <Typography className="meta" variant="caption" sx={{ ml: 1, fontFamily: fontMono, transition: transition('opacity') }}>
                 {meta}
             </Typography>
         </Box>
@@ -210,7 +213,7 @@ export default function ChatPage() {
     return (
         <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
             {/* Header: project breadcrumb + title menu */}
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: { xs: 6, md: 3 }, py: 1.25, minHeight: 52, borderBottom: 1, borderColor: 'divider' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: { xs: 6, md: 3 }, py: 1.25, minHeight: chatRow.header, borderBottom: 1, borderColor: 'divider' }}>
                 <Breadcrumbs separator="/" sx={{ minWidth: 0, '& ol': { flexWrap: 'nowrap' } }}>
                     {conv ? (
                         <Button
@@ -218,7 +221,7 @@ export default function ChatPage() {
                             size="small"
                             endIcon={<ExpandMore fontSize="small" />}
                             onClick={(e) => setMenuAnchor(e.currentTarget)}
-                            sx={{ fontWeight: 600, fontSize: fontSizes.base, maxWidth: { xs: 200, md: 420 }, color: 'text.primary' }}
+                            sx={{ fontWeight: fontWeights.semibold, fontSize: fontSizes.base, maxWidth: { xs: 200, md: 420 }, color: 'text.primary' }}
                         >
                             <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {conv.title || t('chat.untitled')}
@@ -265,7 +268,7 @@ export default function ChatPage() {
                             ) : (
                                 <Box sx={{ display: 'flex', gap: 0.75, py: 1.5 }} aria-label={t('chat.thinking')}>
                                     {[0, 1, 2].map((i) => (
-                                        <Box key={i} sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'primary.main', animation: 'pulse 1.2s infinite', animationDelay: `${i * 0.15}s`, '@keyframes pulse': { '0%, 80%, 100%': { opacity: 0.25 }, '40%': { opacity: 1 } } }} />
+                                        <Box key={i} sx={{ width: chatMark.dot, height: chatMark.dot, borderRadius: '50%', bgcolor: 'primary.main', animation: 'pulse 1.2s infinite', animationDelay: `${i * 0.15}s`, '@keyframes pulse': { '0%, 80%, 100%': { opacity: 0.25 }, '40%': { opacity: 1 } } }} />
                                     ))}
                                 </Box>
                             )}

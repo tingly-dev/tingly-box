@@ -9,6 +9,7 @@ import { useElementWidth } from '../../../hooks/useElementWidth';
 import { LinkPill } from '../links/LinkItem';
 import { MoreControls } from './MoreControls';
 import { pill } from '../pillStyle';
+import { chatPicker } from '../../../transcript/chatTokens';
 
 const ROW_H = 30;
 /** The row's gaps in px: between pills (spacing 0.5), and before the controls (spacing 1). */
@@ -150,7 +151,7 @@ export function ComposerStrip({ thread, trailing, leading = NO_PILLS }: Props) {
             )}
             {folded.size > 0 && (
                 <MoreControls dots>
-                    {hidden.length > 0 && <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, maxWidth: 320 }}>{hidden.map((e) => e.node)}</Box>}
+                    {hidden.length > 0 && <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, maxWidth: chatPicker.stripWrap }}>{hidden.map((e) => e.node)}</Box>}
                     {controls && !shown(controls) && controls.node}
                 </MoreControls>
             )}

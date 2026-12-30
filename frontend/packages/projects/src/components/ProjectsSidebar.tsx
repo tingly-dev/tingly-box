@@ -51,10 +51,11 @@ export interface ProjectsSidebarRow {
     drag?: DraggedProject;
 }
 
-/** Paused reads quieter: the whole row dims, hovering wakes it back up. */
+/** Paused reads quieter: the row's ink drops to `text.disabled` (no opacity, so the
+ *  selected fill and the star keep their colour); hovering restores it. */
 const PAUSED_ROW_SX = {
-    opacity: 0.45,
-    '&:hover': { opacity: 1 },
+    color: 'text.disabled',
+    '&:hover': { color: 'text.primary' },
 } as const;
 
 /** A titled group of rows. Hosts pass their own (e.g. Tingly Box's working folders). */
@@ -222,7 +223,7 @@ function SidebarRow({ row, onNavigate }: { row: ProjectsSidebarRow; onNavigate?:
                 ...sidebarRowSx(!!row.selected),
                 '& .row-end, & .row-end *': row.selected ? { color: 'inherit' } : {},
                 ...(row.pin && { pr: 4 }),
-                ...(paused && PAUSED_ROW_SX),
+                ...(paused && !row.selected && PAUSED_ROW_SX),
             }}
         >
             <ListItemIcon sx={{ ...ICON_SLOT_SX, color: 'inherit' }}>

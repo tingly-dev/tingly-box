@@ -1,4 +1,5 @@
 import CardGrid from '@tingly/ui/components/CardGrid';
+import { textRole } from '@tingly/ui/theme/text';
 import PageLayout from '@tingly/ui/components/PageLayout';
 import PageHeader from '@tingly/ui/components/PageHeader';
 import ScenarioLogDialog from '@/features/logs/ScenarioLogDialog';
@@ -44,7 +45,7 @@ import TemplatePage from './components/TemplatePage';
 import { ScenarioPageModalProvider } from './ScenarioPageContext';
 import ClaudeCodeProfileOverrides, { type ClaudeCodeProfileSettingsArtifact } from './components/ClaudeCodeProfileOverrides';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { fontMono } from '@tingly/ui/theme/fonts';
 import DuplicateDialog from './components/DuplicateDialog';
 import { suggestProfileCopyName } from './utils/copyName';
 import { useDuplicateProfile } from './hooks/useDuplicateProfile';
@@ -272,7 +273,7 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
                                         <Typography
                                             variant="subtitle2"
                                             onClick={() => copyToClipboard(settingsArtifact.settingsPath, 'settings-file')}
-                                            sx={{ ...copyableTextStyle, fontFamily: fontMono, fontSize: fontSizes.md }}
+                                            sx={{ ...copyableTextStyle, ...textRole.mono }}
                                         >
                                             {settingsArtifact.settingsPath}
                                         </Typography>

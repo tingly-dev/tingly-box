@@ -1,15 +1,14 @@
 import StatusDot from '@tingly/ui/components/StatusDot';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-    Alert,
     Button,
-    Chip,
     Grid,
     IconButton,
     Stack,
     Tooltip,
     Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import {
     FileDownload,
     FileUpload,
@@ -19,6 +18,8 @@ import {
     HelpOutline,
 } from '@/components/icons';
 import PageLayout from '@tingly/ui/components/PageLayout';
+import { space } from '@tingly/ui/theme/space';
+import ErrorState from '@tingly/ui/components/ErrorState';
 import PageHeader from '@tingly/ui/components/PageHeader';
 import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import { api } from '@/services/api';
@@ -228,7 +229,7 @@ const GuardrailsPage = () => {
 
     return (
         <PageLayout loading={loading}>
-            <Stack spacing={3}>
+            <Stack spacing={space.stack}>
                 <PageHeader
                     title="Guardrails"
                     subtitle="Manage rule-based safety checks for tool calls and tool results."
@@ -243,7 +244,7 @@ const GuardrailsPage = () => {
                         </Stack>
                     }
                 />
-                {loadError && <Alert severity="error">{loadError}</Alert>}
+                {loadError && <ErrorState onRetry={() => void loadGuardrails()}>{loadError}</ErrorState>}
                 <input
                     ref={fileInputRef}
                     type="file"
@@ -265,7 +266,7 @@ const GuardrailsPage = () => {
                                 </Tooltip>
                             }
                         >
-                            <Stack spacing={1.75}>
+                            <Stack spacing={2}>
                                 <Typography variant="caption" sx={{
                                     color: "text.secondary"
                                 }}>
@@ -283,7 +284,7 @@ const GuardrailsPage = () => {
                                         <FolderOpen color="primary" fontSize="small" />
                                         <Typography variant="body2">Resource Access</Typography>
                                     </Stack>
-                                    <Chip size="small" label={`${stats.resourceAccessEnabled}/${stats.resourceAccess}`} />
+                                    <Tag label={`${stats.resourceAccessEnabled}/${stats.resourceAccess}`} size="lg" />
                                 </Stack>
                                 <Stack
                                     direction="row"
@@ -297,7 +298,7 @@ const GuardrailsPage = () => {
                                         <Terminal color="primary" fontSize="small" />
                                         <Typography variant="body2">Command Execution</Typography>
                                     </Stack>
-                                    <Chip size="small" label={`${stats.commandExecutionEnabled}/${stats.commandExecution}`} />
+                                    <Tag label={`${stats.commandExecutionEnabled}/${stats.commandExecution}`} size="lg" />
                                 </Stack>
                                 <Stack
                                     direction="row"
@@ -311,7 +312,7 @@ const GuardrailsPage = () => {
                                         <ArticleOutlined color="primary" fontSize="small" />
                                         <Typography variant="body2">Privacy</Typography>
                                     </Stack>
-                                    <Chip size="small" label={`${stats.contentEnabled}/${stats.content}`} />
+                                    <Tag label={`${stats.contentEnabled}/${stats.content}`} size="lg" />
                                 </Stack>
                             </Stack>
                         </UnifiedCard>
@@ -329,7 +330,7 @@ const GuardrailsPage = () => {
                             }
                         >
                             {/* Counts are plain numbers; a verdict's colour sits on its dot. */}
-                            <Stack spacing={1.75}>
+                            <Stack spacing={2}>
                                 {([
                                     { label: 'Total Events', value: stats.historyCount },
                                     { label: 'Allow', value: stats.allowedEvents, tone: 'success' },

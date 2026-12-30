@@ -1,12 +1,13 @@
 import { EnableDesign } from '@/features/design/EnableDesign';
 import { useFeatureFlags } from '@/contexts/FeatureFlagsContext';
-import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material';
+import { Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/services/api';
 import type { ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { armProjectsImHint } from '@tingly/projects/im-hint';
+import LoadingState from '@tingly/ui/components/LoadingState';
 
 export type ExperimentalFeature = 'skill_ide' | 'guardrails' | 'projects' | 'design';
 
@@ -45,9 +46,7 @@ const ExperimentalFeatureGate = ({ feature, children }: ExperimentalFeatureGateP
 
     if (flags.loading) {
         return (
-            <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
-                <CircularProgress size={28} />
-            </Box>
+            <LoadingState variant="block" />
         );
     }
 
@@ -58,7 +57,7 @@ const ExperimentalFeatureGate = ({ feature, children }: ExperimentalFeatureGateP
         design: flags.enableDesign,
     }[feature];
 
-    if (!enabled && feature === 'design') return <EnableDesign page />;
+    if (!enabled && feature === 'design') return <EnableDesign />;
     if (!enabled && feature === 'projects') {
         const enable = async () => {
             setBusy(true); setError(false);

@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { Close, KeyboardArrowDown } from '@/components/icons';
 import MCPToolParameters from './MCPToolParameters';
 import type { MCPCatalogTool } from './types';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 // The one row every tool list uses (MCP Tools, Server Tools, MCP profile): a
 // monospace name, a one-line description and a switch. Click the row to see the
@@ -73,11 +75,11 @@ export default function MCPToolRow({
                 >
                     <KeyboardArrowDown
                         sx={{
-                            fontSize: 16,
+                            fontSize: iconSize.sm,
                             color: 'text.disabled',
                             visibility: expandable ? 'visible' : 'hidden',
                             transform: open ? 'none' : 'rotate(-90deg)',
-                            transition: 'transform .15s',
+                            transition: transition('transform', 'base'),
                         }}
                     />
                     <Typography

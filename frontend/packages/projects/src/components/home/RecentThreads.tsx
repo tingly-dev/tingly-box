@@ -15,6 +15,7 @@ import { folderName, timeAgo } from '../../utils/format';
 import { needsUser, recentOrder, type WaitingCoordinator } from '../../hooks/useRecentThreads';
 import { Folder, Stack } from '../icons';
 import { ThreadStateMark } from '../project/threads/threadStatus';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /** Rows before "Show more"; the rest wait behind it. */
 export const RECENT_SHOWN = 6;
@@ -36,8 +37,8 @@ function PlaceBadge({ place }: { place: ProjectSummary | undefined }) {
     const folder = isFolder(place);
     return (
         <Box component="span" data-place={folder ? 'folder' : 'project'}
-            sx={{ flexShrink: 1, minWidth: 0, maxWidth: 200, display: 'inline-flex', alignItems: 'center', gap: 0.5, px: 0.75, py: 0.125, borderRadius: radius.chip, bgcolor: 'action.hover', color: 'text.secondary', fontSize: fontSizes.micro }}>
-            {folder ? <Folder sx={{ fontSize: 13 }} /> : <Stack sx={{ fontSize: 13 }} />}
+            sx={{ flexShrink: 1, minWidth: 0, maxWidth: 200, display: 'inline-flex', alignItems: 'center', gap: 0.5, px: 0.75, py: 0.25, borderRadius: radius.chip, bgcolor: 'action.hover', color: 'text.secondary', fontSize: fontSizes.micro }}>
+            {folder ? <Folder sx={{ fontSize: iconSize.xs }} /> : <Stack sx={{ fontSize: iconSize.xs }} />}
             <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{folder ? place.name || folderName(place.path ?? '') : place.name}</Box>
         </Box>
     );
@@ -46,7 +47,7 @@ function PlaceBadge({ place }: { place: ProjectSummary | undefined }) {
 function Line({ status, title, strong, place, detail, at, onOpen }: { status: string; title: string; strong: boolean; place: ProjectSummary | undefined; detail?: ReactNode; at: string; onOpen: () => void }) {
     const { i18n } = useTranslation('projects');
     return (
-        <ButtonBase onClick={onOpen} sx={{ width: '100%', display: 'flex', gap: 1.25, alignItems: 'center', px: 2, py: 1.1, textAlign: 'left', '&:hover': { bgcolor: 'action.hover' } }}>
+        <ButtonBase onClick={onOpen} sx={{ width: '100%', display: 'flex', gap: 1.25, alignItems: 'center', px: 2, py: 1, textAlign: 'left', '&:hover': { bgcolor: 'action.hover' } }}>
             <ThreadStateMark status={status} />
             <Typography noWrap title={title} sx={{ flexShrink: 1, minWidth: 0, maxWidth: '40%', fontSize: fontSizes.base, fontWeight: strong ? 600 : 500 }}>{title}</Typography>
             <PlaceBadge place={place} />

@@ -34,6 +34,9 @@ import NodeTooltip from '@/components/graph/NodeTooltip';
 import { useAddModelSpotlight } from './ActionAddNode';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 const ServiceNodeWrapper = styled(Box, {
     shouldForwardProp: (prop) => prop !== 'forceShowActions',
@@ -45,7 +48,7 @@ const ServiceNodeWrapper = styled(Box, {
     '&:hover .action-buttons': { opacity: 1 },
     // An unset limits control stays out of sight (and out of reach) until the
     // node is hovered or holds focus; a set one is always shown.
-    [`& .${LIMITS_QUIET_CLASS}`]: { opacity: 0, pointerEvents: 'none', transition: 'opacity 0.16s ease' },
+    [`& .${LIMITS_QUIET_CLASS}`]: { opacity: 0, pointerEvents: 'none', transition: transition('opacity') },
     [`&:is(:hover, :focus-within) .${LIMITS_QUIET_CLASS}`]: { opacity: 1, pointerEvents: 'auto' },
     '@media (hover: none)': {
         [`& .${LIMITS_QUIET_CLASS}`]: { opacity: 1, pointerEvents: 'auto' },
@@ -71,7 +74,7 @@ const TierDisk = styled(Box, {
     lineHeight: 1,
     userSelect: 'none',
     cursor: active ? 'pointer' : 'not-allowed',
-    transition: 'background-color 0.15s, border-color 0.15s, color 0.15s',
+    transition: transition(['background-color', 'border-color', 'color']),
     border: '1.5px solid',
     backgroundColor: 'transparent',
     color: theme.palette.primary.main,
@@ -324,7 +327,7 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                     <>
                         {/* Row 1: tier disk (left) + model name (center) */}
                         <NodeTooltip title={<Box sx={{ whiteSpace: 'pre-line' }}>{identityTooltip}</Box>} placement="top">
-                            <Box sx={{ ...NODE_LAYER_STYLES.topLayer, position: 'relative', px: '28px' }}>
+                            <Box sx={{ ...NODE_LAYER_STYLES.topLayer, position: 'relative', px: 3.5 }}>
                                 {hasTier && (
                                     <Box sx={{ position: 'absolute', left: 0, top: '50%', transform: 'translateY(-50%)', lineHeight: 0 }}>
                                         <TierBadge
@@ -364,7 +367,7 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                             protocol tag(s) (right) so the provider name never runs under
                             them; two tags need more room than one. Symmetric, so the
                             name stays centred. */}
-                        <Box sx={{ ...NODE_LAYER_STYLES.bottomLayer, flex: 1, position: 'relative', px: hasDualApiStyle ? '46px' : '28px' }}>
+                        <Box sx={{ ...NODE_LAYER_STYLES.bottomLayer, flex: 1, position: 'relative', px: hasDualApiStyle ? 6 : 3.5 }}>
                             {/* Quota (left) mirrors the api style tag (right); a missing
                                 or disabled provider shows its warning instead. */}
                             {!providerWarning && (
@@ -382,7 +385,7 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                                 sx={{ maxWidth: '100%' }}
                                 leading={providerWarning ? (
                                     <NodeTooltip title={providerWarning} placement="bottom">
-                                        <WarningIcon sx={{ fontSize: 16, color: 'warning.main', flexShrink: 0 }} />
+                                        <WarningIcon sx={{ fontSize: iconSize.sm, color: 'warning.main', flexShrink: 0 }} />
                                     </NodeTooltip>
                                 ) : undefined}
                             >
@@ -392,7 +395,7 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                                     {providerInfo.name}
                                 </Typography>
                             </ProviderLabel>
-                            <Box sx={{ position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)', display: 'flex', gap: '2px', lineHeight: 0 }}>
+                            <Box sx={{ position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)', display: 'flex', gap: 0.25, lineHeight: 0 }}>
                                 {hasDualApiStyle ? (
                                     <>
                                         <ApiStyleBadge apiStyle="openai" minimal sx={{ fontSize: fontSizes.micro, width: 20, height: 20 }} />
@@ -413,9 +416,9 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                             <IconButton
                                 size="small"
                                 onClick={(e) => { e.stopPropagation(); onMoveTierUp(); }}
-                                sx={{ p: 0.5 }}
+                                sx={{ p: iconButtonPadding.compact }}
                             >
-                                <KeyboardArrowUp sx={{ fontSize: 16 }} />
+                                <KeyboardArrowUp sx={{ fontSize: iconSize.sm }} />
                             </IconButton>
                         </NodeTooltip>
                     )}
@@ -424,9 +427,9 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                             <IconButton
                                 size="small"
                                 onClick={(e) => { e.stopPropagation(); onMoveTierDown(); }}
-                                sx={{ p: 0.5 }}
+                                sx={{ p: iconButtonPadding.compact }}
                             >
-                                <KeyboardArrowDown sx={{ fontSize: 16 }} />
+                                <KeyboardArrowDown sx={{ fontSize: iconSize.sm }} />
                             </IconButton>
                         </NodeTooltip>
                     )}
@@ -435,9 +438,9 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                             <IconButton
                                 size="small"
                                 onClick={handleProbeClick}
-                                sx={{ p: 0.5 }}
+                                sx={{ p: iconButtonPadding.compact }}
                             >
-                                <PlayIcon sx={{ fontSize: 16 }} />
+                                <PlayIcon sx={{ fontSize: iconSize.sm }} />
                             </IconButton>
                         </NodeTooltip>
                     )}
@@ -446,9 +449,9 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                             <IconButton
                                 size="small"
                                 onClick={(e) => { e.stopPropagation(); handleEditProvider(); }}
-                                sx={{ p: 0.5 }}
+                                sx={{ p: iconButtonPadding.compact }}
                             >
-                                <EditIcon sx={{ fontSize: 16 }} />
+                                <EditIcon sx={{ fontSize: iconSize.sm }} />
                             </IconButton>
                         </NodeTooltip>
                     )}
@@ -456,9 +459,9 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                         <IconButton
                             size="small"
                             onClick={handleMenuClick}
-                            sx={{ p: 0.5 }}
+                            sx={{ p: iconButtonPadding.compact }}
                         >
-                            <DeleteIcon sx={{ fontSize: 16 }} />
+                            <DeleteIcon sx={{ fontSize: iconSize.sm }} />
                         </IconButton>
                     </NodeTooltip>
                 </ActionButtonsBox>

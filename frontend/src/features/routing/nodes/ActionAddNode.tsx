@@ -12,6 +12,8 @@ import { useTranslation } from 'react-i18next';
 import NodeTooltip from '@/components/graph/NodeTooltip';
 import { getRouteGraphBorderColor, graphNodeBaseHoverStyles, graphNodeHoverStyles, nodeSpotlightSx, ROUTE_GRAPH_QUIET_CLASS, SMALL_NODE_STYLES, SMART_NODE_STYLES } from '@/components/graph/styles';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { cardTransition } from '@tingly/ui/theme/motion';
 
 const { node } = { node: SMALL_NODE_STYLES };
 
@@ -60,7 +62,7 @@ const StyledAddProviderNode = styled(Box, {
     width: wide ? (widthOverride ?? SMART_NODE_STYLES.width) : node.width,
     height: wide ? 34 : node.height,
     boxSizing: 'border-box',
-    transition: 'border-color 0.16s ease, background-color 0.16s ease, opacity 0.16s ease, box-shadow 0.18s ease, transform 0.18s ease',
+    transition: cardTransition,
     cursor: active ? 'pointer' : 'default',
     opacity: active ? 1 : 0.5,
     ...graphNodeBaseHoverStyles,
@@ -136,11 +138,11 @@ export const ActionAddNode: React.FC<AddProviderNodeProps> = ({
                 {/* Quiet until hovered, so once shown the words need not be dimmed too. */}
                 {label ? (
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'text.primary' }}>
-                        {icon === 'close' ? <CloseIcon sx={{ fontSize: 16 }} /> : <AddIcon sx={{ fontSize: 16 }} />}
+                        {icon === 'close' ? <CloseIcon sx={{ fontSize: iconSize.sm }} /> : <AddIcon sx={{ fontSize: iconSize.sm }} />}
                         <Typography variant="caption" sx={{ color: 'inherit', fontSize: fontSizes.micro, lineHeight: 1 }}>{label}</Typography>
                     </Box>
                 ) : (<>
-                <AddIcon sx={{ fontSize: 24, color: 'text.primary' }} />
+                <AddIcon sx={{ fontSize: iconSize.xl, color: 'text.primary' }} />
                 <Typography
                     variant="caption"
                     sx={{

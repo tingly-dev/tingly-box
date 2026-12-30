@@ -13,6 +13,7 @@ import { useDebouncedPreview } from './config/useDebouncedPreview';
 import { api } from '@/services/api';
 import { useScenarioPageModal } from '../ScenarioPageContext';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface CodexConfigModalProps {
     open: boolean;
@@ -326,7 +327,7 @@ const CodexConfigModal: React.FC<CodexConfigModalProps> = ({
                                     </Box>
                                 }
                             >
-                                <InfoOutlined sx={{ fontSize: 16, color: 'text.secondary', cursor: 'help' }} />
+                                <InfoOutlined sx={{ fontSize: iconSize.sm, color: 'text.secondary', cursor: 'help' }} />
                             </Tooltip>
                         </Box>
                         <FormControl size="small" fullWidth sx={{ maxWidth: 420 }}>
@@ -516,7 +517,7 @@ const CodexConfigModal: React.FC<CodexConfigModalProps> = ({
                     </Box>
                 )}
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 <QuickApplyActions
                     onClose={onClose}
                     onApply={handleApplyConfiguration}

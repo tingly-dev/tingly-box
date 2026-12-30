@@ -1,4 +1,5 @@
 import { Check as IconCheck, Computer as IconComputer } from '@/components/icons';
+import { textRole } from '@tingly/ui/theme/text';
 import { Box, Button, CircularProgress, Divider, Paper, Stack, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -6,7 +7,8 @@ import { CopyIconButton } from '@tingly/ui/components/CopyIconButton';
 import { useNotify } from '@/hooks/useNotify';
 import { api } from '@/services/api';
 import { host } from '@/host';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { fontMono } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /**
  * Whether the shortcut section has anything useful to show. Wails GUI users
@@ -72,7 +74,7 @@ export const ShortcutCard = () => {
                 <Button
                     variant="contained"
                     size="small"
-                    startIcon={shortcutCreating ? <CircularProgress size={14} color="inherit" /> : <IconComputer sx={{ fontSize: 16 }} />}
+                    startIcon={shortcutCreating ? <CircularProgress size={14} color="inherit" /> : <IconComputer sx={{ fontSize: iconSize.sm }} />}
                     onClick={handleCreateShortcut}
                     disabled={shortcutCreating}
                 >
@@ -82,7 +84,7 @@ export const ShortcutCard = () => {
                 </Button>
                 {shortcutStatus?.exists && !shortcutCreating && (
                     <Typography variant="caption" sx={{ color: 'success.main', display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                        <IconCheck sx={{ fontSize: 14 }} /> {t('help.shortcut.alreadyCreated')}
+                        <IconCheck sx={{ fontSize: iconSize.xs }} /> {t('help.shortcut.alreadyCreated')}
                     </Typography>
                 )}
             </Box>
@@ -119,7 +121,7 @@ export const ShortcutCard = () => {
                             >
                                 <Typography
                                     variant="body2"
-                                    sx={{ fontFamily: fontMono, fontSize: fontSizes.md, pr: 5, wordBreak: 'break-all' }}
+                                    sx={{ ...textRole.mono, pr: 5, wordBreak: 'break-all' }}
                                 >
                                     $ {shortcutStatus.scriptPath}
                                 </Typography>

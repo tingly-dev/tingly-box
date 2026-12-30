@@ -3,6 +3,7 @@ import React, {type ReactNode} from 'react';
 import { fontSizes } from '../../theme/fonts';
 import { radius } from '../../theme/radius';
 import { usePhoneShell } from '../../hooks/usePhoneShell';
+import { transition } from '../../theme/motion';
 
 // ============================================================================
 // Types
@@ -56,7 +57,7 @@ const TabButton: React.FC<{
                     cursor: 'pointer',
                     userSelect: 'none',
                     borderRadius: radius.chip,
-                    transition: 'background-color 0.15s ease-in-out',
+                    transition: transition('background-color'),
                     '&:hover': {backgroundColor: 'action.hover'},
                 }),
             }}
@@ -99,74 +100,42 @@ export const ConfigRow: React.FC<ConfigRowProps> = (props) => {
         </Box>
     );
 
-    // Responsive width: use maxWidth if provided as number, otherwise use 100% with breakpoints
-    const widthStyle = maxWidth === 'responsive'
-        ? {
-            width: '100%',
-            maxWidth: { xs: '100%', sm: '100%', md: '100%', lg: '100%', xl: 1200 }
-          }
-        : { maxWidth };
-
-    // Phone shell: the label, copy and switches share the first line; the
-    // value gets the full width below, wrapped instead of cut to "http://l…".
-    if (phone) {
-        return (
-            <Box className="config-row" sx={{display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center', columnGap: 1, width: '100%'}}>
-                <Box sx={{minWidth: 0}}>{leftContent}</Box>
-                {currentTab?.actions ? (
-                    <Stack direction="row" spacing={0.5} sx={{justifySelf: 'end', alignItems: 'center'}}>
-                        {currentTab.actions}
-                    </Stack>
-                ) : <span />}
-                <Box
-                    sx={{
-                        gridColumn: '1 / -1',
-                        minWidth: 0,
-                        '& .MuiTypography-root': {whiteSpace: 'normal', overflowWrap: 'anywhere', overflow: 'visible', textOverflow: 'clip'},
-                    }}
-                >
-                    {currentTab?.content}
-                </Box>
-            </Box>
-        );
-    }
-
+    // Label | value share one row at every width. From `sm` up the actions take a
+    // third column; below `sm` (and always in the phone shell) they drop under the
+    // value, because beside it they leave the value a few characters wide. The
+    // value wraps inside its own column instead of being cut to "http://l…".
     return (
         <Box
             className="config-row"
-            sx={{
+            sx={(theme) => ({
                 display: 'grid',
                 alignItems: 'center',
-                columnGap: {xs: 1, sm: 3},
-                rowGap: {xs: 0.5, sm: 0},
-                gridTemplateColumns: {
-                    xs: 'minmax(0, 1fr) auto',
-                    sm: '168px minmax(0, 1fr) auto',
+                columnGap: 1,
+                rowGap: 0.5,
+                gridTemplateColumns: '84px minmax(0, 1fr)',
+                width: '100%',
+                '& > .config-row-label': { gridColumn: 1, gridRow: 1, minWidth: 0 },
+                '& > .config-row-content': { gridColumn: 2, gridRow: 1, minWidth: 0 },
+                '& > .config-row-actions': { gridColumn: 2, gridRow: 2, justifySelf: 'start', flexWrap: 'wrap' },
+                [phone ? '&' : theme.breakpoints.down('sm')]: {
+                    '& > .config-row-content .MuiTypography-root': { whiteSpace: 'normal', overflowWrap: 'anywhere', overflow: 'visible', textOverflow: 'clip' },
                 },
-                ...widthStyle,
-            }}
+                ...(!phone && {
+                    [theme.breakpoints.up('sm')]: {
+                        columnGap: 3,
+                        rowGap: 0,
+                        gridTemplateColumns: '168px minmax(0, 1fr) auto',
+                        '&& > .config-row-content': { overflow: 'hidden' },
+                        '&& > .config-row-actions': { gridColumn: 3, gridRow: 1, justifySelf: 'end', flexWrap: 'nowrap' },
+                    },
+                    ...(maxWidth === 'responsive' ? { [theme.breakpoints.up('xl')]: { maxWidth: 1200 } } : { maxWidth }),
+                }),
+            })}
         >
-            {/* Left: Tabs (with | separator if multiple) */}
-            <Box sx={{gridColumn: {xs: '1 / -1', sm: '1'}, minWidth: 0}}>
-                {leftContent}
-            </Box>
-
-            {/* Center: Content */}
-            <Box sx={{gridColumn: {xs: '1', sm: '2'}, minWidth: 0, overflow: 'hidden'}}>
-                {currentTab?.content}
-            </Box>
-
-            {/* Right: Actions */}
+            <Box className="config-row-label">{leftContent}</Box>
+            <Box className="config-row-content">{currentTab?.content}</Box>
             {currentTab?.actions && (
-                <Stack
-                    direction="row"
-                    spacing={0.5}
-                    sx={{
-                        gridColumn: {xs: '2', sm: '3'},
-                        justifySelf: 'end',
-                        alignItems: 'center',
-                    }}
-                >
+                <Stack direction="row" spacing={0.5} className="config-row-actions" sx={{ alignItems: 'center' }}>
                     {currentTab.actions}
                 </Stack>
             )}

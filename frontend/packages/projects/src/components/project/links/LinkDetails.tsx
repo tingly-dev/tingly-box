@@ -8,6 +8,8 @@ import { mobile } from '@tingly/ui/theme/mobile';
 import { timeAgo } from '../../../utils/format';
 import { Close, DiffIcon, OpenInNew, Refresh, Spinner, Warning } from '../../icons';
 import { colorOf, LinkIcon, spin, type Tone } from './linkView';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 /** The utilities' icon buttons: quiet, as on the rows, and a full tap target on touch. */
 const iconSx = { p: 0.5, color: 'text.secondary', '@media (pointer: coarse)': { minWidth: mobile.tapMin, minHeight: mobile.tapMin } } as const;
@@ -57,9 +59,9 @@ export function LinkDetails({ link, busy, outcome, onRefresh, onFiles, onResolve
                 <LinkIcon link={link} />
                 <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{link.repo}#{link.number}</Typography>
                 <Box sx={{ flex: 1 }} />
-                <Typography component="span" sx={{ fontSize: fontSizes.sm, fontWeight: 600, color: (theme) => colorOf(theme, state.tone) }}>{state.text}</Typography>
+                <Typography component="span" sx={{ fontSize: fontSizes.sm, fontWeight: fontWeights.semibold, color: (theme) => colorOf(theme, state.tone) }}>{state.text}</Typography>
             </Box>
-            <Typography sx={{ fontSize: fontSizes.base, fontWeight: 600, color: 'text.primary', overflowWrap: 'anywhere' }}>{link.title}</Typography>
+            <Typography sx={{ fontSize: fontSizes.base, fontWeight: fontWeights.semibold, color: 'text.primary', overflowWrap: 'anywhere' }}>{link.title}</Typography>
             <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 1.5, rowGap: 0.5 }}>
                 {link.kind === 'pr' && link.head && (
                     <Field label={t('links.branch')}>
@@ -78,7 +80,7 @@ export function LinkDetails({ link, busy, outcome, onRefresh, onFiles, onResolve
                             <Box component="ul" aria-label={t('links.checkFailingList')} sx={{ m: 0, mt: 0.25, p: 0, listStyle: 'none' }}>
                                 {checks.failed.map((c) => (
                                     <Box component="li" key={c.name} sx={{ display: 'flex', gap: 0.75, minWidth: 0 }}>
-                                        <Close role="img" aria-label={t('links.checkFailingOne')} sx={{ fontSize: 14, flexShrink: 0, mt: '2px', color: (theme) => colorOf(theme, 'error') }} />
+                                        <Close role="img" aria-label={t('links.checkFailingOne')} sx={{ fontSize: iconSize.xs, flexShrink: 0, mt: 0.25, color: (theme) => colorOf(theme, 'error') }} />
                                         {isHttps(c.url)
                                             ? <Link href={c.url} target="_blank" rel="noopener noreferrer" underline="hover" color="text.primary" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{c.name}</Link>
                                             : <Box component="span" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{c.name}</Box>}
@@ -109,7 +111,7 @@ export function LinkDetails({ link, busy, outcome, onRefresh, onFiles, onResolve
                             {/* A disabled button fires no events: the span keeps the tooltip working while it refreshes. */}
                             <span>
                                 <IconButton size="small" onClick={onRefresh} disabled={busy} aria-busy={busy} aria-label={busy ? t('links.refreshing') : t('links.refresh')} sx={iconSx}>
-                                    {busy ? <Spinner sx={{ fontSize: 18, animation: `${spin} 1s linear infinite` }} /> : <Refresh sx={{ fontSize: 18 }} />}
+                                    {busy ? <Spinner sx={{ fontSize: iconSize.md, animation: `${spin} 1s linear infinite` }} /> : <Refresh sx={{ fontSize: iconSize.md }} />}
                                 </IconButton>
                             </span>
                         </Tooltip>
@@ -117,7 +119,7 @@ export function LinkDetails({ link, busy, outcome, onRefresh, onFiles, onResolve
                     {isHttps(link.url) && (
                         <Tooltip title={t('links.openOnGitHub')}>
                             <IconButton size="small" component="a" href={link.url} target="_blank" rel="noopener noreferrer" aria-label={t('links.openOnGitHub')} sx={iconSx}>
-                                <OpenInNew sx={{ fontSize: 18 }} />
+                                <OpenInNew sx={{ fontSize: iconSize.md }} />
                             </IconButton>
                         </Tooltip>
                     )}

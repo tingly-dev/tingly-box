@@ -9,7 +9,6 @@ import { Settings } from '../icons';
 import { formatTokens, shortModel } from '../../utils/format';
 import { contextFill } from '../../utils/usage';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
-import { mobile, safeAreaBottom } from '@tingly/ui/theme/mobile';
 import { ComposerStrip } from './conversation/ComposerStrip';
 import { pill } from './links/LinkItem';
 import { Fact, StatusCard, UsageCard, shortSession } from './threads/infoRail';
@@ -112,9 +111,7 @@ export function CoordinatorStatus({ project, coordinator, queued, trailing, onFi
         <>
             <ComposerStrip leading={leading} trailing={trailing} />
             {details && (phone ? (
-                <Drawer anchor="bottom" open={!!anchor} onClose={close} slotProps={{ paper: { role: 'dialog', 'aria-label': t('rail.coordinatorStatus'), sx: {
-                    borderTopLeftRadius: (theme) => theme.spacing(mobile.sheetRadius), borderTopRightRadius: (theme) => theme.spacing(mobile.sheetRadius), pb: safeAreaBottom,
-                } } }}>
+                <Drawer anchor="bottom" open={!!anchor} onClose={close} slotProps={{ paper: { role: 'dialog', 'aria-label': t('rail.coordinatorStatus') } }}>
                     <DisclosureRow open onToggle={close} aria-label={t('rail.coordinatorStatusHide')}>{t('rail.coordinatorStatus')}</DisclosureRow>
                     {details}
                 </Drawer>

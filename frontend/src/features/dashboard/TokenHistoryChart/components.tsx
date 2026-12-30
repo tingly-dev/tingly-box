@@ -3,6 +3,7 @@
 import { Box, Typography, useTheme } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { getThemeChartStyles } from '../chartStyles';
+import { chartEmptyMinHeight, chartSwatch, chartTooltipDivider, chartTooltipSx } from '@tingly/ui/theme/chart';
 import { formatNumber, formatNumberWithExact } from '@/utils/formatNumber';
 import type { LegendItemProps, ChartDataPoint } from './types';
 import { fontSizes } from '@tingly/ui/theme/fonts';
@@ -10,6 +11,8 @@ import { radius } from '@tingly/ui/theme/radius';
 import { getReadableAccent } from '@tingly/ui/theme/status';
 import { LOW_CACHE_HIT_RATE_THRESHOLD_PERCENT, lowCacheTone, summarizeLowCache } from './lowCache';
 import type { CacheTone } from './lowCache';
+import { transition } from '@tingly/ui/theme/motion';
+import SectionCard from '@tingly/ui/components/SectionCard';
 
 /**
  * The low-cache marker itself: a small warning dot with a paper-coloured ring,
@@ -42,7 +45,7 @@ export function LegendItem({ label, color, visible, onToggle }: LegendItemProps)
                 cursor: 'pointer',
                 userSelect: 'none',
                 opacity: visible ? 1 : 0.4,
-                transition: 'opacity 0.18s ease-out, background-color 0.18s ease-out',
+                transition: transition(['opacity', 'background-color']),
                 px: 1.5,
                 py: 0.5,
                 borderRadius: radius.card,
@@ -54,9 +57,9 @@ export function LegendItem({ label, color, visible, onToggle }: LegendItemProps)
         >
             <Box
                 sx={{
-                    width: 14,
-                    height: 14,
-                    borderRadius: radius.card,
+                    width: chartSwatch.legend,
+                    height: chartSwatch.legend,
+                    borderRadius: '50%',
                     backgroundColor: color,
                     border: '2px solid',
                     borderColor: visible ? color : 'transparent',
@@ -99,14 +102,7 @@ export function CustomTooltip({ active, payload }: any) {
 
     return (
         <Box
-            sx={{
-                backgroundColor: 'background.paper',
-                border: '1px solid',
-                borderColor: 'divider',
-                borderRadius: radius.card,
-                p: 2,
-                boxShadow: 'none',
-            }}
+            sx={chartTooltipSx}
         >
             <Typography
                 variant="caption"
@@ -128,9 +124,9 @@ export function CustomTooltip({ active, payload }: any) {
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <Box
                             sx={{
-                                width: 10,
-                                height: 10,
-                                borderRadius: radius.card,
+                                width: chartSwatch.tooltip,
+                                height: chartSwatch.tooltip,
+                                borderRadius: '50%',
                                 backgroundColor: entry.color,
                             }}
                         />
@@ -155,8 +151,7 @@ export function CustomTooltip({ active, payload }: any) {
                 sx={{
                     mt: 1,
                     pt: 1,
-                    borderTop: '1px dashed',
-                    borderColor: 'divider',
+                    ...chartTooltipDivider,
                 }}
             >
                 <Box
@@ -184,8 +179,8 @@ export function CustomTooltip({ active, payload }: any) {
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.5 }}>
                         <Box
                             sx={{
-                                width: 6,
-                                height: 6,
+                                width: chartSwatch.dot,
+                                height: chartSwatch.dot,
                                 borderRadius: '50%',
                                 backgroundColor: lowCacheColor,
                                 flexShrink: 0,
@@ -255,41 +250,23 @@ export function LowCacheSummaryChip({ points }: { points: ChartDataPoint[] }) {
 interface ChartWrapperProps {
     title: string;
     hasData: boolean;
+    /** Header bar, right side: the series legend and chips. */
+    actions?: React.ReactNode;
     children: React.ReactNode;
 }
 
-export function ChartWrapper({ title, hasData, children }: ChartWrapperProps) {
+export function ChartWrapper({ title, hasData, actions, children }: ChartWrapperProps) {
     const theme = useTheme();
     const { t } = useTranslation();
     const chartStyles = getThemeChartStyles(theme);
 
     return (
-        <Box
-            sx={{
-                // Same frame and title as Response Performance and Usage by Model beside it.
-                px: 2.25,
-                pt: 2,
-                pb: 2,
-                borderRadius: radius.card,
-                border: '1px solid',
-                borderColor: 'divider',
-                flexGrow: 1,
-                backgroundColor: 'background.paper',
-                boxShadow: 'none',
-                display: 'flex',
-                flexDirection: 'column',
-            }}
-        >
-            <Box sx={{ mb: 1.5 }}>
-                <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>
-                    {title}
-                </Typography>
-            </Box>
+        <SectionCard title={title} actions={actions} padded sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column' }} bodySx={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
             {!hasData ? (
                 <Box
                     sx={{
                         flex: 1,
-                        minHeight: 280,
+                        minHeight: chartEmptyMinHeight,
                         display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'center',
@@ -334,10 +311,10 @@ export function ChartWrapper({ title, hasData, children }: ChartWrapperProps) {
                     </Typography>
                 </Box>
             ) : (
-                <Box sx={{ flex: 1, minHeight: 280 }}>
+                <Box sx={{ flex: 1, minHeight: chartEmptyMinHeight }}>
                     {children}
                 </Box>
             )}
-        </Box>
+        </SectionCard>
     );
 }

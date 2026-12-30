@@ -18,6 +18,8 @@ import { StatusGroups, type GroupFold, type StatusGroup } from './StatusGroups';
 import { applyPick } from './pickRange';
 import { useMarquee } from './useMarquee';
 import { useThreadsView, ViewSwitch } from './ViewSwitch';
+import { Z_INDEX } from '@tingly/ui/theme/zIndex';
+import { projectsBox } from '../../../theme/tokens';
 
 interface Props {
     /** Keeps the pins apart: a project's id, or the folder's. */
@@ -79,13 +81,13 @@ function Toolbar({ lead, threads, countLabel, onTasks, view, onView, canSelect, 
                     </Box>
                     {folding && (
                         <ButtonBase aria-label={folding.allFolded ? t('overview.expandAll') : t('overview.collapseAll')} title={folding.allFolded ? t('overview.expandAll') : t('overview.collapseAll')} onClick={folding.toggleAll}
-                            sx={{ width: 28, height: 28, borderRadius: radius.chip, color: 'text.secondary', '&:hover': { bgcolor: 'action.hover' }, '@media (pointer: coarse)': { minWidth: mobile.tapMin, minHeight: mobile.tapMin } }}>
+                            sx={{ width: projectsBox.actionButton, height: projectsBox.actionButton, borderRadius: radius.chip, color: 'text.secondary', '&:hover': { bgcolor: 'action.hover' }, '@media (pointer: coarse)': { minWidth: mobile.tapMin, minHeight: mobile.tapMin } }}>
                             {folding.allFolded ? <ExpandAll fontSize="small" /> : <CollapseAll fontSize="small" />}
                         </ButtonBase>
                     )}
                     {canSelect && pickable.length > 0 && (
                         <ButtonBase aria-label={t('overview.select')} title={t('overview.select')} onClick={onToggleSelecting}
-                            sx={{ width: 28, height: 28, borderRadius: radius.chip, color: 'text.secondary', '&:hover': { bgcolor: 'action.hover' } }}><MultiSelect fontSize="small" /></ButtonBase>
+                            sx={{ width: projectsBox.actionButton, height: projectsBox.actionButton, borderRadius: radius.chip, color: 'text.secondary', '&:hover': { bgcolor: 'action.hover' } }}><MultiSelect fontSize="small" /></ButtonBase>
                     )}
                     {(folding || (canSelect && pickable.length > 0)) && <Box aria-hidden sx={{ height: 18, borderLeft: 1, borderColor: 'divider' }} />}
                     <Box sx={{ flexShrink: 0 }}><ViewSwitch view={view} onChange={onView} /></Box>
@@ -217,7 +219,7 @@ export function ThreadsView({ scope, threads: source, selectedId, onOpen, onTask
                             groupPick={selecting ? groupPick : undefined} fold={fold} pinnedIds={pinnedIds} onTogglePin={togglePin}
                             selecting={selecting} picked={picked} onTogglePick={togglePick} />}
             </Box>
-            {marquee.box && <Box aria-hidden sx={{ position: 'fixed', ...marquee.box, pointerEvents: 'none', zIndex: 'tooltip', border: 1, borderColor: 'primary.main', bgcolor: (t) => alpha(t.palette.primary.main, 0.12), borderRadius: radius.row }} />}
+            {marquee.box && <Box aria-hidden sx={{ position: 'fixed', ...marquee.box, pointerEvents: 'none', zIndex: Z_INDEX.tooltip, border: 1, borderColor: 'primary.main', bgcolor: (t) => alpha(t.palette.primary.main, 0.12), borderRadius: radius.row }} />}
         </Box>
     );
 }

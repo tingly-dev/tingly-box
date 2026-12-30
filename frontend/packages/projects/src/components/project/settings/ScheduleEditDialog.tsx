@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { api, unwrap, type paths, type Schedule } from '../../../client';
 import { useNotify } from '../../../hooks/useNotify';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import { radius } from '@tingly/ui/theme/radius';
+import { cardRowSx } from '@tingly/ui/theme/card';
 
 type Body = NonNullable<paths['/api/v1/projects/{id}/schedules']['post']['requestBody']>['content']['application/json'];
 type Patch = NonNullable<paths['/api/v1/projects/{id}/schedules/{scheduleId}']['patch']['requestBody']>['content']['application/json'];
@@ -152,7 +152,7 @@ export function ScheduleEditDialog({ projectId, schedule, open, onClose, onSaved
         <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
             <DialogTitle>{schedule ? t('projectSettings.scheduleEditTitle') : t('projectSettings.scheduleNewTitle')}</DialogTitle>
             <DialogContent>
-                <Stack spacing={2.25} sx={{ pt: 1 }}>
+                <Stack spacing={2} sx={{ pt: 1 }}>
                     <TextField
                         label={t('projectSettings.schedulePrompt')}
                         helperText={t('projectSettings.schedulePromptHelp')}
@@ -189,7 +189,7 @@ export function ScheduleEditDialog({ projectId, schedule, open, onClose, onSaved
                             slotProps={{ input: { 'aria-label': t('projectSettings.scheduleEnabled') } }} />
                         <Typography>{t('projectSettings.scheduleEnabled')}</Typography>
                     </Box>
-                    <Box sx={{ border: 1, borderColor: 'divider', borderRadius: radius.card, p: 1.5 }}>
+                    <Box sx={cardRowSx}>
                         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
                             {previewing ? t('projectSettings.schedulePreviewing') : t('projectSettings.schedulePreview')}
                         </Typography>
@@ -207,7 +207,7 @@ export function ScheduleEditDialog({ projectId, schedule, open, onClose, onSaved
                     </Box>
                 </Stack>
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 <Button onClick={onClose} color="inherit">{t('common.cancel')}</Button>
                 <Button variant="contained" onClick={() => void save()} disabled={!canSave}>{t('common.save')}</Button>
             </DialogActions>

@@ -5,6 +5,8 @@ import { Add, Attach, Settings } from './icons';
 import { ControlTooltip } from './ControlTooltip';
 import { uploadLimitLabel } from '../utils/uploadLimit';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { fontWeights } from '@tingly/ui/theme/text';
+import { chatPicker } from '../transcript/chatTokens';
 
 /** A command in the slash menu and the + menu. Built-ins carry i18n keys; a custom command's
  * description is the user's own text. */
@@ -109,7 +111,7 @@ export function ComposerPlusMenu({ anchor, onClose, commands, onPickCommand, att
                     enterDelay={400}
                     title={(
                         <Box component="span" sx={{ display: 'block', whiteSpace: 'pre-wrap', fontSize: fontSizes.sm }}>
-                            {c.literal && <Box component="span" sx={{ display: 'block', fontFamily: fontMono, fontWeight: 600, mb: 0.5 }}>/{c.name}</Box>}
+                            {c.literal && <Box component="span" sx={{ display: 'block', fontFamily: fontMono, fontWeight: fontWeights.semibold, mb: 0.5 }}>/{c.name}</Box>}
                             {sourceTipKey(c) && <Box component="span" sx={{ display: 'block', opacity: 0.8, mb: 0.5, fontFamily: 'inherit' }}>{t(sourceTipKey(c))}</Box>}
                             {description(c)}
                             {c.prompt && c.prompt !== description(c) && <Box component="span" sx={{ display: 'block', mt: 0.5, fontFamily: fontMono }}>{c.prompt}</Box>}
@@ -118,7 +120,7 @@ export function ComposerPlusMenu({ anchor, onClose, commands, onPickCommand, att
                 >
                     <MenuItem onClick={() => pick(() => onPickCommand(c.name))} sx={{ gap: 1, minWidth: 0 }}>
                         <Typography component="span" variant="caption" color="text.disabled" sx={{ flex: `0 0 ${KIND_COL}` }}>{kindKey(c) && t(kindKey(c))}</Typography>
-                        <Box component="span" sx={{ fontFamily: fontMono, fontWeight: 600, fontSize: fontSizes.base, flexShrink: 0.3, maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>/{c.name}</Box>
+                        <Box component="span" sx={{ fontFamily: fontMono, fontWeight: fontWeights.semibold, fontSize: fontSizes.base, flexShrink: 0.3, maxWidth: chatPicker.commandName, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>/{c.name}</Box>
                         {c.hint && <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ flexShrink: 2, minWidth: 0 }}>{t(c.hint)}</Typography>}
                         <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ ml: 'auto', pl: 2, textAlign: 'right', maxWidth: 220, flex: '1 1 0', minWidth: 0 }}>{description(c)}</Typography>
                         <Typography component="span" variant="caption" color="text.disabled" sx={{ flex: `0 0 ${SOURCE_COL}`, textAlign: 'right' }}>{sourceKey(c) && t(sourceKey(c))}</Typography>

@@ -9,6 +9,7 @@ import OAuthTable from './OAuthTable';
 import PageHeader from '@tingly/ui/components/PageHeader';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
 import Surface from '@tingly/ui/components/Surface';
+import { tableCardSx, tableHeaderBarSx } from '@tingly/ui/theme/table';
 import { MenuChoiceItem } from '@tingly/ui';
 import { SectionTitle } from './SectionTitle';
 import { useProviderQuota } from './useProviderQuota';
@@ -16,7 +17,7 @@ import { useProviderEditDialog } from '@/features/provider/useProviderEditDialog
 import { useProviderProxy } from './useProviderProxy';
 import { useCredentialList } from './useCredentialList';
 import { useProviderDialog } from '@/features/provider/useProviderDialog';
-import { IconArrowsSort, IconLayoutGrid, IconList, IconTable } from '@tabler/icons-react';
+import { IconArrowsSort, IconLayoutGrid, IconTable } from '@tabler/icons-react';
 import { Add, VpnKey } from '@/components/icons';
 import {
     Alert,
@@ -26,11 +27,11 @@ import {
     DialogActions,
     DialogContent,
     DialogTitle,
-    Divider,
     Stack,
     IconButton,
     Link,
     Menu,
+    Paper,
     Typography,
     ToggleButton,
     ToggleButtonGroup,
@@ -42,15 +43,19 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
 import { radius } from '@tingly/ui/theme/radius';
+import { space } from '@tingly/ui/theme/space';
+import { buttonMinWidth } from '@tingly/ui/theme/buttons';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
-type CredentialView = 'table' | 'list' | 'card';
+type CredentialView = 'table' | 'card';
 const VIEW_STORAGE_KEY = 'tb.credentials.view';
 const SORT_STORAGE_KEY = 'tb.credentials.sort';
 
 const readCredentialView = (): CredentialView => {
     try {
         const saved = localStorage.getItem(VIEW_STORAGE_KEY);
-        return saved === 'list' || saved === 'card' || saved === 'table' ? saved : 'table';
+        // The list view was retired: a saved 'list' (or anything unknown) opens the table.
+        return saved === 'card' ? 'card' : 'table';
     } catch {
         return 'table';
     }
@@ -193,58 +198,60 @@ const CredentialPage = () => {
                     actions={credentialCounts.total === 0 ? undefined : (
                         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
                             <Tooltip title={`${t('credentialPage.sortBy')}: ${t(sort === 'name' ? 'credentialPage.sortName' : 'credentialPage.sortProvider')}`}>
-                                <IconButton aria-label={t('credentialPage.sortBy')} aria-haspopup="menu" aria-expanded={Boolean(sortAnchor)} onClick={event => setSortAnchor(event.currentTarget)} size="small" sx={{ border: 1, borderColor: 'divider', borderRadius: radius.row, p: 0.75 }}><IconArrowsSort size={18}/></IconButton>
+                                <IconButton aria-label={t('credentialPage.sortBy')} aria-haspopup="menu" aria-expanded={Boolean(sortAnchor)} onClick={event => setSortAnchor(event.currentTarget)} size="small" sx={{ border: 1, borderColor: 'divider', borderRadius: radius.row, p: 0.75 }}><IconArrowsSort size={iconSize.md} /></IconButton>
                             </Tooltip>
                             <Menu anchorEl={sortAnchor} open={Boolean(sortAnchor)} onClose={() => setSortAnchor(null)}>
                                 {(['name', 'provider'] as const).map(option => <MenuChoiceItem key={option} selected={sort === option} onClick={() => { changeSort(option); setSortAnchor(null); }} sx={{ minWidth: 155 }} label={t(option === 'name' ? 'credentialPage.sortName' : 'credentialPage.sortProvider')} />)}
                             </Menu>
                             <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, next: CredentialView | null) => changeView(next)} aria-label={t('credentialPage.viewMode')}>
-                                <ToggleButton value="table" aria-label={t('credentialPage.tableView')}><Tooltip title={t('credentialPage.tableView')}><IconTable size={18}/></Tooltip></ToggleButton>
-                                <ToggleButton value="list" aria-label={t('credentialPage.listView')}><Tooltip title={t('credentialPage.listView')}><IconList size={18}/></Tooltip></ToggleButton>
-                                <ToggleButton value="card" aria-label={t('credentialPage.cardView')}><Tooltip title={t('credentialPage.cardView')}><IconLayoutGrid size={18}/></Tooltip></ToggleButton>
+                                <ToggleButton value="table" aria-label={t('credentialPage.tableView')}><Tooltip title={t('credentialPage.tableView')}><IconTable size={iconSize.md} /></Tooltip></ToggleButton>
+                                <ToggleButton value="card" aria-label={t('credentialPage.cardView')}><Tooltip title={t('credentialPage.cardView')}><IconLayoutGrid size={iconSize.md} /></Tooltip></ToggleButton>
                             </ToggleButtonGroup>
-                            <Button variant="contained" startIcon={<Add />} onClick={handleConnectAIClick} size="small" sx={{ minWidth: 150 }}>{t('templateActions.connectAI')}</Button>
+                            <Button variant="contained" startIcon={<Add />} onClick={handleConnectAIClick} size="small" sx={{ minWidth: buttonMinWidth }}>{t('templateActions.connectAI')}</Button>
                         </Stack>
                     )}
                 />
 
-                {/* Both credential kinds share one card so the page reads as a
-                    single "Credentials" surface, not two unrelated panels — but
-                    each keeps its own table, since OAuth and API key credentials
-                    show different columns (issuer/expiry vs. base URL/key) that
-                    don't collapse into shared columns without losing detail.
+                {/* Each credential kind is its own table card (`tableCardSx`, header bar
+                    with the section title and count) — the card is the table's frame, so
+                    the table runs edge to edge and nothing is nested card-in-card
+                    (`.design/table-flattening.md`, option B).
 
-                    Only kinds that exist get a section. An empty kind used to
-                    render its own "No … Configured" block with its own Connect
-                    AI button, so a new user met the page split in two with three
-                    identical buttons, and a user with only API keys kept an
-                    empty OAuth block on top. The header's Connect AI adds either
-                    kind; with nothing at all, one landing replaces both. */}
-                <Surface padding={{ xs: 2, sm: 2.5 }}>
-                    {credentialCounts.total === 0 ? (
+                    Only kinds that exist get a card. An empty kind used to render its
+                    own "No … Configured" block with its own Connect AI button, so a new
+                    user met the page split in two with three identical buttons, and a
+                    user with only API keys kept an empty OAuth block on top. The
+                    header's Connect AI adds either kind; with nothing at all, one
+                    landing replaces both. */}
+                {credentialCounts.total === 0 ? (
+                    <Surface padding={space.card}>
                         <EmptyState
                             icon={<VpnKey />}
                             title={t('credentialPage.emptyTitle')}
                             description={t('credentialPage.emptyDescription')}
                             primaryAction={{ label: t('templateActions.connectAI'), icon: <Add />, onClick: handleConnectAIClick }}
                         />
-                    ) : (
-                        <Stack spacing={3} divider={<Divider />}>
-                            {credentialCounts.oauth > 0 && (
-                                <Box id="oauth-credentials" tabIndex={-1} sx={{scrollMarginTop: {xs: 72, md: 16}}}>
-                                    <SectionTitle label={t('credentialPage.sectionOAuth')} count={credentialCounts.oauth}/>
-                                    <OAuthTable view={view} providers={oauthProviders} onEdit={handleEditProvider} onToggle={handleToggleProvider} proxy={proxyControl} onDelete={handleDeleteProvider} onRefreshToken={handleRefreshToken} onReauthorize={handleReauthorize} onNotification={showNotification} providerQuotas={quotaData} refreshingQuotas={refreshing} onQuotaRefresh={refreshQuota} onQuotaRedeem={redeemReward}/>
+                    </Surface>
+                ) : (
+                    <Stack spacing={2}>
+                        {credentialCounts.oauth > 0 && (
+                            <Paper elevation={0} id="oauth-credentials" tabIndex={-1} sx={{ ...tableCardSx, scrollMarginTop: { xs: 72, md: 16 } }}>
+                                <Box sx={tableHeaderBarSx}>
+                                    <SectionTitle label={t('credentialPage.sectionOAuth')} count={credentialCounts.oauth} />
                                 </Box>
-                            )}
-                            {credentialCounts.apiKeys > 0 && (
-                                <Box id="api-key-credentials" tabIndex={-1} sx={{scrollMarginTop: {xs: 72, md: 16}}}>
-                                    <SectionTitle label={t('credentialPage.sectionApiKeys')} count={credentialCounts.apiKeys}/>
-                                    <ApiKeyTable view={view} providers={apiKeyProviders} onEdit={handleEditProvider} onToggle={handleToggleProvider} proxy={proxyControl} onDelete={handleDeleteProvider} onNotification={showNotification} providerQuotas={quotaData} refreshingQuotas={refreshing} onQuotaRefresh={refreshQuota} onQuotaRedeem={redeemReward}/>
+                                <OAuthTable view={view} providers={oauthProviders} onEdit={handleEditProvider} onToggle={handleToggleProvider} proxy={proxyControl} onDelete={handleDeleteProvider} onRefreshToken={handleRefreshToken} onReauthorize={handleReauthorize} onNotification={showNotification} providerQuotas={quotaData} refreshingQuotas={refreshing} onQuotaRefresh={refreshQuota} onQuotaRedeem={redeemReward}/>
+                            </Paper>
+                        )}
+                        {credentialCounts.apiKeys > 0 && (
+                            <Paper elevation={0} id="api-key-credentials" tabIndex={-1} sx={{ ...tableCardSx, scrollMarginTop: { xs: 72, md: 16 } }}>
+                                <Box sx={tableHeaderBarSx}>
+                                    <SectionTitle label={t('credentialPage.sectionApiKeys')} count={credentialCounts.apiKeys} />
                                 </Box>
-                            )}
-                        </Stack>
-                    )}
-                </Surface>
+                                <ApiKeyTable view={view} providers={apiKeyProviders} onEdit={handleEditProvider} onToggle={handleToggleProvider} proxy={proxyControl} onDelete={handleDeleteProvider} onNotification={showNotification} providerQuotas={quotaData} refreshingQuotas={refreshing} onQuotaRefresh={refreshQuota} onQuotaRedeem={redeemReward}/>
+                            </Paper>
+                        )}
+                    </Stack>
+                )}
             </Stack>
             {/* Unified Connect AI add flow: picker + form/OAuth/paste/import dialogs
                 (edit goes through useProviderEditDialog) */}

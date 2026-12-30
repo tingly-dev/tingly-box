@@ -7,6 +7,7 @@ import { needsUser, STATUS_ORDER } from './threadStatus';
 import type { GroupFold, StatusGroup } from './StatusGroups';
 import { GROUP_INDENT, GroupHeader, useFoldTimeout } from './StatusGroups';
 import { ThreadCard } from './StatusColumns';
+import { container, containerRoot, grid, gridMin } from '@tingly/ui/theme/responsive';
 
 interface Props {
     threads: Thread[];
@@ -29,7 +30,7 @@ interface Props {
 }
 
 // As many equal tracks as fit; a pane narrower than one track gets one full-width track.
-const TRACKS = 'repeat(auto-fill, minmax(min(220px, 100%), 1fr))';
+const TRACKS = grid.fill(gridMin.card);
 // Wide enough for a lane's heading to sit beside its cards instead of above them.
 const RAIL_AT = 640;
 
@@ -69,7 +70,7 @@ export function StatusBoard({ groupPick, threads, selectedId, onOpen, onTasks, f
     if (sections.length === 0) return null;
     return (
         <Box data-board sx={{
-            containerType: 'inline-size', boxSizing: 'border-box', width: '100%', minWidth: 0, overflowX: 'hidden', p: 2,
+            ...containerRoot, boxSizing: 'border-box', width: '100%', minWidth: 0, overflowX: 'hidden', p: 2,
             display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', alignItems: 'start',
         }}>
             {sections.map((s, i) => {
@@ -79,13 +80,13 @@ export function StatusBoard({ groupPick, threads, selectedId, onOpen, onTasks, f
                     <Box key={s.key} role="group" aria-label={s.label} sx={{
                         minWidth: 0, py: 1.5, pt: i === 0 ? 0 : 1.5, borderTop: i === 0 ? 0 : 1, borderColor: 'divider',
                         display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', columnGap: 2, alignItems: 'start',
-                        [`@container (min-width: ${RAIL_AT}px)`]: { gridTemplateColumns: '150px minmax(0, 1fr)' },
+                        [container.min(RAIL_AT)]: { gridTemplateColumns: '150px minmax(0, 1fr)' },
                     }}>
                         <GroupHeader pick={groupPick?.(s.key, s.label)} variant="inline" label={s.label} status={s.status} count={s.list.length}
                             needsYou={s.list.filter((th) => needsUser(th.status) && !th.archived_at).length}
                             open={open} onToggle={() => fold.onToggle(s.key, !open)} controls={bodyId} />
                         <Collapse in={open} timeout={timeout} id={bodyId} sx={{ minWidth: 0 }}>
-                            <Box sx={{ minWidth: 0, pt: 0.75, pl: GROUP_INDENT, display: 'grid', gap: 0.75, gridTemplateColumns: TRACKS, [`@container (min-width: ${RAIL_AT}px)`]: { pt: 0, pl: 0 } }}>{cards(s.list)}</Box>
+                            <Box sx={{ minWidth: 0, pt: 0.75, pl: GROUP_INDENT, display: 'grid', gap: 0.75, gridTemplateColumns: TRACKS, [container.min(RAIL_AT)]: { pt: 0, pl: 0 } }}>{cards(s.list)}</Box>
                         </Collapse>
                     </Box>
                 );

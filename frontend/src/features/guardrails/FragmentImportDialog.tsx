@@ -1,6 +1,5 @@
 import {
     Button,
-    Chip,
     Dialog,
     DialogActions,
     DialogContent,
@@ -9,6 +8,7 @@ import {
     TextField,
     Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { FileUpload } from '@/components/icons';
 
 type FragmentImportDialogProps = {
@@ -52,7 +52,7 @@ const FragmentImportDialog = ({
                         Choose File
                     </Button>
                     {importFileName ? (
-                        <Chip size="small" label={importFileName} />
+                        <Tag label={importFileName} size="lg" />
                     ) : null}
                 </Stack>
                 <TextField

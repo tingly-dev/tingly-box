@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import {
     Box,
     Paper,
     Typography,
-    Chip,
     Tooltip,
     Table,
     TableBody,
@@ -20,16 +20,17 @@ import {
     useTheme,
     alpha,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { ProviderLabel } from '@/components/ProviderLogo';
 import { WaveSine as StreamIcon } from '@/components/icons';
 import { hasCacheWrites } from './chartStyles';
 import { formatNumber } from '@/utils/formatNumber';
 import { scopedUsage } from './usageScope';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import { getStatusColor } from '@tingly/ui/theme/status';
-import { radius } from '@tingly/ui/theme/radius';
+import { tableCardSx, tableEmptySx, tableHeaderBarSx, tableTitleSx } from '@tingly/ui/theme/table';
 import { formatLatency } from '@/utils/formatLatency';
 import { identityQuery } from './identityScope';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -109,10 +110,10 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
     const showCacheWrite = hasCacheWrites(records);
 
     return (
-        <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: radius.card, overflow: 'hidden', backgroundColor: 'background.paper', boxShadow: 'none', width: '100%', minWidth: 0 }}>
+        <Paper elevation={0} sx={{ ...tableCardSx, width: '100%', minWidth: 0 }}>
             {/* Header */}
-            <Box sx={{ px: 2.5, py: 1.5, borderBottom: '1px solid', borderColor: 'divider', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1.5 }}>
-                <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base }}>
+            <Box sx={tableHeaderBarSx}>
+                <Typography sx={tableTitleSx}>
                     {t('dashboard.requestsView.title', { defaultValue: 'Requests' })}
                     <Typography component="span" variant="caption" sx={{ ml: 1, color: 'text.secondary' }}>
                         {!loading && t('dashboard.requestsView.total', { total: total.toLocaleString() })}
@@ -121,7 +122,7 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
                 <ToggleButtonGroup
                     value={statusFilter} exclusive size="small"
                     onChange={(_, v) => v && onStatusFilterChange(v)}
-                    sx={{ '& .MuiToggleButton-root': { px: 1.5, py: 0.375, fontSize: fontSizes.sm, textTransform: 'none' } }}
+                    sx={{ '& .MuiToggleButton-root': { px: 1.5, py: 0.5, fontSize: fontSizes.sm, textTransform: 'none' } }}
                 >
                     <ToggleButton value="all">{t('dashboard.requestsView.all', { defaultValue: 'All' })}</ToggleButton>
                     <ToggleButton value="success">{t('dashboard.requestsView.success', { defaultValue: 'Success' })}</ToggleButton>
@@ -157,7 +158,7 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
                     <TableBody>
                         {records.length === 0 && !loading ? (
                             <TableRow>
-                                <TableCell colSpan={12 + (showCacheWrite ? 1 : 0) + (accountLabel ? 1 : 0)} align="center" sx={{ py: 5 }}>
+                                <TableCell colSpan={12 + (showCacheWrite ? 1 : 0) + (accountLabel ? 1 : 0)} align="center" sx={tableEmptySx}>
                                     <Typography variant="body2" sx={{
                                         color: "text.secondary"
                                     }}>{t('dashboard.requestsView.empty', { defaultValue: 'No requests found' })}</Typography>
@@ -167,7 +168,7 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
                                 </TableCell>
                             </TableRow>
                         ) : records.map(r => (
-                            <TableRow key={r.id} hover sx={{ '& .MuiTableCell-root': { py: 0.625, borderBottom: '1px solid', borderColor: 'divider' } }}>
+                            <TableRow key={r.id} hover sx={{ '& .MuiTableCell-root': { borderBottom: '1px solid', borderColor: 'divider' } }}>
                                 {/* Time */}
                                 <TableCell>
                                     <Tooltip title={new Date(r.timestamp).toLocaleString()} placement="right">
@@ -215,7 +216,7 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
                                         const ratio = total > 0 ? (cacheTokens / total) * 100 : 0;
                                         return (
                                             <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 0.5, lineHeight: 1.2, whiteSpace: 'nowrap' }}>
-                                                <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, color: cacheTokens > 0 ? 'text.primary' : 'text.disabled' }}>
+                                                <Typography sx={{ ...textRole.monoSmall, color: cacheTokens > 0 ? 'text.primary' : 'text.disabled' }}>
                                                     {cacheTokens > 0 ? fmtTokens(cacheTokens) : '-'}
                                                 </Typography>
                                                 {cacheTokens > 0 && total > 0 && (
@@ -230,18 +231,18 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
 
                                 {showCacheWrite && (
                                     <TableCell align="right">
-                                        <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, color: (r.cache_write_tokens || 0) > 0 ? 'text.primary' : 'text.disabled' }}>
+                                        <Typography sx={{ ...textRole.monoSmall, color: (r.cache_write_tokens || 0) > 0 ? 'text.primary' : 'text.disabled' }}>
                                             {(r.cache_write_tokens || 0) > 0 ? fmtTokens(r.cache_write_tokens || 0) : '-'}
                                         </Typography>
                                     </TableCell>
                                 )}
                                 <TableCell align="right">
-                                    <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, color: 'text.primary' }}>
+                                    <Typography sx={{ ...textRole.monoSmall, color: 'text.primary' }}>
                                         {fmtTokens(r.input_tokens)}
                                     </Typography>
                                 </TableCell>
                                 <TableCell align="right">
-                                    <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, color: 'text.primary' }}>
+                                    <Typography sx={{ ...textRole.monoSmall, color: 'text.primary' }}>
                                         {fmtTokens(r.output_tokens)}
                                     </Typography>
                                 </TableCell>
@@ -249,21 +250,21 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
                                 {/* Reasoning (thinking) tokens — a subset of output, absent/zero shown as
                                     "-" rather than 0 (Anthropic doesn't always report it separately). */}
                                 <TableCell align="right">
-                                    <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, color: (r.reasoning_tokens || 0) > 0 ? 'text.primary' : 'text.disabled' }}>
+                                    <Typography sx={{ ...textRole.monoSmall, color: (r.reasoning_tokens || 0) > 0 ? 'text.primary' : 'text.disabled' }}>
                                         {(r.reasoning_tokens || 0) > 0 ? fmtTokens(r.reasoning_tokens || 0) : '-'}
                                     </Typography>
                                 </TableCell>
 
                                 {/* Latency */}
                                 <TableCell align="right">
-                                    <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, color: r.latency_ms > 0 ? 'text.primary' : 'text.disabled' }}>
+                                    <Typography sx={{ ...textRole.monoSmall, color: r.latency_ms > 0 ? 'text.primary' : 'text.disabled' }}>
                                         {r.latency_ms > 0 ? formatLatency(r.latency_ms) : '-'}
                                     </Typography>
                                 </TableCell>
 
                                 {/* TTFT */}
                                 <TableCell align="right">
-                                    <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, color: (r.ttft_ms ?? 0) > 0 ? getTtftColor(r.ttft_ms!, theme) : 'text.disabled' }}>
+                                    <Typography sx={{ ...textRole.monoSmall, color: (r.ttft_ms ?? 0) > 0 ? getTtftColor(r.ttft_ms!, theme) : 'text.disabled' }}>
                                         {(r.ttft_ms ?? 0) > 0 ? formatLatency(r.ttft_ms!) : '-'}
                                     </Typography>
                                 </TableCell>
@@ -271,7 +272,7 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
                                 {/* Per-request output TPS after TTFT */}
                                 <TableCell align="right">
                                     <Tooltip title={getTPSFormula(r, t)} placement="top">
-                                        <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, color: getTokensPerSecond(r) > 0 ? 'text.primary' : 'text.disabled', cursor: getTokensPerSecond(r) > 0 ? 'help' : 'default' }}>
+                                        <Typography sx={{ ...textRole.monoSmall, color: getTokensPerSecond(r) > 0 ? 'text.primary' : 'text.disabled', cursor: getTokensPerSecond(r) > 0 ? 'help' : 'default' }}>
                                             {getTokensPerSecond(r) > 0 ? getTokensPerSecond(r).toFixed(1) : '-'}
                                         </Typography>
                                     </Tooltip>
@@ -280,10 +281,10 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
                                 {/* Status */}
                                 <TableCell align="center">
                                     {r.status === 'success' ? (
-                                        <Chip label={t('dashboard.requestsView.ok', { defaultValue: 'OK' })} size="small" sx={{ height: 18, fontSize: fontSizes.micro, fontWeight: 600, backgroundColor: getStatusColor(theme, 'success'), color: 'common.white', '& .MuiChip-label': { px: 0.75 } }} />
+                                        <Tag label={t('dashboard.requestsView.ok', { defaultValue: 'OK' })} tone="success" look="solid" size="sm" />
                                     ) : (
                                         <Tooltip title={r.error_code || r.status} placement="top">
-                                            <Chip label={t('dashboard.requestsView.err', { defaultValue: 'ERR' })} size="small" sx={{ height: 18, fontSize: fontSizes.micro, fontWeight: 600, backgroundColor: getStatusColor(theme, 'error'), color: 'common.white', '& .MuiChip-label': { px: 0.75 } }} />
+                                            <Tag label={t('dashboard.requestsView.err', { defaultValue: 'ERR' })} tone="error" look="solid" size="sm" />
                                         </Tooltip>
                                     )}
                                 </TableCell>
@@ -293,7 +294,7 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
                                     {r.streamed && (
                                         <Tooltip title={t('dashboard.requestsView.streamed', { defaultValue: 'Streamed' })}>
                                             <Box sx={{ display: 'inline-flex', color: 'primary.main' }}>
-                                                <StreamIcon sx={{ fontSize: 16 }} />
+                                                <StreamIcon sx={{ fontSize: iconSize.sm }} />
                                             </Box>
                                         </Tooltip>
                                     )}

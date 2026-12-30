@@ -6,6 +6,7 @@ import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { folderName } from '../../utils/format';
 import { composerPickerLabelSx, composerPickerSx } from '../composerPicker';
 import { Add, ExpandMore, FolderOpen, Stack } from '../icons';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 interface Props {
     value: string;
@@ -57,7 +58,7 @@ export function FolderPicker({ value, onChange, folders, onAddFolder, disabled, 
     const showProjects = kind !== 'folder';
     const showFolders = kind !== 'project';
     const grouped = !kind && projects.length > 0;
-    const groupSx = { px: 2, pt: 0.75, pb: 0.25, fontSize: fontSizes.micro, fontWeight: 600, color: 'text.secondary' } as const;
+    const groupSx = { px: 2, pt: 0.75, pb: 0.25, fontSize: fontSizes.micro, fontWeight: fontWeights.semibold, color: 'text.secondary' } as const;
 
     return (
         <>
@@ -67,7 +68,7 @@ export function FolderPicker({ value, onChange, folders, onAddFolder, disabled, 
                 title={project ? project.goal || project.name : value || undefined}
                 aria-label={`${t(project ? 'session.project' : 'session.folder')}: ${label}`}
                 aria-haspopup="menu"
-                sx={{ ...composerPickerSx, display: 'inline-flex', alignItems: 'center', gap: 0.5, py: { xs: 0.75, md: 0.5 }, color: value ? 'text.primary' : 'text.secondary', fontWeight: 500 }}
+                sx={{ ...composerPickerSx, display: 'inline-flex', alignItems: 'center', gap: 0.5, py: { xs: 0.75, md: 0.5 }, color: value ? 'text.primary' : 'text.secondary', fontWeight: fontWeights.medium }}
             >
                 {project ? <Stack /> : <FolderOpen />}
                 <Typography noWrap sx={{ ...composerPickerLabelSx, fontSize: fontSizes.base, fontWeight: 'inherit', maxWidth: 220 }}>{label}</Typography>

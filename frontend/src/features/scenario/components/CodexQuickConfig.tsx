@@ -1,3 +1,4 @@
+import Tag from '@tingly/ui/components/Tag';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import {
     Alert,
@@ -11,6 +12,7 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
+import { textRole } from '@tingly/ui/theme/text';
 import { InfoOutlined as InfoOutlinedIcon } from '@/components/icons';
 import React from 'react';
 import { type AppLanguage } from '@/i18n';
@@ -370,7 +372,7 @@ const FieldRow: React.FC<FieldRowProps> = ({ field, text, unsetLabel, prefs, set
                             }}>{unsetLabel}</Typography>
                         </MenuItem>
                         {field.enumValues!.map((v) => (
-                            <MenuItem key={v} value={v} sx={{ fontFamily: fontMono, fontSize: fontSizes.md }}>{v}</MenuItem>
+                            <MenuItem key={v} value={v} sx={{ ...textRole.mono }}>{v}</MenuItem>
                         ))}
                     </Select>
                 )}
@@ -438,16 +440,7 @@ export const CodexSwitchRow: React.FC<CodexSwitchRowProps> = ({ label, purpose, 
             </Tooltip>
         </Box>
         <Box sx={{ flex: '0 0 320px', minWidth: 0 }}>
-            <Box
-                component="span"
-                sx={{
-                    px: 0.75, py: 0.25, borderRadius: radius.chip,
-                    bgcolor: 'action.hover', fontFamily: fontMono,
-                    fontSize: fontSizes.micro, color: 'text.secondary', whiteSpace: 'nowrap',
-                }}
-            >
-                {badge}
-            </Box>
+            <Tag component="span" label={badge} sx={{ fontFamily: fontMono, '& .MuiChip-label': { fontFamily: fontMono } }} />
         </Box>
         <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
             <Switch

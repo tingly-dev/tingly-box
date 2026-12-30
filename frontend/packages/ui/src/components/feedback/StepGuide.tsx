@@ -3,6 +3,7 @@ import { Box, Button, Typography, type SxProps, type Theme } from '@mui/material
 import { Check, HelpOutline } from '../../icons';
 import { fontSizes } from '../../theme/fonts';
 import Surface from '../layout/Surface';
+import { iconSize } from '../../theme/iconSize';
 
 // A page's "how it works" in three or so numbered steps, where the user acts.
 // A newcomer (nothing on the page yet) gets it open; anyone else gets a quiet
@@ -26,7 +27,7 @@ export function StepGuide({ steps, action, sx }: { steps: (ReactNode | GuideStep
                 {items.map((s, i) => (
                     <Box component="li" key={i} sx={{ display: 'flex', gap: 1.25 }}>
                         <Box aria-hidden sx={{ flexShrink: 0, width: 22, height: 22, borderRadius: '50%', bgcolor: s.done ? 'success.main' : 'action.selected', color: s.done ? 'success.contrastText' : 'text.primary', display: 'grid', placeItems: 'center', fontSize: fontSizes.sm, fontWeight: 600 }}>
-                            {s.done ? <Check sx={{ fontSize: 14 }} /> : i + 1}
+                            {s.done ? <Check sx={{ fontSize: iconSize.xs }} /> : i + 1}
                         </Box>
                         <Box sx={{ minWidth: 0 }}>
                             <Typography variant="body2" color={s.done ? 'text.disabled' : 'text.secondary'}>{s.text}</Typography>

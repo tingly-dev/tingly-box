@@ -2,6 +2,7 @@ import { Check as IconCheck, KeyboardArrowDown as IconChevronDown, Circle as Ico
 import { Box, Button, Checkbox, ListItemText, Menu, MenuItem, Tooltip } from '@mui/material';
 import React, { useState } from 'react';
 import {pluginControlStateStyles} from './pluginControlStyles';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // Capture points along the gateway pipeline (multi-select). Mirrors the
 // backend registry options (typ.RuleFlagRegistry "recording"). Response-side
@@ -80,16 +81,15 @@ const RecordingV2Control: React.FC<RecordingV2ControlProps> = ({ value, disabled
                     variant="outlined"
                     onClick={(e) => !disabled && setAnchor(e.currentTarget)}
                     disabled={disabled}
-                    endIcon={<IconChevronDown sx={{ fontSize: 18 }} />}
+                    endIcon={<IconChevronDown sx={{ fontSize: iconSize.md }} />}
                     sx={(theme) => ({
                         minWidth: 110,
                         textTransform: 'none',
                         whiteSpace: 'nowrap',
                         ...pluginControlStateStyles(theme, isActive),
-                        opacity: disabled ? 0.6 : 1,
                     })}
                 >
-                    <IconCircleFilled sx={{ fontSize: 14, mr: '4px' }} />
+                    <IconCircleFilled sx={{ fontSize: iconSize.xs, mr: 0.5 }} />
                     Record: {shortLabel}
                 </Button>
             </Tooltip>
@@ -123,7 +123,7 @@ const RecordingV2Control: React.FC<RecordingV2ControlProps> = ({ value, disabled
                 >
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%' }}>
                         <ListItemText primary="Turn off" slotProps={{ primary: { variant: 'body2' } }} />
-                        {!isActive && <IconCheck sx={{ fontSize: 16 }} />}
+                        {!isActive && <IconCheck sx={{ fontSize: iconSize.sm }} />}
                     </Box>
                 </MenuItem>
             </Menu>

@@ -1,6 +1,7 @@
 import { Box, Typography } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
+import { pageHeader } from '../../theme/page';
 
 export interface PageHeaderProps {
   title: ReactNode;
@@ -20,15 +21,15 @@ export default function PageHeader({ title, subtitle, icon, actions, meta, sx }:
         alignItems: { xs: 'stretch', sm: 'center' },
         justifyContent: 'space-between',
         flexDirection: { xs: 'column', sm: 'row' },
-        gap: 2,
-        pb: 2.5,
+        gap: pageHeader.gap,
+        pb: pageHeader.pb,
         borderBottom: '1px solid',
         borderColor: 'divider',
         ...sx,
       }}
     >
       <Box sx={{ minWidth: 0 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', columnGap: 1.25, rowGap: 0.25, flexWrap: 'wrap' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', columnGap: pageHeader.titleGap, rowGap: pageHeader.titleRowGap, flexWrap: 'wrap' }}>
           {icon && (
             <Box
               aria-hidden="true"
@@ -51,9 +52,9 @@ export default function PageHeader({ title, subtitle, icon, actions, meta, sx }:
           <Typography
             variant="body2"
             sx={{
-              mt: 0.5,
+              mt: pageHeader.subtitleMt,
               color: 'text.secondary',
-              maxWidth: '72ch',
+              maxWidth: pageHeader.subtitleMaxWidth,
             }}
           >
             {subtitle}
@@ -66,7 +67,7 @@ export default function PageHeader({ title, subtitle, icon, actions, meta, sx }:
             display: 'flex',
             alignItems: 'center',
             justifyContent: { xs: 'flex-start', sm: 'flex-end' },
-            gap: 1.5,
+            gap: pageHeader.actionsGap,
             flexWrap: 'wrap',
           }}
         >

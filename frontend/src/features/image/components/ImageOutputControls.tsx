@@ -40,7 +40,7 @@ export const ImageOutputControls = ({ output, onChange, compact, error }: Props)
                     bgcolor: 'action.hover', p: 0.5, borderRadius: radius.card, gap: 0.5,
                     '& .MuiToggleButtonGroup-grouped': {
                         flex: compact ? 1 : { xs: 1, sm: 'auto' }, gap: 0.75, px: compact ? 0.75 : { xs: 0.5, sm: 2.5 },
-                        py: 0.875, border: 0, borderRadius: radius.row, m: 0, color: 'text.secondary',
+                        py: 1, border: 0, borderRadius: radius.row, m: 0, color: 'text.secondary',
                         textTransform: 'none', whiteSpace: 'nowrap', fontWeight: 500,
                         '&.Mui-selected, &.Mui-selected:hover': { color: 'common.white', bgcolor: 'primary.main' },
                     },

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Box, Button, Chip, Tooltip } from '@mui/material';
+import { Box, Button, Tooltip } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { useTranslation } from 'react-i18next';
 import ConfigRow from '@tingly/ui/components/ConfigRow';
 import { api } from '@/services/api';
@@ -145,14 +146,7 @@ export const useSlotRouting = (
                         const hint = isDefault ? 'claudeCode.slots.defaultRule' : on ? 'claudeCode.slots.ownRule' : 'claudeCode.slots.mainRule';
                         return (
                             <Tooltip key={slot} arrow title={`${env} — ${t(hint)}`}>
-                                <Chip
-                                    size="small"
-                                    label={slot}
-                                    color={on ? 'primary' : 'default'}
-                                    variant={on ? 'filled' : 'outlined'}
-                                    disabled={!isDefault && busySlot !== null}
-                                    onClick={isDefault ? undefined : () => void toggleSlot(slot)}
-                                />
+                                <Tag label={slot} tone={on ? 'primary' : 'neutral'} look={on ? 'soft' : 'outline'} disabled={!isDefault && busySlot !== null} onClick={isDefault ? undefined : () => void toggleSlot(slot)} size="lg" />
                             </Tooltip>
                         );
                     })}

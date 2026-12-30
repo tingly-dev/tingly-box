@@ -36,9 +36,11 @@ func TestDesignRuntimeSwitch(t *testing.T) {
 		code, _ := h.request("PUT", "/api/v1/scenario/_global/flag/design", map[string]bool{"value": value}, "")
 		require.Equal(t, 200, code)
 	}
-	check("POST", "/session", nil, 403)
+	// On by default, yet the user's home is left alone until Design is used.
+	code, body := h.request("GET", "/api/v1/scenario/_global/flag/design", nil, "")
+	require.Equal(t, 200, code)
+	require.Contains(t, string(body), `"value":true`)
 	require.NoDirExists(t, filepath.Join(h.home, ".tingly-design"))
-	toggle(true)
 	cookie := check("POST", "/session", nil, 200)
 	require.NotNil(t, cookie)
 	root := filepath.Join(h.home, ".tingly-design", "projects")
@@ -53,6 +55,7 @@ func TestDesignRuntimeSwitch(t *testing.T) {
 	for _, path := range []string{"/api/projects", "/api/projects/demo/events", "/api/projects/demo/raw/a.png"} {
 		check("GET", path, cookie, 403)
 	}
+	check("POST", "/session", nil, 403)
 	toggle(true)
 	check("POST", "/session", nil, 200)
 }

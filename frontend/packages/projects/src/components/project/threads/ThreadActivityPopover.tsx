@@ -1,4 +1,5 @@
 import { useEffect, useState, type MouseEvent } from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import { Box, CircularProgress, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { getReadableAccent } from '@tingly/ui/theme/status';
@@ -8,6 +9,8 @@ import { Block, Cancel, CheckCircle, Robot, Terminal } from '../../icons';
 import { timeAgo } from '../../../utils/format';
 import { ListRow } from '../../ListRow';
 import { loadThreadActivity, type ThreadActivity } from './threadActivity';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { panelMax, panelSx } from '../../../theme/tokens';
 
 interface Props {
     /** The threads whose running work the list carries (one per thread that has tasks). */
@@ -56,14 +59,14 @@ export function ThreadActivityPopover({ targets, onOpenAgent, onOpenTask, onOpen
 
     if (error) {
         return (
-            <Box sx={{ width: 480, maxWidth: '92vw', p: 2 }}>
+            <Box sx={{ ...panelSx('list'), p: 2 }}>
                 <Typography variant="body2" sx={{ color: 'text.secondary' }}>{error}</Typography>
             </Box>
         );
     }
     if (Object.keys(loaded).length < targets.length) {
         return (
-            <Box sx={{ width: 480, maxWidth: '92vw', p: 2, display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary' }}>
+            <Box sx={{ ...panelSx('list'), p: 2, display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary' }}>
                 <CircularProgress size={14} />
                 <Typography variant="body2" sx={{ color: 'inherit' }}>{t('subagents.loading')}</Typography>
             </Box>
@@ -71,7 +74,7 @@ export function ThreadActivityPopover({ targets, onOpenAgent, onOpenTask, onOpen
     }
     const total = Object.values(loaded).reduce((n, a) => n + a.tasks.length + a.subagents.length, 0);
     return (
-        <Box sx={{ width: 480, maxWidth: '92vw', maxHeight: '75vh', overflowY: 'auto', py: 0.5 }}>
+        <Box sx={{ ...panelSx('list'), maxHeight: panelMax.height, overflowY: 'auto', py: 0.5 }}>
             {total === 0 && (
                 <Box sx={{ p: 2 }}>
                     <Typography variant="body2" sx={{ color: 'text.primary', fontWeight: 600, mb: 0.5 }}>{t('tasks.none')}</Typography>
@@ -97,7 +100,7 @@ export function ThreadActivityPopover({ targets, onOpenAgent, onOpenTask, onOpen
                                 {activity.tasks.map((task) => (
                                     <ListRow key={task.task_id} data-activity-task={task.task_id} data-activity-thread={th.id}
                                         onClick={() => { onClose(); onOpenTask(th.id, task.task_id); }}
-                                        mark={task.task_type === 'local_agent' ? <Robot sx={{ fontSize: 16 }} /> : <Terminal sx={{ fontSize: 16 }} />}
+                                        mark={task.task_type === 'local_agent' ? <Robot sx={{ fontSize: iconSize.sm }} /> : <Terminal sx={{ fontSize: iconSize.sm }} />}
                                         title={task.description || task.task_id}
                                         subtitle={t('tasks.statusRunning')} end={<CircularProgress size={14} />} />
                                 ))}
@@ -109,7 +112,7 @@ export function ThreadActivityPopover({ targets, onOpenAgent, onOpenTask, onOpen
                                 {activity.subagents.map((agent) => (
                                     <ListRow key={agent.call} data-activity-agent={agent.call} data-activity-thread={th.id}
                                         onClick={() => { onClose(); onOpenAgent(th.id, agent.call); }}
-                                        mark={<Robot sx={{ fontSize: 16 }} />}
+                                        mark={<Robot sx={{ fontSize: iconSize.sm }} />}
                                         title={<>{agent.description || t('subagents.title')}{agent.subagent_type && <Box component="span" sx={{ ml: 0.75, fontSize: fontSizes.sm, fontWeight: 400, color: 'text.secondary' }}>{agent.subagent_type}</Box>}</>}
                                         subtitle={[t(agentState(agent)), t('subagents.steps', { count: agent.steps }), timeAgo(agent.created_at, i18n.language)].join(' · ')}
                                         end={agentIcon(agent)} />
@@ -126,7 +129,7 @@ export function ThreadActivityPopover({ targets, onOpenAgent, onOpenTask, onOpen
 function GroupHeader({ label, count }: { label: string; count: number }) {
     return (
         <Typography variant="caption" component="div"
-            sx={{ px: 1.5, pt: 1, pb: 0.5, color: 'text.secondary', fontWeight: 600, letterSpacing: 0.3, textTransform: 'uppercase', fontSize: fontSizes.micro }}>
+            sx={{ px: 1.5, pt: 1, pb: 0.5, color: 'text.secondary', ...textRole.eyebrow }}>
             {label} · {count}
         </Typography>
     );

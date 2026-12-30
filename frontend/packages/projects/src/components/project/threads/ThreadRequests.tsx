@@ -16,6 +16,8 @@ import { Info, OpenInNew } from '../../icons';
 import { DisclosureRow } from '../../common/Disclosure';
 import { ThreadStateMark, ThreadSubtitle } from './threadStatus';
 import type { Translate } from '@tingly/ui/utils/translate';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { panelMax, panelSx } from '../../../theme/tokens';
 
 /** How long a popover that has nothing left to answer stays before it closes itself. */
 export const CLEARED_CLOSE_MS = 1600;
@@ -159,20 +161,20 @@ function RequestsPopover({ thread, requests, anchor, onClose, onOpenThread }: {
             onClose={onClose}
             anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
             transformOrigin={{ vertical: 'top', horizontal: 'left' }}
-            slotProps={{ paper: { sx: { width: 440, maxWidth: '92vw', maxHeight: '75vh' } }, transition: { onExited: () => setSettled(false) } }}
+            slotProps={{ paper: { sx: { ...panelSx('requests'), maxHeight: panelMax.height } }, transition: { onExited: () => setSettled(false) } }}
         >
             <Box role="dialog" aria-label={t('thread.requests.dialog', { title: thread.title })} sx={{ p: 1.25 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, mb: 1 }}>
                     <ThreadStateMark status="waiting" />
                     <Typography noWrap title={thread.title} sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.base, fontWeight: 600, color: 'text.primary' }}>{thread.title}</Typography>
-                    <Button size="small" color="inherit" endIcon={<OpenInNew sx={{ fontSize: 14 }} />} sx={{ flexShrink: 0, color: 'text.secondary' }}
+                    <Button size="small" color="inherit" endIcon={<OpenInNew sx={{ fontSize: iconSize.xs }} />} sx={{ flexShrink: 0, color: 'text.secondary' }}
                         onClick={() => { onClose(); onOpenThread(thread.id); }}>
                         {t('thread.requests.openThread')}
                     </Button>
                 </Box>
                 {settled && (
                     <Box role="status" sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.75, mb: 1, color: 'text.secondary' }}>
-                        <Info sx={{ fontSize: 14, mt: 0.25, flexShrink: 0 }} />
+                        <Info sx={{ fontSize: iconSize.xs, mt: 0.25, flexShrink: 0 }} />
                         <Typography variant="caption" sx={{ color: 'inherit' }}>{t('thread.requests.settled')}</Typography>
                     </Box>
                 )}

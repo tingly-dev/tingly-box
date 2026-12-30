@@ -1,4 +1,5 @@
-import { Box, Chip, Tooltip } from '@mui/material';
+import { Box, Tooltip } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { SUPPORTED_LANGUAGES, resolveLanguage } from '@/i18n';
@@ -28,23 +29,7 @@ export const GuideLanguageToggle: React.FC = () => {
                 {SUPPORTED_LANGUAGES.map(({ code, labelKey }) => {
                     const selected = current === code;
                     return (
-                        <Chip
-                            key={code}
-                            label={t(labelKey)}
-                            onClick={() => changeLanguage(code)}
-                            size="small"
-                            sx={{
-                                bgcolor: selected ? 'primary.main' : 'action.hover',
-                                color: selected ? 'primary.contrastText' : 'text.primary',
-                                fontWeight: selected ? 600 : 400,
-                                border: selected ? 'none' : '1px solid',
-                                borderColor: 'divider',
-                                cursor: 'pointer',
-                                '&:hover': {
-                                    bgcolor: selected ? 'primary.dark' : 'action.selected',
-                                },
-                            }}
-                        />
+                        <Tag key={code} label={t(labelKey)} onClick={() => changeLanguage(code)} size="lg" tone={selected ? 'primary' : 'neutral'} look={selected ? 'soft' : 'outline'} />
                     );
                 })}
             </Box>

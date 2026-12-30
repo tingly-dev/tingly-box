@@ -6,7 +6,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Z_INDEX } from '@tingly/ui/theme/zIndex';
-import { activityBarWidth, sidebarWidth } from './constants';
+import { activityBarWidth, collapsedNavSize, sidebarWidth } from './constants';
 import { collapsedRailSx, contentSx, menuButtonSx, navigationBarSx } from './styles';
 import { ActivityBar } from './ActivityBar';
 import { Sidebar } from './Sidebar';
@@ -14,6 +14,8 @@ import { useActivityItems } from './useActivityItems';
 import { menuMemory } from './menuMemory';
 import { resolveActiveActivity } from './activeActivity';
 import { useSidebarCollapsed } from './useSidebarCollapsed';
+import { useRailMotion } from './useRailMotion';
+import { transition } from '@tingly/ui/theme/motion';
 import type { ActivityItem, LayoutProps, RailSection } from './types';
 import { resolveActiveSection, sectionChildren } from './railSections';
 import { FloatingStatusIndicators } from './FloatingStatusIndicators';
@@ -30,6 +32,7 @@ import { useNotify } from '@/hooks/useNotify';
 import { announceFeatureDisabled, FEATURE_DISABLED_EVENT } from './featureNotice';
 import { useUiShell } from '@/shell/uiShell';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { quietIconSx } from '@tingly/ui/theme/states';
 
 // Outside edit mode hidden rows go, and so does any divider they leave
 // leading, trailing or doubled.
@@ -68,6 +71,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
 
     const activityItems = useActivityItems(location.pathname.startsWith('/dashboard/users') ? location.search : '', location.pathname);
     const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
+    const railMoving = useRailMotion(sidebarCollapsed);
     const showMenu = mobile || sidebarCollapsed;
 
     // The tray hub is a compact, chrome-free landing page — it renders inside
@@ -165,10 +169,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                 size="small"
                 onClick={mobile ? () => setMobileOpen(false) : toggleSidebar}
                 aria-label={t('layout.sidebar.collapse')}
-                sx={{
-                    color: 'text.secondary',
-                    '&:hover': { color: 'primary.main' },
-                }}
+                sx={quietIconSx}
             >
                 <IconCollapseSidebar sx={{ fontSize: iconSize.md }} />
             </IconButton>
@@ -197,7 +198,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                 <Tooltip title={t('layout.featureSwitch.disable', { name: activeActivityLabel })} arrow placement="bottom">
                     <IconButton size="small" disabled={featureBusy || flags.loading}
                         aria-label={t('layout.featureSwitch.disable', { name: activeActivityLabel })} onClick={() => void disableProjects()} sx={{ color: 'text.secondary' }}>
-                        <IconPower size={18} />
+                        <IconPower size={iconSize.md} />
                     </IconButton>
                 </Tooltip>
             )}
@@ -218,7 +219,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                         aria-label={editingAgents ? t('layout.sidebar.doneEditing') : t('scenarioOverview.editTooltip')}
                         sx={{
                             color: editingAgents ? 'primary.main' : 'text.secondary',
-                            '&:hover': { color: 'primary.main' },
+                            '&:hover': { color: editingAgents ? 'primary.main' : 'text.primary' },
                         }}
                     >
                         {editingAgents ? <IconCheck sx={{ fontSize: iconSize.sm }} /> : <IconVisibility sx={{ fontSize: iconSize.sm }} />}
@@ -304,17 +305,45 @@ const LayoutInner = ({ children }: LayoutProps) => {
                                 '& .MuiDrawer-paper': {
                                     boxSizing: 'border-box',
                                     width: hasSidebar ? activityBarWidth + sidebarWidth : activityBarWidth,
-                                    zIndex: Z_INDEX.drawer,
+                                    zIndex: Z_INDEX.rail,
                                 },
                             }}
                         >
                             {navigationContent}
                         </Drawer>
-                    ) : sidebarCollapsed ? (
-                        <Box component="nav" sx={collapsedRailSx}>{menuButton}</Box>
                     ) : (
-                        <Box component="nav" sx={{ display: 'flex', height: '100%', position: 'relative', zIndex: Z_INDEX.drawer + 1 }}>
-                            {navigationContent}
+                        // One element for both states, so the width can travel
+                        // between the expanded rail and the 48px collapsed one
+                        // instead of the nav swapping in a single frame.
+                        <Box
+                            component="nav"
+                            sx={{
+                                ...(sidebarCollapsed
+                                    ? collapsedRailSx
+                                    : { display: 'flex', height: '100%', position: 'relative', zIndex: Z_INDEX.rail + 1 }),
+                                width: sidebarCollapsed ? collapsedNavSize : hasSidebar ? activityBarWidth + sidebarWidth : activityBarWidth,
+                                ...(railMoving && {
+                                    overflow: 'hidden',
+                                    transition: transition('width', 'base'),
+                                    '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+                                }),
+                            }}
+                        >
+                            {(!sidebarCollapsed || railMoving) && (
+                                <Box inert={sidebarCollapsed} sx={{
+                                    flexShrink: 0,
+                                    height: '100%',
+                                    // Folding away: leave the flow so the menu button
+                                    // (there from the first frame) takes the 48px column.
+                                    ...(sidebarCollapsed && { position: 'absolute', top: 0, left: 0, pointerEvents: 'none' }),
+                                    opacity: sidebarCollapsed ? 0 : 1,
+                                    transition: transition('opacity'),
+                                    '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+                                }}>
+                                    {navigationContent}
+                                </Box>
+                            )}
+                            {sidebarCollapsed && menuButton}
                         </Box>
                     )}
                 </>

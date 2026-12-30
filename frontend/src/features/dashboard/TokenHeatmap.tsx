@@ -1,13 +1,15 @@
 import { Box, Tooltip, Typography, tooltipClasses } from '@mui/material';
+import { textRole, fontWeights } from '@tingly/ui/theme/text';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatNumber } from '@/utils/formatNumber';
 import { type AppLanguage, resolveLanguage } from '@/i18n';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { heatmapCellLine, heatmapEmpty, heatmapScale } from '@/theme/dataviz';
-import { overlay } from '@tingly/ui/theme/overlay';
-import { elevation } from '@tingly/ui/theme/elevation';
+import { chartTooltipSx, chartTooltipDivider, heatmapGrid } from '@tingly/ui/theme/chart';
+import { getReadableAccent } from '@tingly/ui/theme/status';
 import { radius } from '@tingly/ui/theme/radius';
+import { transition } from '@tingly/ui/theme/motion';
 
 // BCP-47 tags for date formatting, keyed by the languages the UI ships.
 const HEATMAP_LOCALES: Record<AppLanguage, string> = {
@@ -50,11 +52,7 @@ interface TokenHeatmapProps {
 const formatTokenTotal = formatNumber;
 
 // Fixed gap between cells; cell size itself is responsive (see below).
-const CELL_GAP = 3;
-const MIN_CELL = 10;
-const MAX_CELL = 16;
-// Approximate width reserved for the Mon/Sun labels column.
-const DAY_LABEL_WIDTH = 34;
+const { cellGap: CELL_GAP, minCell: MIN_CELL, maxCell: MAX_CELL, dayLabelWidth: DAY_LABEL_WIDTH } = heatmapGrid;
 
 // Calculate streaks
 const computeStreaks = (allDays: string[], valueByDate: Map<string, number>) => {
@@ -143,7 +141,7 @@ const DAYS_OF_WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 // One inline stat in the footer strip: bold value followed by a muted label.
 const StatInline = ({ value, label }: { value: string; label: string }) => (
     <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5, whiteSpace: 'nowrap' }}>
-        <Typography sx={{ fontSize: fontSizes.md, fontWeight: 600 }}>{value}</Typography>
+        <Typography sx={{ ...textRole.secondary, fontWeight: fontWeights.semibold, color: 'text.primary' }}>{value}</Typography>
         <Typography sx={{ fontSize: fontSizes.micro, color: 'text.secondary' }}>{label}</Typography>
     </Box>
 );
@@ -266,7 +264,7 @@ export const TokenHeatmap = ({ data }: TokenHeatmapProps) => {
                             display: 'grid',
                             gap: `${CELL_GAP}px`,
                             gridTemplateColumns: `${DAY_LABEL_WIDTH - CELL_GAP}px repeat(${weeks.length}, ${cellSize}px)`,
-                            gridTemplateRows: `repeat(8, ${cellSize}px)`,
+                            gridTemplateRows: `repeat(${heatmapGrid.rows}, ${cellSize}px)`,
                         }}
                     >
                         {/* Day of week labels */}
@@ -341,24 +339,10 @@ export const TokenHeatmap = ({ data }: TokenHeatmapProps) => {
                                         key={day}
                                         title={
                                             <Box
-                                                sx={{
-                                                    px: 2,
-                                                    py: 1.5,
-                                                    bgcolor: 'grey.900',
-                                                    borderRadius: radius.card,
-                                                    boxShadow: elevation.popover,
-                                                    border: '1px solid',
-                                                    borderColor: 'grey.700',
-                                                    minWidth: 200,
-                                                }}
+                                                sx={{ ...chartTooltipSx, px: 2, py: 1.5, minWidth: 200 }}
                                             >
                                                 <Typography
-                                                    sx={{
-                                                        fontSize: fontSizes.md,
-                                                        fontWeight: 600,
-                                                        mb: 1,
-                                                        color: 'common.white',
-                                                    }}
+                                                    sx={{ ...textRole.secondary, fontWeight: fontWeights.semibold, mb: 1, color: 'text.primary' }}
                                                 >
                                                     {new Date(`${day}T00:00:00`).toLocaleDateString(heatmapLocale, {
                                                         weekday: 'short',
@@ -368,12 +352,7 @@ export const TokenHeatmap = ({ data }: TokenHeatmapProps) => {
                                                     })}
                                                 </Typography>
                                                 <Typography
-                                                    sx={{
-                                                        fontSize: fontSizes.md,
-                                                        fontWeight: 600,
-                                                        color: overlay.onDark.positive,
-                                                        mb: 0.5,
-                                                    }}
+                                                    sx={{ ...textRole.secondary, fontWeight: fontWeights.semibold, color: (theme) => getReadableAccent(theme, 'success'), mb: 0.5 }}
                                                 >
                                                     {t('dashboard.heatmap.totalTokens', { tokens: formatTokenTotal(value) })}
                                                 </Typography>
@@ -381,7 +360,7 @@ export const TokenHeatmap = ({ data }: TokenHeatmapProps) => {
                                                     <Typography
                                                         sx={{
                                                             fontSize: fontSizes.sm,
-                                                            color: overlay.onDark.text,
+                                                            color: 'text.secondary',
                                                             mt: 0.5,
                                                         }}
                                                     >
@@ -391,13 +370,13 @@ export const TokenHeatmap = ({ data }: TokenHeatmapProps) => {
                                                     </Typography>
                                                 )}
                                                 {dayData?.breakdown && dayData.breakdown.length > 0 && (
-                                                    <Box sx={{ mt: 1, pt: 1, borderTop: '1px solid', borderColor: overlay.onDark.lineSoft }}>
+                                                    <Box sx={{ mt: 1, pt: 1, ...chartTooltipDivider }}>
                                                         {dayData.breakdown.slice(0, 3).map((model) => (
                                                             <Typography
                                                                 key={`${day}-${model.name}`}
                                                                 sx={{
                                                                     fontSize: fontSizes.sm,
-                                                                    color: overlay.onDark.textSoft,
+                                                                    color: 'text.secondary',
                                                                 }}
                                                             >
                                                                 {model.name}: {formatTokenTotal(model.tokens)}
@@ -413,6 +392,7 @@ export const TokenHeatmap = ({ data }: TokenHeatmapProps) => {
                                                 sx: {
                                                     [`& .${tooltipClasses.tooltip}`]: {
                                                         bgcolor: 'transparent',
+                                                        border: 'none',
                                                         boxShadow: 'none',
                                                         padding: 0,
                                                     },
@@ -432,7 +412,7 @@ export const TokenHeatmap = ({ data }: TokenHeatmapProps) => {
                                                 border: cellBorder,
                                                 borderRadius: radius.mark,
                                                 cursor: 'default',
-                                                transition: 'opacity 0.1s',
+                                                transition: transition('opacity'),
                                                 // Highlight with outline/opacity only. A hover
                                                 // transform: scale() extends the scrollable
                                                 // overflow of the overflowX container, so edge
@@ -440,9 +420,9 @@ export const TokenHeatmap = ({ data }: TokenHeatmapProps) => {
                                                 // and the grid jump under the cursor.
                                                 '&:hover': {
                                                     opacity: 0.85,
-                                                    outline: '1.5px solid',
+                                                    outline: `${heatmapGrid.hoverOutline}px solid`,
                                                     outlineColor: 'text.primary',
-                                                    outlineOffset: '1px',
+                                                    outlineOffset: `${heatmapGrid.hoverOffset}px`,
                                                     zIndex: 1,
                                                 },
                                                 p: 0,
@@ -477,16 +457,16 @@ export const TokenHeatmap = ({ data }: TokenHeatmapProps) => {
 
                     {/* Legend */}
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                        <Typography sx={{ fontSize: fontSizes.micro, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.4px', color: 'text.secondary' }}>
+                        <Typography sx={{ ...textRole.eyebrow, color: 'text.secondary' }}>
                             {t('dashboard.heatmap.less', { defaultValue: 'Less' })}
                         </Typography>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.375 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                             {HEATMAP_COLORS.map((color, index) => (
                                 <Box
                                     key={index}
                                     sx={{
-                                        width: 10,
-                                        height: 10,
+                                        width: heatmapGrid.legendCell,
+                                        height: heatmapGrid.legendCell,
                                         backgroundColor: index === 0 ? emptyCellBg : color,
                                         border: cellBorder,
                                         borderRadius: radius.mark,
@@ -494,7 +474,7 @@ export const TokenHeatmap = ({ data }: TokenHeatmapProps) => {
                                 />
                             ))}
                         </Box>
-                        <Typography sx={{ fontSize: fontSizes.micro, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.4px', color: 'text.secondary' }}>
+                        <Typography sx={{ ...textRole.eyebrow, color: 'text.secondary' }}>
                             {t('dashboard.heatmap.more', { defaultValue: 'More' })}
                         </Typography>
                     </Box>

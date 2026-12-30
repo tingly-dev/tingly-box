@@ -7,7 +7,7 @@ import { CopyIconButton } from '@tingly/ui/components/CopyIconButton';
 import { api } from '@/services/api';
 import { getApiBaseUrl } from '@/utils/protocol';
 import { copyableTextStyle } from '@/styles/textStyles';
-import { fontMono } from '@tingly/ui/theme/fonts';
+import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 
 export type AgentRuntime = 'claude' | 'codex' | 'opencode';
 
@@ -112,7 +112,7 @@ export default function ProfileConnect({
                                     sx={{
                                         m: 0,
                                         fontFamily: fontMono,
-                                        fontSize: 13,
+                                        fontSize: fontSizes.md,
                                         lineHeight: 1.5,
                                         whiteSpace: 'pre-wrap',
                                         overflowWrap: 'anywhere',

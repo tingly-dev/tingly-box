@@ -9,6 +9,10 @@ import { radius } from '@tingly/ui/theme/radius';
 import { ThreadLinkPills } from '../links/ThreadLinkPills';
 import { ConflictBadges, conflicted } from '../links/ConflictBadge';
 import { stripLinks } from '../links/linkView';
+import { pill } from '../pillStyle';
+
+// A pill that only informs: the shared pill without its pointer and hover.
+const staticPill = { ...pill, cursor: 'default', '&:hover': { bgcolor: 'transparent', color: 'text.secondary' } } as const;
 
 /** Overview groups, in the order the Overview shows them: what runs first,
  * then what needs the user, then what waits for review. */
@@ -143,12 +147,6 @@ export function ThreadSubtitle({ thread }: { thread: Thread }) {
     return <>{t('thread.noRepo')}</>;
 }
 
-const pill = {
-    display: 'inline-flex', alignItems: 'center', gap: 0.5, height: 22, px: 0.875, borderRadius: radius.chip, flexShrink: 0,
-    fontSize: fontSizes.sm, fontWeight: 500, whiteSpace: 'nowrap', border: 1, borderColor: 'divider', color: 'text.secondary',
-    '& svg': { fontSize: 13 },
-} as const;
-
 /** A thread at a glance, as small pills: on a card its issues and PRs
  * (`ThreadLinkPills`, `links`), that its work was merged, and the background
  * tasks it runs. Never its commits: a count of commits says nothing about
@@ -170,7 +168,7 @@ export function ThreadBadges({ thread, tasks: showTasks = true, links: showLinks
             aria-label={canOpen ? t('thread.tasksSubtitle', { count: thread.running_tasks }) : undefined}
             onClick={canOpen ? open : undefined}
             onKeyDown={canOpen ? (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(e); } } : undefined}
-            sx={canOpen ? { ...pill, cursor: 'pointer', '&:hover': { borderColor: 'text.disabled', color: 'text.primary' } } : pill}>
+            sx={canOpen ? pill : staticPill}>
             <Stream />{t('thread.tasksBadge', { count: thread.running_tasks })}
         </Box>
     );
@@ -182,7 +180,7 @@ export function ThreadBadges({ thread, tasks: showTasks = true, links: showLinks
     let work: ReactNode = null;
     if (thread.merged_at && !mergedPr) {
         work = (
-            <Box component="span" title={t('thread.mergedInto', { base: thread.base_branch })} sx={pill}>
+            <Box component="span" title={t('thread.mergedInto', { base: thread.base_branch })} sx={staticPill}>
                 <Merge />{t('thread.mergedBadge')}
             </Box>
         );

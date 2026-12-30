@@ -15,6 +15,8 @@ import type { FlagSpec, RuleFlags, VisionProxyServiceRef } from '../RoutingGraph
 import { getFlagValue, headersValue, isFlagActive, localizeFlagSpec } from './flagHelpers';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { cardTransition } from '@tingly/ui/theme/motion';
 
 const CARD_STYLES = {
     width: MODEL_NODE_STYLES.width,
@@ -39,7 +41,7 @@ const StyledPluginsCard = styled(Box, {
     maxHeight: '100%',
     opacity: active ? 1 : 0.6,
     cursor: 'pointer',
-    transition: 'border-color 0.16s ease, background-color 0.16s ease, opacity 0.16s ease, box-shadow 0.18s ease, transform 0.18s ease',
+    transition: cardTransition,
     overflow: 'hidden',
     ...graphNodeBaseHoverStyles,
     '&:hover': {
@@ -88,7 +90,7 @@ export const RulePluginsList: React.FC<RulePluginsListProps> = ({ flags, enabled
     const { t } = useTranslation();
     return (
     <Stack sx={{
-        gap: 0.4
+        gap: 0.5
     }}>
         {enabled.map((rawSpec) => {
             const spec = localizeFlagSpec(rawSpec, t);
@@ -115,7 +117,7 @@ export const RulePluginsList: React.FC<RulePluginsListProps> = ({ flags, enabled
                             width: '100%',
                             cursor: 'pointer',
                             px: 0.75,
-                            py: 0.35,
+                            py: 0.25,
                             borderRadius: radius.chip,
                             border: '1px solid',
                             borderColor: 'transparent',
@@ -205,13 +207,13 @@ export const RulePluginsCard: React.FC<RulePluginsCardProps> = ({
                     height: CARD_HEADER_HEIGHT,
                     mb: 0.75
                 }}>
-                <ExtensionIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
+                <ExtensionIcon sx={{ fontSize: iconSize.xs, color: 'text.secondary' }} />
                 <Typography variant="caption" sx={{ fontWeight: 600, fontSize: fontSizes.micro, color: 'text.secondary', flexGrow: 1, lineHeight: 1 }}>
                     Plugins{enabled.length > 0 ? ` (${enabled.length})` : ''}
                 </Typography>
                 {/* Visual affordance only — the whole card is clickable. */}
                 <Tooltip title="Configure plugins">
-                    <AddIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
+                    <AddIcon sx={{ fontSize: iconSize.xs, color: 'text.secondary' }} />
                 </Tooltip>
             </Stack>
             {enabled.length === 0 ? (

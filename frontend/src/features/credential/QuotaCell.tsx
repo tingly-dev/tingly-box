@@ -25,6 +25,7 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
 import { NOT_CURRENT_OPACITY, isQuotaCurrent } from './quotaFreshness';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // Lines shown in the cell: up to two allowances, plus one line kept for money
 // (a balance, a wallet, a spend) when there is any — a balance is exactly the
@@ -352,14 +353,14 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
                 </Typography>
                 <Box sx={{ display: 'flex', gap: 0.25, mr: -0.75 }}>
                     <TooltipAction
-                        icon={<Refresh sx={{ fontSize: 14 }} />}
+                        icon={<Refresh sx={{ fontSize: iconSize.xs }} />}
                         label={t('providerTable.quota.refresh')}
                         disabled={refreshing}
                         onClick={onRefresh}
                     />
                     {hasRaw && (
                         <TooltipAction
-                            icon={<Code sx={{ fontSize: 14 }} />}
+                            icon={<Code sx={{ fontSize: iconSize.xs }} />}
                             label={t('providerTable.quota.rawResponse')}
                             onClick={() => setRawOpen(true)}
                         />
@@ -372,7 +373,7 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
     let figure: ReactNode;
     if (lines.length > 0) {
         figure = (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.125, minWidth: 0, opacity: refreshing ? 0.6 : 1 }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25, minWidth: 0, opacity: refreshing ? 0.6 : 1 }}>
                 {lines.map((line, i) => {
                     const { remaining } = line;
                     return (
@@ -530,9 +531,9 @@ function TooltipAction({ icon, label, disabled, onClick }: {
                 lineHeight: 1.4,
                 color: 'text.secondary',
                 textTransform: 'none',
-                '&:hover': { color: 'primary.main', bgcolor: 'action.hover' },
+                '&:hover': { color: 'text.primary', bgcolor: 'action.hover' },
                 // MUI sizes a small button's start icon to 18px; match the caption text instead.
-                '& .MuiButton-startIcon': { mr: 0.5, '& > *:nth-of-type(1)': { fontSize: 14 } },
+                '& .MuiButton-startIcon': { mr: 0.5, '& > *:nth-of-type(1)': { fontSize: iconSize.xs } },
             }}
         >
             {label}

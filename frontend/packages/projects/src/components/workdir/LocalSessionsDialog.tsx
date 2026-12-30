@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Box, Button, Chip, Dialog, DialogContent, List, ListItemButton, ListItemText, MenuItem, Skeleton, TextField, Typography } from '@mui/material';
+import { textRole, fontWeights } from '@tingly/ui/theme/text';
+import { Alert, Box, Button, Dialog, DialogContent, List, ListItemButton, ListItemText, MenuItem, Skeleton, TextField, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { DialogHeader, EmptyState } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
@@ -125,10 +127,10 @@ export function LocalSessionsDialog({ open, onClose, projectId, dirs, primary, o
                 <Typography color="text.secondary" sx={{ fontSize: fontSizes.sm }}>{t('session.localHint')}</Typography>
                 {dirs && dirs.length > 0 && (
                     <TextField select size="small" label={t('session.localDir')} value={dir} onChange={(e) => { setDir(e.target.value); setConfirm(null); }}
-                        slotProps={{ select: { renderValue: (v) => <Box component="span" sx={{ fontFamily: fontMono, fontSize: fontSizes.sm }}>{String(v)}</Box> } }}>
+                        slotProps={{ select: { renderValue: (v) => <Box component="span" sx={{ ...textRole.monoSmall }}>{String(v)}</Box> } }}>
                         {dirs.map((d) => (
                             <MenuItem key={d.path} value={d.path} disabled={!shared(d)} sx={{ display: 'block' }}>
-                                <Box sx={{ fontFamily: fontMono, fontSize: fontSizes.sm }}>{d.path}</Box>
+                                <Box sx={{ ...textRole.monoSmall }}>{d.path}</Box>
                                 {!shared(d) && <Typography variant="caption" color="text.secondary">{t('session.localWorktreeDir')}</Typography>}
                             </MenuItem>
                         ))}
@@ -147,7 +149,7 @@ export function LocalSessionsDialog({ open, onClose, projectId, dirs, primary, o
                                     <Button color="warning" variant="outlined" size="small" disabled={busy} onClick={() => void importSession(confirm.session, true)}>{t('session.importAnyway')}</Button>
                                 </Box>
                             )}>
-                                <Box sx={{ fontWeight: 600 }}>{confirm.session.title || confirm.session.session_id}</Box>
+                                <Box sx={{ fontWeight: fontWeights.semibold }}>{confirm.session.title || confirm.session.session_id}</Box>
                                 {confirm.message}
                             </Alert>
                         )}
@@ -173,9 +175,9 @@ export function LocalSessionsDialog({ open, onClose, projectId, dirs, primary, o
                                                 )}
                                             />
                                             <Box sx={{ display: 'flex', gap: 0.5, ml: 1, mt: 0.5, flexShrink: 0 }}>
-                                                {s.live && <Chip size="small" color="warning" variant="outlined" label={t('session.localLive')} />}
-                                                {here && <Chip size="small" variant="outlined" label={t('session.localImported')} />}
-                                                {elsewhere && <Chip size="small" variant="outlined" label={t('session.localElsewhere')} />}
+                                                {s.live && <Tag tone="warning" look="outline" label={t('session.localLive')} size="lg" />}
+                                                {here && <Tag look="outline" label={t('session.localImported')} size="lg" />}
+                                                {elsewhere && <Tag look="outline" label={t('session.localElsewhere')} size="lg" />}
                                             </Box>
                                         </ListItemButton>
                                     );

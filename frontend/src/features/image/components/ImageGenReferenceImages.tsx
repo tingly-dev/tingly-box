@@ -10,6 +10,9 @@ import ThumbImage from '../ThumbImage';
 import { THUMB_EDGE_BADGE } from '../imageThumbnails';
 import { radius } from '@tingly/ui/theme/radius';
 import { PHONE_COMPACT_CLASS } from '@tingly/ui/theme/phone';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { quietTextButtonSx } from '@tingly/ui/theme/states';
+import { imageThumb } from '../imageTokens';
 
 const LibraryPhoto = tablerMui(IconLibraryPhoto);
 
@@ -120,8 +123,8 @@ const ReferenceThumb: React.FC<ReferenceThumbProps> = ({
             }}
             sx={{
                 position: 'relative',
-                width: 56,
-                height: 56,
+                width: imageThumb.reference,
+                height: imageThumb.reference,
                 borderRadius: radius.row,
                 flexShrink: 0,
                 cursor: 'grab',
@@ -208,7 +211,7 @@ const ReferenceThumb: React.FC<ReferenceThumbProps> = ({
                                 : {}),
                         }}
                     >
-                        <Brush sx={{ fontSize: 13 }} />
+                        <Brush sx={{ fontSize: iconSize.xs }} />
                     </IconButton>
                 </Tooltip>
             )}
@@ -221,7 +224,7 @@ const ReferenceThumb: React.FC<ReferenceThumbProps> = ({
                         aria-label={t('playground.sketch.editAction', { defaultValue: 'Edit sketch' })}
                         sx={{ ...overlayActionSx(20), position: 'absolute', bottom: 2, right: 2 }}
                     >
-                        <Create sx={{ fontSize: 13 }} />
+                        <Create sx={{ fontSize: iconSize.xs }} />
                     </IconButton>
                 </Tooltip>
             )}
@@ -233,7 +236,7 @@ const ReferenceThumb: React.FC<ReferenceThumbProps> = ({
                 aria-label={t('playground.removeReferenceImage', { defaultValue: 'Remove reference image {{number}}', number: index + 1 })}
                 sx={{ ...overlayActionSx(20), position: 'absolute', top: -6, right: -6 }}
             >
-                <Close sx={{ fontSize: 14 }} />
+                <Close sx={{ fontSize: iconSize.xs }} />
             </IconButton>
         </Box>
     );
@@ -365,7 +368,7 @@ export const ReferenceImagesRow: React.FC<ReferenceImagesRowProps> = ({
                                 color="inherit"
                                 startIcon={source.icon}
                                 onClick={(event) => { event.stopPropagation(); source.onClick?.(); }}
-                                sx={{ color: 'text.secondary', px: 1.25, '&:hover': { color: 'primary.main' } }}
+                                sx={{ ...quietTextButtonSx, px: 1.25 }}
                             >
                                 {source.label}
                             </Button>
@@ -401,13 +404,13 @@ export const ReferenceImagesRow: React.FC<ReferenceImagesRowProps> = ({
                                     sx={{
                                         // Four ways in take the room three did,
                                         // so the strip stays one row.
-                                        width: referenceSources.length > 3 ? 40 : 56,
-                                        height: 56,
+                                        width: referenceSources.length > 3 ? imageThumb.sourceButton : imageThumb.reference,
+                                        height: imageThumb.reference,
                                         borderRadius: radius.row,
                                         color: 'text.secondary',
                                         border: '1px solid',
                                         borderColor: 'divider',
-                                        '&:hover': { color: 'primary.main', borderColor: 'primary.main' },
+                                        '&:hover': { color: 'text.primary', bgcolor: 'action.hover' },
                                     }}
                                 >
                                     {source.icon}

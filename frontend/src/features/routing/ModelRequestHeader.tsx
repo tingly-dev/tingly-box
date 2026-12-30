@@ -1,7 +1,6 @@
 import {
     Box,
     Typography,
-    Chip,
     CircularProgress,
     Button,
     IconButton,
@@ -9,6 +8,7 @@ import {
     Tooltip,
     TextField,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { alpha, styled, type Theme } from '@mui/material/styles';
 import { MenuChoiceItem } from '@tingly/ui';
 import React, { useState } from 'react';
@@ -28,6 +28,10 @@ import type {OpenAIEndpointSelection} from './useResponsesToggle';
 import {LimitsChip, type LimitField} from './rule-card/LimitsChip';
 import { radius } from '@tingly/ui/theme/radius';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
+import { useNarrow } from '@tingly/ui/hooks/useNarrow';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 // Styled components - compact for graph use
 const HEADER_PADDING_X = 40;
@@ -72,12 +76,17 @@ const HeaderContainer = styled(Box, {
 })<{ collapsible?: boolean; phone?: boolean }>(({ collapsible, phone, theme }) => ({
     display: 'flex',
     // The actions stay at the right of the first row; at narrow widths it is
-    // the title section that wraps (its controls drop to a second row).
+    // the title section that wraps (its chips drop to a second line) and the
+    // actions collapse into the ⋯ menu, so the row stays one compact line.
     flexWrap: 'nowrap' as const,
+    [theme.breakpoints.up('sm')]: phone ? {} : {
+        paddingLeft: HEADER_PADDING_X,
+        paddingRight: HEADER_PADDING_X,
+    },
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     // The phone shell keeps the width for the name and its chips.
-    padding: `${HEADER_PADDING_Y}px ${phone ? HEADER_PADDING_X_PHONE : HEADER_PADDING_X}px`,
+    padding: `${HEADER_PADDING_Y}px ${HEADER_PADDING_X_PHONE}px`,
     gap: 4,
     cursor: collapsible ? 'pointer' : 'default',
     ...(collapsible && {
@@ -178,6 +187,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
 }) => {
     const { t } = useTranslation();
     const phone = usePhoneShell();
+    const narrow = useNarrow();
     const [editMode, setEditMode] = useState(false);
     const [tempValue, setTempValue] = useState(modelName);
     const [contextMenuAnchor, setContextMenuAnchor] = useState<HTMLElement | null>(null);
@@ -249,14 +259,14 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                     />
                     <Tooltip title={tempValue.trim() ? 'Save (Enter)' : 'Model name cannot be empty'}>
                         <span>
-                            <IconButton size="small" onClick={(e) => { e.stopPropagation(); handleSave(); }} disabled={!tempValue.trim()} sx={{ p: 0.5 }}>
-                                <CheckIcon sx={{ fontSize: 16 }} />
+                            <IconButton size="small" onClick={(e) => { e.stopPropagation(); handleSave(); }} disabled={!tempValue.trim()} sx={{ p: iconButtonPadding.compact }}>
+                                <CheckIcon sx={{ fontSize: iconSize.sm }} />
                             </IconButton>
                         </span>
                     </Tooltip>
                     <Tooltip title="Cancel (Esc)">
-                        <IconButton size="small" onClick={(e) => { e.stopPropagation(); handleCancel(); }} sx={{ p: 0.5 }}>
-                            <CloseIcon sx={{ fontSize: 16 }} />
+                        <IconButton size="small" onClick={(e) => { e.stopPropagation(); handleCancel(); }} sx={{ p: iconButtonPadding.compact }}>
+                            <CloseIcon sx={{ fontSize: iconSize.sm }} />
                         </IconButton>
                     </Tooltip>
                 </Box>
@@ -265,32 +275,17 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
 
         return (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, flexWrap: 'wrap', rowGap: 0.5 }} onClick={(e) => e.stopPropagation()}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, width: NAME_SLOT_WIDTH, flexShrink: 0 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, width: NAME_SLOT_WIDTH, maxWidth: '100%', minWidth: 0, flexShrink: 1 }}>
                     <Tooltip
                         title={modelName ? `${modelName} (click to copy)` : 'No model specified'}
                         placement="top"
                     >
                         {isWildcard ? (
-                            <Chip
-                                label={
+                            <Tag label={
                                     <Typography variant="body2" sx={{ fontWeight: 600, fontSize: fontSizes.md }}>
                                         {modelName}
                                     </Typography>
-                                }
-                                size="small"
-                                variant="outlined"
-                                onClick={(e) => { e.stopPropagation(); handleCopy(); }}
-                                sx={{
-                                    '& .MuiChip-label': { fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' },
-                                    height: 22,
-                                    minWidth: 0,
-                                    flex: '0 1 auto',
-                                    cursor: 'pointer',
-                                    '&:hover': {
-                                        backgroundColor: 'action.hover',
-                                    },
-                                }}
-                            />
+                                } look="outline" size="lg" onClick={(e) => { e.stopPropagation(); handleCopy(); }} sx={{ '& .MuiChip-label': { fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }, minWidth: 0, flex: '0 1 auto' }} />
                         ) : (
                             <ModelNameText
                                 onClick={(e) => { e.stopPropagation(); handleCopy(); }}
@@ -319,14 +314,14 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                             onClick={(e) => { e.stopPropagation(); setEditMode(true); }}
                             sx={{
                                 opacity: editable ? 0.6 : 0,
-                                p: 0.5,
+                                p: iconButtonPadding.compact,
                                 ml: 0.25,
                                 flexShrink: 0,
                                 pointerEvents: editable ? 'auto' : 'none',
                                 '&:hover': { opacity: 1 }
                             }}
                         >
-                            <EditIcon sx={{ fontSize: 16 }} />
+                            <EditIcon sx={{ fontSize: iconSize.sm }} />
                         </IconButton>
                     </Tooltip>
                 </Box>
@@ -343,7 +338,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                                     size="small"
                                     variant="outlined"
                                     color={context1M ? 'primary' : 'inherit'}
-                                    endIcon={<ExpandMoreIcon sx={{fontSize: 14}} />}
+                                    endIcon={<ExpandMoreIcon sx={{fontSize: iconSize.xs}} />}
                                     disabled={!active}
                                     aria-label={`1M context: ${context1M ? 'On' : 'Off'}`}
                                     aria-haspopup="menu"
@@ -394,7 +389,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                                     size="small"
                                     variant="outlined"
                                     color={endpointSelection === 'auto' ? 'inherit' : 'primary'}
-                                    endIcon={responsesProbing ? <CircularProgress size={12} /> : <ExpandMoreIcon sx={{fontSize: 14}} />}
+                                    endIcon={responsesProbing ? <CircularProgress size={12} /> : <ExpandMoreIcon sx={{fontSize: iconSize.xs}} />}
                                     disabled={!active || responsesProbing}
                                     aria-label={`Upstream endpoint: ${endpointSelection}`}
                                     aria-haspopup="menu"
@@ -444,14 +439,15 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                     />
                 )}
 
-                {pluginsCount > 0 && onPluginsClick && (
+                {/* Narrow: the plugins list is the ⋯ menu's Plugins item instead of a chip. */}
+                {pluginsCount > 0 && onPluginsClick && !narrow && (
                     <Box sx={{ml: 0.5}} onClick={(e) => e.stopPropagation()}>
                         <Tooltip title={t('ruleHeader.pluginsTooltip')}>
                             <Button
                                 size="small"
                                 variant="outlined"
                                 color="inherit"
-                                startIcon={<ExtensionIcon sx={{fontSize: 14}} />}
+                                startIcon={<ExtensionIcon sx={{fontSize: iconSize.xs}} />}
                                 aria-label={`${t('ruleHeader.plugins')} ${pluginsCount}`}
                                 aria-haspopup="dialog"
                                 onClick={(e) => onPluginsClick(e.currentTarget)}
@@ -488,7 +484,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                             }}
                             sx={{
                                 cursor: 'pointer',
-                                transition: 'transform 0.2s',
+                                transition: transition('transform', 'base'),
                                 transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
                                 fontSize: fontSizes.lead,
                                 color: 'text.secondary',

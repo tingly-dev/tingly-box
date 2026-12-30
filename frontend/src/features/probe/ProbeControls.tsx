@@ -6,6 +6,7 @@ import type { ProbeProtocol } from '@/types/probe';
 import type { ProbeAxes } from './probeConfig';
 import { Axis, AxisGroup, ExclusiveToggle, ThinkingSlider, PROTOCOL_META } from './AxisPrimitives';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // ProbeControls renders the control rail: orthogonal axes stacked vertically,
 // one label + control pair per row. Groups fill the rail width and every
@@ -154,7 +155,7 @@ export const ProbeControls: React.FC<ProbeControlsProps> = ({
                     <Typography variant="caption" sx={{ fontWeight: 500 }}>
                         {t('probe.advanced')}
                     </Typography>
-                    {advancedOpen ? <ExpandLessIcon sx={{ fontSize: 16 }} /> : <ExpandMoreIcon sx={{ fontSize: 16 }} />}
+                    {advancedOpen ? <ExpandLessIcon sx={{ fontSize: iconSize.sm }} /> : <ExpandMoreIcon sx={{ fontSize: iconSize.sm }} />}
                 </Box>
                 <Collapse in={advancedOpen}>
                     <Stack spacing={1.5} sx={{ mt: 0.5 }}>
@@ -188,7 +189,7 @@ export const ProbeControls: React.FC<ProbeControlsProps> = ({
                                     maxRows={4}
                                     slotProps={{
                                         htmlInput: { sx: { fontSize: fontSizes.md } },
-                                        input: { sx: { py: 0.65 } },
+                                        input: { sx: { py: 0.75 } },
                                     }}
                                     sx={{ width: '100%' }}
                                 />

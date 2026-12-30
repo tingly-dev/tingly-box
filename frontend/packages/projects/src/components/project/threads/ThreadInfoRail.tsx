@@ -14,6 +14,8 @@ import { CopyValue, Fact, InfoRailFrame, RailCard, RailShowAll, StatusCard, Usag
 import { agentIcon, agentState } from './ThreadActivityPopover';
 import { PublishedFilesList } from '../library/PublishedFiles';
 import { ThreadIssuesCard, ThreadPrsCard } from '../links/LinksCard';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 const isRunning = (task: BackgroundTaskRow) => task.status === 'running' && !task.ended;
 
@@ -40,18 +42,18 @@ function TaskLine({ threadId, task, onChanged, onReveal }: { threadId: string; t
         ? (
             <Tooltip title={t('tasks.stopTask')}>
                 <span>
-                    <IconButton size="small" disabled={stopping} onClick={() => void stop()} aria-label={t('tasks.stopTask')} sx={{ p: 0.25 }}>
-                        {stopping ? <CircularProgress size={14} /> : <PlayerStop sx={{ fontSize: 16 }} />}
+                    <IconButton size="small" disabled={stopping} onClick={() => void stop()} aria-label={t('tasks.stopTask')} sx={{ p: iconButtonPadding.inline }}>
+                        {stopping ? <CircularProgress size={14} /> : <PlayerStop sx={{ fontSize: iconSize.sm }} />}
                     </IconButton>
                 </span>
             </Tooltip>
         )
         : task.status === 'completed'
-            ? <CheckCircle sx={{ fontSize: 16, color: 'text.secondary' }} />
-            : <Cancel sx={{ fontSize: 16, color: (theme) => (task.status === 'failed' ? getReadableAccent(theme, 'error') : theme.palette.text.secondary) }} />;
+            ? <CheckCircle sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} />
+            : <Cancel sx={{ fontSize: iconSize.sm, color: (theme) => (task.status === 'failed' ? getReadableAccent(theme, 'error') : theme.palette.text.secondary) }} />;
     return (
         <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0, py: 0.5, borderTop: 1, borderColor: 'divider' }}>
-            {task.taskType === 'local_agent' ? <Robot sx={{ fontSize: 16, color: 'text.secondary' }} /> : <Terminal sx={{ fontSize: 16, color: 'text.secondary' }} />}
+            {task.taskType === 'local_agent' ? <Robot sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} /> : <Terminal sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} />}
             <Typography noWrap title={label} onClick={() => task.callId && onReveal(task.callId)}
                 sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.sm, color: 'text.primary', cursor: task.callId ? 'pointer' : 'default', '&:hover': task.callId ? { textDecoration: 'underline' } : {} }}>
                 {label}
@@ -85,7 +87,7 @@ function SubagentsCard({ subagents, onOpenAgent, onShowAgent }: { subagents: { l
                     <Box sx={{ mx: -0.75 }}>
                         {list.shown.map((agent) => (
                             <Stack key={agent.call} direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0, py: 0.5, borderTop: 1, borderColor: 'divider' }}>
-                                <Robot sx={{ fontSize: 16, color: 'text.secondary' }} />
+                                <Robot sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} />
                                 <Typography noWrap title={agent.description} onClick={() => onOpenAgent(agent)}
                                     sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.sm, color: 'text.primary', cursor: 'pointer', '&:hover': { textDecoration: 'underline' } }}>
                                     {agent.description || t('subagents.title')}
@@ -99,8 +101,8 @@ function SubagentsCard({ subagents, onOpenAgent, onShowAgent }: { subagents: { l
                                 </Typography>
                                 <Box sx={{ display: 'flex', alignItems: 'center', flexShrink: 0, minWidth: 20, justifyContent: 'center' }}>{agentIcon(agent)}</Box>
                                 <Tooltip title={t('subagents.show')}>
-                                    <IconButton size="small" onClick={() => onShowAgent(agent)} aria-label={t('subagents.show')} sx={{ p: 0.25 }}>
-                                        <ChevronRight sx={{ fontSize: 16 }} />
+                                    <IconButton size="small" onClick={() => onShowAgent(agent)} aria-label={t('subagents.show')} sx={{ p: iconButtonPadding.inline }}>
+                                        <ChevronRight sx={{ fontSize: iconSize.sm }} />
                                     </IconButton>
                                 </Tooltip>
                             </Stack>

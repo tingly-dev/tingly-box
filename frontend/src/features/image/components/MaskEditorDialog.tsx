@@ -35,6 +35,7 @@ import {
 import type { ReferenceMask } from '../ImageGenPlayground.types';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { elevation } from '@tingly/ui/theme/elevation';
 
 interface MaskEditorDialogProps {
     open: boolean;
@@ -363,7 +364,7 @@ const MaskEditorDialog: React.FC<MaskEditorDialogProps> = ({
                             color="inherit"
                             onClick={handleInvert}
                             startIcon={<Contrast fontSize="small" />}
-                            sx={{ textTransform: 'none', py: 0.1, px: 1 }}
+                            sx={{ textTransform: 'none', py: 0, px: 1 }}
                         >
                             {t('playground.mask.invert', { defaultValue: 'Invert' })}
                         </Button>
@@ -413,7 +414,7 @@ const MaskEditorDialog: React.FC<MaskEditorDialogProps> = ({
                                     src={imageUrl}
                                     alt={imageName ?? t('playground.mask.imageAlt', { defaultValue: 'Image being masked' })}
                                     style={{ width: cssSize.width, height: cssSize.height }}
-                                    sx={{ display: 'block', borderRadius: radius.row, boxShadow: 1, userSelect: 'none' }}
+                                    sx={{ display: 'block', borderRadius: radius.row, boxShadow: elevation.raised, userSelect: 'none' }}
                                 />
                             ) : null}
                             {/* The tint is element opacity rather than a

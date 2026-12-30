@@ -42,6 +42,8 @@ import {
 import { fontMono } from '@tingly/ui/theme/fonts';
 import { useNotify } from '@/hooks/useNotify';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { denseFieldSx } from '@tingly/ui/theme/forms';
 
 type OverrideKey = PrefsKey | 'defaultMode';
 
@@ -172,10 +174,8 @@ const FIELD_BY_KEY = new Map<PrefsKey, FieldStruct>(
     CLAUDE_CODE_FIELD_STRUCT.map(field => [field.envName, field]),
 );
 
-// Rows are single-line, so controls drop to a 32px height to match.
-const COMPACT_INPUT_SX = {
-    '& .MuiInputBase-input, & .MuiSelect-select': { py: 0.625 },
-} as const;
+// Rows are single-line, so controls drop to the dense 32px height to match.
+const COMPACT_INPUT_SX = denseFieldSx;
 
 const ClaudeCodeProfileOverrides: React.FC<ClaudeCodeProfileOverridesProps> = ({
     profileId,
@@ -448,13 +448,6 @@ const ClaudeCodeProfileOverrides: React.FC<ClaudeCodeProfileOverridesProps> = ({
             size="full"
             title={text.title}
             subtitle={subtitle}
-            titleMarginBottom={hasRows ? 1.25 : 0}
-            sx={{
-                '& > .MuiCardContent-root': {
-                    p: 2.5,
-                    '&:last-child': { pb: 2.5 },
-                },
-            }}
             rightAction={(
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                     {loading && <CircularProgress size={16} />}
@@ -544,7 +537,7 @@ const ClaudeCodeProfileOverrides: React.FC<ClaudeCodeProfileOverridesProps> = ({
                                     <Tooltip title={text.inheritedFrom} arrow>
                                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, whiteSpace: 'nowrap' }}>
                                             <Typography variant="caption" sx={{ fontFamily: key === 'defaultMode' ? undefined : fontMono, color: 'text.secondary' }}>{inheritedDisplay(key)}</Typography>
-                                            <ArrowForward sx={{ fontSize: 14, color: 'text.disabled' }} />
+                                            <ArrowForward sx={{ fontSize: iconSize.xs, color: 'text.disabled' }} />
                                         </Box>
                                     </Tooltip>
                                     {renderControl(key)}
@@ -591,7 +584,7 @@ const ClaudeCodeProfileOverrides: React.FC<ClaudeCodeProfileOverridesProps> = ({
                         placeholder={text.search}
                         slotProps={{
                             input: {
-                                startAdornment: <InputAdornment position="start"><Search sx={{ fontSize: 17, color: 'text.secondary' }} /></InputAdornment>,
+                                startAdornment: <InputAdornment position="start"><Search sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} /></InputAdornment>,
                             },
                         }}
                         sx={{

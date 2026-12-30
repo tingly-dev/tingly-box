@@ -14,7 +14,7 @@ TB 固定使用独立发行版的默认受管项目目录 `~/.tingly-design/proj
 
 ## 入口与创建
 
-- 桌面从 Design 一级入口进入，[手机](./mobile-ui.md)从「更多 → Design」进入。二级栏是两个组：**Image**（最近绘画；一条分隔线后是为绘画服务的**提示词助手**、**素材库**）与启用 SDK 时的**Design**（按更新时间取前八项；一条分隔线后是**全部设计**与**回收站**）。组头、行与分隔线与 Projects 侧栏同一套（`@tingly/ui` 的 `SidebarGroupHeader`、`sidebarRowSx`、`SIDEBAR_DIVIDER_SX`，宿主侧为 `frontend/src/layout/GroupedNav.tsx`）：组头左侧箭头折叠、按组记在本机，右侧 `+` 新建；行高 32px、16px 图标。组内分隔线只在两侧都有行时出现。Tingly-Design 使用独立的 `_global.design` 开关，默认关闭。Design 与 Workspace 入口常驻；可在绘画侧栏或手机切换器原地启用 Tingly-Design，项目深链接在页内提示启用，不弹窗。可在扩展菜单、实验性功能设置中关闭。关闭不删除项目，后端拒绝会话、文件、事件及原始资源请求。未启用时保留绘画、工具与 Tingly-Design 启用入口。绘画和设计不迁移、不共享项目数据；`/image/api` 仍归网关。最近绘画按持久化的 `order/profiles` 插入顺序倒序，新建在前，点击、改名、编辑和重载不换位；不按自动保存会改变的 `updatedAt` 排序。普通绘画显示名称和首张参考图或调色板图标，不是结果图库。
+- 桌面从 Design 一级入口进入，[手机](./mobile-ui.md)从「更多 → Design」进入。二级栏是两个组：**Image**（最近绘画；一条分隔线后是为绘画服务的**提示词助手**、**素材库**）与启用 SDK 时的**Design**（按更新时间取前八项；一条分隔线后是**全部设计**与**回收站**）。组头、行与分隔线与 Projects 侧栏同一套（`@tingly/ui` 的 `SidebarGroupHeader`、`sidebarRowSx`、`SIDEBAR_DIVIDER_SX`，宿主侧为 `frontend/src/layout/GroupedNav.tsx`）：组头左侧箭头折叠、按组记在本机，右侧 `+` 新建；行高 32px、16px 图标。组内分隔线只在两侧都有行时出现。Tingly-Design 使用独立的 `_global.design` 开关，默认开启（未设置时读作开，见 [power-ups.md](./power-ups.md)「Defaults」），可在扩展菜单、实验性功能设置中关闭；用户关过的保持关闭。Design 一级入口常驻（绘画仍在）。关闭后侧栏与手机切换器不再列出任何 Design 行，也不放启用按钮；项目深链接在页内说明已关闭并提供开启，不弹窗。关闭不删除项目，后端拒绝会话、文件、事件及原始资源请求。绘画和设计不迁移、不共享项目数据；`/image/api` 仍归网关。最近绘画按持久化的 `order/profiles` 插入顺序倒序，新建在前，点击、改名、编辑和重载不换位；不按自动保存会改变的 `updatedAt` 排序。普通绘画显示名称和首张参考图或调色板图标，不是结果图库。
 - `/image` 默认到 `/image/playground`，这是**起点页**，页上不输入：「生图」一排（第一张「自定义」，其后是风格卡）和启用 Tingly-Design 时的「设计」一排（SDK 的全部项目类型）。点生图卡就创建绘画（风格卡带着提示词，「自定义」为空白）并进入 `/image/profile/:id`，提示词与全部生成设置都在那里；点设计卡进入 `/design/new/blank?kind=`，直接打开该类型的新建对话框。`+` 也打开起点页，不预建记录。导入结果图或保存草稿同样创建绘画，名称可改。生成设置不折叠，全部直接显示。
 - `/image/profile/:profileId` 打开已有绘画。旧 Profile 原地沿用，不必导入；`/image/profile/new` 转回新建页。无 `profileId` 的旧请求和导入图归入 Default，新建页保持空白。
 - 图片和描述片段可跨绘画复用。只想得到文字时可直接用[提示词助手](./image-prompt-assistant.md)，不创建绘画。
@@ -27,6 +27,8 @@ TB 固定使用独立发行版的默认受管项目目录 `~/.tingly-design/proj
 - 普通生成或 ⌘/Ctrl+Enter 只提交当前组。批量生成要明确勾选 1–4 个非空组，按钮显示总张数。上限约束一次提交，不限制保存的组数。每组单独发请求、独立显示成败；不是一个可整体回滚的批次。
 - 已有绘画自动保存。`usePromptStore` 让输入只更新订阅者；停顿 600ms、换组、离开页面时同步当前文本。载入另一组的文字不能触发旧组的保存。切换绘画按 ID 重建编辑器。
 - 参考图最多 5 张，由用户明确选择，不通过 `@` 隐式拼接、截断。拖动或方向键调整顺序；只有第一张的遮罩随请求发送。详见[局部重绘](./image-mask.md)、[草图与人偶](./sketch-canvas.md)。
+
+尺寸、列数、缩略图档位等布局常量见 [Image 工作区 Token](./image-tokens.md)。
 
 ## 模型与接入
 

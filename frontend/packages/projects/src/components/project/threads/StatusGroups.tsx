@@ -1,3 +1,4 @@
+import { motion } from '@tingly/ui/theme/motion';
 import { useId, type MouseEvent, type ReactNode } from 'react';
 import { Box, Collapse, Typography, useMediaQuery } from '@mui/material';
 import { useTranslation } from 'react-i18next';
@@ -69,7 +70,7 @@ export interface GroupFold {
 
 /** A short fold, none for those who ask for less motion. */
 export function useFoldTimeout() {
-    return useMediaQuery('(prefers-reduced-motion: reduce)') ? 0 : 150;
+    return useMediaQuery('(prefers-reduced-motion: reduce)') ? 0 : motion.duration.base;
 }
 
 /** The heading of a group that folds: the whole row is the toggle, with the

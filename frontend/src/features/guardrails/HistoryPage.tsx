@@ -3,13 +3,13 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Box,
     Button,
-    Chip,
     Collapse,
     Dialog,
     DialogActions,
     DialogContent,
     DialogTitle,
     IconButton,
+    Paper,
     Stack,
     Table,
     TableBody,
@@ -19,6 +19,8 @@ import {
     TableRow,
     Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
+import type { ChipTone } from '@tingly/ui/theme/chip';
 import {
     DeleteOutline,
     History as HistoryIcon,
@@ -27,12 +29,12 @@ import {
     Refresh as RefreshIcon,
 } from '@/components/icons';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
-import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
 import { formatTimestamp } from '@/utils/datetime';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-import { tableFrameSx } from '@tingly/ui/theme/table';
+import { tableCardSx, tableEmptySx, tableHeaderBarSx, tableTitleSx, tableToolbarSx } from '@tingly/ui/theme/table';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 type GuardrailsHistoryEntry = {
     time: string;
@@ -65,18 +67,18 @@ const TIME_OPTIONS = [
 
 type TimeFilter = (typeof TIME_OPTIONS)[number]['value'];
 
-const verdictColor = (verdict: string) => {
+const verdictColor = (verdict: string): ChipTone => {
     switch (verdict) {
         case 'block':
             return 'error';
         case 'review':
             return 'warning';
         case 'mask':
-            return 'secondary';
+            return 'info';
         case 'allow':
             return 'success';
         default:
-            return 'default';
+            return 'neutral';
     }
 };
 
@@ -191,9 +193,11 @@ const GuardrailsHistoryPage = () => {
                 </Stack>
             }
         >
-            <Stack spacing={3}>
-                <UnifiedCard title={rowCountLabel} size="full">
-                    <Stack spacing={2}>
+            <Paper elevation={0} sx={tableCardSx}>
+                <Box sx={tableHeaderBarSx}>
+                    <Typography variant="h6" sx={tableTitleSx}>{rowCountLabel}</Typography>
+                </Box>
+                <Box sx={tableToolbarSx}>
                         <Stack
                             direction={{ xs: 'column', lg: 'row' }}
                             spacing={2}
@@ -219,15 +223,7 @@ const GuardrailsHistoryPage = () => {
                                         {VERDICT_OPTIONS.map((option) => {
                                             const selected = option.value === 'all' ? selectedVerdicts.length === 0 : selectedVerdicts.includes(option.value);
                                             return (
-                                                <Chip
-                                                    key={option.value}
-                                                    size="small"
-                                                    label={option.label}
-                                                    color={option.value === 'all' ? (selected ? 'primary' : 'default') : (selected ? verdictColor(option.value) : 'default')}
-                                                    variant={selected ? 'filled' : 'outlined'}
-                                                    onClick={() => setSelectedVerdicts((current) => toggleVerdict(current, option.value))}
-                                                    sx={{ textTransform: option.value === 'all' ? 'none' : 'capitalize' }}
-                                                />
+                                                <Tag key={option.value} label={option.label} tone={option.value === 'all' ? (selected ? 'primary' : 'neutral') : (selected ? verdictColor(option.value) : 'neutral')} look={selected ? 'soft' : 'outline'} onClick={() => setSelectedVerdicts((current) => toggleVerdict(current, option.value))} size="lg" sx={{ textTransform: option.value === 'all' ? 'none' : 'capitalize' }} />
                                             );
                                         })}
                                     </Stack>
@@ -265,8 +261,9 @@ const GuardrailsHistoryPage = () => {
                                 </Button>
                             )}
                         </Stack>
+                </Box>
 
-                        <TableContainer sx={tableFrameSx}>
+                        <TableContainer sx={{ overflowX: 'auto' }}>
                             <Table size="small">
                                 <TableHead>
                                     <TableRow>
@@ -282,8 +279,8 @@ const GuardrailsHistoryPage = () => {
                                 <TableBody>
                                     {filteredEntries.length === 0 ? (
                                         <TableRow>
-                                            <TableCell colSpan={7} align="center" sx={{ py: 6 }}>
-                                                <HistoryIcon sx={{ fontSize: 36, color: 'text.disabled', mb: 1 }} />
+                                            <TableCell colSpan={7} align="center" sx={tableEmptySx}>
+                                                <HistoryIcon sx={{ fontSize: iconSize.display, color: 'text.disabled', mb: 1 }} />
                                                 <Typography variant="body2" sx={{
                                                     color: "text.secondary"
                                                 }}>
@@ -310,13 +307,7 @@ const GuardrailsHistoryPage = () => {
                                                             {formatTimestamp(entry.time)}
                                                         </TableCell>
                                                         <TableCell>
-                                                            <Chip
-                                                                size="small"
-                                                                label={entry.verdict}
-                                                                color={verdictColor(entry.verdict)}
-                                                                variant={entry.verdict === 'allow' ? 'outlined' : 'filled'}
-                                                                sx={{ height: 22, textTransform: 'capitalize' }}
-                                                            />
+                                                            <Tag label={entry.verdict} tone={verdictColor(entry.verdict)} look={entry.verdict === 'allow' ? 'outline' : 'soft'} sx={{ textTransform: 'capitalize' }} />
                                                         </TableCell>
                                                         <TableCell sx={{ fontSize: fontSizes.md }}>{entry.phase || '-'}</TableCell>
                                                         <TableCell sx={{ fontSize: fontSizes.md }}>{entry.scenario || '-'}</TableCell>
@@ -402,7 +393,7 @@ const GuardrailsHistoryPage = () => {
                                                                                         mt: 0.75
                                                                                     }}>
                                                                                     {entry.alias_hits.map((alias) => (
-                                                                                        <Chip key={alias} size="small" label={alias} variant="outlined" />
+                                                                                        <Tag key={alias} label={alias} look="outline" size="lg" />
                                                                                     ))}
                                                                                 </Stack>
                                                                             </Box>
@@ -442,9 +433,7 @@ const GuardrailsHistoryPage = () => {
                                 </TableBody>
                             </Table>
                         </TableContainer>
-                    </Stack>
-                </UnifiedCard>
-            </Stack>
+            </Paper>
             <Dialog open={clearConfirmOpen} onClose={() => setClearConfirmOpen(false)} disableRestoreFocus>
                 <DialogTitle>Clear Event History</DialogTitle>
                 <DialogContent>

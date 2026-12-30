@@ -1,10 +1,13 @@
-import { Alert, Box, Card, CardContent, Grid, Typography } from '@mui/material';
+import { Alert, Box, Grid } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
-import type { ElementType, ReactNode } from 'react';
+import type { ElementType, ReactNode, Ref } from 'react';
 import { forwardRef } from 'react';
-import { radius } from '../../theme/radius';
 import { elevation } from '../../theme/elevation';
+import { cardPadding } from '../../theme/card';
+import { sectionTitleSx } from '../../theme/section';
+import SectionCard from './SectionCard';
 import { usePhoneShell } from '../../hooks/usePhoneShell';
+import { transitions } from '../../theme/motion';
 
 const EMPTY_SX: SxProps<Theme> = {};
 
@@ -25,8 +28,6 @@ export interface UnifiedCardGridSpan {
 export interface UnifiedCardProps {
   title?: string | ReactNode;
   titleHeadingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
-  /** Space between the header and body; defaults to the standard 2-unit gap. */
-  titleMarginBottom?: number | string;
   subtitle?: string | ReactNode;
   children?: ReactNode;
   size?: 'small' | 'medium' | 'large' | 'full' | 'header' | 'footer';
@@ -51,6 +52,8 @@ export interface UnifiedCardProps {
   rightAction?: ReactNode;
   /** Opt-in header layout overrides, for example stacking actions on narrow screens. */
   headerSx?: SxProps<Theme>;
+  /** Overrides on the content wrapper (padding, flex). */
+  bodySx?: SxProps<Theme>;
   sx?: SxProps<Theme>;
   // DOM id forwarded to the root Card — useful as a scroll/anchor target
   id?: string;
@@ -128,20 +131,16 @@ const getCardDimensions = (
 
 const cardVariants = {
   default: {},
-  outlined: {
-    borderColor: 'divider',
-    boxShadow: 'none',
-  },
+  outlined: {},
+  // Keeps the card border; only the shadow is added.
   elevated: {
     boxShadow: elevation.lifted,
-    border: 'none',
   },
 };
 
 export const UnifiedCard = forwardRef<HTMLDivElement, UnifiedCardProps>(({
   title,
   titleHeadingLevel = 2,
-  titleMarginBottom = 2,
   subtitle,
   children,
   size = 'medium',
@@ -154,141 +153,74 @@ export const UnifiedCard = forwardRef<HTMLDivElement, UnifiedCardProps>(({
   leftAction,
   rightAction,
   headerSx = EMPTY_SX,
+  bodySx = EMPTY_SX,
   sx = EMPTY_SX,
   id,
   grid,
 }, ref) => {
-  // Phone shell: tighter padding, and the header's actions wrap onto their own
-  // line under the title instead of squeezing it to one character per line.
+  // Phone shell: tighter padding. The header bar wraps its actions onto their
+  // own line when the title leaves no room (`sectionHeaderBarSx` flex-wrap).
   const phone = usePhoneShell();
+  const asArray = (v: SxProps<Theme>) => (Array.isArray(v) ? v : [v]);
+  const titleComponent = `h${titleHeadingLevel}` as ElementType;
+  const titleNode = title && typeof title !== 'string' && typeof title !== 'number' ? (
+    <Box role="heading" aria-level={titleHeadingLevel} sx={{ typography: 'h6', ...sectionTitleSx }}>
+      {title}
+    </Box>
+  ) : title;
+  // A UnifiedCard is a section card: header bar (title, left / right actions),
+  // divider, padded content. Page-level, so its content stretches to fill it.
   const card = (
-    <Card
-      ref={ref}
+    <SectionCard
+      ref={ref as Ref<HTMLElement>}
       id={id}
-      sx={{
-        ...getCardDimensions(size, width, height),
-        ...cardVariants[variant],
-        borderRadius: radius.card,
-        border: '1px solid',
-        borderColor: 'divider',
-        backgroundColor: 'background.paper',
-        boxShadow: variant === 'elevated' ? undefined : 'none',
-        transition: 'box-shadow 0.18s ease-out, border-color 0.18s ease-out',
-        '@keyframes pulse': {
-          '0%': { opacity: 1 },
-          '50%': { opacity: 0.5 },
-          '100%': { opacity: 1 },
-        },
-        ...sx,
-      }}
-    >
-      <CardContent
-        sx={{
-          display: 'flex',
-          flexDirection: 'column',
-          p: phone ? 2 : 3,
-          height: '100%',
-        }}
-      >
-        {title && (
-          <Box sx={{ mb: titleMarginBottom, flexShrink: 0 }}>
-            <Box sx={[
-              { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: subtitle ? 1 : 0 },
-              phone && { flexWrap: 'wrap', rowGap: 1 },
-              ...(Array.isArray(headerSx) ? headerSx : [headerSx]),
-            ]}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flex: 1 }}>
-                {typeof title === 'string' || typeof title === 'number' ? (
-                  <Typography
-                    component={`h${titleHeadingLevel}` as ElementType}
-                    variant="h4"
-                    sx={{ fontWeight: 600, color: 'text.primary' }}
-                  >
-                    {title}
-                  </Typography>
-                ) : (
-                  <Box
-                    role="heading"
-                    aria-level={titleHeadingLevel}
-                    sx={{
-                      typography: 'h4',
-                      fontWeight: 600,
-                      color: 'text.primary',
-                    }}
-                  >
-                    {title}
-                  </Box>
-                )}
-                {leftAction}
-              </Box>
-              <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', ...(phone && { flexBasis: '100%', flexWrap: 'wrap' }) }}>
-                {rightAction}
-              </Box>
-            </Box>
-            {subtitle && (typeof subtitle === 'string' || typeof subtitle === 'number' ? (
-              <Typography
-                variant="body2"
-                sx={{
-                  color: 'text.secondary',
-                  maxWidth: '800px',
-                  display: '-webkit-box',
-                  WebkitLineClamp: 2,
-                  WebkitBoxOrient: 'vertical',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  lineHeight: 1.5,
-                }}
-              >
-                {subtitle}
-              </Typography>
-            ) : (
-              // A ReactNode subtitle (e.g. a path with a copy button) renders
-              // as a div, not the <p> above — a <p> cannot contain block-level
-              // children like a Stack without an invalid-HTML nesting warning.
-              <Box
-                sx={{
-                  typography: 'body2',
-                  color: 'text.secondary',
-                  maxWidth: '800px',
-                  lineHeight: 1.5,
-                }}
-              >
-                {subtitle}
-              </Box>
-            ))}
-          </Box>
-        )}
-        {message && (
-          <Box sx={{ mb: 1, flexShrink: 0 }}>
-            <Alert
-              severity={message.type}
-              onClose={onClearMessage}
-            >
-              {message.text}
-            </Alert>
-          </Box>
-        )}
-        <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-          <Box
-            sx={{
-              flex: 1,
-              minHeight: 0,
-              position: 'relative',
-              ...(contentMaxWidth !== undefined && {
-                maxWidth: contentMaxWidth,
-              }),
-            }}
-          >
-            {children}
-          </Box>
+      title={titleNode || undefined}
+      titleComponent={titleComponent}
+      count={leftAction}
+      actions={rightAction}
+      description={typeof subtitle === 'string' || typeof subtitle === 'number' ? (
+        // A plain-text subtitle stays two lines at most, as before.
+        <Box sx={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.5 }}>
+          {subtitle}
         </Box>
-      </CardContent>
-    </Card>
+      ) : subtitle}
+      padded
+      headerSx={[phone ? { px: cardPadding.pagePhone } : {}, ...asArray(headerSx)]}
+      bodySx={[
+        { flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, ...(phone ? { p: cardPadding.pagePhone } : {}) },
+        ...asArray(bodySx),
+      ]}
+      sx={[
+        getCardDimensions(size, width, height),
+        cardVariants[variant],
+        { transition: transitions({ base: ['box-shadow'], fast: ['border-color'] }) },
+        ...asArray(sx),
+      ]}
+    >
+      {message && (
+        <Box sx={{ mb: 1, flexShrink: 0 }}>
+          <Alert severity={message.type} onClose={onClearMessage}>
+            {message.text}
+          </Alert>
+        </Box>
+      )}
+      <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+        <Box
+          sx={{
+            flex: 1,
+            minHeight: 0,
+            position: 'relative',
+            ...(contentMaxWidth !== undefined && { maxWidth: contentMaxWidth }),
+          }}
+        >
+          {children}
+        </Box>
+      </Box>
+    </SectionCard>
   );
 
   // When `grid` is provided, become a responsive Grid item so the card can sit
-  // beside other grid-enabled cards in an n×m layout. Omit `grid` for the
-  // legacy "auto" stacked-full-width behavior.
+  // beside other grid-enabled cards in an n×m layout inside a `CardGrid`.
   return grid ? <Grid size={grid}>{card}</Grid> : card;
 });
 

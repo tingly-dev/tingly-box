@@ -20,6 +20,7 @@ import { Close as CloseIcon } from '@/components/icons';
 import React, { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GuideLanguageToggle } from '@/features/routing/tier/GuideLanguageToggle';
+import { buttonMinWidth } from '@tingly/ui/theme/buttons';
 
 export interface TeamGuideDialogProps {
     open: boolean;
@@ -172,10 +173,10 @@ export const TeamGuideDialog: React.FC<TeamGuideDialogProps> = ({ open, onClose 
                 </Box>
             </DialogContent>
             <DialogActions sx={{ justifyContent: 'flex-end', gap: 1.5, px: { xs: 2, sm: 3 }, py: 2 }}>
-                <Button disabled={activeStep === 0} onClick={handleBack} variant="outlined" size="small" sx={{ minWidth: 100 }}>
+                <Button disabled={activeStep === 0} onClick={handleBack} variant="outlined" size="small" sx={{ minWidth: buttonMinWidth }}>
                     {t('teams.guide.previous')}
                 </Button>
-                <Button onClick={handleNext} variant="contained" size="small" sx={{ minWidth: 100 }}>
+                <Button onClick={handleNext} variant="contained" size="small" sx={{ minWidth: buttonMinWidth }}>
                     {activeStep === totalSteps - 1 ? t('teams.guide.gotIt') : t('teams.guide.next')}
                 </Button>
             </DialogActions>

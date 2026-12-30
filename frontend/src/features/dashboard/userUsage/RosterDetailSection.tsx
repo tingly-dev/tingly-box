@@ -1,22 +1,23 @@
 import { useTranslation } from 'react-i18next';
 import {
     Box,
-    Chip,
     Grid,
     Paper,
     Skeleton,
     Stack,
     Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { Cloud, Server, Users } from '@/components/icons';
 import { RosterBreakdownTable } from '../RosterAxis';
 import type { AggregatedStat } from '../ServiceStatsTable';
 import type { MetricRow, RosterAxis as RosterAxisState } from '../RosterAxis';
 import type { UsageMetricLabels } from '../usageMetricColumns';
 import RosterDetailHeader from './RosterDetailHeader';
-import { usageTableCardSx } from './RosterTable';
+import { tableCardSx } from '@tingly/ui/theme/table';
 import type { UserUsageRow, ViewMode } from './userUsageModel';
 import { fontMono } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 type ActiveAxis =
     | RosterAxisState<UserUsageRow, AggregatedStat>
@@ -69,7 +70,7 @@ export default function RosterDetailSection({
         >
             {detailSubject ? (<>
                 <Grid size={{ xs: 12 }} sx={{ display: 'flex', minWidth: 0 }}>
-                    <Paper elevation={0} sx={{ ...usageTableCardSx, display: 'flex', flexDirection: 'column' }}>
+                    <Paper elevation={0} sx={{ ...tableCardSx, width: '100%', display: 'flex', flexDirection: 'column' }}>
                         <Box
                             sx={{
                                 minHeight: 72,
@@ -92,7 +93,7 @@ export default function RosterDetailSection({
                             />
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                                 {headerActions}
-                                <Chip size="small" label={activeAxis.detail.length} sx={{ height: 22 }} />
+                                <Tag label={activeAxis.detail.length} />
                             </Box>
                         </Box>
                         {activeAxis.detailLoading ? (
@@ -155,14 +156,14 @@ export default function RosterDetailSection({
                 </Grid>
             </>) : (
                 <Grid size={{ xs: 12 }} sx={{ display: 'flex' }}>
-                    <Paper elevation={0} sx={{ ...usageTableCardSx, display: 'flex' }}>
+                    <Paper elevation={0} sx={{ ...tableCardSx, width: '100%', display: 'flex' }}>
                         <Box sx={{ width: '100%', py: 6, display: 'grid', placeItems: 'center', textAlign: 'center' }}>
                             <Box>
                                 {viewMode === 'account'
-                                    ? <Users sx={{ fontSize: 42, color: 'text.disabled', mb: 1 }} />
+                                    ? <Users sx={{ fontSize: iconSize.hero, color: 'text.disabled', mb: 1 }} />
                                     : viewMode === 'model'
-                                    ? <Server sx={{ fontSize: 42, color: 'text.disabled', mb: 1 }} />
-                                    : <Cloud sx={{ fontSize: 42, color: 'text.disabled', mb: 1 }} />}
+                                    ? <Server sx={{ fontSize: iconSize.hero, color: 'text.disabled', mb: 1 }} />
+                                    : <Cloud sx={{ fontSize: iconSize.hero, color: 'text.disabled', mb: 1 }} />}
                                 <Typography variant="body1">
                                     {viewMode === 'account'
                                         ? t('dashboard.userUsage.selectUser', { defaultValue: 'Select a user to see details.' })

@@ -1,8 +1,10 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { textRole, fontWeights } from '@tingly/ui/theme/text';
 import {
-    Alert, Autocomplete, Box, Button, Chip, CircularProgress, Dialog, DialogContent, DialogTitle, Divider, IconButton, MenuItem, Stack, Switch,
+    Alert, Autocomplete, Box, Button, CircularProgress, Dialog, DialogContent, DialogTitle, Divider, IconButton, MenuItem, Stack, Switch,
     TableHead, TableRow, TextField, Tooltip, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { ConfirmDialog, EmptyState } from '@tingly/ui';
@@ -30,6 +32,10 @@ import { quotaErrors, quotaOf, quotaValues, type MemoryUnit, type Quota } from '
 import { directoryPayload, primaryPath, projectDirectories, RepoField, type RepoEntry } from './RepoField';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { buttonMinWidth, iconButtonPadding } from '@tingly/ui/theme/buttons';
+import { form } from '@tingly/ui/theme/forms';
+import { settingsLayout } from '../../../theme/tokens';
 
 // Keep the runtime ID for existing ?settings=runtime links. Defaults use the
 // same order, omitting tabs whose contents belong to a single project.
@@ -114,7 +120,7 @@ const sameGroups = (a: readonly string[], b: readonly string[]) => [...a].sort()
 
 // One control height and one numeric width for the whole dialog, so inputs in
 // 基本 and 运行 line up instead of sizing to their value.
-const CONTROL_HEIGHT = 40;
+const CONTROL_HEIGHT = form.height.regular;
 const NUMERIC_WIDTH = 200;
 // The two switch columns of the notification settings.
 const CHANNEL_WIDTH = 72;
@@ -212,7 +218,7 @@ function SandboxAxes({ current, limited, sandbox }: { current?: SandboxRuntime; 
         <Box sx={{ border: 1, borderColor: 'divider', borderRadius: radius.card, overflow: 'hidden' }}>
             {AXES.map((a, i) => (
                 <Box key={a} sx={{ display: 'flex', gap: 2, px: 1.5, py: 1, borderTop: i === 0 ? 0 : 1, borderColor: 'divider' }}>
-                    <Typography variant="body2" color="text.secondary" sx={{ width: 104, flexShrink: 0 }}>{t(`projectSettings.axes.${a}`)}</Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ width: settingsLayout.axisLabelWidth, flexShrink: 0 }}>{t(`projectSettings.axes.${a}`)}</Typography>
                     <Typography variant="body2" sx={{ color: 'text.primary' }}>{t(`projectSettings.levels.${a}.${level(a)}`, { defaultValue: level(a) ?? '' })}</Typography>
                 </Box>
             ))}
@@ -244,7 +250,7 @@ function Hint({ text }: { text: string }) {
     return (
         <Tooltip title={text} arrow enterTouchDelay={0}>
             <IconButton size="small" aria-label={text}
-                sx={{ p: 0.25, color: 'text.disabled', '&:hover, &:focus-visible': { color: 'text.secondary' } }}>
+                sx={{ p: iconButtonPadding.inline, color: 'text.disabled', '&:hover, &:focus-visible': { color: 'text.secondary' } }}>
                 <Info sx={{ fontSize: fontSizes.title }} />
             </IconButton>
         </Tooltip>
@@ -256,7 +262,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
     return (
         <Stack spacing={0.75} sx={{ minWidth: 0 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minHeight: 24 }}>
-                <Typography variant="body2" sx={{ fontWeight: 500, color: 'text.primary' }}>{label}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: fontWeights.medium, color: 'text.primary' }}>{label}</Typography>
                 {hint && <Hint text={hint} />}
             </Box>
             {children}
@@ -271,7 +277,7 @@ function Card({ title, hint, action, reset, children }: { title: string; hint?: 
         <Box component="section" aria-label={title}
             sx={{ border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'background.paper' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, minHeight: 48, px: 2, py: 1, borderBottom: 1, borderColor: 'divider' }}>
-                <Typography sx={{ fontWeight: 600, color: 'text.primary', flex: '1 1 auto', minWidth: 0 }}>{title}</Typography>
+                <Typography sx={{ fontWeight: fontWeights.semibold, color: 'text.primary', flex: '1 1 auto', minWidth: 0 }}>{title}</Typography>
                 {hint && <Hint text={hint} />}
                 {action}
                 {reset?.differs && <Button size="small" color="inherit" onClick={reset.onReset}>{t('projectDefaults.resetCard')}</Button>}
@@ -287,7 +293,7 @@ function DangerZone({ title, hint, children }: { title: string; hint: string; ch
         <Box component="section" aria-label={title}
             sx={{ border: 1, borderColor: 'error.main', borderRadius: radius.card, bgcolor: 'background.paper' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 48, px: 2, py: 1, borderBottom: 1, borderColor: 'divider' }}>
-                <Typography sx={{ fontWeight: 600, color: 'error.main', flex: 1, minWidth: 0 }}>{title}</Typography>
+                <Typography sx={{ fontWeight: fontWeights.semibold, color: 'error.main', flex: 1, minWidth: 0 }}>{title}</Typography>
                 <Hint text={hint} />
             </Box>
             <Stack spacing={2} sx={{ p: 2 }}>{children}</Stack>
@@ -297,7 +303,7 @@ function DangerZone({ title, hint, children }: { title: string; hint: string; ch
 
 /** An ActionRow's button: one word, all the same width, so the column lines up. */
 function ActionButton({ color, onClick, children }: { color?: 'error'; onClick: () => void; children: ReactNode }) {
-    return <Button variant="outlined" color={color} onClick={onClick} sx={{ minWidth: 112 }}>{children}</Button>;
+    return <Button variant="outlined" color={color} onClick={onClick} sx={{ minWidth: buttonMinWidth }}>{children}</Button>;
 }
 
 /** One settings action: what it does on the left, its button on the right. */
@@ -305,7 +311,7 @@ function ActionRow({ title, hint, action }: { title: string; hint: string; actio
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0 }}>
-                <Typography sx={{ fontWeight: 600, color: 'text.primary' }}>{title}</Typography>
+                <Typography sx={{ fontWeight: fontWeights.semibold, color: 'text.primary' }}>{title}</Typography>
                 <Hint text={hint} />
             </Box>
             {action}
@@ -706,7 +712,7 @@ function SwitchRow({ label, hint, checked, onChange }: { label: string; hint: st
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0 }}>
-                <Typography variant="body2" sx={{ fontWeight: 500, color: 'text.primary' }}>{label}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: fontWeights.medium, color: 'text.primary' }}>{label}</Typography>
                 <Hint text={hint} />
             </Box>
             <Switch checked={checked} onChange={(_, on) => onChange(on)} slotProps={{ input: { role: 'switch', 'aria-label': label } }} />
@@ -763,7 +769,7 @@ function NotificationsCard({ project, value, onChange, reset }: {
                 {NOTIFICATION_KINDS.map((kind) => (
                     <Fragment key={kind}>
                         <Box sx={{ minWidth: 0, py: 1, pr: 1, borderTop: 1, borderColor: 'divider', alignSelf: 'stretch', display: 'flex', alignItems: 'center' }}>
-                            <Typography variant="body2" component="div" sx={{ fontWeight: 500, color: 'text.primary' }}>
+                            <Typography variant="body2" component="div" sx={{ fontWeight: fontWeights.medium, color: 'text.primary' }}>
                                 {t(`projectSettings.notifications.kind.${kind}`)}
                                 <Box component="span" sx={{ ml: 0.5, display: 'inline-flex', verticalAlign: 'middle' }}><Hint text={t(`projectSettings.notifications.kindHelp.${kind}`)} /></Box>
                             </Typography>
@@ -947,7 +953,7 @@ function SkillsTab({ project, patch, onDirtyChange }: {
                 {sources?.map((s) => (
                     <Box key={`${s.scope}|${s.path}`} data-testid="skill-source" sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr auto', sm: '64px minmax(0, 1fr) auto' }, alignItems: 'baseline', columnGap: 1, opacity: effective(s) ? 1 : 0.55 }}>
                         <Typography variant="caption" color="text.secondary">{t(`projectSettings.skills.scope.${s.scope}`)}</Typography>
-                        <Typography title={s.path} sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, gridColumn: { xs: '1 / -1', sm: 'auto' }, gridRow: { xs: 2, sm: 'auto' }, overflowWrap: 'anywhere' }}>{s.path}</Typography>
+                        <Typography title={s.path} sx={{ ...textRole.monoSmall, gridColumn: { xs: '1 / -1', sm: 'auto' }, gridRow: { xs: 2, sm: 'auto' }, overflowWrap: 'anywhere' }}>{s.path}</Typography>
                         <Typography variant="caption" color="text.secondary">
                             {effective(s) ? t('projectSettings.skills.count', { count: s.count }) : t('projectSettings.skills.off')}
                         </Typography>
@@ -1007,8 +1013,7 @@ function GithubTab({ project, patch, onDirtyChange, onOpenDirectories }: {
                             <Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap' }}>
                                 {GITHUB_PRESETS.map((p) => {
                                     const active = sameGroups(github, p.groups);
-                                    return <Chip key={p.key} label={t(`projectSettings.githubPresets.${p.key}`)} color={active ? 'primary' : 'default'}
-                                        variant={active ? 'filled' : 'outlined'} onClick={() => setGithub(Array.from(p.groups as readonly string[]))} />;
+                                    return <Tag key={p.key} label={t(`projectSettings.githubPresets.${p.key}`)} tone={active ? 'primary' : 'neutral'} look={active ? 'soft' : 'outline'} onClick={() => setGithub(Array.from(p.groups as readonly string[]))} size="lg" />;
                                 })}
                             </Stack>
                             <Stack spacing={1.5}>
@@ -1123,7 +1128,7 @@ function Memory({ project, patch, refreshKey, onDirtyChange }: { project: Projec
             <TabPage footer={<SaveBar dirty={dirty} canSave={!over} onSave={() => void patch({ instructions })} onDiscard={() => setInstructions(project.instructions)} />}>
                 <Stack spacing={2}>
                     <Box>
-                        <Typography sx={{ fontWeight: 600, color: 'text.primary' }}>{t('projectSettings.instructions')}</Typography>
+                        <Typography sx={{ fontWeight: fontWeights.semibold, color: 'text.primary' }}>{t('projectSettings.instructions')}</Typography>
                         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{t('projectSettings.instructionsHelp')}</Typography>
                         <TextField multiline minRows={8} maxRows={18} fullWidth value={instructions} onChange={(e) => setInstructions(e.target.value)}
                             placeholder={t('projectSettings.instructionsPlaceholder')} error={over}
@@ -1133,7 +1138,7 @@ function Memory({ project, patch, refreshKey, onDirtyChange }: { project: Projec
                     <Divider />
                     <Box>
                         <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                            <Typography sx={{ fontWeight: 600, color: 'text.primary', flex: 1 }}>{t('projectSettings.memory')}</Typography>
+                            <Typography sx={{ fontWeight: fontWeights.semibold, color: 'text.primary', flex: 1 }}>{t('projectSettings.memory')}</Typography>
                             <Button size="small" startIcon={<Add />} onClick={() => setEditing({ name: '', content: '', isNew: true })}>{t('projectSettings.newMemory')}</Button>
                         </Box>
                         <Typography variant="body2" color="text.secondary">{t('projectSettings.memoryHelp')}</Typography>
@@ -1146,7 +1151,7 @@ function Memory({ project, patch, refreshKey, onDirtyChange }: { project: Projec
                                 <Box key={f.name} role="button" tabIndex={0} onClick={() => void open(f.name)}
                                     onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); void open(f.name); } }}
                                     sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.75, px: 1, borderRadius: radius.card, cursor: 'pointer', '&:hover, &:focus-visible': { bgcolor: 'action.hover' } }}>
-                                    <Description sx={{ fontSize: 18, color: 'text.secondary' }} />
+                                    <Description sx={{ fontSize: iconSize.md, color: 'text.secondary' }} />
                                     <Typography sx={{ ...mono, fontSize: fontSizes.base, flex: 1, overflowWrap: 'anywhere', color: 'text.primary' }}>{f.name}</Typography>
                                     <Typography variant="caption" color="text.secondary">{formatBytes(f.size)} · {timeAgo(f.updated_at, i18n.language)}</Typography>
                                     {f.name !== 'MEMORY.md' && (
@@ -1378,7 +1383,7 @@ function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyCha
                                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                                                 <Box component="code" sx={{ ...mono, fontSize: fontSizes.base, bgcolor: 'action.hover', px: 0.75, py: 0.25, borderRadius: radius.row }}>{sc.cron}</Box>
                                                 <Typography variant="caption" color="text.secondary">{sc.timezone}</Typography>
-                                                {!sc.enabled && <Chip size="small" label={t('projectSettings.schedulePaused')} />}
+                                                {!sc.enabled && <Tag label={t('projectSettings.schedulePaused')} size="lg" />}
                                             </Box>
                                             <Typography variant="body2" title={sc.prompt}
                                                 sx={{ color: 'text.primary', mt: 0.5, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
@@ -1442,7 +1447,7 @@ function CardSection({ title, hint, action, children }: { title: string; hint?: 
     return (
         <Stack spacing={2} role="group" aria-label={title}>
             <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, minHeight: 32 }}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.primary', flex: '1 1 auto', minWidth: 0 }}>{title}</Typography>
+                <Typography variant="subtitle2" sx={{ fontWeight: fontWeights.semibold, color: 'text.primary', flex: '1 1 auto', minWidth: 0 }}>{title}</Typography>
                 {hint && <Hint text={hint} />}
                 {action}
             </Box>
@@ -1570,8 +1575,7 @@ function PromptTab({ projectId, onDirtyChange }: { projectId: string; onDirtyCha
                     <Divider />
                     <CardSection title={t('projectSettings.coordinatorPrompt')} hint={t('projectSettings.coordinatorPromptHelp')}
                         action={<>
-                            <Chip size="small" variant="outlined" color={followsDefault ? 'default' : 'primary'}
-                                label={followsDefault ? t('projectSettings.promptDefault') : t('projectSettings.promptCustom')} />
+                            <Tag look="outline" tone={followsDefault ? 'neutral' : 'primary'} label={followsDefault ? t('projectSettings.promptDefault') : t('projectSettings.promptCustom')} size="lg" />
                             <Button size="small" startIcon={<Refresh />} disabled={followsDefault} onClick={() => setText(data.default)}>
                                 {t('projectSettings.restoreDefault')}
                             </Button>
@@ -1860,7 +1864,7 @@ export function ProjectSettingsDialog({ project, open, tab: requestedTab, onTab,
             {defaults && <Alert severity="info" sx={{ mx: 3, mt: 2, flexShrink: 0 }}>{t('projectDefaults.intro')}</Alert>}
             <Box sx={{ flex: 1, minHeight: 0, display: 'flex', borderTop: 1, borderColor: 'divider' }}>
             {!narrow && (
-                <Box sx={{ width: 200, flexShrink: 0, overflowY: 'auto', borderRight: 1, borderColor: 'divider', p: 1.5 }}>
+                <Box sx={{ width: settingsLayout.navWidth, flexShrink: 0, overflowY: 'auto', borderRight: 1, borderColor: 'divider', p: 1.5 }}>
                     <SettingsNav tab={tab} onPick={requestTab} defaults={defaults} list={false} />
                 </Box>
             )}

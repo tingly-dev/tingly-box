@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { FlagSpec, RuleFlags } from '../RoutingGraphTypes';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { RulePluginsList } from './RulePluginsCard';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 export interface RulePluginsPopoverProps {
     anchorEl: HTMLElement | null;
@@ -43,7 +44,7 @@ export const RulePluginsPopover: React.FC<RulePluginsPopoverProps> = ({
             slotProps={{ paper: { sx: { width: 300, maxWidth: 'calc(100vw - 32px)', p: 1.25 } } }}
         >
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 0.75 }}>
-                <ExtensionIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
+                <ExtensionIcon sx={{ fontSize: iconSize.xs, color: 'text.secondary' }} />
                 <Typography variant="caption" sx={{ fontWeight: 600, fontSize: fontSizes.micro, color: 'text.secondary' }}>
                     {t('ruleHeader.plugins')} ({enabled.length})
                 </Typography>

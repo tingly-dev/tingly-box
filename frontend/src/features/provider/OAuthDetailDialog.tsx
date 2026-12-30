@@ -1,8 +1,9 @@
 import {ExpandMore, Visibility, VisibilityOff} from '@/components/icons';
 import {
-    Accordion, AccordionDetails, AccordionSummary, Alert, Box, Chip, IconButton,
+    Accordion, AccordionDetails, AccordionSummary, Alert, Box, IconButton,
     InputAdornment, Stack, TextField, Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {Provider} from '@/types/provider';
@@ -140,7 +141,7 @@ export default function OAuthDetailDialog({open, provider, onClose, onSubmit, on
                         <Typography variant="body2" sx={{fontWeight: 600}}>OAuth{detail?.issuer ? ` · ${detail.issuer}` : ''}</Typography>
                         <Typography variant="caption" color="text.secondary">{t('providerDialog.editUx.oauthHint')}</Typography>
                     </Box>
-                    {expired && <Chip label={t('providerDialog.editUx.expired')} color="error" size="small" sx={{mr: 1}}/>}
+                    {expired && <Tag label={t('providerDialog.editUx.expired')} tone="error" size="lg" sx={{ mr: 1 }} />}
                 </AccordionSummary>
                 <AccordionDetails><Stack spacing={2}>
                     <TextField size="small" fullWidth label={t('providerDialog.editUx.providerType')} value={detail?.issuer || '—'} slotProps={{input: {readOnly: true}}}/>

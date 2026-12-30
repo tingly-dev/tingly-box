@@ -138,7 +138,6 @@ export default {
     "archiveSystemsSkipped": "已跳过独立设计系统。",
     "archiveFilesSkipped": "已跳过 {{count}} 个文件。",
     "archivePartial": "部分内容未导入。",
-    "enable": "启用",
     "enableOpen": "启用并打开",
     "description": "创建和编辑设计项目。关闭后仍可使用绘画，已有项目会保留。",
     "subtitle": "共 {{count}} 个设计",

@@ -9,6 +9,9 @@ import {
 import { Anthropic, Claude, OpenAI, WorkBuddy } from '@/components/BrandIcons';
 import { toggleValue } from './listField';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
+import { cardPanelSx } from '@tingly/ui/theme/card';
 
 const getScenarioPresentation = (scenario: string) => {
     switch (scenario) {
@@ -34,13 +37,13 @@ const getScenarioPresentation = (scenario: string) => {
             return {
                 label: 'OpenCode',
                 description: 'OpenCode scenario traffic and agent flows.',
-                icon: <CodeIcon sx={{ fontSize: 18 }} />,
+                icon: <CodeIcon sx={{ fontSize: iconSize.md }} />,
             };
         case 'xcode':
             return {
                 label: 'Xcode',
                 description: 'Xcode-integrated coding workflows.',
-                icon: <LaptopMac sx={{ fontSize: 18 }} />,
+                icon: <LaptopMac sx={{ fontSize: iconSize.md }} />,
             };
         case 'workbuddy':
             return {
@@ -52,7 +55,7 @@ const getScenarioPresentation = (scenario: string) => {
             return {
                 label: 'Custom',
                 description: 'Bring-your-own-request-model custom scenario traffic.',
-                icon: <AutoAwesome sx={{ fontSize: 18 }} />,
+                icon: <AutoAwesome sx={{ fontSize: iconSize.md }} />,
             };
         default: {
             const label = scenario
@@ -63,7 +66,7 @@ const getScenarioPresentation = (scenario: string) => {
             return {
                 label,
                 description: `${label} scenario traffic.`,
-                icon: <Rule sx={{ fontSize: 18 }} color="action" />,
+                icon: <Rule sx={{ fontSize: iconSize.md }} color="action" />,
             };
         }
     }
@@ -86,7 +89,7 @@ const ScenarioScopeSelector = ({
     onChange,
     helperText,
 }: ScenarioScopeSelectorProps) => (
-    <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: radius.card, p: 2 }}>
+    <Box sx={cardPanelSx}>
         <Stack spacing={1.5}>
             <Box>
                 <Typography variant="subtitle2">{title}</Typography>
@@ -121,8 +124,8 @@ const ScenarioScopeSelector = ({
                                 borderRadius: radius.card,
                                 p: 1.5,
                                 cursor: 'pointer',
-                                transition: 'all 0.15s ease',
-                                '&:hover': { borderColor: 'primary.main', bgcolor: 'action.hover' },
+                                transition: transition('all'),
+                                '&:hover': { bgcolor: 'action.hover' },
                             }}
                         >
                             <Stack spacing={0.75}>
@@ -142,7 +145,7 @@ const ScenarioScopeSelector = ({
                                     </Typography>
                                     {selected && (
                                         <Tooltip title="Selected">
-                                            <CheckCircleRounded color="primary" sx={{ fontSize: 18 }} />
+                                            <CheckCircleRounded color="primary" sx={{ fontSize: iconSize.md }} />
                                         </Tooltip>
                                     )}
                                 </Stack>

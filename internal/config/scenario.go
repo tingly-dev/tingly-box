@@ -86,24 +86,21 @@ func (c *Config) GetScenarioFlag(scenario typ.RuleScenario, flagName string) boo
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	config := c.scenarioConfigLocked(scenario)
-	if config == nil {
-		return false
+	if flagName == constant.FlagSkipUsage {
+		return config != nil && config.Flags.SkipUsage
 	}
-	flags := config.Flags
-	switch flagName {
-	case constant.FlagSkipUsage:
-		return flags.SkipUsage
-	default:
-		if config.Extensions == nil {
-			return false
+	if config != nil {
+		if val, ok := config.Extensions[flagName].(bool); ok {
+			return val
 		}
-		val, _ := config.Extensions[flagName].(bool)
-		return val
 	}
+	// Unset: off, except the power-ups that default on (global only).
+	return scenario == typ.ScenarioGlobal && constant.DefaultOnExtensionFlags[flagName]
 }
 
 // HasScenarioFlag reports whether an extension flag was ever set for the
-// scenario, on or off (GetScenarioFlag reads an unset flag as off).
+// scenario, on or off (GetScenarioFlag reads an unset flag as its default:
+// off, or on for constant.DefaultOnExtensionFlags in the global scenario).
 func (c *Config) HasScenarioFlag(scenario typ.RuleScenario, flagName string) bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()

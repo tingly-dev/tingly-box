@@ -5,6 +5,8 @@ import { hoverRevealSx, overlayActionSx, zoomScrimSx } from './ImageGenPlaygroun
 import { THUMB_EDGE_BADGE } from '../imageThumbnails';
 import ThumbImage from '../ThumbImage';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { imageThumb } from '../imageTokens';
 
 interface RunSourceStripProps {
     sources: string[];
@@ -37,8 +39,8 @@ const RunSourceStrip: React.FC<RunSourceStripProps> = ({ sources, onOpen, onUseA
                     key={i}
                     sx={{
                         position: 'relative',
-                        width: 36,
-                        height: 36,
+                        width: imageThumb.strip,
+                        height: imageThumb.strip,
                         flexShrink: 0,
                         '&:hover .source-reuse, &:focus-within .source-reuse': { opacity: 1 },
                     }}
@@ -68,7 +70,7 @@ const RunSourceStrip: React.FC<RunSourceStripProps> = ({ sources, onOpen, onUseA
                             edge={THUMB_EDGE_BADGE}
                         />
                         <Box className="source-zoom" sx={zoomScrimSx}>
-                            <ZoomIn sx={{ fontSize: 16 }} />
+                            <ZoomIn sx={{ fontSize: iconSize.sm }} />
                         </Box>
                     </ButtonBase>
                     <Tooltip title={t('playground.useAsReference', { defaultValue: 'Use as reference' })}>
@@ -87,7 +89,7 @@ const RunSourceStrip: React.FC<RunSourceStripProps> = ({ sources, onOpen, onUseA
                                 '&:hover, &:focus-visible': { opacity: 1 },
                             }}
                         >
-                            <Edit sx={{ fontSize: 10 }} />
+                            <Edit sx={{ fontSize: iconSize.xs }} />
                         </IconButton>
                     </Tooltip>
                 </Box>

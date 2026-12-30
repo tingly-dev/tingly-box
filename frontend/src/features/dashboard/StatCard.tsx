@@ -3,6 +3,9 @@ import type { ReactNode } from 'react';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { getReadableAccent } from '@tingly/ui/theme/status';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
+import { cardSx } from '@tingly/ui/theme/card';
 
 interface StatCardProps {
     title: string;
@@ -31,16 +34,12 @@ export default function StatCard({ title, value, subtitle, icon, statusDot, colo
             sx={{
                 p: 1.5,
                 px: 2,
-                borderRadius: radius.card,
-                border: '1px solid',
-                borderColor: 'divider',
+                ...cardSx,
                 height: '100%',
-                transition: 'border-color 0.18s ease-out',
-                backgroundColor: 'background.paper',
-                boxShadow: 'none',
+                transition: transition('background-color'),
                 position: 'relative',
                 overflow: 'hidden',
-                '&:hover': { borderColor: 'text.disabled' },
+                '&:hover': { bgcolor: 'action.hover' },
             }}
         >
             <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -83,14 +82,14 @@ export default function StatCard({ title, value, subtitle, icon, statusDot, colo
                                 justifyContent: 'center',
                                 flexShrink: 0,
                                 opacity: 0.9,
-                                transition: 'background-color 0.18s ease-out, color 0.18s ease-out, opacity 0.18s ease-out',
+                                transition: transition(['background-color', 'color', 'opacity']),
                                 '.MuiPaper-root:hover &': {
                                     backgroundColor: colors.text,
                                     color: 'common.white',
                                     opacity: 1,
                                 },
                                 '& svg': {
-                                    fontSize: 16,
+                                    fontSize: iconSize.sm,
                                 },
                             }}
                         >

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Box, CircularProgress, Paper, Stack, Typography } from '@mui/material';
+import { Alert, Box, Paper, Stack, Typography } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import type { Theme } from '@mui/material/styles';
 import { useTranslation } from 'react-i18next';
@@ -30,7 +30,13 @@ import {
 } from '@/types/quota';
 import { quotaTone, type StatusTone } from '@tingly/ui/theme/status';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-import { radius, radiusPx } from '@tingly/ui/theme/radius';
+import { chartAxis, chartHeight, chartLine, chartMargin, chartTick, chartTooltipSx, getChartColors } from '@tingly/ui/theme/chart';
+import { radius } from '@tingly/ui/theme/radius';
+import { cardPanelSx } from '@tingly/ui/theme/card';
+import { sectionTitleSx } from '@tingly/ui/theme/section';
+import SectionCard from '@tingly/ui/components/SectionCard';
+import ErrorState from '@tingly/ui/components/ErrorState';
+import LoadingState from '@tingly/ui/components/LoadingState';
 import {
     dayBands,
     gapThreshold,
@@ -205,8 +211,6 @@ function toneLabel(t: (k: string) => string, tone: StatusTone): string {
 
 // ── charts ──────────────────────────────────────────────────────────────────
 
-const axisTick = (theme: Theme) => ({ fontSize: 11, fill: theme.palette.text.secondary });
-
 function LineTooltip({ active, payload, series, language }: any) {
     const { t } = useTranslation();
     const valueText = useValueText();
@@ -214,7 +218,7 @@ function LineTooltip({ active, payload, series, language }: any) {
     const sample: QuotaSample | undefined = payload.find((p: any) => p.value != null)?.payload?.sample;
     if (!sample) return null;
     return (
-        <Box sx={{ backgroundColor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: radiusPx.row, p: 1.25 }}>
+        <Box sx={chartTooltipSx}>
             <Typography variant="caption" sx={{ fontWeight: 600, display: 'block', mb: 0.5 }}>
                 {new Date(sample.time).toLocaleString(language)}
             </Typography>
@@ -234,7 +238,7 @@ function BandTooltip({ active, payload }: any) {
     const datum = payload[0].payload;
     if (!datum?.label) return null;
     return (
-        <Box sx={{ backgroundColor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: radiusPx.row, p: 1.25 }}>
+        <Box sx={chartTooltipSx}>
             <Typography variant="caption" sx={{ fontWeight: 600, display: 'block', mb: 0.5 }}>{datum.label}</Typography>
             {datum.hasData ? (
                 <>
@@ -291,8 +295,9 @@ function QuotaChart({ series, language, daily }: { series: QuotaSeries; language
     const tone: StatusTone = isPercent ? quotaTone(latest.value) : 'neutral';
     const lineColor = isPercent ? markColor(theme, tone) : theme.palette.primary.main;
     const dangerTint = alpha(theme.palette.error.main, 0.07);
-    const axisColor = theme.palette.divider;
-    const tickStyle = axisTick(theme);
+    const colors = getChartColors(theme);
+    const axisColor = theme.palette.divider; // cursor and reference lines stay as quiet as before
+    const tickStyle = chartTick(theme);
 
     const delta = seriesDelta([...series.samples].sort((a, b) => a.time - b.time));
     const deltaUnit = isPercent ? '%' : ` ${latest.window.currency_code || latest.window.unit || ''}`;
@@ -311,7 +316,7 @@ function QuotaChart({ series, language, daily }: { series: QuotaSeries; language
     ].filter(Boolean);
 
     return (
-        <Box sx={{ minWidth: 0, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: radius.card, backgroundColor: 'background.paper' }}>
+        <Box sx={{ ...cardPanelSx, minWidth: 0, backgroundColor: 'background.paper' }}>
             <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 1, mb: 1 }}>
                 <Stack direction="row" sx={{ alignItems: 'center', gap: 1, minWidth: 0 }}>
                     <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>{series.label}</Typography>
@@ -329,15 +334,15 @@ function QuotaChart({ series, language, daily }: { series: QuotaSeries; language
                     </Box>
                 </Box>
             </Stack>
-            <Box sx={{ width: '100%', height: 200 }}>
+            <Box sx={{ width: '100%', height: chartHeight.compact }}>
                 <ResponsiveContainer width="100%" height="100%">
                     {chart.kind === 'band' ? (
-                        <ComposedChart data={chart.data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }} barCategoryGap="18%">
+                        <ComposedChart data={chart.data} margin={chartMargin.compact} barCategoryGap="18%">
                             {isPercent && <ReferenceArea y1={0} y2={DANGER_PERCENT} fill={dangerTint} fillOpacity={1} />}
-                            <CartesianGrid vertical={false} stroke={axisColor} strokeDasharray="3 3" strokeOpacity={0.6} />
-                            <XAxis dataKey="label" tick={tickStyle} tickLine={false} minTickGap={16} height={26} />
-                            <YAxis domain={isPercent ? [0, 100] : [0, 'auto']} tickFormatter={yTick} tick={tickStyle} tickLine={false} width={46} />
-                            <Tooltip cursor={{ fill: theme.palette.action.hover }} content={<BandTooltip />} />
+                            <CartesianGrid vertical={false} stroke={colors.grid} strokeDasharray={chartLine.gridDash} strokeOpacity={chartLine.gridOpacity} />
+                            <XAxis dataKey="label" tick={tickStyle} tickLine={false} minTickGap={16} height={chartAxis.compact.xHeight} />
+                            <YAxis domain={isPercent ? [0, 100] : [0, 'auto']} tickFormatter={yTick} tick={tickStyle} tickLine={false} width={chartAxis.compact.yWidth} />
+                            <Tooltip cursor={{ fill: colors.cursorFill }} content={<BandTooltip />} />
                             <Bar dataKey="low" stackId="band" fill="transparent" isAnimationActive={false} />
                             <Bar dataKey="band" stackId="band" maxBarSize={22} radius={[2, 2, 2, 2]} isAnimationActive={false}>
                                 {chart.data.map((d: any, i: number) => (
@@ -349,18 +354,18 @@ function QuotaChart({ series, language, daily }: { series: QuotaSeries; language
                             </Bar>
                             <Line type="linear" dataKey="latest" stroke={theme.palette.text.secondary} strokeWidth={1.5} dot={false} connectNulls={false} isAnimationActive={false} />
                             {chart.bands.filter((b) => !b.hasData).map((b) => (
-                                <ReferenceLine key={b.key} x={b.label} stroke={axisColor} strokeDasharray="2 3" />
+                                <ReferenceLine key={b.key} x={b.label} stroke={axisColor} strokeDasharray={chartLine.gridDash} />
                             ))}
                         </ComposedChart>
                     ) : (
-                        <LineChart data={chart.data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+                        <LineChart data={chart.data} margin={chartMargin.compact}>
                             {isPercent && <ReferenceArea y1={0} y2={DANGER_PERCENT} fill={dangerTint} fillOpacity={1} />}
-                            <CartesianGrid vertical={false} stroke={axisColor} strokeDasharray="3 3" strokeOpacity={0.6} />
-                            <XAxis dataKey="time" type="number" domain={[chart.t0, chart.t1]} allowDataOverflow tickFormatter={tickTime} tick={tickStyle} tickLine={false} minTickGap={32} height={26} />
-                            <YAxis domain={isPercent ? [0, 100] : [0, 'auto']} tickFormatter={yTick} tick={tickStyle} tickLine={false} width={46} />
+                            <CartesianGrid vertical={false} stroke={colors.grid} strokeDasharray={chartLine.gridDash} strokeOpacity={chartLine.gridOpacity} />
+                            <XAxis dataKey="time" type="number" domain={[chart.t0, chart.t1]} allowDataOverflow tickFormatter={tickTime} tick={tickStyle} tickLine={false} minTickGap={32} height={chartAxis.compact.xHeight} />
+                            <YAxis domain={isPercent ? [0, 100] : [0, 'auto']} tickFormatter={yTick} tick={tickStyle} tickLine={false} width={chartAxis.compact.yWidth} />
                             <Tooltip cursor={{ stroke: axisColor }} content={<LineTooltip series={series} language={language} />} />
-                            {resetMarker && <ReferenceLine x={resetMarker} stroke={theme.palette.text.disabled} strokeDasharray="4 4" />}
-                            <Line type="linear" dataKey="value" stroke={lineColor} strokeWidth={2} dot={false} activeDot={{ r: 3 }} connectNulls={false} isAnimationActive={false} />
+                            {resetMarker && <ReferenceLine x={resetMarker} stroke={theme.palette.text.disabled} strokeDasharray={chartLine.referenceDash} />}
+                            <Line type="linear" dataKey="value" stroke={lineColor} strokeWidth={chartLine.seriesWidth} dot={false} activeDot={{ r: 3 }} connectNulls={false} isAnimationActive={false} />
                         </LineChart>
                     )}
                 </ResponsiveContainer>
@@ -422,12 +427,11 @@ function Watchboard({ providers }: { providers: ProviderSeries[] }) {
     if (!rows.length) return null;
 
     return (
-        <Box sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: radius.card, backgroundColor: 'background.paper' }}>
-            <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline', gap: 1, mb: 0.5 }}>
-                <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base }}>{t('dashboard.quotaHistory.watchTitle', { defaultValue: 'Quota watch' })}</Typography>
-                <Typography variant="caption" color="text.secondary">{t('dashboard.quotaHistory.watchHint', { defaultValue: 'Lowest remaining first' })}</Typography>
-            </Stack>
-            <Box sx={{ maxHeight: 320, overflowY: 'auto', pr: 0.5 }}>
+        <SectionCard
+            title={t('dashboard.quotaHistory.watchTitle', { defaultValue: 'Quota watch' })}
+            actions={<Typography variant="caption" color="text.secondary">{t('dashboard.quotaHistory.watchHint', { defaultValue: 'Lowest remaining first' })}</Typography>}
+        >
+            <Box sx={{ maxHeight: 320, overflowY: 'auto' }}>
             {rows.map((r) => (
                 <Box
                     key={r.key}
@@ -436,9 +440,9 @@ function Watchboard({ providers }: { providers: ProviderSeries[] }) {
                         gridTemplateColumns: 'auto minmax(0, 1fr) auto 110px',
                         alignItems: 'center',
                         columnGap: 2,
+                        px: 2.5,
                         py: 0.75,
-                        borderTop: '1px solid',
-                        borderColor: 'divider',
+                        '&:not(:first-of-type)': { borderTop: '1px solid', borderColor: 'divider' },
                     }}
                 >
                     <StatusChip tone={r.tone} label={toneLabel(t as any, r.tone)} />
@@ -454,7 +458,7 @@ function Watchboard({ providers }: { providers: ProviderSeries[] }) {
                 </Box>
             ))}
             </Box>
-        </Box>
+        </SectionCard>
     );
 }
 
@@ -495,8 +499,8 @@ export default function QuotaHistoryView({ startTime, endTime, provider, daily, 
         [providers],
     );
 
-    if (loading) return <Paper variant="outlined" sx={{ display: 'grid', placeItems: 'center', minHeight: 220 }}><CircularProgress size={28} /></Paper>;
-    if (error) return <Alert severity="warning">{t('dashboard.quotaHistory.loadError', { defaultValue: 'Quota history could not be loaded.' })}</Alert>;
+    if (loading) return <Paper variant="outlined" sx={{ minHeight: 220, display: 'grid', placeItems: 'center' }}><LoadingState variant="block" /></Paper>;
+    if (error) return <ErrorState severity="warning">{t('dashboard.quotaHistory.loadError', { defaultValue: 'Quota history could not be loaded.' })}</ErrorState>;
     if (providers.length === 0) return (
         <Paper variant="outlined" sx={{ display: 'grid', placeItems: 'center', textAlign: 'center', minHeight: 220, p: 2 }}>
             <Box>
@@ -516,21 +520,24 @@ export default function QuotaHistoryView({ startTime, endTime, provider, daily, 
                     ? quotaTone(Math.min(...percentWindows.map((w) => w.samples[w.samples.length - 1]?.value ?? 100)))
                     : 'neutral';
                 return (
-                    <Box key={item.uuid}>
-                        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline', gap: 1, mb: 1.25, px: 0.5 }}>
-                            <Stack direction="row" sx={{ alignItems: 'center', gap: 1, minWidth: 0 }}>
-                                <ProviderLabel uuid={item.uuid} size={18}>
-                                    <Typography variant="h6" sx={{ fontWeight: 600 }}>{item.name}</Typography>
-                                </ProviderLabel>
-                                <StatusChip tone={worstTone} label={toneLabel(t as any, worstTone)} />
-                            </Stack>
-                            <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+                    <SectionCard
+                        key={item.uuid}
+                        title={
+                            <ProviderLabel uuid={item.uuid} size={18}>
+                                <Typography component="h3" variant="h6" noWrap sx={sectionTitleSx}>{item.name}</Typography>
+                            </ProviderLabel>
+                        }
+                        count={<StatusChip tone={worstTone} label={toneLabel(t as any, worstTone)} />}
+                        actions={
+                            <>
                                 <QuotaRawResponseButton providerName={item.name} response={item.latestRaw} />
                                 <Typography variant="caption" color="text.secondary">
                                     {t('dashboard.quotaHistory.sampleCount', { defaultValue: '{{count}} samples', count: item.count })}
                                 </Typography>
-                            </Stack>
-                        </Stack>
+                            </>
+                        }
+                        padded
+                    >
                         {item.latestError && <Alert severity="warning" sx={{ mb: 2 }}>{item.latestError}</Alert>}
                         {item.windows.length ? (
                             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr))' }, gap: 2 }}>
@@ -539,7 +546,7 @@ export default function QuotaHistoryView({ startTime, endTime, provider, daily, 
                         ) : (
                             <Typography variant="body2" color="text.secondary">{t('dashboard.quotaHistory.noWindows', { defaultValue: 'No quota windows reported' })}</Typography>
                         )}
-                    </Box>
+                    </SectionCard>
                 );
             })}
         </Stack>

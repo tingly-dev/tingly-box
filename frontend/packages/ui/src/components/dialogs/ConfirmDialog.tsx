@@ -60,7 +60,7 @@ const ConfirmDialog = ({
                     </DialogContentText>
                 </DialogContent>
             )}
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 <Button onClick={onClose} disabled={loading}>
                     {cancelLabel}
                 </Button>

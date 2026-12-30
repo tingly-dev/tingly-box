@@ -36,6 +36,9 @@ import { MESSAGE_ID, matchTemplateId, templatesForProtocol } from './contentOpti
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { overlay } from '@tingly/ui/theme/overlay';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { buttonMinWidth } from '@tingly/ui/theme/buttons';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 // BenchPage — the customizable end-to-end test workbench
 // (.design/bench.md). Three columns answer the user's three questions:
@@ -77,15 +80,15 @@ const Panel: React.FC<{
             }),
         }}
     >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.75, py: 1, borderBottom: '1px solid', borderColor: 'divider', flexShrink: 0 }}>
-            <Typography variant="overline" sx={{ fontSize: fontSizes.micro, color: 'text.secondary', lineHeight: 1 }}>{title}</Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 1, borderBottom: '1px solid', borderColor: 'divider', flexShrink: 0 }}>
+            <Typography variant="overline" sx={{ color: 'text.secondary', lineHeight: 1 }}>{title}</Typography>
             <Typography variant="caption" sx={{ color: 'text.disabled' }}>{question}</Typography>
             <Box sx={{ flex: 1 }} />
             {action}
         </Box>
         <Box
             sx={{
-                p: 1.75,
+                p: 2,
                 ...(scroll && {
                     flex: { lg: 1 },
                     minHeight: 0,
@@ -282,14 +285,14 @@ const BenchPage: React.FC = () => {
                             <HelpOutline
                                 aria-label={t('bench.about', { defaultValue: 'About Bench' })}
                                 tabIndex={0}
-                                sx={{ fontSize: 17, color: 'text.disabled', cursor: 'help' }}
+                                sx={{ fontSize: iconSize.sm, color: 'text.disabled', cursor: 'help' }}
                             />
                         </Tooltip>
                     </Stack>
                 }
-                icon={<BenchIcon sx={{ fontSize: 26 }} />}
+                icon={<BenchIcon sx={{ fontSize: iconSize.xl }} />}
                 actions={
-                    <Button variant="contained" startIcon={<RunIcon />} onClick={run} disabled={!request || running} sx={{ minWidth: 120 }} title={t('bench.runHint', { defaultValue: '⌘ / Ctrl + Enter' })}>
+                    <Button variant="contained" startIcon={<RunIcon />} onClick={run} disabled={!request || running} sx={{ minWidth: buttonMinWidth }} title={t('bench.runHint', { defaultValue: '⌘ / Ctrl + Enter' })}>
                         {running ? t('bench.running', { defaultValue: 'Running…' }) : t('bench.run', { defaultValue: 'Run' })}
                         <Box component="kbd" sx={{ ml: 1, fontFamily: fontMono, fontSize: fontSizes.micro, opacity: 0.75, border: '1px solid', borderColor: overlay.onDark.lineMedium, borderRadius: radius.chip, px: 0.5 }}>⌘↵</Box>
                     </Button>
@@ -312,7 +315,7 @@ const BenchPage: React.FC = () => {
                     <Panel title={t('bench.compose', { defaultValue: 'Compose' })} question={t('bench.composeQ', { defaultValue: 'what do I send?' })}>
                         <Stack spacing={1.5}>
                             <Box>
-                                <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 500, display: 'block', mb: 0.5 }}>
+                                <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: fontWeights.medium, display: 'block', mb: 0.5 }}>
                                     {t('bench.target', { defaultValue: 'Target' })}
                                 </Typography>
                                 <TargetPicker catalog={catalog} value={state.target} onChange={setTarget} />
@@ -375,7 +378,7 @@ const BenchPage: React.FC = () => {
                             />
                             <Box sx={{ pt: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.25 }}>
-                                    <Typography variant="overline" sx={{ fontSize: fontSizes.micro, color: 'text.secondary', lineHeight: 1 }}>
+                                    <Typography variant="overline" sx={{ color: 'text.secondary', lineHeight: 1 }}>
                                         {t('bench.result', { defaultValue: 'Result' })}
                                     </Typography>
                                     <Typography variant="caption" sx={{ color: 'text.disabled' }}>

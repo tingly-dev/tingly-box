@@ -6,9 +6,10 @@
 // edited in the first node, as the old diagram's left half did for every chat.
 // Same frame as the IM Notify dialog.
 import {
-    Box, Button, Chip, CircularProgress, Dialog, DialogContent, DialogTitle, Divider, FormControlLabel, IconButton, Stack,
+    Box, Button, CircularProgress, Dialog, DialogContent, DialogTitle, Divider, FormControlLabel, IconButton, Stack,
     Switch, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { EntityLabel } from '@tingly/ui';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
@@ -29,6 +30,7 @@ import { PRIVILEGED, type ChatAccessActions } from './chatAccessActions';
 import type { BoundTo } from './chatBindings';
 import { directLevel, groupControllers, type ChatRoute, type ChatSubject, type RouteFix, type RouteStepId } from './chatRoute';
 import { useChatRouteText } from './chatRouteText';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 export interface ChatManageDialogProps {
     open: boolean;
@@ -139,7 +141,7 @@ export default function ChatManageDialog({ open, onClose, bot, subject, route, w
                             ariaLabel={t('botChats.manage.agentNode', { defaultValue: 'Claude Code profile' })}
                             tooltip={t('botChats.manage.profileTooltip', { defaultValue: 'New folder sessions from this bot\'s chats run under this Claude Code profile. Click to change it (it applies to the whole bot).' })}
                             dim={dim(2)}
-                            icon={<Terminal sx={{ fontSize: 18 }} />}
+                            icon={<Terminal sx={{ fontSize: iconSize.md }} />}
                             title="Claude Code"
                             tags={[<NodeTag key="p" label={profileName} active={!dim(2)} />]}
                             onClick={onProfile}
@@ -151,7 +153,7 @@ export default function ChatManageDialog({ open, onClose, bot, subject, route, w
                                 ariaLabel={t('botChats.manage.projectNode', { defaultValue: 'Bound project' })}
                                 tooltip={bound ? t('botChats.manage.moveTooltip', { defaultValue: 'Click to move or unbind this chat.' }) : t('botChats.manage.bindTooltip', { defaultValue: 'Click to bind this chat to a project.' })}
                                 blocked={blockedAt(3)} dim={dim(3)}
-                                icon={<Folder sx={{ fontSize: 18 }} />}
+                                icon={<Folder sx={{ fontSize: iconSize.md }} />}
                                 title={bound?.name ?? t('botChats.notBound', { defaultValue: 'Not bound' })}
                                 tags={bound ? [
                                     <NodeTag key="b" active={!dim(3)} tone={bound.paused ? 'warning' : 'default'}
@@ -214,7 +216,7 @@ function AccessGate({ bot, subject, actions, blocked, why, fix }: {
                 borderColor: blocked ? getBotGraphWarnBorderColor(th) : getRouteGraphBorderColor(th), bgcolor: 'background.paper',
             })}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                <Security sx={{ fontSize: 18, color: blocked ? 'warning.main' : 'primary.main' }} />
+                <Security sx={{ fontSize: iconSize.md, color: blocked ? 'warning.main' : 'primary.main' }} />
                 <Typography sx={{ fontWeight: 600, fontSize: fontSizes.md, flex: 1 }}>{t('botChats.manage.access', { defaultValue: 'Who can use it' })}</Typography>
                 {fix}
             </Box>
@@ -294,9 +296,7 @@ function GroupAccess({ subject, actions }: { bot: BotSettings; subject: Extract<
                                     <Box component="li" key={a.actor.id} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, pl: 1, pr: 0.25, py: 0.25, border: 1, borderColor: 'divider', borderRadius: radius.row }}>
                                         <Typography noWrap sx={{ fontSize: fontSizes.base, flex: 1, minWidth: 0 }}>{who}</Typography>
                                         <Tooltip title={t('botAccess.privilegedGroupHint', { defaultValue: 'In a group, /cd, /dir and /project all need this, because everyone in the group shares one working folder.' })}>
-                                            <Chip size="small" clickable disabled={actions.busy} variant={priv ? 'filled' : 'outlined'} color={priv ? 'primary' : 'default'}
-                                                label={t('botChats.manage.changeFolder', { defaultValue: 'Can change folder' })} aria-pressed={priv}
-                                                onClick={() => void actions.setMemberPrivileged(group, a, !priv)} />
+                                            <Tag disabled={actions.busy} look={priv ? 'soft' : 'outline'} tone={priv ? 'primary' : 'neutral'} label={t('botChats.manage.changeFolder', { defaultValue: 'Can change folder' })} aria-pressed={priv} onClick={() => void actions.setMemberPrivileged(group, a, !priv)} size="lg" />
                                         </Tooltip>
                                         <IconButton size="small" disabled={actions.busy} aria-label={t('botChats.manage.remove', { defaultValue: 'Remove {{name}}', name: who })} onClick={() => void actions.removeMember(group, a)}>
                                             <Close fontSize="small" />
@@ -337,7 +337,7 @@ function RenameButton({ value, onSave }: { value: string; onSave: (v: string) =>
         return (
             <Tooltip title={t('botAccess.rename', { defaultValue: 'Rename' })}>
                 <IconButton size="small" aria-label={t('botAccess.rename', { defaultValue: 'Rename' })} onClick={() => { setV(value); setEditing(true); }}>
-                    <Edit sx={{ fontSize: 16 }} />
+                    <Edit sx={{ fontSize: iconSize.sm }} />
                 </IconButton>
             </Tooltip>
         );

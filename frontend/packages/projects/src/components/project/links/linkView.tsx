@@ -4,6 +4,7 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import type { ThreadLink } from '../../../client';
 import { useReferences } from '../../../transcript/ReferenceLink';
 import { IssueOpened, Merge, PullRequest } from '../../icons';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 export type Tone = Extract<StatusTone, 'success' | 'info' | 'warning' | 'error' | 'muted'>;
 
@@ -34,7 +35,7 @@ export function linkParts(link: ThreadLink, t: (key: string) => string): Part[] 
 }
 
 export function LinkIcon({ link }: { link: ThreadLink }) {
-    const sx = { fontSize: 16, flexShrink: 0, mt: '2px' } as const;
+    const sx = { fontSize: 16, flexShrink: 0, mt: 0.25 } as const;
     if (link.kind === 'issue') return <IssueOpened sx={{ ...sx, color: (theme) => colorOf(theme, link.state === 'open' ? 'success' : 'muted') }} />;
     if (link.state === 'merged') return <Merge sx={{ ...sx, color: (theme) => colorOf(theme, 'info') }} />;
     const tone: Tone = link.state === 'closed' ? 'error' : link.draft ? 'muted' : 'success';
@@ -83,7 +84,7 @@ export const stop = (e: { stopPropagation(): void }) => e.stopPropagation();
 /** The block of lines under a list row (a thread's items, an item's threads): indented behind a rule. */
 export const subRowsSx = { mt: 0.5, ml: 0.5, pl: 1, borderLeft: 1, borderColor: 'divider', fontSize: fontSizes.sm, lineHeight: 1.4 } as const;
 /** One line of that block: a 14px mark, the name that clips, then where it stands. */
-export const subRowSx = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 0.75, minWidth: 0, minHeight: 24, '& svg': { mt: 0, fontSize: 14 } } as const;
+export const subRowSx = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 0.75, minWidth: 0, minHeight: 24, '& svg': { mt: 0, fontSize: iconSize.xs } } as const;
 
 const sameRepo = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const ownerOf = (repo: string) => repo.split('/')[0] ?? '';

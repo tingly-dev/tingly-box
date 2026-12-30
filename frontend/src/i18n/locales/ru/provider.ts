@@ -247,7 +247,6 @@ export default {
     "endpoint": "Адрес",
     "twoEndpoints": "2 адреса",
     "viewMode": "Режим просмотра",
-    "listView": "Список",
     "cardView": "Карточки",
     "status": "Статус",
     "expiresAt": "Истекает",

@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { radius } from '@tingly/ui/theme/radius';
 import { platformBrandColors } from '@/theme/brand';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 export interface PlatformGuideConfig {
     id: string;
@@ -61,7 +62,7 @@ const buildFeishuFamilyGuide = (t: TFunction, opts: {
                     <li>
                         {t('remoteControl.guides.feishu.step2Open', { defaultValue: 'Open' })}{' '}
                         <Link href={opts.manualUrl} target="_blank">
-                            {opts.manualLinkLabel} <OpenInNew sx={{ fontSize: 10 }} />
+                            {opts.manualLinkLabel} <OpenInNew sx={{ fontSize: iconSize.xs }} />
                         </Link>
                         {' '}{t('remoteControl.guides.feishuFamily.step2LogIn', { defaultValue: 'and log in' })}
                     </li>
@@ -146,7 +147,7 @@ const buildPlatformGuides = (t: TFunction): Record<string, PlatformGuideConfig> 
                     }}>
                         {t('remoteControl.guides.telegram.step1Open', { defaultValue: 'Open Telegram, search' })}{' '}
                         <Link href="https://t.me/BotFather" target="_blank">
-                            @BotFather <OpenInNew sx={{ fontSize: 10 }} />
+                            @BotFather <OpenInNew sx={{ fontSize: iconSize.xs }} />
                         </Link>
                     </Typography>
                     <Typography
@@ -232,7 +233,7 @@ const buildPlatformGuides = (t: TFunction): Record<string, PlatformGuideConfig> 
                             <li>
                                 {t('remoteControl.guides.dingtalk.step1Visit', { defaultValue: 'Visit' })}{' '}
                                 <Link href="https://open.dingtalk.com/" target="_blank">
-                                    {t('remoteControl.guides.dingtalk.step1LinkLabel', { defaultValue: 'DingTalk Open Platform' })} <OpenInNew sx={{ fontSize: 10 }} />
+                                    {t('remoteControl.guides.dingtalk.step1LinkLabel', { defaultValue: 'DingTalk Open Platform' })} <OpenInNew sx={{ fontSize: iconSize.xs }} />
                                 </Link>
                             </li>
                             <li>{t('remoteControl.guides.dingtalk.step1CreateApp', { defaultValue: 'Create a new app - Add Robot capability' })}</li>
@@ -286,7 +287,7 @@ const buildPlatformGuides = (t: TFunction): Record<string, PlatformGuideConfig> 
                     }}>
                         {t('remoteControl.guides.weixin.step1TextBefore', { defaultValue: 'Make sure you have the latest version of' })}{' '}
                         <Link href="https://weixin.qq.com/" target="_blank">
-                            Weixin <OpenInNew sx={{ fontSize: 10 }} />
+                            Weixin <OpenInNew sx={{ fontSize: iconSize.xs }} />
                         </Link>{' '}
                         {t('remoteControl.guides.weixin.step1TextAfter', { defaultValue: 'installed on your device.' })}
                     </Typography>
@@ -331,7 +332,7 @@ const buildPlatformGuides = (t: TFunction): Record<string, PlatformGuideConfig> 
                     }}>
                         {t('remoteControl.guides.wecom.step1GoTo', { defaultValue: 'Go to' })}{' '}
                         <Link href="https://work.weixin.qq.com/wework_admin/frame#/aiHelper/list" target="_blank">
-                            {t('remoteControl.guides.wecom.step1LinkLabel', { defaultValue: 'WeCom Admin → AI Assistant' })} <OpenInNew sx={{ fontSize: 10 }} />
+                            {t('remoteControl.guides.wecom.step1LinkLabel', { defaultValue: 'WeCom Admin → AI Assistant' })} <OpenInNew sx={{ fontSize: iconSize.xs }} />
                         </Link>
                         {' '}{t('remoteControl.guides.wecom.step1AndClick', { defaultValue: 'and click' })} <strong>{t('remoteControl.guides.wecom.createBot', { defaultValue: 'Create Bot' })}</strong> → <strong>{t('remoteControl.guides.wecom.createManually', { defaultValue: 'Create Manually' })}</strong>.
                     </Typography>

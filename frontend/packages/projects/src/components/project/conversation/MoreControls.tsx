@@ -5,6 +5,8 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { ExpandMore, MoreHoriz } from '../../icons';
 import { pill } from '../pillStyle';
+import { fontWeights } from '@tingly/ui/theme/text';
+import { chatPicker } from '../../../transcript/chatTokens';
 
 /**
  * The controls that did not fit a composer's one-row toolbar, behind one
@@ -27,13 +29,13 @@ export function MoreControls({ children, dots = false }: { children: ReactNode; 
                 </Box>
             ) : <Button size="small" color="inherit" endIcon={<ExpandMore fontSize="small" />}
                 aria-haspopup="dialog" aria-expanded={!!anchor} onClick={(e) => setAnchor(e.currentTarget)}
-                sx={{ color: 'text.secondary', fontWeight: 500, fontSize: fontSizes.sm, px: 0.75, minWidth: 0, borderRadius: radius.row, textTransform: 'none' }}>
+                sx={{ color: 'text.secondary', fontWeight: fontWeights.medium, fontSize: fontSizes.sm, px: 0.75, minWidth: 0, borderRadius: radius.row, textTransform: 'none' }}>
                 {t('composer.more')}
             </Button>}
             <Popover open={!!anchor} anchorEl={anchor} onClose={() => setAnchor(null)}
                 anchorOrigin={{ vertical: 'top', horizontal: 'right' }} transformOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-                slotProps={{ paper: { sx: { p: 1.5, minWidth: 240, borderRadius: radius.card, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1 } } }}>
-                <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>{t('composer.moreTitle')}</Typography>
+                slotProps={{ paper: { sx: { p: 1.5, minWidth: chatPicker.moreMenu, borderRadius: radius.card, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1 } } }}>
+                <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: fontWeights.semibold }}>{t('composer.moreTitle')}</Typography>
                 {children}
             </Popover>
         </>

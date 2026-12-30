@@ -2,10 +2,11 @@ import ConfirmPopover from '@tingly/ui/components/ConfirmPopover';
 import Surface from '@tingly/ui/components/Surface';
 import InlineAlias from './InlineAlias';
 import { quietDangerIconSx } from '@tingly/ui/theme/selection';
-import { Box, IconButton, Stack, Switch, Tooltip } from '@mui/material';
+import { Box, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Stack, Switch, Tooltip } from '@mui/material';
+import { useNarrow } from '@tingly/ui/hooks/useNarrow';
 import { useCallback, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Delete as DeleteIcon, Settings as SettingsIcon, RestartAlt as RestartIcon } from '@/components/icons';
+import { Delete as DeleteIcon, MoreHoriz as MoreIcon, Settings as SettingsIcon, RestartAlt as RestartIcon } from '@/components/icons';
 import { useEntityLabels } from './entity/useEntityLabels';
 import type { BotSettings } from '@/types/bot';
 import { PausedNotice } from './BotTable';
@@ -32,6 +33,9 @@ interface BotCardListProps {
 const BotCardList = ({ bots, onSettings, onRename, onDelete, onBotToggle, onRestart, isToggling, isRestarting, renderChats }: BotCardListProps) => {
     const { t } = useTranslation();
     const entities = useEntityLabels();
+    // Narrow: restart / settings / delete fold into one ⋯ menu; the switch stays on the row.
+    const narrow = useNarrow();
+    const [menu, setMenu] = useState<{ anchorEl: HTMLElement; bot: BotSettings } | null>(null);
     const [deleting, setDeleting] = useState<{ anchorEl: HTMLElement | null; bot: BotSettings | null }>({ anchorEl: null, bot: null });
 
     const confirmDelete = useCallback(() => {
@@ -58,10 +62,17 @@ const BotCardList = ({ bots, onSettings, onRename, onDelete, onBotToggle, onRest
                                 <Switch checked={isActive} onChange={() => onBotToggle(uuid, !isActive)} size="small" color="success" disabled={toggling} />
                             </Tooltip>
                             {/* 平台 · alias · id; the full uuid is the copy value (the notify/interact API takes it as :bot). */}
-                            <Box sx={{ flex: { xs: '1 1 calc(100% - 60px)', md: '1 1 260px' }, minWidth: 0 }}>
+                            <Box sx={{ flex: '1 1 160px', minWidth: 0 }}>
                                 <InlineAlias label={entities.bot(bot)} value={bot.name ?? ''} onRename={name => onRename(uuid, name)} disabled={toggling || restarting} />
                                 <PausedNotice bot={bot} />
                             </Box>
+                            {narrow ? (
+                                <Tooltip title={t('ruleHeader.ruleActions', { defaultValue: 'Actions' })}>
+                                    <IconButton size="small" sx={{ ml: 'auto' }} aria-label={t('ruleHeader.ruleActions', { defaultValue: 'Actions' })} aria-haspopup="menu" onClick={(e) => setMenu({ anchorEl: e.currentTarget, bot })} disabled={toggling || restarting}>
+                                        <MoreIcon fontSize="small" />
+                                    </IconButton>
+                                </Tooltip>
+                            ) : (
                             <Stack direction="row" spacing={0.5} sx={{ ml: 'auto', alignItems: 'center' }}>
                                 <Tooltip title={isActive
                                     ? t('remoteControl.card.restartBot', { defaultValue: 'Restart Bot' })
@@ -83,12 +94,40 @@ const BotCardList = ({ bots, onSettings, onRename, onDelete, onBotToggle, onRest
                                     </IconButton>
                                 </Tooltip>
                             </Stack>
+                            )}
                         </Box>
                         {chats && <Box sx={{ borderTop: 1, borderColor: 'divider' }}>{chats}</Box>}
                     </Surface>
                     </Box>
                 );
             })}
+            <Menu
+                anchorEl={menu?.anchorEl}
+                open={Boolean(menu)}
+                onClose={() => setMenu(null)}
+                anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+            >
+                {menu && (() => {
+                    const { anchorEl, bot } = menu;
+                    const uuid = bot.uuid!;
+                    const isActive = bot.enabled ?? true;
+                    return [
+                        <MenuItem key="restart" disabled={!isActive} onClick={() => { setMenu(null); onRestart(uuid); }}>
+                            <ListItemIcon><RestartIcon fontSize="small" /></ListItemIcon>
+                            <ListItemText>{t('remoteControl.card.restartBot', { defaultValue: 'Restart Bot' })}</ListItemText>
+                        </MenuItem>,
+                        <MenuItem key="settings" onClick={() => { setMenu(null); onSettings(uuid, anchorEl); }}>
+                            <ListItemIcon><SettingsIcon fontSize="small" /></ListItemIcon>
+                            <ListItemText>{t('layout.settings', { defaultValue: 'Settings' })}</ListItemText>
+                        </MenuItem>,
+                        <MenuItem key="delete" sx={{ color: 'error.main' }} onClick={() => { setMenu(null); setDeleting({ anchorEl, bot }); }}>
+                            <ListItemIcon sx={{ color: 'inherit' }}><DeleteIcon fontSize="small" /></ListItemIcon>
+                            <ListItemText>{t('remoteControl.card.delete', { defaultValue: 'Delete' })}</ListItemText>
+                        </MenuItem>,
+                    ];
+                })()}
+            </Menu>
             <ConfirmPopover
                 anchorEl={deleting.anchorEl}
                 title={t('remoteControl.card.deleteTitle', { defaultValue: 'Delete Bot Configuration' })}

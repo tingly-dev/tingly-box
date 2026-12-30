@@ -17,6 +17,7 @@ import {
 import { AutoAwesome, Brush, Close } from '@/components/icons';
 import CodeBlock from '@/components/CodeBlock';
 import { radius } from '@tingly/ui/theme/radius';
+import { imageScrollMax } from '../imageTokens';
 
 interface ImageGenQuickStartDialogProps {
     open: boolean;
@@ -246,7 +247,7 @@ const ImageGenQuickStartDialog: React.FC<ImageGenQuickStartDialogProps> = ({
                         language={tab === 'curl' ? 'bash' : tab}
                         filename={filename}
                         onCopy={onCopy ? (content) => onCopy(content, filename) : undefined}
-                        maxHeight={480}
+                        maxHeight={imageScrollMax.code}
                         wrap={false}
                     />
                 </Box>

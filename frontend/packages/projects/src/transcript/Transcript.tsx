@@ -1,10 +1,11 @@
 import {BookmarkButton} from '../components/MessageBookmarks';
 import {Block, Build, Cancel, Check, CheckCircle, Close, ContentCopy, ErrorOutline, Help, Info, OpenInFull, Psychology, Robot, Terminal} from '@tingly/ui/icons';
-import {Alert, Box, Button, ButtonBase, Chip, CircularProgress, Collapse, Dialog, DialogContent, DialogTitle, IconButton, Paper, Stack, Tooltip, Typography} from '@mui/material';
+import { Alert, Box, Button, ButtonBase, CircularProgress, Collapse, Dialog, DialogContent, DialogTitle, IconButton, Paper, Stack, Tooltip, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import type {Theme} from '@mui/material/styles';
 import {useCopyFeedback} from '@tingly/ui';
 import {getReadableAccent} from '@tingly/ui/theme/status';
-import {fontMono, fontSizes} from '@tingly/ui/theme/fonts';
+import {fontSizes} from '@tingly/ui/theme/fonts';
 import {usePhoneShell} from '@tingly/ui/hooks/usePhoneShell';
 import type {TFunction} from 'i18next';
 import type {ReactNode} from 'react';
@@ -30,6 +31,11 @@ import {conciseBlock, type MessageDetail} from './messageDetail';
 import {messageCopyText} from './copyText';
 import {shareEqual} from './share';
 import {exactLabel, fullLabel, markLabel, metaTime, nextMidnight, timeMarks, type TimeMark} from './timeMarks';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
+import { fontWeights, textRole } from '@tingly/ui/theme/text';
+import { chatLeading, chatMark, chatOpacity, chatRow, chatRule, chatScroll } from './chatTokens';
 
 // Respond answers a request. remember asks to allow the tool from now on
 // without asking (offered only when the host passes rememberLabel); answers
@@ -75,10 +81,10 @@ interface TranscriptProps {
     onStopPending?: (message: TranscriptEntry) => void;
 }
 
-const mono = {fontFamily: fontMono, fontSize: fontSizes.sm};
+const mono = {...textRole.monoSmall};
 
 const preBox = {
-    ...mono, m: 0, p: 1, borderRadius: radius.row, maxHeight: 220, overflow: 'auto',
+    ...mono, m: 0, p: 1, borderRadius: radius.row, maxHeight: chatScroll.output, overflow: 'auto',
     whiteSpace: 'pre-wrap', wordBreak: 'break-word', bgcolor: 'action.hover', color: 'text.secondary',
 } as const;
 
@@ -112,7 +118,7 @@ const UserBubble = ({message, phone = false}: {message: TranscriptEntry; phone?:
                     </Typography>
                     {stopPending && (
                         <Tooltip title={t('projects.transcript.stopPendingHint', {defaultValue: 'Send now: Stop only, no resend — the CLI reads this current-turn message in the new turn it starts afterwards. The current output is interrupted, but what was already produced and its tool results are kept. This is approximate — it depends on this note still showing.'})}>
-                            <Button size="small" color="error" aria-label={t('projects.transcript.stopPending', {defaultValue: 'Send now'})} onClick={() => stopPending(message)} sx={{minWidth: 0, px: 0.5, py: 0, fontSize: fontSizes.sm, lineHeight: 1.4}}>
+                            <Button size="small" color="error" aria-label={t('projects.transcript.stopPending', {defaultValue: 'Send now'})} onClick={() => stopPending(message)} sx={{minWidth: 0, px: 0.5, py: 0, fontSize: fontSizes.sm, lineHeight: chatLeading.meta}}>
                                 {t('projects.transcript.stopPending', {defaultValue: 'Send now'})}
                             </Button>
                         </Tooltip>
@@ -194,13 +200,7 @@ const useExpanded = (expandAll: boolean, auto = false): [boolean, () => void] =>
 const TaskTag = ({task}: {task: TaskState}) => {
     const {t} = useTranslation();
     return (
-        <Chip
-            size="small"
-            variant="outlined"
-            icon={task.status === 'running' ? <CircularProgress size={10} sx={{ml: '6px !important'}}/> : undefined}
-            label={`${t('projects.transcript.background', {defaultValue: 'background'})} · ${statusLabel(t, task.status)}`}
-            sx={{height: 20, flexShrink: 0, color: 'text.secondary', '& .MuiChip-label': {px: 0.75, fontSize: fontSizes.micro}}}
-        />
+        <Tag look="outline" icon={task.status === 'running' ? <CircularProgress size={10} sx={{ml: '6px !important'}}/> : undefined} label={`${t('projects.transcript.background', {defaultValue: 'background'})} · ${statusLabel(t, task.status)}`} sx={{ flexShrink: 0 }} />
     );
 };
 
@@ -236,7 +236,7 @@ const OutcomeTag = ({outcome}: {outcome: RequestOutcome}) => {
             data-outcome={outcome}
             sx={{display: 'inline-flex', alignItems: 'center', gap: 0.25, flexShrink: 0, fontSize: fontSizes.sm, color: (theme) => outcomeColor(theme, outcome)}}
         >
-            {ok ? <Check sx={{fontSize: 13}}/> : <Block sx={{fontSize: 13}}/>}
+            {ok ? <Check sx={{fontSize: iconSize.xs}}/> : <Block sx={{fontSize: iconSize.xs}}/>}
             {label}
         </Box>
     );
@@ -326,9 +326,9 @@ const ToolRow = ({step, live, expandAll, pendingRequestId}: {step: ToolStep; liv
             <HoverPreview disabled={open} render={preview}>
                 <RowLine open={open} onToggle={toggle} error={failed}>
                     {live
-                        ? <CircularProgress size={12} sx={{flexShrink: 0, mx: 0.125}}/>
-                        : failed ? <ErrorOutline sx={{fontSize: 14, flexShrink: 0}}/> : <Build sx={{fontSize: 14, flexShrink: 0}}/>}
-                    <Typography variant="body2" sx={{fontWeight: 600, flexShrink: 0, color: 'inherit'}}>
+                        ? <CircularProgress size={12} sx={{flexShrink: 0, mx: 0.25}}/>
+                        : failed ? <ErrorOutline sx={{fontSize: iconSize.xs, flexShrink: 0}}/> : <Build sx={{fontSize: iconSize.xs, flexShrink: 0}}/>}
+                    <Typography variant="body2" sx={{fontWeight: fontWeights.semibold, flexShrink: 0, color: 'inherit'}}>
                         {step.name || t('projects.transcript.result', {defaultValue: 'Result'})}
                     </Typography>
                     <Typography variant="body2" noWrap sx={{...mono, flex: 1, minWidth: 0, color: 'inherit'}}>{summary}</Typography>
@@ -343,7 +343,7 @@ const ToolRow = ({step, live, expandAll, pendingRequestId}: {step: ToolStep; liv
             </HoverPreview>
             {step.images && <ToolImages steps={[step]}/>}
             <Collapse in={open} unmountOnExit>
-                <Stack spacing={0.75} sx={{mt: 0.5, mb: 1, pl: 1.5, borderLeft: 2, borderColor: 'divider'}}>
+                <Stack spacing={0.75} sx={{mt: 0.5, mb: 1, pl: 1.5, borderLeft: chatRule.nest, borderColor: 'divider'}}>
                     {input && <Section label={t('projects.transcript.input', {defaultValue: 'Input'})}>{input}</Section>}
                     {cites.length > 0 && <CitedQuotes ids={cites}/>}
                     {step.result && <Section label={t('projects.transcript.output', {defaultValue: 'Output'})}>{step.result}</Section>}
@@ -375,12 +375,12 @@ const ThoughtRow = ({steps, live, expandAll}: {steps: ThinkingStep[]; live: bool
         <Box>
             <HoverPreview disabled={open} render={preview}>
                 <RowLine open={open} onToggle={toggle}>
-                    {live ? <CircularProgress size={12} sx={{flexShrink: 0, mx: 0.125}}/> : <Psychology sx={{fontSize: 14, flexShrink: 0}}/>}
+                    {live ? <CircularProgress size={12} sx={{flexShrink: 0, mx: 0.25}}/> : <Psychology sx={{fontSize: iconSize.xs, flexShrink: 0}}/>}
                     <Typography variant="body2" sx={{color: 'inherit'}}>{t('projects.transcript.thought', {defaultValue: 'Thought'})}</Typography>
                 </RowLine>
             </HoverPreview>
             <Collapse in={open} unmountOnExit>
-                <Stack spacing={1} sx={{mt: 0.5, mb: 1, pl: 1.5, borderLeft: 2, borderColor: 'divider'}}>
+                <Stack spacing={1} sx={{mt: 0.5, mb: 1, pl: 1.5, borderLeft: chatRule.nest, borderColor: 'divider'}}>
                     {steps.map((s, i) => (
                         <Typography key={i} variant="body2" color="text.secondary" sx={{fontStyle: 'italic', whiteSpace: 'pre-wrap'}}>{s.text}</Typography>
                     ))}
@@ -439,7 +439,7 @@ const ActivityRun = ({steps, live, hold = false, expandAll, pendingRequestId}: {
             <HoverPreview data-call-ids={open ? undefined : ids.join(' ') || undefined} disabled={open} render={() => <RunPreview steps={steps}/>}>
                 <RowLine open={open} onToggle={toggle} error={!open && sum.failed > 0 && !live}>
                     {/* The spinner belongs to the call that is running, in the rows below. */}
-                    <Info sx={{fontSize: 14, flexShrink: 0}}/>
+                    <Info sx={{fontSize: iconSize.xs, flexShrink: 0}}/>
                     <Typography variant="body2" noWrap sx={{flex: 1, minWidth: 0, color: 'inherit'}}>
                         {text}
                         {sum.durationMs !== undefined && <Box component="span" sx={{ml: 0.75}}>· {formatDuration(sum.durationMs)}</Box>}
@@ -454,7 +454,7 @@ const ActivityRun = ({steps, live, hold = false, expandAll, pendingRequestId}: {
             {/* Folded, the run still shows what images it looked at; opened, each sits under its call. */}
             {!open && <ToolImages steps={steps}/>}
             <Collapse in={open} unmountOnExit>
-                <Box sx={{mt: 0.5, mb: 1, pl: 1.5, borderLeft: 2, borderColor: 'divider'}}>
+                <Box sx={{mt: 0.5, mb: 1, pl: 1.5, borderLeft: chatRule.nest, borderColor: 'divider'}}>
                     <RunRows steps={steps} live={live} expandAll={expandAll} pendingRequestId={pendingRequestId}/>
                 </Box>
             </Collapse>
@@ -481,10 +481,10 @@ const RunPreview = ({steps}: {steps: ActivityStep[]}) => {
                 {rows.slice(0, RUN_PREVIEW_ROWS).map((r, i) => (
                     <Stack component="li" key={i} direction="row" spacing={0.75} sx={{alignItems: 'center', minWidth: 0, color: r !== 'thought' && r.isError ? (theme) => getReadableAccent(theme, 'error') : 'text.secondary'}}>
                         {r === 'thought'
-                            ? <><Psychology sx={{fontSize: 14, flexShrink: 0}}/><Typography variant="body2" sx={{color: 'inherit'}}>{t('projects.transcript.thought', {defaultValue: 'Thought'})}</Typography></>
+                            ? <><Psychology sx={{fontSize: iconSize.xs, flexShrink: 0}}/><Typography variant="body2" sx={{color: 'inherit'}}>{t('projects.transcript.thought', {defaultValue: 'Thought'})}</Typography></>
                             : <>
-                                {r.isError ? <ErrorOutline sx={{fontSize: 14, flexShrink: 0}}/> : <Build sx={{fontSize: 14, flexShrink: 0}}/>}
-                                <Typography variant="body2" sx={{fontWeight: 600, flexShrink: 0, color: 'text.primary'}}>{r.name || t('projects.transcript.result', {defaultValue: 'Result'})}</Typography>
+                                {r.isError ? <ErrorOutline sx={{fontSize: iconSize.xs, flexShrink: 0}}/> : <Build sx={{fontSize: iconSize.xs, flexShrink: 0}}/>}
+                                <Typography variant="body2" sx={{fontWeight: fontWeights.semibold, flexShrink: 0, color: 'text.primary'}}>{r.name || t('projects.transcript.result', {defaultValue: 'Result'})}</Typography>
                                 <Typography variant="body2" noWrap sx={{...mono, minWidth: 0, color: 'inherit'}}>{toolSummary(r.input)}</Typography>
                             </>}
                     </Stack>
@@ -514,7 +514,7 @@ const Subject = ({tool, input, inline = false}: {tool: string; input: unknown; i
         <Box
             component="pre"
             data-subject={subject.kind}
-            sx={{...mono, m: 0, p: 1, borderRadius: radius.row, bgcolor: 'action.hover', color: 'text.primary', whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 200, overflow: 'auto'}}
+            sx={{...mono, m: 0, p: 1, borderRadius: radius.row, bgcolor: 'action.hover', color: 'text.primary', whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: chatScroll.input, overflow: 'auto'}}
         >
             {subject.text}
         </Box>
@@ -531,14 +531,14 @@ const SettledRequest = ({block}: {block: RequestBlock}) => {
     const outcome = requestOutcome(block, false);
     return (
         <Stack data-request-id={message.request_id} direction="row" spacing={0.75} sx={{alignItems: 'flex-start', color: 'text.secondary', minWidth: 0}}>
-            {isAsk ? <Help sx={{fontSize: 14, mt: 0.375, flexShrink: 0}}/> : <Terminal sx={{fontSize: 14, mt: 0.375, flexShrink: 0}}/>}
+            {isAsk ? <Help sx={{fontSize: iconSize.xs, mt: 0.5, flexShrink: 0}}/> : <Terminal sx={{fontSize: iconSize.xs, mt: 0.5, flexShrink: 0}}/>}
             <Box sx={{flex: 1, minWidth: 0}}>
                 <Stack direction="row" spacing={0.75} sx={{alignItems: 'baseline', minWidth: 0}}>
                     {isAsk
                         ? <Typography variant="body2" sx={{color: 'inherit', wordBreak: 'break-word'}}>{message.content}</Typography>
                         : (
                             <>
-                                <Typography variant="body2" sx={{fontWeight: 600, flexShrink: 0, color: 'inherit'}}>{message.content}</Typography>
+                                <Typography variant="body2" sx={{fontWeight: fontWeights.semibold, flexShrink: 0, color: 'inherit'}}>{message.content}</Typography>
                                 <Subject tool={message.content} input={message.payload} inline/>
                             </>
                         )}
@@ -599,8 +599,8 @@ const RequestCard = ({block, onRespond}: {
                 auto={t('projects.transcript.autoNeverApproval', {defaultValue: 'Won’t auto-approve'})}
                 autoTitle={t('projects.transcript.autoNeverApprovalWhy', {defaultValue: 'A thread’s auto-answer answers questions, never approvals'})}/>
             <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1, mt: 0.5}}>
-                <Terminal sx={{fontSize: 16, color: 'primary.main'}}/>
-                <Typography variant="body2" sx={{fontWeight: 600, color: 'text.primary', fontSize: fontSizes.base, wordBreak: 'break-word'}}>
+                <Terminal sx={{fontSize: iconSize.sm, color: 'primary.main'}}/>
+                <Typography variant="body2" sx={{fontWeight: fontWeights.semibold, color: 'text.primary', fontSize: fontSizes.base, wordBreak: 'break-word'}}>
                     {t('projects.transcript.approvalTitle', {defaultValue: 'Allow {{tool}}?', tool: message.content})}
                 </Typography>
             </Stack>
@@ -793,7 +793,7 @@ const BlockRow = memo(({item: {block: b, index: i, files}, anchored, phone, live
             if (phone) return <Box {...anchor} sx={blockCv}><PhoneErrorRow message={b.message}/></Box>;
             return (
                 <Stack {...anchor} direction="row" spacing={0.75} sx={{alignItems: 'flex-start', color: (theme) => getReadableAccent(theme, 'error')}}>
-                    <ErrorOutline sx={{fontSize: 18, mt: 0.25}}/>
+                    <ErrorOutline sx={{fontSize: iconSize.md, mt: 0.25}}/>
                     <Typography variant="body2" sx={{color: 'inherit', whiteSpace: 'pre-wrap', wordBreak: 'break-word'}}>{b.message.content}</Typography>
                 </Stack>
             );
@@ -898,7 +898,7 @@ const TimeDivider = ({mark}: {mark: TimeMark}) => {
     return (
         <Stack role="separator" aria-label={full} title={full} data-time-divider={mark.day ? 'day' : 'hour'} direction="row" spacing={1.5} sx={{alignItems: 'center', color: 'text.secondary'}}>
             {line}
-            <Typography component="time" dateTime={mark.at} variant="caption" sx={{color: 'inherit', fontWeight: mark.day ? 600 : 400, whiteSpace: 'nowrap'}}>
+            <Typography component="time" dateTime={mark.at} variant="caption" sx={{color: 'inherit', fontWeight: mark.day ? fontWeights.semibold : fontWeights.regular, whiteSpace: 'nowrap'}}>
                 {markLabel(mark, i18n.language)}
             </Typography>
             {line}
@@ -916,7 +916,7 @@ const TimeDivider = ({mark}: {mark: TimeMark}) => {
 // display), so revealing them never moves the message.
 const stampHost = {
     position: 'relative',
-    '& .message-actions': {opacity: 0, pointerEvents: 'none', transition: 'opacity 120ms'},
+    '& .message-actions': {opacity: 0, pointerEvents: 'none', transition: transition('opacity')},
     '& .message-actions:has([aria-pressed=true])': {opacity: 1, pointerEvents: 'auto'},
     '@media (hover: hover)': {'&:hover .message-actions, &:focus-within .message-actions': {opacity: 1, pointerEvents: 'auto'}},
     '@media (hover: none)': {'& .message-actions': {opacity: 1, pointerEvents: 'auto'}},
@@ -933,7 +933,7 @@ const MessageStamp = ({at}: {at?: string}) => {
     if (!exact) return null;
     return (
         <Typography className="message-stamp" component="time" dateTime={at} aria-hidden variant="caption"
-            sx={{color: 'text.secondary', fontSize: fontSizes.sm, lineHeight: 1.4, whiteSpace: 'nowrap', display: 'none', '@media (hover: hover)': {display: 'block'}}}>
+            sx={{color: 'text.secondary', fontSize: fontSizes.sm, lineHeight: chatLeading.meta, whiteSpace: 'nowrap', display: 'none', '@media (hover: hover)': {display: 'block'}}}>
             {exact}
         </Typography>
     );
@@ -955,9 +955,9 @@ const MessageCopyButton = ({text}: {text: string}) => {
                 aria-label={copied ? done : failed ? error : label}
                 data-copy-state={copied ? 'copied' : failed ? 'failed' : 'idle'}
                 onClick={() => copy(text)}
-                sx={{p: 0.625, color: copied ? 'success.main' : failed ? 'error.main' : 'text.secondary'}}
+                sx={{p: 0.75, color: copied ? 'success.main' : failed ? 'error.main' : 'text.secondary'}}
             >
-                {copied ? <Check sx={{fontSize: 14}}/> : failed ? <ErrorOutline sx={{fontSize: 14}}/> : <ContentCopy sx={{fontSize: 14}}/>}
+                {copied ? <Check sx={{fontSize: iconSize.xs}}/> : failed ? <ErrorOutline sx={{fontSize: iconSize.xs}}/> : <ContentCopy sx={{fontSize: iconSize.xs}}/>}
             </IconButton>
         </Tooltip>
     );
@@ -986,12 +986,12 @@ const MessageFooter = ({target, aliases, at, text, source, user, phone = false}:
     // A person's message with only files has nothing to copy but can still be saved.
     const copy = (text !== undefined || target) && <>{text !== undefined && <MessageCopyButton text={text}/>}{target && <BookmarkButton target={target} aliases={aliases}/>}</>;
     // The copy icon's own padding would inset it from the reply's text edge.
-    const edge = user ? {} : {ml: -0.625};
+    const edge = user ? {} : {ml: -0.75};
     if (phone) {
         const shown = metaTime(at, i18n.language);
         const time = shown && <Typography component="time" dateTime={at} variant="caption" sx={{color: 'text.secondary', whiteSpace: 'nowrap'}}>{shown}</Typography>;
         return (
-            <Box className="message-footer" sx={{display: 'flex', alignItems: 'center', gap: 1, minHeight: 44, minWidth: 0, justifyContent: user ? 'flex-end' : 'flex-start', ...edge}}>
+            <Box className="message-footer" sx={{display: 'flex', alignItems: 'center', gap: 1, minHeight: chatRow.touch, minWidth: 0, justifyContent: user ? 'flex-end' : 'flex-start', ...edge}}>
                 {user ? <>{sourceBox}{time}{copy}</> : <>{copy}{time}{sourceBox}</>}
             </Box>
         );
@@ -1026,13 +1026,13 @@ const PhoneActivityRow = ({steps, live}: {steps: ActivityStep[]; live: boolean})
                 onClick={() => setOpen(true)}
                 aria-haspopup="dialog"
                 sx={{
-                    width: '100%', minHeight: 44, justifyContent: 'flex-start', gap: 1, px: 1.25,
+                    width: '100%', minHeight: chatRow.touch, justifyContent: 'flex-start', gap: 1, px: 1.25,
                     border: 1, borderColor: 'divider', borderRadius: radius.row, bgcolor: 'background.paper',
                     color: 'text.secondary', textAlign: 'left',
                 }}
             >
-                {live ? <CircularProgress size={12}/> : <Info sx={{fontSize: 14}}/>}
-                <Typography variant="body2" sx={{fontWeight: 600, color: 'text.primary'}}>
+                {live ? <CircularProgress size={chatMark.status}/> : <Info sx={{fontSize: iconSize.xs}}/>}
+                <Typography variant="body2" sx={{fontWeight: fontWeights.semibold, color: 'text.primary'}}>
                     {t('projects.transcript.process', {defaultValue: 'Process'})}
                 </Typography>
                 {sum.durationMs !== undefined && (
@@ -1060,9 +1060,9 @@ const PhoneErrorRow = ({message}: {message: TranscriptEntry}) => {
             <ButtonBase
                 onClick={() => setOpen(true)}
                 aria-haspopup="dialog"
-                sx={{width: '100%', minHeight: 44, justifyContent: 'flex-start', gap: 1, px: 0.5, color: (theme) => getReadableAccent(theme, 'error'), textAlign: 'left'}}
+                sx={{width: '100%', minHeight: chatRow.touch, justifyContent: 'flex-start', gap: 1, px: 0.5, color: (theme) => getReadableAccent(theme, 'error'), textAlign: 'left'}}
             >
-                <ErrorOutline sx={{fontSize: 18}}/>
+                <ErrorOutline sx={{fontSize: iconSize.md}}/>
                 <Typography variant="body2" noWrap sx={{flex: 1, minWidth: 0, color: 'inherit'}}>{message.content}</Typography>
                 <DisclosureChevron open={false}/>
             </ButtonBase>
@@ -1113,8 +1113,8 @@ export const CommandCard = ({message}: {message: TranscriptEntry}) => {
     return (
         <Box role="status" data-command={pl.name} sx={{border: 1, borderColor: 'divider', borderRadius: radius.row, px: 1.25, py: 0.75}}>
             <Stack direction="row" spacing={0.75} sx={{alignItems: 'center', color: failed ? (theme) => getReadableAccent(theme, 'warning') : 'text.secondary'}}>
-                {running ? <CircularProgress size={14}/> : failed ? <ErrorOutline sx={{fontSize: 16}}/> : stopped ? <Block sx={{fontSize: 16}}/> : <CheckCircle sx={{fontSize: 16}}/>}
-                <Typography variant="body2" sx={{color: 'inherit', fontWeight: 500}}>{title}</Typography>
+                {running ? <CircularProgress size={14}/> : failed ? <ErrorOutline sx={{fontSize: iconSize.sm}}/> : stopped ? <Block sx={{fontSize: iconSize.sm}}/> : <CheckCircle sx={{fontSize: iconSize.sm}}/>}
+                <Typography variant="body2" sx={{color: 'inherit', fontWeight: fontWeights.medium}}>{title}</Typography>
                 {parts.length > 0 && <Typography variant="caption" sx={{color: 'text.secondary'}}>{parts.join(' · ')}</Typography>}
                 {!isNew && pl.summary && (
                     <HoverPreview sx={{ml: 'auto !important'}} disabled={open} render={() => {
@@ -1142,9 +1142,9 @@ const NewDivider = () => {
     const {t} = useTranslation();
     return (
         <Stack role="separator" data-new-divider direction="row" spacing={1} sx={{alignItems: 'center', color: (theme) => getReadableAccent(theme, 'warning')}}>
-            <Box sx={{flex: 1, borderTop: 1, borderColor: 'currentColor', opacity: 0.4}}/>
-            <Typography variant="caption" sx={{color: 'inherit', fontWeight: 600}}>{t('projects.transcript.newSinceVisit', {defaultValue: 'New'})}</Typography>
-            <Box sx={{flex: 1, borderTop: 1, borderColor: 'currentColor', opacity: 0.4}}/>
+            <Box sx={{flex: 1, borderTop: 1, borderColor: 'currentColor', opacity: chatOpacity.rule}}/>
+            <Typography variant="caption" sx={{color: 'inherit', fontWeight: fontWeights.semibold}}>{t('projects.transcript.newSinceVisit', {defaultValue: 'New'})}</Typography>
+            <Box sx={{flex: 1, borderTop: 1, borderColor: 'currentColor', opacity: chatOpacity.rule}}/>
         </Stack>
     );
 };
@@ -1184,9 +1184,9 @@ const AgentCard = ({block, turnLive, expandAll, pendingRequestId, onRespond}: {
 
     const statusIcon = {
         running: <CircularProgress size={14}/>,
-        completed: <CheckCircle sx={{fontSize: 16, color: 'text.secondary'}}/>,
-        stopped: <Block sx={{fontSize: 16, color: 'text.secondary'}}/>,
-        failed: <Cancel sx={{fontSize: 16, color: (theme) => getReadableAccent(theme, 'error')}}/>,
+        completed: <CheckCircle sx={{fontSize: iconSize.sm, color: 'text.secondary'}}/>,
+        stopped: <Block sx={{fontSize: iconSize.sm, color: 'text.secondary'}}/>,
+        failed: <Cancel sx={{fontSize: iconSize.sm, color: (theme) => getReadableAccent(theme, 'error')}}/>,
     }[status];
 
     return (
@@ -1196,8 +1196,8 @@ const AgentCard = ({block, turnLive, expandAll, pendingRequestId, onRespond}: {
                 <DisclosureRow open={expanded} onToggle={phone ? () => setPhoneOpen(true) : toggle} chevron={false} sx={{py: 1, '& > .MuiBox-root, & > .MuiStack-root': {flex: 1, minWidth: 0}}}>
                     <Box>
                     <Stack direction="row" spacing={1} sx={{alignItems: 'center', minWidth: 0}}>
-                        <Robot sx={{fontSize: 18, color: 'text.secondary', flexShrink: 0}}/>
-                        <Typography variant="body2" noWrap sx={{fontWeight: 600, color: 'text.primary', minWidth: 0}}>
+                        <Robot sx={{fontSize: iconSize.md, color: 'text.secondary', flexShrink: 0}}/>
+                        <Typography variant="body2" noWrap sx={{fontWeight: fontWeights.semibold, color: 'text.primary', minWidth: 0}}>
                             {input.description || t('projects.transcript.subagent', {defaultValue: 'Subagent'})}
                         </Typography>
                         {(task?.subagentType || input.subagent_type) && (
@@ -1206,7 +1206,7 @@ const AgentCard = ({block, turnLive, expandAll, pendingRequestId, onRespond}: {
                             </Typography>
                         )}
                         {detail === 'detailed' && task?.background && (
-                            <Chip size="small" variant="outlined" label={t('projects.transcript.background', {defaultValue: 'background'})} sx={{height: 18, '& .MuiChip-label': {px: 0.75, fontSize: fontSizes.micro}}}/>
+                            <Tag look="outline" label={t('projects.transcript.background', {defaultValue: 'background'})} size="sm" />
                         )}
                         <Box sx={{flex: 1}}/>
                         <Stack direction="row" spacing={0.5} sx={{alignItems: 'center', flexShrink: 0}} title={detail === 'detailed' || status === 'failed' ? statusLabel(t, status) : undefined}>
@@ -1218,16 +1218,16 @@ const AgentCard = ({block, turnLive, expandAll, pendingRequestId, onRespond}: {
                                     size="small"
                                     aria-label={t('projects.transcript.focusAgent', {defaultValue: 'Open on its own'})}
                                     onClick={(e) => { e.stopPropagation(); subagents.focus?.(block.call.id); }}
-                                    sx={{p: 0.25, color: 'text.secondary'}}
+                                    sx={{p: iconButtonPadding.inline, color: 'text.secondary'}}
                                 >
-                                    <OpenInFull sx={{fontSize: 14}}/>
+                                    <OpenInFull sx={{fontSize: iconSize.xs}}/>
                                 </IconButton>
                             </Tooltip>
                         )}
                         <DisclosureChevron open={expanded}/>
                     </Stack>
                     {detail === 'detailed' && ((running && task?.activity) || meta) ? (
-                        <Typography variant="caption" noWrap component="div" sx={{color: 'text.secondary', pl: 3.25, mt: 0.25}}>
+                        <Typography variant="caption" noWrap component="div" sx={{color: 'text.secondary', pl: 3, mt: 0.25}}>
                             {[running ? task?.activity : statusLabel(t, status), meta].filter(Boolean).join(' · ')}
                         </Typography>
                     ) : null}
@@ -1294,7 +1294,7 @@ const AgentBody = ({block, running, report, steps, expandAll, pendingRequestId, 
             {input.prompt && (
                 <Box>
                     <Typography variant="caption" sx={{color: 'text.secondary'}}>{t('projects.transcript.agentPrompt', {defaultValue: 'Asked to'})}</Typography>
-                    <Typography variant="body2" sx={{color: 'text.primary', whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 160, overflow: 'auto'}}>
+                    <Typography variant="body2" sx={{color: 'text.primary', whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: chatScroll.note, overflow: 'auto'}}>
                         {input.prompt}
                     </Typography>
                 </Box>
@@ -1365,7 +1365,7 @@ const WorkingLine = ({blocks, state, count}: {blocks: TranscriptBlock[]; state?:
     const elapsed = Number.isNaN(start) ? '' : formatDuration(Math.max(0, now - start));
     return (
         <Stack role="status" data-working direction="row" spacing={1} sx={{alignItems: 'center', color: 'text.secondary'}}>
-            <CircularProgress size={12}/>
+            <CircularProgress size={chatMark.status}/>
             <Typography variant="body2" sx={{color: 'inherit'}}>{t(`projects.transcript.verb_${verb}`, {defaultValue: VERB_DEFAULTS[verb], count})}</Typography>
             {elapsed && <Typography variant="body2" sx={{color: 'text.disabled', fontVariantNumeric: 'tabular-nums'}}>{elapsed}</Typography>}
         </Stack>
@@ -1410,11 +1410,11 @@ export const ChecklistCard = ({todos, working, history = [], task, taskOpen = fa
                         );
                     }}>
                         <DisclosureRow open={taskOpen} onToggle={onToggleTask} sx={{gap: 1}}>
-                            <Typography ref={taskLine} variant="body2" noWrap sx={{fontWeight: 600, color: 'text.primary', flex: 1, minWidth: 0}}>{title}</Typography>
+                            <Typography ref={taskLine} variant="body2" noWrap sx={{fontWeight: fontWeights.semibold, color: 'text.primary', flex: 1, minWidth: 0}}>{title}</Typography>
                         </DisclosureRow>
                     </HoverPreview>
                     <Collapse in={taskOpen} unmountOnExit>
-                        <Box sx={{px: 1.5, pb: 1.25, pt: 0.25, borderTop: 1, borderColor: 'divider', maxHeight: 260, overflowY: 'auto'}}>
+                        <Box sx={{px: 1.5, pb: 1.25, pt: 0.25, borderTop: 1, borderColor: 'divider', maxHeight: chatScroll.details, overflowY: 'auto'}}>
                             <Markdown content={title}/>
                         </Box>
                     </Collapse>
@@ -1423,7 +1423,7 @@ export const ChecklistCard = ({todos, working, history = [], task, taskOpen = fa
             {todos.length > 0 && (
                 <>
                     <DisclosureRow open={open} onToggle={() => setChoice(!open)} sx={{gap: 1, ...(title ? {borderTop: 1, borderColor: 'divider'} : {})}}>
-                        <Typography variant="body2" sx={{fontWeight: 600, color: 'text.primary', flexShrink: 0}}>{t('projects.transcript.checklist', {defaultValue: 'Progress'})}</Typography>
+                        <Typography variant="body2" sx={{fontWeight: fontWeights.semibold, color: 'text.primary', flexShrink: 0}}>{t('projects.transcript.checklist', {defaultValue: 'Progress'})}</Typography>
                         <Typography variant="body2" sx={{color: 'text.secondary', flexShrink: 0, fontVariantNumeric: 'tabular-nums'}}>
                             {t('projects.transcript.checklistCount', {defaultValue: '{{done}} of {{total}} done', done, total: todos.length})}
                         </Typography>
@@ -1431,19 +1431,19 @@ export const ChecklistCard = ({todos, working, history = [], task, taskOpen = fa
                         <Box sx={{flex: 1}}/>
                     </DisclosureRow>
                     <Collapse in={open} unmountOnExit>
-                        <Stack component="ul" spacing={0.5} sx={{m: 0, listStyle: 'none', px: 1.5, pb: 1, pt: 0.5, borderTop: 1, borderColor: 'divider', maxHeight: 220, overflowY: 'auto'}}>
+                        <Stack component="ul" spacing={0.5} sx={{m: 0, listStyle: 'none', px: 1.5, pb: 1, pt: 0.5, borderTop: 1, borderColor: 'divider', maxHeight: chatScroll.checklist, overflowY: 'auto'}}>
                             {todos.map((x, i) => (
                                 <Stack component="li" key={i} direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
-                                    <Box sx={{width: 16, height: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0}}>
+                                    <Box sx={{...chatMark.statusSlot, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0}}>
                                         {x.status === 'completed'
-                                            ? <CheckCircle sx={{fontSize: 16, color: 'text.secondary'}}/>
+                                            ? <CheckCircle sx={{fontSize: iconSize.sm, color: 'text.secondary'}}/>
                                             : x.status === 'in_progress' && working
-                                                ? <CircularProgress size={12}/>
-                                                : <Box sx={{width: 12, height: 12, borderRadius: '50%', border: 1.5, borderColor: x.status === 'in_progress' ? 'primary.main' : 'text.disabled'}}/>}
+                                                ? <CircularProgress size={chatMark.status}/>
+                                                : <Box sx={{width: chatMark.status, height: chatMark.status, borderRadius: '50%', border: chatMark.ring, borderColor: x.status === 'in_progress' ? 'primary.main' : 'text.disabled'}}/>}
                                     </Box>
                                     <Typography variant="body2" sx={{
                                         color: x.status === 'pending' ? 'text.secondary' : 'text.primary',
-                                        fontWeight: x.status === 'in_progress' ? 600 : 400,
+                                        fontWeight: x.status === 'in_progress' ? fontWeights.semibold : fontWeights.regular,
                                         textDecoration: x.status === 'completed' ? 'line-through' : 'none',
                                         textDecorationColor: 'text.disabled',
                                         wordBreak: 'break-word',
@@ -1458,13 +1458,13 @@ export const ChecklistCard = ({todos, working, history = [], task, taskOpen = fa
             )}
             {history.length > 0 && <>
                 <DisclosureRow open={historyOpen} onToggle={() => setHistoryOpen(!historyOpen)} sx={{borderTop: 1, borderColor: 'divider'}}>
-                    <Typography variant="body2" sx={{fontWeight: 600, color: 'text.primary'}}>
+                    <Typography variant="body2" sx={{fontWeight: fontWeights.semibold, color: 'text.primary'}}>
                         {t('projects.transcript.checklistHistory', {defaultValue: 'Previous task groups ({{count}})', count: history.length})}
                     </Typography>
                     <Box sx={{flex: 1}}/>
                 </DisclosureRow>
                 <Collapse in={historyOpen} unmountOnExit>
-                    <Stack spacing={1} sx={{maxHeight: 240, overflowY: 'auto', px: 1.5, pb: 1}}>
+                    <Stack spacing={1} sx={{maxHeight: chatScroll.history, overflowY: 'auto', px: 1.5, pb: 1}}>
                         {[...history].reverse().map((group) => <ChecklistCard key={group.id} todos={group.todos} working={false}/>)}
                     </Stack>
                 </Collapse>

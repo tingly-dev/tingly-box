@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Tab, Tabs, Typography } from '@mui/material';
+import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Tab, Tabs, Typography } from '@mui/material';
 import { Rule } from '@/components/icons';
 import PageLayout from '@tingly/ui/components/PageLayout';
+import { space } from '@tingly/ui/theme/space';
+import ErrorState from '@tingly/ui/components/ErrorState';
 import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
@@ -381,8 +383,8 @@ const GuardrailsRulesPage = () => {
                 </Button>
             }
         >
-            <Stack spacing={3}>
-                {loadError && <Alert severity="error">{loadError}</Alert>}
+            <Stack spacing={space.stack}>
+                {loadError && <ErrorState onRetry={() => void loadPolicies()}>{loadError}</ErrorState>}
 
                 {/* The list's count, as Groups (n) and Events (n) on the sibling pages. */}
                 <UnifiedCard

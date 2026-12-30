@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { MenuChoiceItem } from '@tingly/ui';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import {pluginControlStateStyles} from './pluginControlStyles';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 export const EFFORT_LEVELS = [
     { value: '', label: 'By Client', description: 'Use the client setting when no rule or scenario override applies' },
@@ -38,13 +39,12 @@ const ThinkingEffortControl: React.FC<ThinkingEffortControlProps> = ({ value, di
                     variant="outlined"
                     onClick={(e) => !disabled && setAnchor(e.currentTarget)}
                     disabled={disabled}
-                    endIcon={<IconChevronDown sx={{ fontSize: 18 }} />}
+                    endIcon={<IconChevronDown sx={{ fontSize: iconSize.md }} />}
                     sx={(theme) => ({
                         minWidth: 110,
                         textTransform: 'none',
                         whiteSpace: 'nowrap',
                         ...pluginControlStateStyles(theme, isActive),
-                        opacity: disabled ? 0.6 : 1,
                     })}
                 >
                     Thinking: {label}

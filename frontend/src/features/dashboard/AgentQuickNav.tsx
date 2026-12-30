@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { SCENARIOS, useHiddenScenarios } from '@/features/scenario/scenarioRegistry';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { transitions } from '@tingly/ui/theme/motion';
 
 const QUICK_NAV_ICON_SIZE = 20;
 
@@ -58,7 +59,7 @@ const AgentQuickNav: React.FC = () => {
                                     px: 1,
                                     borderRadius: radius.row,
                                     cursor: 'pointer',
-                                    transition: 'background-color 0.18s ease-out, color 0.18s ease-out, border-color 0.18s ease-out, transform 0.18s ease-out',
+                                    transition: transitions({ fast: ['background-color', 'color', 'border-color'], base: ['transform'] }),
                                     border: '1px solid transparent',
                                     position: 'relative',
                                     color: 'text.secondary',

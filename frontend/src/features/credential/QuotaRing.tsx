@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Theme } from '@mui/material/styles';
 import { getStatusColor, quotaTone } from '@tingly/ui/theme/status';
+import { quotaRing } from '@tingly/ui/theme/chart';
 
 /** Traffic-light color for a remaining share, shared by every quota ring. */
 export function quotaRingColor(theme: Theme, remaining: number): string {
@@ -16,7 +17,7 @@ export function formatQuotaDuration(ms: number): string {
     return `${Math.floor(hrs / 24)}d ${hrs % 24}h`;
 }
 
-const STROKE = 2.5;
+const STROKE = quotaRing.stroke;
 
 /**
  * Remaining share as an arc running clockwise from 12 o'clock over a faint
@@ -26,14 +27,14 @@ const STROKE = 2.5;
 export const QuotaRing: React.FC<{ remaining: number; color: string; size?: number }> = ({
     remaining,
     color,
-    size = 20,
+    size = quotaRing.size,
 }) => {
     const r = (size - STROKE) / 2;
     const circumference = 2 * Math.PI * r;
     const c = size / 2;
     return (
         <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ flexShrink: 0 }}>
-            <circle cx={c} cy={c} r={r} fill="none" stroke={color} strokeOpacity={0.25} strokeWidth={STROKE} />
+            <circle cx={c} cy={c} r={r} fill="none" stroke={color} strokeOpacity={quotaRing.trackOpacity} strokeWidth={STROKE} />
             {/* No arc at all when used up — a round cap on a zero-length arc
                 still paints a dot that reads as "a little left". */}
             {remaining > 0 && <circle

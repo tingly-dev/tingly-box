@@ -22,6 +22,9 @@ import {
 } from '@/components/graph/styles';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 export interface SmartNodeProps {
     smartRouting: SmartRouting;
@@ -121,7 +124,7 @@ export const SmartOpNode: React.FC<SmartNodeProps> = ({
                     <Stack
                         direction="row"
                         className="action-buttons"
-                        sx={{ opacity: 0, transition: 'opacity 0.2s', gap: 0.25 }}
+                        sx={{ opacity: 0, transition: transition('opacity'), gap: 0.25 }}
                         onClick={(e) => e.stopPropagation()}
                     >
                         {onMoveUp && (
@@ -129,10 +132,10 @@ export const SmartOpNode: React.FC<SmartNodeProps> = ({
                                 <IconButton
                                     size="small"
                                     onClick={(e) => { e.stopPropagation(); onMoveUp(); }}
-                                    sx={{ p: 0.25, backgroundColor: 'background.paper' }}
+                                    sx={{ p: iconButtonPadding.inline, backgroundColor: 'background.paper' }}
                                     aria-label="Move smart rule up"
                                 >
-                                    <KeyboardArrowUp sx={{ fontSize: 14 }} />
+                                    <KeyboardArrowUp sx={{ fontSize: iconSize.xs }} />
                                 </IconButton>
                             </NodeTooltip>
                         )}
@@ -141,10 +144,10 @@ export const SmartOpNode: React.FC<SmartNodeProps> = ({
                                 <IconButton
                                     size="small"
                                     onClick={(e) => { e.stopPropagation(); onMoveDown(); }}
-                                    sx={{ p: 0.25, backgroundColor: 'background.paper' }}
+                                    sx={{ p: iconButtonPadding.inline, backgroundColor: 'background.paper' }}
                                     aria-label="Move smart rule down"
                                 >
-                                    <KeyboardArrowDown sx={{ fontSize: 14 }} />
+                                    <KeyboardArrowDown sx={{ fontSize: iconSize.xs }} />
                                 </IconButton>
                             </NodeTooltip>
                         )}
@@ -152,10 +155,10 @@ export const SmartOpNode: React.FC<SmartNodeProps> = ({
                             <IconButton
                                 size="small"
                                 onClick={handleDeleteClick}
-                                sx={{ p: 0.25, backgroundColor: 'background.paper' }}
+                                sx={{ p: iconButtonPadding.inline, backgroundColor: 'background.paper' }}
                                 aria-label={t('rule.smart.deleteTooltip')}
                             >
-                                <DeleteIcon sx={{ fontSize: 14 }} />
+                                <DeleteIcon sx={{ fontSize: iconSize.xs }} />
                             </IconButton>
                         </NodeTooltip>
                     </Stack>
@@ -190,7 +193,7 @@ export const SmartOpNode: React.FC<SmartNodeProps> = ({
                 ) : (
                     <Stack
                         sx={{
-                            gap: 0.4,
+                            gap: 0.5,
                             width: '100%'
                         }}>
                         {ops.map((op) => (
@@ -201,7 +204,7 @@ export const SmartOpNode: React.FC<SmartNodeProps> = ({
                                         width: '100%',
                                         cursor: 'pointer',
                                         px: 0.75,
-                                        py: 0.35,
+                                        py: 0.25,
                                         borderRadius: radius.chip,
                                         border: '1px solid',
                                         borderColor: 'transparent',

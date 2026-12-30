@@ -2,6 +2,7 @@ import { Alert, AlertTitle, Typography } from '@mui/material';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface Context1MChangeBannerProps {
     enabled: boolean;
@@ -24,7 +25,7 @@ const Context1MChangeBanner: React.FC<Context1MChangeBannerProps> = ({ enabled, 
             sx={{
                 mb: 2,
                 borderRadius: radius.card,
-                '& .MuiAlert-icon': { fontSize: 28 },
+                '& .MuiAlert-icon': { fontSize: iconSize.xl },
             }}
         >
             <AlertTitle>{enabled ? t('context1M.enabledTitle') : t('context1M.disabledTitle')}</AlertTitle>

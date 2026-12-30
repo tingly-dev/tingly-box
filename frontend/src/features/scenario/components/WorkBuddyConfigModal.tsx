@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useScenarioPageModal } from '../ScenarioPageContext';
 import { CopyUrlKeyButtons } from './config/CopyUrlKeyButtons';
 import { InstructionSteps } from './config/InstructionSteps';
-import { fontMono } from '@tingly/ui/theme/fonts';
+import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
 interface WorkBuddyConfigModalProps {
@@ -45,7 +45,7 @@ const WorkBuddyConfigModal: React.FC<WorkBuddyConfigModalProps> = ({
             fullWidth
             slotProps={{ paper: { sx: { borderRadius: radius.card } } }}
         >
-            <DialogTitle sx={{ pb: 1 }}>
+            <DialogTitle>
                 <Typography variant="h6" sx={{ fontWeight: 600 }}>
                     {t('scenarioPage.workbuddy.configTitle')}
                 </Typography>
@@ -66,7 +66,7 @@ const WorkBuddyConfigModal: React.FC<WorkBuddyConfigModalProps> = ({
                             borderColor: 'divider',
                             bgcolor: 'background.paper',
                             fontFamily: fontMono,
-                            fontSize: 11.5,
+                            fontSize: fontSizes.sm,
                             overflowX: 'auto',
                             maxHeight: 240,
                             overflowY: 'auto',

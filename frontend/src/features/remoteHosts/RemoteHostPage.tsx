@@ -5,7 +5,6 @@ import {
     Alert,
     Box,
     Button,
-    CircularProgress,
     Divider,
     IconButton,
     List,
@@ -16,6 +15,10 @@ import {
     Typography,
 } from '@mui/material';
 import PageHeader from '@tingly/ui/components/PageHeader';
+import PageSection from '@tingly/ui/components/PageSection';
+import PageContainer from '@tingly/ui/components/PageContainer';
+import LoadingState from '@tingly/ui/components/LoadingState';
+import ErrorState from '@tingly/ui/components/ErrorState';
 import Surface from '@tingly/ui/components/Surface';
 import EmptyState from '@tingly/ui/components/EmptyState';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
@@ -82,15 +85,15 @@ export default function RemoteHostPage() {
 
     if (!host) {
         return (
-            <Box sx={{ p: { xs: 2, sm: 3 } }}>
-                {hosts === null ? (hostsError ? <Alert severity="error">{hostsError}</Alert> : <CircularProgress size={24} />) : (
+            <PageContainer width="wide">
+                {hosts === null ? (hostsError ? <ErrorState>{hostsError}</ErrorState> : <LoadingState variant="block" />) : (
                     <EmptyState
                         title={t('remoteHosts.notFound')}
                         description={t('remoteHosts.notFoundText')}
                         primaryAction={{ label: t('common.back'), onClick: () => navigate('/workspace') }}
                     />
                 )}
-            </Box>
+            </PageContainer>
         );
     }
 
@@ -101,7 +104,7 @@ export default function RemoteHostPage() {
     const liveTeam = (id: string) => allTeams.find((team) => team.id === `${host.id}~${id}`);
 
     return (
-        <Box sx={{ p: { xs: 2, sm: 3 }, maxWidth: 1200, mx: 'auto' }}>
+        <PageContainer width="wide">
             <PageHeader
                 title={host.name}
                 icon={<FolderOpen />}
@@ -163,12 +166,11 @@ export default function RemoteHostPage() {
                     </Alert>
                 )}
 
-                {loadError && <Alert severity="error">{loadError}</Alert>}
+                {loadError && <ErrorState>{loadError}</ErrorState>}
 
                 {/* Each block follows its own switch (G9): a Team-only box sees no projects here. */}
-                {showProjects && (<>
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                    <Typography variant="subtitle1" sx={{ fontWeight: 600, flex: 1 }}>{t('remoteHosts.chosenProjects')}</Typography>
+                {showProjects && (
+                <PageSection title={t('remoteHosts.chosenProjects')} actions={<>
                     {/* New on this host: the ordinary dialogs, sent there (?host=, D14). */}
                     <Button size="small" startIcon={<Add />} disabled={!isOnline(host.state)} onClick={() => navigate(`/projects?new=1&host=${encodeURIComponent(host.id)}`)}>
                         {t('remoteHosts.newProject')}
@@ -179,7 +181,7 @@ export default function RemoteHostPage() {
                     <Button size="small" startIcon={<Add />} onClick={() => setPicker(true)} disabled={busy}>
                         {chosen.length ? t('remoteHosts.manageProjects') : t('remoteHosts.addProjects')}
                     </Button>
-                </Stack>
+                </>}>
 
                 {chosen.length === 0 && (
                     <EmptyState
@@ -234,11 +236,10 @@ export default function RemoteHostPage() {
                     </Surface>
                 )}
 
-                </>)}
+                </PageSection>)}
 
-                {showTeams && (<>
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', pt: showProjects ? 1 : 0 }}>
-                    <Typography variant="subtitle1" sx={{ fontWeight: 600, flex: 1 }}>{t('remoteHosts.chosenTeams')}</Typography>
+                {showTeams && (
+                <PageSection title={t('remoteHosts.chosenTeams')} actions={<>
                     {/* A Team made here lives on the host and joins its chosen Teams (G4). */}
                     <Button size="small" startIcon={<Add />} disabled={!isOnline(host.state)} onClick={() => setNewTeamOpen(true)}>
                         {t('remoteHosts.newTeam')}
@@ -246,7 +247,7 @@ export default function RemoteHostPage() {
                     <Button size="small" startIcon={<Add />} onClick={() => setTeamPicker(true)} disabled={busy}>
                         {chosenTeams.length ? t('remoteHosts.manageTeams') : t('remoteHosts.addTeams')}
                     </Button>
-                </Stack>
+                </>}>
 
                 {chosenTeams.length === 0 && (
                     <EmptyState
@@ -301,7 +302,7 @@ export default function RemoteHostPage() {
                         </List>
                     </Surface>
                 )}
-                </>)}
+                </PageSection>)}
             </Stack>
 
             <RemoteHostDialog
@@ -372,6 +373,6 @@ export default function RemoteHostPage() {
                     });
                 }}
             />
-        </Box>
+        </PageContainer>
     );
 }

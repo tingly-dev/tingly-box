@@ -1,9 +1,9 @@
-import { Box, Chip, FormControlLabel, IconButton, List, ListItem, Stack, Switch, Tooltip, Typography } from '@mui/material';
+import { Box, FormControlLabel, IconButton, List, ListItem, Stack, Switch, Tooltip, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { DeleteOutline } from '@/components/icons';
 import EmptyState from '@tingly/ui/components/EmptyState';
 import { getEffectivePolicyState, buildPolicySummary } from './policyPresentation';
 import type { DisplayPolicy, PolicyGroup } from './types';
-import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
 type PolicyListSectionProps = {
@@ -93,7 +93,7 @@ const PolicyListSection = ({
                                     py: 1.5,
                                     bgcolor: selectedPolicyId === policy.id ? 'action.selected' : 'transparent',
                                     '&:hover': { bgcolor: 'action.hover' },
-                                    opacity: effectiveState.inheritedDisabled ? 0.65 : 1,
+                                    ...(effectiveState.inheritedDisabled && { color: 'text.disabled', '& .MuiTypography-root': { color: 'text.disabled' } }),
                                 }}
                                 onClick={() => onOpen(policy)}
                             >
@@ -113,15 +113,10 @@ const PolicyListSection = ({
                                             {policy.id}
                                         </Typography>
                                         {policy.isBuiltin && (
-                                            <Chip
-                                                size="small"
-                                                label="Built-in"
-                                                variant="outlined"
-                                                sx={{ height: 20, fontSize: fontSizes.micro, '& .MuiChip-label': { px: 0.5 } }}
-                                            />
+                                            <Tag label="Built-in" look="outline" />
                                         )}
                                         {effectiveState.inheritedDisabled && (
-                                            <Chip size="small" label="No active group" variant="outlined" />
+                                            <Tag label="No active group" look="outline" size="lg" />
                                         )}
                                     </Stack>
                                     <Typography
@@ -163,16 +158,13 @@ const PolicyListSection = ({
                                         flexShrink: 0,
                                         alignSelf: 'center'
                                     }}>
-                                    <Chip
-                                        size="small"
-                                        label={
+                                    <Tag label={
                                             effectiveState.inheritedDisabled
                                                 ? 'No active group'
                                                 : policy.enabled !== true
                                                   ? 'Disabled'
                                                   : 'Enabled'
-                                        }
-                                    />
+                                        } size="lg" />
                                     <FormControlLabel
                                         sx={{ ml: 0 }}
                                         onClick={(e) => e.stopPropagation()}

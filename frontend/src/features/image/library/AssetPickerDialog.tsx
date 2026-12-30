@@ -1,3 +1,4 @@
+import { grid } from '@tingly/ui/theme/responsive';
 import { useEffect, useState } from 'react';
 import {
     Box,
@@ -43,7 +44,7 @@ const AssetPickerDialog: React.FC<Props> = ({ open, remaining, onClose, onPick }
                 {t('imageLibrary.pickTitle', { defaultValue: 'Add references from the library' })}
             </DialogTitle>
             <DialogContent dividers>
-                <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 1.5 }}>
+                <Box sx={{ display: 'grid', gridTemplateColumns: grid.fill(120), gap: 1.5 }}>
                     {assets.map((asset) => {
                         const order = picked.indexOf(asset.id);
                         const selected = order !== -1;
@@ -62,7 +63,7 @@ const AssetPickerDialog: React.FC<Props> = ({ open, remaining, onClose, onPick }
                                     outline: selected ? '3px solid' : 'none',
                                     outlineColor: 'primary.main',
                                     outlineOffset: -3,
-                                    '&.Mui-disabled': { opacity: 0.5 },
+                                    '&.Mui-disabled': { bgcolor: 'action.disabledBackground', '& img': { filter: 'grayscale(1)' } },
                                 }}
                             >
                                 <ThumbImage src={asset.src} alt={asset.name} edge={THUMB_EDGE_TILE} fit="contain" />
@@ -77,7 +78,7 @@ const AssetPickerDialog: React.FC<Props> = ({ open, remaining, onClose, onPick }
                 </Box>
             </DialogContent>
             <DialogActions sx={{ px: 3, py: 1.5 }}>
-                <Typography sx={{ mr: 'auto', fontSize: 13, color: 'text.secondary' }}>
+                <Typography sx={{ mr: 'auto', fontSize: fontSizes.md, color: 'text.secondary' }}>
                     {t('imageLibrary.pickRemaining', { defaultValue: '{{count}} more can be added', count: remaining - picked.length })}
                 </Typography>
                 <Button onClick={onClose}>{t('common.cancel', { defaultValue: 'Cancel' })}</Button>

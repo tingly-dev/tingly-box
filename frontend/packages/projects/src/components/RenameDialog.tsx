@@ -56,7 +56,7 @@ export function RenameDialog({ open, title, initial, label, allowEmpty, onClose,
                     }}
                 />
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 <Button onClick={onClose} color="inherit">{t('common.cancel')}</Button>
                 <Button variant="contained" disabled={(!name.trim() && !allowEmpty) || busy} onClick={() => void save()}>{t('common.save')}</Button>
             </DialogActions>

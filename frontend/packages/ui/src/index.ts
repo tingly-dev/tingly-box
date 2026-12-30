@@ -3,14 +3,20 @@
 // Layout and navigation
 export { PageLayout, PageLoading, type PageLayoutProps, type PageLoadingProps } from './components/layout/PageLayout';
 export { default as PageHeader, type PageHeaderProps } from './components/layout/PageHeader';
+export { default as PageContainer, type PageContainerProps } from './components/layout/PageContainer';
+export { default as PageSection, type PageSectionProps } from './components/layout/PageSection';
+export { default as PageToolbar, type PageToolbarProps } from './components/layout/PageToolbar';
 export { SidebarGroupHeader, type SidebarGroupHeaderProps } from './components/navigation/SidebarGroupHeader';
 export { default as Surface, type SurfaceProps } from './components/layout/Surface';
 export { default as EmptyState, type EmptyStateProps } from './components/feedback/EmptyState';
+export { default as LoadingState, type LoadingStateProps } from './components/feedback/LoadingState';
+export { default as ErrorState, type ErrorStateProps } from './components/feedback/ErrorState';
 export { ConfigRow, type ConfigRowProps, type ConfigTab, type TabKey } from './components/layout/ConfigRow';
 
 // Cards and sections
 export { UnifiedCard, type UnifiedCardProps, type UnifiedCardGridSpan } from './components/cards/UnifiedCard';
 export { CardGrid, CardGridItem, type CardGridProps, type CardGridItemProps } from './components/cards/CardGrid';
+export { SectionCard, type SectionCardProps } from './components/cards/SectionCard';
 export { CollapsibleCard, type CollapsibleCardProps } from './components/cards/CollapsibleCard';
 export { AdvancedSection, type AdvancedSectionProps } from './components/cards/AdvancedSection';
 
@@ -35,6 +41,7 @@ export { StepGuide, GuideButton, useStepGuide, type GuideStep } from './componen
 // Labels, status and notifications
 export { EntityLabel, type EntityLabelProps } from './components/feedback/EntityLabel';
 export { default as StatusDot, type StatusDotProps } from './components/feedback/StatusDot';
+export { default as Tag, type TagProps } from './components/feedback/Tag';
 export { StatusDots, type StatusDotsProps } from './components/feedback/StatusDots';
 export { NotificationProvider } from './components/feedback/NotificationProvider';
 export { notify, type NotifyNavigation, type NotifyOptions, type NotifySeverity } from './utils/notify';
@@ -47,6 +54,7 @@ export { useCopyFeedback, type CopyFeedbackState } from './hooks/useCopyFeedback
 export { useInputHistory, mergeHistory, type HistoryItem, type InputHistory, type UseInputHistoryOptions } from './hooks/useInputHistory';
 export { useIsPhone } from './hooks/useIsPhone';
 export { PhoneShellContext, usePhoneShell } from './hooks/usePhoneShell';
+export { useNarrow } from './hooks/useNarrow';
 
 // Utilities
 export { writeToClipboard } from './utils/clipboard';

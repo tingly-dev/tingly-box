@@ -12,6 +12,7 @@ import { useImChatText } from './ImChatLabel';
 import { PlatformMark } from './PlatformMark';
 import { useChannelBindings, useImChats, useProjectDirectory } from './useImBindings';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /**
  * What a header binds chats to: a thread, named for the dialog. A project's
@@ -111,7 +112,7 @@ export function useProjectIm(target: ImTarget | null): ProjectIm | null {
 }
 
 const pillSx = {
-    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: 26, minWidth: 30, px: 0.875, borderRadius: radius.pill,
+    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: 26, minWidth: 30, px: 1, borderRadius: radius.pill,
     border: 1, borderColor: 'divider', bgcolor: 'action.hover', color: 'text.secondary', cursor: 'pointer',
     '&:hover': { borderColor: 'text.disabled', color: 'text.primary' },
 } as const;
@@ -156,7 +157,7 @@ export function ProjectImTags({ im, maxVisible = 5, showLabel = false }: { im: P
             {/* Binding adds one more pill: the button is a pill too, a dashed "+" with its words in the tooltip. */}
             <Tooltip title={t('im.tags.bind')}>
                 <ButtonBase onClick={() => im.open()} aria-haspopup="dialog" aria-label={t('im.tags.bind')} sx={{ ...pillSx, bgcolor: 'transparent', borderStyle: 'dashed', borderColor: 'text.disabled' }}>
-                    <Add sx={{ fontSize: 14 }} />
+                    <Add sx={{ fontSize: iconSize.xs }} />
                 </ButtonBase>
             </Tooltip>
         </Box>

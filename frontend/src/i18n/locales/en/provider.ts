@@ -247,7 +247,6 @@ export default {
     "endpoint": "Endpoint",
     "twoEndpoints": "2 endpoints",
     "viewMode": "View mode",
-    "listView": "List view",
     "cardView": "Card view",
     "status": "Status",
     "expiresAt": "Expires at",

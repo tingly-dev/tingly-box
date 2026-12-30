@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Box, Button, Checkbox, Chip, IconButton, MenuItem, TextField, Tooltip, Typography } from '@mui/material';
+import { Box, Button, Checkbox, IconButton, MenuItem, TextField, Tooltip, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { useTranslation } from 'react-i18next';
 import { Close } from '@/components/icons';
 import { api } from '@/services/api';
@@ -20,6 +21,7 @@ import {
     type WebToolDraft,
     type WebToolSetup,
 } from './webToolUtils';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 const STATE_COLOR: Record<RowState, 'success' | 'warning' | 'error'> = { ready: 'success', needs_key: 'warning', invalid: 'error' };
 
@@ -162,7 +164,7 @@ export default function WebToolRows({ setup, draft, onDraftChange, rule, disable
                                                 aria-label={t('webToolRows.remove')}
                                                 onClick={() => onDraftChange({ ...draft, keys: { ...draft.keys, [keyEnv]: '' } })}
                                             >
-                                                <Close sx={{ fontSize: 16 }} />
+                                                <Close sx={{ fontSize: iconSize.sm }} />
                                             </IconButton>
                                         </Tooltip>
                                     ) : undefined,
@@ -170,13 +172,7 @@ export default function WebToolRows({ setup, draft, onDraftChange, rule, disable
                             }}
                         />
                         {state ? (
-                            <Chip
-                                size="small"
-                                variant="outlined"
-                                color={STATE_COLOR[state]}
-                                label={t(`webToolRows.state.${state}`)}
-                                data-testid={`webtool-state-${tool}`}
-                            />
+                            <Tag look="outline" tone={STATE_COLOR[state]} label={t(`webToolRows.state.${state}`)} data-testid={`webtool-state-${tool}`} size="lg" />
                         ) : <span />}
                         <Button
                             size="small"

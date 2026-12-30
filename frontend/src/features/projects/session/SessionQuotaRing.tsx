@@ -10,6 +10,8 @@ import {sessionUsage} from '../claudeCode/sessionUsage';
 import {Refresh} from '@/components/icons';
 import {fontSizes} from '@tingly/ui/theme/fonts';
 import {radius} from '@tingly/ui/theme/radius';
+import { quotaRing } from '@tingly/ui/theme/chart';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 const parse = (payload?: string): unknown => {
     try {
@@ -118,7 +120,7 @@ const SessionQuotaRing = ({session, events}: {session: Thread; events: ThreadEve
                 >
                     {/* While refreshing, a fixed quarter arc spins; the real arc can be empty (used up). */}
                     <Box component="span" sx={{display: 'inline-flex', opacity: notCurrent && !refreshing ? NOT_CURRENT_OPACITY : 1, ...(refreshing && quotaRingSpinSx)}}>
-                        <QuotaRing remaining={refreshing ? 25 : remaining} color={color}/>
+                        <QuotaRing remaining={refreshing ? quotaRing.refreshingShare : remaining} color={color}/>
                     </Box>
                 </Box>
             </ControlTooltip>
@@ -142,12 +144,12 @@ const SessionQuotaRing = ({session, events}: {session: Thread; events: ThreadEve
                 {/* The old status line, unchanged as content; the ring is its entry point. */}
                 <RouteStatusLine status={status} usage={usage} sx={{mt: 0, px: 0}}/>
                 <Box sx={{display: 'flex', alignItems: 'center', mt: 1, pt: 1, borderTop: 1, borderColor: 'divider'}}>
-                    <Button size="small" color="inherit" startIcon={<Refresh sx={{fontSize: 16}}/>} disabled={refreshing}
+                    <Button size="small" color="inherit" startIcon={<Refresh sx={{fontSize: iconSize.sm}}/>} disabled={refreshing}
                         onClick={() => {
                             setRefreshing(true);
                             setRefreshKey((k) => k + 1);
                         }}
-                        sx={{textTransform: 'none', fontSize: fontSizes.sm, color: 'text.secondary'}}>
+                        sx={{ color: 'text.secondary' }}>
                         {t('claudeSession.statusRefresh', {defaultValue: 'Refresh'})}
                     </Button>
                 </Box>

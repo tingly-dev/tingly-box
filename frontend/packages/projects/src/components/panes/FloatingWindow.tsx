@@ -6,6 +6,10 @@ import { Close, FloatWindow, Minimize, OverviewPane, DockMain } from '../icons';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { Z_INDEX } from '@tingly/ui/theme/zIndex';
+import { fontWeights } from '@tingly/ui/theme/text';
+import { floatingPill, projectsBox } from '../../theme/tokens';
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
@@ -111,10 +115,10 @@ function Window({ title, storageKey, defaultSize = DEFAULT_SIZE, clearRight = 0,
             aria-label={t('window.restore')}
             onClick={() => setMinimized(false)}
             onKeyDown={(e) => e.key === 'Enter' && setMinimized(false)}
-            sx={{ position: 'fixed', right: 24, bottom: 24, zIndex: 1250, display: 'flex', alignItems: 'center', gap: 1, pl: 1.5, pr: 2, height: 36, maxWidth: 280, borderRadius: radius.pill, cursor: 'pointer', border: 1, borderColor: 'divider' }}
+            sx={{ position: 'fixed', right: floatingPill.inset, bottom: floatingPill.inset, zIndex: Z_INDEX.pane, display: 'flex', alignItems: 'center', gap: 1, pl: 1.5, pr: 2, height: floatingPill.height, maxWidth: floatingPill.maxWidth, borderRadius: radius.pill, cursor: 'pointer', border: 1, borderColor: 'divider' }}
         >
-            <Badge color="warning" variant="dot" invisible={!attention}><FloatWindow sx={{ fontSize: 16 }} /></Badge>
-            <Typography noWrap sx={{ fontSize: fontSizes.base, fontWeight: 500 }}>{title}</Typography>
+            <Badge color="warning" variant="dot" invisible={!attention}><FloatWindow sx={{ fontSize: iconSize.sm }} /></Badge>
+            <Typography noWrap sx={{ fontSize: fontSizes.base, fontWeight: fontWeights.medium }}>{title}</Typography>
         </Paper>
     ) : (
         <Paper
@@ -122,7 +126,7 @@ function Window({ title, storageKey, defaultSize = DEFAULT_SIZE, clearRight = 0,
             aria-label={typeof title === 'string' ? title : undefined}
             elevation={8}
             sx={{
-                position: 'fixed', left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: 1250,
+                position: 'fixed', left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: Z_INDEX.pane,
                 display: 'flex', flexDirection: 'column', overflow: 'hidden', borderRadius: radius.card, border: 1, borderColor: 'divider',
                 userSelect: active ? 'none' : undefined,
             }}
@@ -131,7 +135,7 @@ function Window({ title, storageKey, defaultSize = DEFAULT_SIZE, clearRight = 0,
                 onPointerDown={begin('move')} onPointerMove={move} onPointerUp={end} onPointerCancel={end}
                 sx={{ display: 'flex', alignItems: 'center', gap: 0.5, height: TITLEBAR, flexShrink: 0, pl: 1.5, pr: 0.5, bgcolor: 'action.hover', borderBottom: 1, borderColor: 'divider', cursor: active ? 'grabbing' : 'grab', touchAction: 'none' }}
             >
-                <Typography noWrap component="div" sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.base, fontWeight: 600 }}>{title}</Typography>
+                <Typography noWrap component="div" sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.base, fontWeight: fontWeights.semibold }}>{title}</Typography>
                 {onDock && (
                     <Tooltip title={dockLabel}>
                         <IconButton size="small" onClick={onDock} aria-label={dockLabel}><DockIcon fontSize="small" /></IconButton>
@@ -149,7 +153,7 @@ function Window({ title, storageKey, defaultSize = DEFAULT_SIZE, clearRight = 0,
                 onPointerDown={begin('size')} onPointerMove={move} onPointerUp={end} onPointerCancel={end}
                 aria-hidden
                 sx={{
-                    position: 'absolute', right: 0, bottom: 0, width: 18, height: 18, cursor: 'nwse-resize', touchAction: 'none',
+                    position: 'absolute', right: 0, bottom: 0, width: projectsBox.resizeGrip, height: projectsBox.resizeGrip, cursor: 'nwse-resize', touchAction: 'none',
                     '&::after': { content: '""', position: 'absolute', right: 4, bottom: 4, width: 8, height: 8, borderRight: 2, borderBottom: 2, borderColor: 'text.disabled' },
                 }}
             />

@@ -18,6 +18,7 @@ import {
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
+import PageToolbar from '@tingly/ui/components/PageToolbar';
 import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import { CopyIconButton } from '@tingly/ui/components/CopyIconButton';
 import { Add, Close, DeleteOutline, Download, Edit } from '@/components/icons';
@@ -32,6 +33,10 @@ import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { grid, gridMin } from '@tingly/ui/theme/responsive';
+import { imageLibrary } from './imageTokens';
+import { textRole } from '@tingly/ui/theme/text';
 
 type Tab = 'images' | 'snippets';
 
@@ -102,7 +107,7 @@ const ImageLibraryPage: React.FC = () => {
                     </Stack>
                 ) : undefined}
             >
-                <Stack direction="row" sx={{ mb: 2.5, alignItems: 'center' }}>
+                <PageToolbar>
                     <ToggleButtonGroup
                         size="small"
                         exclusive
@@ -121,15 +126,15 @@ const ImageLibraryPage: React.FC = () => {
                             {t('imageLibrary.newSnippet', { defaultValue: 'New snippet' })}
                         </Button>
                     )}
-                </Stack>
+                </PageToolbar>
 
                 {tab === 'images' && (
                     !ready ? null : assets.length === 0 ? (
-                        <Typography sx={{ color: 'text.secondary', fontSize: 14, py: 6, textAlign: 'center' }}>
+                        <Typography sx={{ color: 'text.secondary', ...textRole.body, py: 6, textAlign: 'center' }}>
                             {t('imageLibrary.emptyImages', { defaultValue: 'Nothing kept yet. Open any image in the Playground and choose “Keep in library”.' })}
                         </Typography>
                     ) : (
-                        <Box sx={{ display: 'grid', gridTemplateColumns: phone ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fill, minmax(168px, 1fr))', gap: phone ? 1.5 : 2 }}>
+                        <Box sx={{ display: 'grid', gridTemplateColumns: phone ? grid.cols(imageLibrary.phoneColumns) : grid.fill(gridMin.thumb), gap: phone ? imageLibrary.phoneGap : imageLibrary.gap }}>
                             {assets.map((asset) => (
                                 <ButtonBase
                                     key={asset.id}
@@ -139,7 +144,7 @@ const ImageLibraryPage: React.FC = () => {
                                     <Box sx={{ aspectRatio: '1 / 1', borderRadius: radius.card, overflow: 'hidden', bgcolor: 'action.hover' }}>
                                         <ThumbImage src={asset.src} alt={asset.name} edge={THUMB_EDGE_TILE} fit="contain" />
                                     </Box>
-                                    <Typography noWrap sx={{ mt: 0.75, fontSize: 13 }}>{asset.name}</Typography>
+                                    <Typography noWrap sx={{ mt: 0.75, fontSize: fontSizes.md }}>{asset.name}</Typography>
                                 </ButtonBase>
                             ))}
                         </Box>
@@ -151,23 +156,23 @@ const ImageLibraryPage: React.FC = () => {
                         {snippets.map((snippet) => (
                             <Stack key={snippet.id} direction="row" spacing={1} sx={{ py: 1.25, alignItems: 'flex-start' }}>
                                 <Box sx={{ flex: 1, minWidth: 0 }}>
-                                    <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{snippet.name}</Typography>
-                                    <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{snippet.text}</Typography>
+                                    <Typography sx={{ ...textRole.cardTitle }}>{snippet.name}</Typography>
+                                    <Typography sx={{ fontSize: fontSizes.md, color: 'text.secondary' }}>{snippet.text}</Typography>
                                 </Box>
                                 <Tooltip title={t('imageLibrary.editSnippet', { defaultValue: 'Edit' })}>
                                     <IconButton size="small" onClick={() => setSnippetDraft(snippet)} aria-label={t('imageLibrary.editSnippet', { defaultValue: 'Edit' })}>
-                                        <Edit sx={{ fontSize: 18 }} />
+                                        <Edit sx={{ fontSize: iconSize.md }} />
                                     </IconButton>
                                 </Tooltip>
                                 <Tooltip title={t('imageLibrary.deleteSnippet', { defaultValue: 'Delete' })}>
                                     <IconButton size="small" onClick={() => (phone ? setSnippetToDelete(snippet) : removeSnippet(snippet.id))} aria-label={t('imageLibrary.deleteSnippet', { defaultValue: 'Delete' })}>
-                                        <DeleteOutline sx={{ fontSize: 18 }} />
+                                        <DeleteOutline sx={{ fontSize: iconSize.md }} />
                                     </IconButton>
                                 </Tooltip>
                             </Stack>
                         ))}
                         {ready && snippets.length === 0 && (
-                            <Typography sx={{ color: 'text.secondary', fontSize: 14, py: 6, textAlign: 'center' }}>
+                            <Typography sx={{ color: 'text.secondary', ...textRole.body, py: 6, textAlign: 'center' }}>
                                 {t('imageLibrary.emptySnippets', { defaultValue: 'Snippets are pieces of prompt you reuse — a look, a lens, a palette. Insert one from the prompt field.' })}
                             </Typography>
                         )}
@@ -218,7 +223,7 @@ const ImageLibraryPage: React.FC = () => {
                                             onClick={() => { setNameDraft(openAsset.name); setRenaming(true); }}
                                             aria-label={t('imageLibrary.rename', { defaultValue: 'Rename' })}
                                         >
-                                            <Edit sx={{ fontSize: 18 }} />
+                                            <Edit sx={{ fontSize: iconSize.md }} />
                                         </IconButton>
                                     </Tooltip>
                                 </Stack>
@@ -229,10 +234,10 @@ const ImageLibraryPage: React.FC = () => {
                         </DialogTitle>
                         <DialogContent dividers>
                             <Box sx={{ bgcolor: 'action.hover', borderRadius: radius.card, display: 'flex', justifyContent: 'center', mb: confirmingDelete ? 2 : 0 }}>
-                                <Box component="img" src={openAsset.src} alt={openAsset.name} sx={{ maxWidth: '100%', maxHeight: 360, display: 'block' }} />
+                                <Box component="img" src={openAsset.src} alt={openAsset.name} sx={{ maxWidth: '100%', maxHeight: imageLibrary.previewMaxHeight, display: 'block' }} />
                             </Box>
                             {confirmingDelete && (
-                                <Typography sx={{ fontSize: 13, color: 'error.main' }}>
+                                <Typography sx={{ fontSize: fontSizes.md, color: 'error.main' }}>
                                     {t('imageLibrary.deleteHint', { defaultValue: 'Deletes the image and its file. Profiles that already use it keep their copy.' })}
                                 </Typography>
                             )}
@@ -282,7 +287,7 @@ const ImageLibraryPage: React.FC = () => {
                         onChange={(event) => setSnippetDraft((draft) => ({ ...draft, text: event.target.value }))}
                     />
                 </DialogContent>
-                <DialogActions sx={{ px: 3, pb: 2 }}>
+                <DialogActions>
                     <Button onClick={() => setSnippetDraft(null)}>{t('common.cancel', { defaultValue: 'Cancel' })}</Button>
                     <Button
                         variant="contained"

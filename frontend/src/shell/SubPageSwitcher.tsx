@@ -1,11 +1,10 @@
-import { EnableDesign } from '@/features/design/EnableDesign';
 import { Box, ButtonBase, Divider, Drawer, IconButton, List, ListItem, ListItemButton, ListItemIcon, ListItemText, Typography } from '@mui/material';
 import { Fragment, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink } from 'react-router-dom';
 import { Check, ExpandMore, Visibility, VisibilityOff } from '@/components/icons';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-import { mobile, safeAreaBottom } from '@tingly/ui/theme/mobile';
+import { mobile } from '@tingly/ui/theme/mobile';
 import { useHiddenScenarios } from '@/features/scenario/scenarioRegistry';
 import { ExperimentalLabel } from '@/layout/ExperimentalLabel';
 import { GatewayHeading, useGatewayGroups } from '@/layout/GatewayGroups';
@@ -51,7 +50,7 @@ export function SubPageSwitcher({ title, groups, editGroups }: { title: string; 
                 anchor="bottom"
                 open={open}
                 onClose={close}
-                slotProps={{ paper: { 'aria-label': title, sx: { maxHeight: '80dvh', borderTopLeftRadius: (theme) => theme.spacing(mobile.sheetRadius), borderTopRightRadius: (theme) => theme.spacing(mobile.sheetRadius), pb: safeAreaBottom } } }}
+                slotProps={{ paper: { 'aria-label': title, sx: { maxHeight: '80dvh' } } }}
             >
                 <Box sx={{ display: 'flex', alignItems: 'center', pl: 2.5, pr: 1.5, pt: 1 }}>
                     <Typography variant="subtitle1" component="h2" sx={{ flex: 1, py: 1 }}>{title}</Typography>
@@ -70,7 +69,7 @@ export function SubPageSwitcher({ title, groups, editGroups }: { title: string; 
                                 : i > 0 && <Divider component="li" sx={{ mx: 2, my: 0.5 }} />}
                             {(!group[0].group || folds.isOpen(group[0].group)) && <Box component="li" sx={{ listStyle: 'none' }}>
                                 {group[0].sectionActionFor && <Typography variant="subtitle2" sx={{ px: 2.5, pt: 1, color: 'text.secondary' }}>{group[0].sectionActionFor}</Typography>}
-                                {group.map((page) => page.path === '#enable-design' ? <EnableDesign key={page.path} /> : (
+                                {group.map((page) => (
                                     <ListItem key={page.path} component="div" disablePadding sx={{ opacity: page.hidden ? 0.5 : 1 }}>
                                         <ListItemButton
                                             component={RouterLink}

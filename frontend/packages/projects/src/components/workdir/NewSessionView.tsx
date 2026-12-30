@@ -11,6 +11,8 @@ import { EffortPicker } from '../EffortPicker';
 import { radius } from '@tingly/ui/theme/radius';
 import { NAV_ROW_COMPACT_SX } from '@tingly/ui/theme/nav';
 import type { SessionLaunch } from '../../host/ProjectsHost';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 interface Props {
     /** The folder the page is scoped to; the last used one when empty. */
@@ -93,16 +95,16 @@ export function NewSessionView({ initialFolder, folders, permissionModes, onCrea
         <Box ref={box} sx={{ height: '100%', overflowY: 'auto', display: 'flex', flexDirection: 'column', px: 2 }}>
             <Box sx={{ width: '100%', maxWidth: 720, mx: 'auto', my: 'auto', py: { xs: 2, md: 5 }, flexShrink: 0 }}>
                 {guide && <Box sx={{ mb: 4 }}>{guide}</Box>}
-                <Typography variant="h5" sx={{ textAlign: 'center', mb: 3, fontWeight: 500 }}>{t(project ? 'session.projectHeading' : 'session.heading')}</Typography>
+                <Typography variant="h5" sx={{ textAlign: 'center', mb: 3, fontWeight: fontWeights.medium }}>{t(project ? 'session.projectHeading' : 'session.heading')}</Typography>
                 {switchable && (
                     <Box sx={{ mb: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.5 }}>
                         <ToggleButtonGroup exclusive size="small" sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', width: 'min(100%, 320px)' }} value={projectId ? 'project' : 'folder'} aria-label={t('session.modeLabel')}
                             onChange={(_, v: 'project' | 'folder' | null) => v && !busy && switchTo(v)}>
                             <Tooltip title={t('session.modeProjectTip')} enterDelay={400} arrow>
-                                <ToggleButton value="project" aria-disabled={busy} sx={{ px: 2, textTransform: 'none', justifyContent: 'center', opacity: busy ? 0.5 : 1 }}><Stack fontSize="small" sx={{ mr: 0.75 }} />{t('session.modeProject')}</ToggleButton>
+                                <ToggleButton value="project" aria-disabled={busy} sx={{ px: 2, textTransform: 'none', justifyContent: 'center', ...(busy && { color: 'text.disabled', '&.Mui-selected': { color: 'text.disabled' } }) }}><Stack fontSize="small" sx={{ mr: 0.75 }} />{t('session.modeProject')}</ToggleButton>
                             </Tooltip>
                             <Tooltip title={t('session.modeWorkdirTip')} enterDelay={400} arrow>
-                                <ToggleButton value="folder" aria-disabled={busy} sx={{ px: 2, textTransform: 'none', justifyContent: 'center', opacity: busy ? 0.5 : 1 }}><FolderOpen fontSize="small" sx={{ mr: 0.75 }} />{t('session.modeWorkdir')}</ToggleButton>
+                                <ToggleButton value="folder" aria-disabled={busy} sx={{ px: 2, textTransform: 'none', justifyContent: 'center', ...(busy && { color: 'text.disabled', '&.Mui-selected': { color: 'text.disabled' } }) }}><FolderOpen fontSize="small" sx={{ mr: 0.75 }} />{t('session.modeWorkdir')}</ToggleButton>
                             </Tooltip>
                         </ToggleButtonGroup>
                         <Typography variant="caption" color="text.secondary" sx={{ maxWidth: 440, textAlign: 'center' }}>{t(projectId ? 'session.modeProjectHint' : 'session.modeWorkdirHint')}</Typography>
@@ -115,7 +117,7 @@ export function NewSessionView({ initialFolder, folders, permissionModes, onCrea
                     {project && onOpenProject && (
                         <Tooltip title={t('session.openProject')}>
                             <IconButton size="small" aria-label={t('session.openProject')} onClick={() => onOpenProject(project.id)} sx={{ ml: 'auto', color: 'text.secondary', '&:hover': { color: 'text.primary' } }}>
-                                <ArrowForward sx={{ fontSize: 16 }} />
+                                <ArrowForward sx={{ fontSize: iconSize.sm }} />
                             </IconButton>
                         </Tooltip>
                     )}

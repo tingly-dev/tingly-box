@@ -6,6 +6,7 @@ import { CopyUrlKeyButtons } from './config/CopyUrlKeyButtons';
 import { InstructionSteps } from './config/InstructionSteps';
 import { fontMono } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { elevation } from '@tingly/ui/theme/elevation';
 
 interface XcodeConfigModalProps {
     open: boolean;
@@ -36,7 +37,7 @@ const XcodeConfigModal: React.FC<XcodeConfigModalProps> = ({
                 }
             }}
         >
-            <DialogTitle sx={{ pb: 1 }}>
+            <DialogTitle>
                 <Typography variant="h6" sx={{
                     fontWeight: 600
                 }}>
@@ -80,7 +81,7 @@ const XcodeConfigModal: React.FC<XcodeConfigModalProps> = ({
                             borderRadius: radius.card,
                             border: 1,
                             borderColor: 'divider',
-                            boxShadow: 3,
+                            boxShadow: elevation.floating,
                         }}
                     />
                 </Stack>

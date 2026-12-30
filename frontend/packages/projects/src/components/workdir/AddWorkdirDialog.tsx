@@ -6,6 +6,7 @@ import { useHostName } from '../../host/ProjectsHost';
 import { DirectoryPicker } from '../common/DirectoryPicker';
 import { PathInput } from '../common/PathInput';
 import { groupName, groupsOf, suggestGroupName, type FolderGroup } from '../../utils/folderGroups';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 /**
  * Opens an existing folder as a folder project, which puts it in the sidebar;
@@ -69,7 +70,7 @@ export function AddWorkdirDialog({ onClose, onAdded, host, folders }: {
                 <DialogTitle id="add-workdir-title">{hostName ? t('workdir.addOn', { name: hostName }) : t('workdir.add')}</DialogTitle>
                 <DialogContent>
                     <Box sx={{ pt: 1 }}>
-                        <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary', mb: 0.25 }}>{t('session.folder')}</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: fontWeights.semibold, color: 'text.primary', mb: 0.25 }}>{t('session.folder')}</Typography>
                         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>{hostName ? t('workdir.addHelpRemote', { name: hostName }) : t('workdir.addHelp')}</Typography>
                         <PathInput value={value} onChange={(v) => { setValue(v); setName(''); setError(''); }} onBrowse={() => setBrowsing(true)}
                             placeholder={t('workdir.pathExample')} label={t('session.folder')} error={error} disabled={busy} autoFocus />
@@ -85,7 +86,7 @@ export function AddWorkdirDialog({ onClose, onAdded, host, folders }: {
                         </Box>
                     )}
                 </DialogContent>
-                <DialogActions sx={{ px: 3, pb: 2 }}>
+                <DialogActions>
                     <Button onClick={onClose} color="inherit">{t('common.cancel')}</Button>
                     {existing.length > 0 && (
                         <Button onClick={() => void submit(value, false)} disabled={busy}>{t('workdir.openExisting', { name: groupName(existing[0]) })}</Button>

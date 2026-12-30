@@ -77,6 +77,8 @@ import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { IMAGE_PROFILE_INTRO_SEEN_KEY } from '@/utils/onboardingFlags';
 
 import { DeferredEditor } from './DeferredEditor';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { imageWorkspace } from '../imageTokens';
 
 const TextPlus = tablerMui(IconTextPlus);
 const Writing = tablerMui(IconWriting);
@@ -87,7 +89,7 @@ const SketchCanvasDialog = lazy(() => import('./SketchCanvasDialog'));
 // Let the prompt field fill the remaining column height on wide screens.
 const PROMPT_FIELD_SX = {
     flex: { lg: 1 },
-    minHeight: 158,
+    minHeight: imageWorkspace.promptMinHeight,
     display: 'flex',
     '& .MuiInputBase-root': {
         flex: 1,
@@ -731,7 +733,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                             onClick={() => promptFileInputRef.current?.click()}
                             aria-label={t('playground.openPromptFile', { defaultValue: 'Open a text file as the prompt' })}
                         >
-                            <Description sx={{ fontSize: 16 }} />
+                            <Description sx={{ fontSize: iconSize.sm }} />
                         </IconButton>
                     </Tooltip>
                     <Tooltip title={t('playground.expandPrompt', { defaultValue: 'Open the prompt in a larger editor' })}>
@@ -741,7 +743,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                             onClick={() => setPromptEditorOpen(true)}
                             aria-label={t('playground.expandPrompt', { defaultValue: 'Open the prompt in a larger editor' })}
                         >
-                            <OpenInFull sx={{ fontSize: 16 }} />
+                            <OpenInFull sx={{ fontSize: iconSize.sm }} />
                         </IconButton>
                     </Tooltip>
                 </>
@@ -854,16 +856,20 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
             <UnifiedCard
                 size="full"
                 titleHeadingLevel={1}
-                headerSx={profile ? { flexWrap: 'nowrap', alignItems: 'center', '& > :last-child': { flexBasis: 'auto' } } : undefined}
+                // The workspace is not a card (no border, no fill): its title row
+                // is plain, without the section card's divider and padding.
+                headerSx={[
+                    { borderBottom: 0, minHeight: 0, px: starting ? { xs: 0, sm: 3 } : 0, pt: starting ? { xs: 1, lg: 4 } : 0 },
+                    ...(profile ? [{ flexWrap: 'nowrap', alignItems: 'center' } as const] : []),
+                ]}
                 // Clip, not hidden: a hidden card is a scroll container, and the
                 // phone's sticky Generate would stick to the card, not the screen.
                 sx={starting ? {
-                    maxWidth: 1040, mx: 'auto', border: 0, overflow: 'visible', bgcolor: 'transparent',
-                    '& > .MuiCardContent-root': { px: { xs: 0, sm: 3 }, pt: { xs: 1, lg: 4 } },
+                    maxWidth: imageWorkspace.maxWidth, mx: 'auto', border: 0, overflow: 'visible', bgcolor: 'transparent',
                 } : {
                     height: { lg: '100%' }, border: 0, bgcolor: 'transparent', overflow: 'clip',
-                    '& > .MuiCardContent-root': { p: 0, '&:last-child': { pb: 0 } },
                 }}
+                bodySx={starting ? { px: { xs: 0, sm: 3 }, pt: 0 } : { p: 0 }}
                 title={profile ? (
                     reserved ? profile.name : renaming ? (
                         <TextField
@@ -878,7 +884,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                             }}
                             onFocus={(event) => event.target.select()}
                             slotProps={{ htmlInput: { 'aria-label': t('imageProfile.name', { defaultValue: 'Profile name' }) } }}
-                            sx={{ width: 320, '& input': { fontSize: fontSizes.heading, fontWeight: 600, py: 0.5 } }}
+                            sx={{ width: imageWorkspace.titleFieldWidth, '& input': { fontSize: fontSizes.heading, fontWeight: 600, py: 0.5 } }}
                         />
                     ) : (
                         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
@@ -886,14 +892,14 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                             <Typography component="span" sx={{ fontSize: fontSizes.heading, fontWeight: 600, overflowWrap: 'anywhere' }}>{profile.name}</Typography>
                             <Tooltip title={t('imageProfile.rename', { defaultValue: 'Rename' })}>
                                 <IconButton size="small" onClick={() => { setNameDraft(profile.name); setRenaming(true); }} aria-label={t('imageProfile.rename', { defaultValue: 'Rename' })}>
-                                    <Edit sx={{ fontSize: 18 }} />
+                                    <Edit sx={{ fontSize: iconSize.md }} />
                                 </IconButton>
                             </Tooltip>
                         </Stack>
                     )
                 ) : starting ? (
                     <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-                        <AutoAwesome color="primary" sx={{ fontSize: 30 }} />
+                        <AutoAwesome color="primary" sx={{ fontSize: iconSize.display }} />
                         <Typography component="span" sx={{ fontWeight: 600, fontSize: fontSizes.display }}>
                             {i18n.language.startsWith('zh') ? '选一个起点' : 'Pick a starting point'}
                         </Typography>
@@ -946,7 +952,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                         onPaste={handlePaste}
                         sx={{
                             display: 'grid',
-                            gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) clamp(350px, 28vw, 410px)' },
+                            gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: `minmax(0, 1fr) ${imageWorkspace.sideColumn}` },
                             gridTemplateRows: { lg: 'minmax(0, 1fr)' },
                             height: { lg: '100%' },
                             gap: 2,
@@ -1020,11 +1026,11 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                         <ListItemText
                             primary={snippet.name}
                             secondary={snippet.text}
-                            slotProps={{ secondary: { noWrap: true, sx: { fontSize: 12 } } }}
+                            slotProps={{ secondary: { noWrap: true, sx: { fontSize: fontSizes.sm } } }}
                         />
                     </MenuItem>
                 ))}
-                <MenuItem onClick={() => { setSnippetAnchor(null); navigate('/image/library?tab=snippets'); }} sx={{ fontSize: 13, color: 'primary.main', borderTop: snippets.length ? 1 : 0, borderColor: 'divider' }}>
+                <MenuItem onClick={() => { setSnippetAnchor(null); navigate('/image/library?tab=snippets'); }} sx={{ fontSize: fontSizes.md, color: 'primary.main', borderTop: snippets.length ? 1 : 0, borderColor: 'divider' }}>
                     {snippets.length
                         ? t('imageLibrary.manageSnippets', { defaultValue: 'Manage snippets…' })
                         : t('imageLibrary.noSnippets', { defaultValue: 'No snippets yet — add some in the library' })}

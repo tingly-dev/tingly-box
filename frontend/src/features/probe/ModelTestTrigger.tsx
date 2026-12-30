@@ -2,6 +2,8 @@ import React from 'react';
 import { IconButton, Tooltip } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { Bolt as BoltIcon } from '@/components/icons';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 interface ModelTestTriggerProps {
     onOpen: () => void;
@@ -22,7 +24,7 @@ export const ModelTestTrigger: React.FC<ModelTestTriggerProps> = ({ onOpen }) =>
                 size="small"
                 onClick={onOpen}
                 sx={{
-                    p: 0.3,
+                    p: iconButtonPadding.inline,
                     color: 'text.secondary',
                     '&:hover': {
                         backgroundColor: 'action.hover',
@@ -30,7 +32,7 @@ export const ModelTestTrigger: React.FC<ModelTestTriggerProps> = ({ onOpen }) =>
                     },
                 }}
             >
-                <BoltIcon sx={{ fontSize: 14 }} />
+                <BoltIcon sx={{ fontSize: iconSize.xs }} />
             </IconButton>
         </Tooltip>
     );

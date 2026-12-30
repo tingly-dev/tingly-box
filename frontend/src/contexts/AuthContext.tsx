@@ -17,6 +17,8 @@ import {
 import { ErrorOutline as ErrorOutlineIcon } from '@/components/icons';
 import { elevation } from '@tingly/ui/theme/elevation';
 import { radius } from '@tingly/ui/theme/radius';
+import { buttonMinWidth } from '@tingly/ui/theme/buttons';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /** The global power-up flags the startup token check came back with. */
 export type BootFlags = components['schemas']['AuthBootFlags'];
@@ -83,7 +85,7 @@ const AuthPromptDialog: React.FC<{
                 gap: 1,
                 pb: 1,
             }}>
-                <ErrorOutlineIcon color="warning" sx={{ fontSize: 28 }} />
+                <ErrorOutlineIcon color="warning" sx={{ fontSize: iconSize.xl }} />
                 <Typography variant="h6" component="span">
                     Session Expired
                 </Typography>
@@ -95,11 +97,11 @@ const AuthPromptDialog: React.FC<{
                     Your authentication token has expired or is invalid. Please log in again to continue.
                 </Typography>
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 <Button
                     variant="contained"
                     onClick={onGoToLogin}
-                    sx={{ minWidth: 120 }}
+                    sx={{ minWidth: buttonMinWidth }}
                 >
                     Go to Login
                 </Button>

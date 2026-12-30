@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { fontMono } from '@tingly/ui/theme/fonts';
 import ConfigRow from '@tingly/ui/components/ConfigRow';
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH } from './ScenarioCardHeader';
-import CollapsibleSectionCard, { useChevronGutter } from '@tingly/ui/components/CollapsibleSectionCard';
+import SectionCard, { useChevronGutter } from '@tingly/ui/components/SectionCard';
 
 const PREF_KEY = (scenario: string) => `agent-access-expanded-${scenario}`;
 
@@ -67,39 +67,41 @@ export const AgentAccessSection: React.FC<AgentAccessSectionProps> = ({ expanded
     const gutter = useChevronGutter();
     const label = t(expanded ? 'agentAccess.collapse' : 'agentAccess.expand');
     return (
-        <CollapsibleSectionCard
-            expanded={expanded}
-            onToggle={onToggle}
-            label={label}
+        <SectionCard
             sx={{ '& .config-row': { px: 2, py: 0.5, minHeight: 44, boxSizing: 'border-box' } }}
-            foldedContent={(
-                <Box sx={{ pt: 1, pb: plugins ? 0 : 1, pr: gutter }}>
-                    <Box sx={{ maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH }}>
-                        {foldedContent ?? (
-                            <ConfigRow
-                                label="Base URL"
-                                content={(
-                                    <Typography
-                                        variant="subtitle2"
-                                        sx={{ fontFamily: fontMono, color: 'primary.main', boxSizing: 'border-box', display: 'block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', py: 1 }}
-                                    >
-                                        {url}
-                                    </Typography>
-                                )}
-                            />
-                        )}
+            collapsible={{
+                expanded,
+                onToggle,
+                label,
+                foldedContent: (
+                    <Box sx={{ pt: 1, pb: plugins ? 0 : 1, pr: gutter }}>
+                        <Box sx={{ maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH }}>
+                            {foldedContent ?? (
+                                <ConfigRow
+                                    label="Base URL"
+                                    content={(
+                                        <Typography
+                                            variant="subtitle2"
+                                            sx={{ fontFamily: fontMono, color: 'primary.main', boxSizing: 'border-box', display: 'block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', py: 1 }}
+                                        >
+                                            {url}
+                                        </Typography>
+                                    )}
+                                />
+                            )}
+                        </Box>
                     </Box>
-                </Box>
-            )}
-            // Same row wrappers as the folded URL row above — just without its
-            // button, so the plugins' own controls stay clickable.
-            foldedFooter={plugins && (
-                <Box sx={{ pb: 1, pr: gutter }}>
-                    <Box sx={{ maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH }}>
-                        {plugins}
+                ),
+                // Same row wrappers as the folded URL row above — just without its
+                // button, so the plugins' own controls stay clickable.
+                foldedFooter: plugins && (
+                    <Box sx={{ pb: 1, pr: gutter }}>
+                        <Box sx={{ maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH }}>
+                            {plugins}
+                        </Box>
                     </Box>
-                </Box>
-            )}
+                ),
+            }}
         >
             <Box sx={{ pt: 1, pb: 1, pr: gutter }}>
                 {children}
@@ -109,7 +111,7 @@ export const AgentAccessSection: React.FC<AgentAccessSectionProps> = ({ expanded
                     </Box>
                 )}
             </Box>
-        </CollapsibleSectionCard>
+        </SectionCard>
     );
 };
 

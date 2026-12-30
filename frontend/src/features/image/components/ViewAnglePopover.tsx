@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { Box, ButtonBase, Popover, Stack, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import {
@@ -87,11 +88,11 @@ const ViewAnglePopover: React.FC<ViewAnglePopoverProps> = ({ anchorEl, figure, o
                                     flexDirection: 'column',
                                     borderColor: selected ? 'primary.main' : 'divider',
                                     bgcolor: selected ? 'action.selected' : 'background.paper',
-                                    '&:hover': { borderColor: 'primary.main', bgcolor: 'action.hover' },
+                                    '&:hover': { bgcolor: 'action.hover' },
                                 }}
                             >
                                 <ViewThumbnail figure={figure} view={view} />
-                                <Typography variant="caption" sx={{ fontSize: 10, color: 'text.secondary', mt: 0.25 }}>
+                                <Typography variant="caption" sx={{ fontSize: fontSizes.micro, color: 'text.secondary', mt: 0.25 }}>
                                     {label}
                                 </Typography>
                             </ButtonBase>

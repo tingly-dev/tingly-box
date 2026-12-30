@@ -22,7 +22,8 @@ import {
 import { getUsageMetricColumns } from './usageMetricColumns';
 import { ProviderLabel } from '@/components/ProviderLogo';
 import { radius } from '@tingly/ui/theme/radius';
-import { fontSizes } from '@tingly/ui/theme/fonts';
+import { tableCardSx, tableEmptySx, tableHeaderBarSx, tableTitleSx } from '@tingly/ui/theme/table';
+import { transition } from '@tingly/ui/theme/motion';
 
 export interface AggregatedStat {
     key: string;
@@ -79,33 +80,17 @@ export default function ServiceStatsTable({ stats }: ServiceStatsTableProps) {
     return (
         <Paper
             elevation={0}
-            sx={{
-                borderRadius: radius.card,
-                border: '1px solid',
-                borderColor: 'divider',
-                overflow: 'hidden',
-                backgroundColor: 'background.paper',
-                boxShadow: 'none',
-            }}
+            sx={tableCardSx}
         >
-            <Box
-                sx={{
-                    p: 2.5,
-                    borderBottom: '1px solid',
-                    borderColor: 'divider',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                }}
-            >
-                <Typography variant="h6" sx={{ fontWeight: 600, fontSize: fontSizes.base }}>
+            <Box sx={tableHeaderBarSx}>
+                <Typography variant="h6" sx={tableTitleSx}>
                     {t('dashboard.usageByModel.title', { defaultValue: 'Usage by Model' })}
                 </Typography>
             </Box>
             <TableContainer sx={{ maxHeight: 600 }}>
                 <Table stickyHeader>
                     <TableHead>
-                        <TableRow sx={{ '& .MuiTableCell-root': { px: 1.25 } }}>
+                        <TableRow>
                             <TableCell>{t('dashboard.usageByModel.provider', { defaultValue: 'Provider' })}</TableCell>
                             <TableCell>{t('dashboard.usageByModel.model', { defaultValue: 'Model' })}</TableCell>
                             <UsageMetricHeaderCells showCacheWrite={showCacheWrite} />
@@ -114,7 +99,7 @@ export default function ServiceStatsTable({ stats }: ServiceStatsTableProps) {
                     <TableBody>
                         {stats.length === 0 ? (
                             <TableRow>
-                                <TableCell colSpan={columnCount} align="center" sx={{ py: 8 }}>
+                                <TableCell colSpan={columnCount} align="center" sx={tableEmptySx}>
                                     <Box sx={{ textAlign: 'center' }}>
                                         <Box
                                             sx={{
@@ -162,13 +147,8 @@ export default function ServiceStatsTable({ stats }: ServiceStatsTableProps) {
                                         key={index}
                                         hover
                                         sx={{
-                                            transition: 'background-color 0.15s ease',
-                                            '&:hover': {
-                                                backgroundColor: 'action.hover',
-                                            },
+                                            transition: transition('background-color'),
                                             '& .MuiTableCell-root': {
-                                                py: 1.25,
-                                                px: 1.25,
                                                 borderBottom: '1px solid',
                                                 borderColor: 'divider',
                                             },

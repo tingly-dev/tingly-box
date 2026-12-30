@@ -6,6 +6,7 @@ import { fontMono } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { useHostName } from '../../../host/ProjectsHost';
 import { directoryPayload, RepoField, type DirectoryConfig, type RepoEntry } from './RepoField';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 interface Props {
     open: boolean;
@@ -76,14 +77,14 @@ export function NewProjectDialog({ open, onClose, onCreate, defaults, onEditDefa
                         helperText={t('project.goalHelp')}
                     />
                     <Box>
-                        <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary', mb: 0.25 }}>{t('project.repos')}</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: fontWeights.semibold, color: 'text.primary', mb: 0.25 }}>{t('project.repos')}</Typography>
                         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>{t('project.reposHelp')}</Typography>
                         <RepoField host={host} value={repos} onChange={setRepos} primary={primary} onPrimaryChange={setPrimary} />
                     </Box>
                     {defaults && <DefaultsLine defaults={defaults} onEdit={onEditDefaults} />}
                 </Stack>
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 <Button onClick={onClose} color="inherit">{t('common.cancel')}</Button>
                 <Button variant="contained" onClick={() => void submit()} disabled={!name.trim() || busy}>{t('project.create')}</Button>
             </DialogActions>

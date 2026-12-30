@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import {
     Box,
     Button,
@@ -64,6 +65,8 @@ import {
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { overlay, cssRgb } from '@tingly/ui/theme/overlay';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transition } from '@tingly/ui/theme/motion';
 
 // Rows, columns, frame duration and loop count are all numbers you nudge
 // while watching the result, so each is a stepper with a typable field rather
@@ -903,7 +906,7 @@ const ImageSliceDialog: React.FC<ImageSliceDialogProps> = ({
                                                 bgcolor: isExcluded ? overlay.dim : 'transparent',
                                                 boxSizing: 'border-box',
                                                 cursor: 'pointer',
-                                                transition: 'background-color 0.12s ease-out',
+                                                transition: transition('background-color'),
                                                 '&:hover': { bgcolor: isExcluded ? overlay.dimHover : (theme) => alpha(theme.palette.primary.main, 0.16) },
                                             }}
                                         >
@@ -970,7 +973,7 @@ const ImageSliceDialog: React.FC<ImageSliceDialogProps> = ({
                                     {t('playground.slice.frameReset', { defaultValue: 'Whole image' })}
                                 </Button>
                             </Stack>
-                            <Typography variant="body2" sx={{ fontFamily: fontMono, fontSize: fontSizes.md }}>
+                            <Typography variant="body2" sx={{ ...textRole.mono }}>
                                 {t('playground.slice.frameValue', {
                                     defaultValue: '{{width}}×{{height}} px at {{x}},{{y}}',
                                     width: Math.round(crop.width * naturalWidth),
@@ -1228,10 +1231,10 @@ const ImageSliceDialog: React.FC<ImageSliceDialogProps> = ({
                                                     color: 'common.white',
                                                     bgcolor: overlay.dimSoft,
                                                     opacity: 0,
-                                                    transition: 'opacity 0.16s ease-out',
+                                                    transition: transition('opacity'),
                                                 }}
                                             >
-                                                <ZoomIn sx={{ fontSize: 22 }} />
+                                                <ZoomIn sx={{ fontSize: iconSize.lg }} />
                                             </Box>
                                         </>
                                     )}

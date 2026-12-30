@@ -1,9 +1,9 @@
 import LogSplitView from './LogSplitView';
+import { textRole } from '@tingly/ui/theme/text';
 import LogLimitSelect from './LogLimitSelect';
 import {
     Alert,
     Box,
-    Chip,
     FormControlLabel,
     Stack,
     Switch,
@@ -19,6 +19,8 @@ import {
     Tooltip,
     TextField,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
+import { chipTone } from '@tingly/ui/theme/chip';
 import { useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { KeyboardArrowDown as KeyboardArrowDownIcon } from '@/components/icons';
@@ -27,10 +29,10 @@ import { Refresh as RefreshIcon } from '@/components/icons';
 import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { useTableSort } from '@tingly/ui/hooks/useTableSort';
 import { formatLogTime } from '@/utils/datetime';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import { alpha, useTheme } from '@mui/material/styles';
-import { getStatusColor, logLevelTone, httpStatusTone } from '@tingly/ui/theme/status';
-import { radius } from '@tingly/ui/theme/radius';
+import { fontSizes } from '@tingly/ui/theme/fonts';
+import { alpha } from '@mui/material/styles';
+import { logLevelTone, httpStatusTone } from '@tingly/ui/theme/status';
+import { tableEmptySx, tableToolbarSx } from '@tingly/ui/theme/table';
 
 export interface SystemLogEntry {
     time: string;
@@ -57,7 +59,7 @@ const fieldOrder = (key: string) => key === 'error' ? 0 : key === 'error_type' ?
 
 const SystemLogDetail = ({ log }: { log: SystemLogEntry }) => (
     <>
-        <Typography component="pre" sx={{ m: 0, mb: 1, fontFamily: fontMono, fontSize: fontSizes.sm, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{log.message}</Typography>
+        <Typography component="pre" sx={{ m: 0, mb: 1, ...textRole.monoSmall, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{log.message}</Typography>
         {log.fields && Object.keys(log.fields).length > 0 ? (
             <Stack spacing={1}>
                 {Object.entries(log.fields)
@@ -67,7 +69,7 @@ const SystemLogDetail = ({ log }: { log: SystemLogEntry }) => (
                             key={key}
                             variant="body2"
                             sx={{
-                                fontFamily: fontMono, fontSize: fontSizes.sm, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
+                                ...textRole.monoSmall, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
                                 bgcolor: theme => key === 'error' ? alpha(theme.palette.error.main, 0.13) : 'transparent',
                             }}
                         >
@@ -128,10 +130,6 @@ const SystemLogViewer = ({ getLogs, active }: SystemLogViewerProps) => {
         setSelectedLevels(next);
     };
 
-    const theme = useTheme();
-    const getLevelColor = (level: string): string => getStatusColor(theme, logLevelTone(level));
-    const getStatusCodeColor = (statusCode?: number): string => getStatusColor(theme, httpStatusTone(statusCode));
-
     const logs = useMemo(() => {
         const query = search.trim().toLowerCase();
         return allLogs.filter(log => {
@@ -176,9 +174,9 @@ const SystemLogViewer = ({ getLogs, active }: SystemLogViewerProps) => {
     const selected = selectedKey && sortedLogs.find(log => JSON.stringify(log) === selectedKey);
 
     return (
-        <Stack spacing={1.5} sx={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <Stack sx={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
             {/* Filters on the left, liveness on the right: the same toolbar as the requests log. */}
-            <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
+            <Stack direction="row" spacing={1} useFlexGap sx={{ ...tableToolbarSx, alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
                 <TextField
                     size="small"
                     placeholder={t('logViewer.searchLogs', { defaultValue: 'Search logs' })}
@@ -199,45 +197,11 @@ const SystemLogViewer = ({ getLogs, active }: SystemLogViewerProps) => {
                         alignContent: 'center',
                     }}
                 >
-                    <Chip
-                        label={t('logViewer.allLevels', { defaultValue: 'All' })}
-                        size="small"
-                        clickable
-                        color={selectedLevels.size === 0 ? 'primary' : 'default'}
-                        variant={selectedLevels.size === 0 ? 'filled' : 'outlined'}
-                        onClick={() => setSelectedLevels(new Set())}
-                        sx={{
-                            fontWeight: 600,
-                            fontSize: fontSizes.micro,
-                            height: 24,
-                        }}
-                    />
+                    <Tag label={t('logViewer.allLevels', { defaultValue: 'All' })} tone={selectedLevels.size === 0 ? 'primary' : 'neutral'} look={selectedLevels.size === 0 ? 'soft' : 'outline'} onClick={() => setSelectedLevels(new Set())} size="lg" />
                     {LOG_LEVELS.map((level) => {
                         const active = selectedLevels.has(level);
                         return (
-                            <Chip
-                                key={level}
-                                label={level.toUpperCase()}
-                                size="small"
-                                clickable
-                                onClick={() => toggleLevel(level)}
-                                sx={{
-                                    backgroundColor: active ? getLevelColor(level) : 'transparent',
-                                    color: active ? 'white' : 'text.secondary',
-                                    border: active ? `1px solid ${getLevelColor(level)}` : '1px solid',
-                                    borderColor: active ? getLevelColor(level) : 'divider',
-                                    fontWeight: 600,
-                                    fontSize: fontSizes.micro,
-                                    height: 24,
-                                    '&:hover': {
-                                        backgroundColor: active
-                                            ? getLevelColor(level)
-                                            : alpha(getLevelColor(level), 0.13),
-                                        borderColor: getLevelColor(level),
-                                        color: active ? 'white' : getLevelColor(level),
-                                    },
-                                }}
-                            />
+                            <Tag key={level} label={level.toUpperCase()} onClick={() => toggleLevel(level)} size="lg" tone={chipTone(logLevelTone(level))} look={active ? 'solid' : 'outline'} />
                         );
                     })}
                 </Stack>
@@ -268,7 +232,7 @@ const SystemLogViewer = ({ getLogs, active }: SystemLogViewerProps) => {
                 </Tooltip>
             </Stack>
             {/* Logs Table — fills remaining space */}
-            {error && <Alert severity="error">{error}</Alert>}
+            {error && <Alert severity="error" sx={{ mx: 2.5, my: 1.5 }}>{error}</Alert>}
             <LogSplitView
                 active={active}
                 selection={selectedKey}
@@ -281,10 +245,6 @@ const SystemLogViewer = ({ getLogs, active }: SystemLogViewerProps) => {
                         flex: 1,
                         overflow: 'auto',
                         minHeight: 0,
-                        backgroundColor: 'background.paper',
-                        borderRadius: radius.row,
-                        border: 1,
-                        borderColor: 'divider',
                     }}
                 >
                     <TableContainer sx={{ maxHeight: 'none' }}>
@@ -333,7 +293,7 @@ const SystemLogViewer = ({ getLogs, active }: SystemLogViewerProps) => {
                             <TableBody>
                                 {sortedLogs.length === 0 ? (
                                     <TableRow>
-                                        <TableCell colSpan={5} align="center" sx={{ py: 4 }}>
+                                        <TableCell colSpan={5} align="center" sx={tableEmptySx}>
                                             <Typography sx={{
                                                 color: "text.secondary"
                                             }}>
@@ -365,31 +325,11 @@ const SystemLogViewer = ({ getLogs, active }: SystemLogViewerProps) => {
                                                     {formatLogTime(log.time)}
                                                 </TableCell>
                                                 <TableCell>
-                                                    <Chip
-                                                        label={log.level.toUpperCase()}
-                                                        size="small"
-                                                        sx={{
-                                                            backgroundColor: getLevelColor(log.level),
-                                                            color: 'white',
-                                                            fontSize: fontSizes.micro,
-                                                            height: 20,
-                                                            fontWeight: 600,
-                                                        }}
-                                                    />
+                                                    <Tag label={log.level.toUpperCase()} tone={chipTone(logLevelTone(log.level))} look="solid" />
                                                 </TableCell>
                                                 <TableCell>
                                                     {log.fields?.status !== undefined ? (
-                                                        <Chip
-                                                            label={log.fields.status as number}
-                                                            size="small"
-                                                            sx={{
-                                                                backgroundColor: getStatusCodeColor(log.fields.status as number),
-                                                                color: 'white',
-                                                                fontSize: fontSizes.micro,
-                                                                height: 20,
-                                                                fontWeight: 600,
-                                                            }}
-                                                        />
+                                                        <Tag label={log.fields.status as number} tone={chipTone(httpStatusTone(log.fields.status as number))} look="solid" />
                                                     ) : (
                                                         <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>-</Typography>
                                                     )}

@@ -3,7 +3,6 @@ import LogLimitSelect from './LogLimitSelect';
 import {
     Alert,
     Box,
-    Chip,
     Fade,
     FormControlLabel,
     IconButton,
@@ -20,6 +19,7 @@ import {
     Tooltip,
     TextField,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { KeyboardArrowDown as KeyboardArrowDownIcon, KeyboardArrowUp as KeyboardArrowUpIcon, Refresh as RefreshIcon } from '@/components/icons';
@@ -31,7 +31,8 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { useTableSort } from '@tingly/ui/hooks/useTableSort';
 import { formatLogTime } from '@/utils/datetime';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import { radius } from '@tingly/ui/theme/radius';
+import { tableEmptySx, tableToolbarSx } from '@tingly/ui/theme/table';
+import { elevation } from '@tingly/ui/theme/elevation';
 
 export interface ModelRequestSummary {
     request_id: string;
@@ -86,12 +87,12 @@ interface RequestsViewerProps {
 // Scrolled farther than this from the top counts as reading, not watching the live edge.
 const HOLD_SCROLL_PX = 24;
 
-const statusColor = (status?: number): 'default' | 'success' | 'warning' | 'error' => {
-    if (!status) return 'default';
+const statusColor = (status?: number): 'neutral' | 'success' | 'warning' | 'error' => {
+    if (!status) return 'neutral';
     if (status >= 500) return 'error';
     if (status >= 400) return 'warning';
     if (status >= 200) return 'success';
-    return 'default';
+    return 'neutral';
 };
 
 
@@ -174,7 +175,7 @@ const RequestRow = memo(({ req, expanded, showScenario, onToggle }: RequestRowPr
             {showScenario && (
                 <TableCell sx={{ fontSize: fontSizes.sm }}>
                     {req.scenario ? (
-                        <Chip size="small" label={req.scenario} sx={{ fontSize: fontSizes.micro, height: 20 }} />
+                        <Tag label={req.scenario} />
                     ) : (
                         '-'
                     )}
@@ -195,12 +196,7 @@ const RequestRow = memo(({ req, expanded, showScenario, onToggle }: RequestRowPr
                 {/* Colour only means trouble: a clean 2xx is plain text; a request that
                     failed after a 2xx (has_error, e.g. a broken stream) still shows red. */}
                 {req.status == null && !req.has_error ? '-' : req.has_error || (req.status ?? 0) >= 400 ? (
-                    <Chip
-                        size="small"
-                        label={req.status ?? t('logViewer.error', { defaultValue: 'Error' })}
-                        color={req.status != null && req.status >= 400 ? statusColor(req.status) : 'error'}
-                        sx={{ fontSize: fontSizes.micro, height: 20, fontWeight: 600 }}
-                    />
+                    <Tag label={req.status ?? t('logViewer.error', { defaultValue: 'Error' })} tone={req.status != null && req.status >= 400 ? statusColor(req.status) : 'error'} />
                 ) : (
                     <Typography component="span" sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>{req.status}</Typography>
                 )}
@@ -370,9 +366,9 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario, active
     const columnCount = columns.length + 1;
 
     return (
-        <Stack spacing={1.5} sx={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <Stack sx={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
             {/* Filters on the left, liveness on the right: the same toolbar as the system log. */}
-            <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
+            <Stack direction="row" spacing={1} useFlexGap sx={{ ...tableToolbarSx, alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
                 <TextField
                     size="small"
                     placeholder={t('logViewer.search', { defaultValue: 'Search requests' })}
@@ -381,12 +377,7 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario, active
                     slotProps={{ htmlInput: { 'aria-label': t('logViewer.search', { defaultValue: 'Search requests' }) } }}
                     sx={{ width: 240 }}
                 />
-                <Chip
-                    label={t('logViewer.errorsOnly', { defaultValue: 'Errors only' })}
-                    color={errorsOnly ? 'error' : 'default'}
-                    variant={errorsOnly ? 'filled' : 'outlined'}
-                    onClick={() => setErrorsOnly(value => !value)}
-                />
+                <Tag label={t('logViewer.errorsOnly', { defaultValue: 'Errors only' })} tone={errorsOnly ? 'error' : 'neutral'} look={errorsOnly ? 'soft' : 'outline'} onClick={() => setErrorsOnly(value => !value)} size="lg" />
                 {!scenario && (
                     <LogLimitSelect value={limit} onChange={setLimit} />
                 )}
@@ -417,7 +408,7 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario, active
                 </Tooltip>
             </Stack>
             {error && (
-                <Alert severity="error" onClose={() => setError(null)}>
+                <Alert severity="error" onClose={() => setError(null)} sx={{ mx: 2.5, my: 1.5 }}>
                     {error.message || t('logViewer.loadFailed', { defaultValue: 'Failed to load requests' })}
                 </Alert>
             )}
@@ -430,21 +421,13 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario, active
                 <Box sx={{ position: 'relative', minWidth: 0, flex: 1, minHeight: 0, display: 'flex' }}>
                     {pending > 0 && (
                         <Fade in appear>
-                            <Chip
-                                clickable
-                                color="primary"
-                                size="small"
-                                icon={<KeyboardArrowUpIcon />}
-                                label={t('logViewer.newRequests', { count: pending, defaultValue: '{{count}} new requests' })}
-                                onClick={() => showHeld(true)}
-                                sx={{ position: 'absolute', top: 4, left: '50%', transform: 'translateX(-50%)', zIndex: 3, boxShadow: 2 }}
-                            />
+                            <Tag tone="primary" icon={<KeyboardArrowUpIcon />} label={t('logViewer.newRequests', { count: pending, defaultValue: '{{count}} new requests' })} onClick={() => showHeld(true)} size="lg" sx={{ position: 'absolute', top: 4, left: '50%', transform: 'translateX(-50%)', zIndex: 3, boxShadow: elevation.floating }} />
                         </Fade>
                     )}
                     <Box
                         ref={tableContainerRef}
                         onScroll={handleScroll}
-                        sx={{ flex: 1, overflow: 'auto', minHeight: 0, backgroundColor: 'background.paper', borderRadius: radius.row, border: 1, borderColor: 'divider' }}
+                        sx={{ flex: 1, overflow: 'auto', minHeight: 0 }}
                     >
                         <TableContainer sx={{ maxHeight: 'none' }}>
                             <Table stickyHeader size="small">
@@ -467,7 +450,7 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario, active
                                 <TableBody>
                                     {sortedRequests.length === 0 ? (
                                         <TableRow>
-                                            <TableCell colSpan={columnCount} align="center" sx={{ py: 4 }}>
+                                            <TableCell colSpan={columnCount} align="center" sx={tableEmptySx}>
                                                 <Typography sx={{
                                                     color: "text.secondary"
                                                 }}>

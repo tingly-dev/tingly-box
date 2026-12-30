@@ -39,9 +39,9 @@ export const TemplatePageActions: React.FC<TemplatePageActionsProps> = ({
     const phone = usePhoneShell();
 
     return (
-        <Stack direction="row" spacing={phone ? 1 : 1.5} useFlexGap={phone} sx={{
+        <Stack direction="row" spacing={phone ? 1 : 1.5} useFlexGap sx={{
             alignItems: "center",
-            ...(phone && { flexWrap: 'wrap' }),
+            flexWrap: 'wrap',
         }}>
             {/* Diagnostics pair: "is it working now" (test all) + "why not" (logs) */}
             {onProbeAll && (

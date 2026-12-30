@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps } from 'react';
 import { Box, IconButton, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { ApiStyleBadge } from '@/components/ApiStyleBadge';
@@ -7,21 +7,21 @@ import { Edit, ListAlt, MoreVert } from '@/components/icons';
 import { CredentialCards } from './CredentialCards';
 import { ProxySwitch } from './ProxySwitch';
 import { QuotaCell } from './QuotaCell';
-import type { Provider } from '@/types/provider';
+import { container } from '@tingly/ui/theme/responsive';
 
-type Props = Omit<ComponentProps<typeof CredentialCards>, 'layout'> & {
-    layout: 'table' | 'list' | 'card';
+type Props = ComponentProps<typeof CredentialCards> & {
+    layout: 'table' | 'card';
     kind: 'oauth' | 'apiKey';
-    renderDetail: (provider: Provider) => ReactNode;
 };
 
 // The app sidebar can leave a narrow content pane even on desktop.
-const compact = '@container (max-width: 759px)';
-const mobile = '@container (max-width: 499px)';
+const compact = container.below('md');
+const mobile = container.below('sm');
 
 export function CredentialTable({layout, kind, renderDetail, ...props}: Props) {
     const {t} = useTranslation();
-    if (layout !== 'table') return <CredentialCards layout={layout} {...props}/>;
+    if (layout !== 'table') return <CredentialCards {...props} renderDetail={renderDetail}/>;
+
 
     const {providers, onToggle, onEdit, onModels, onMore, proxy, onQuotaRefresh, providerQuotas, refreshingQuotas, onQuotaRedeem} = props;
     const oauth = kind === 'oauth';
@@ -31,9 +31,6 @@ export function CredentialTable({layout, kind, renderDetail, ...props}: Props) {
     return (
         <Table aria-label={section} sx={{
             tableLayout: 'fixed',
-            '& .MuiTableCell-root': {px: 1, py: 1},
-            '& .MuiTableCell-root:first-of-type': {pl: 2},
-            '& .MuiTableCell-root:last-of-type': {pr: 2},
             [compact]: {
                 display: 'block',
                 '& thead': {display: 'none'},
@@ -52,7 +49,7 @@ export function CredentialTable({layout, kind, renderDetail, ...props}: Props) {
                     gridTemplateAreas: '"name style" "detail quota" "status actions"',
                 },
             },
-            '@container (max-width: 379px)': {
+            [container.below('xs')]: {
                 '& tr': {gridTemplateColumns: "minmax(0, 1fr) auto", gridTemplateAreas: '"name name" "detail style" "quota quota" "status actions"'},
             },
         }}>

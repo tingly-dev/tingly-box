@@ -1,4 +1,5 @@
 import { Info as IconInfoCircle, Pin as IconPin, PinFilled as IconPinFilled, Visibility as IconVisibility, VisibilityOff as IconVisibilityOff } from '@/components/icons';
+import { textRole } from '@tingly/ui/theme/text';
 import {
     Box,
     Button,
@@ -45,7 +46,6 @@ import { VersionDisplay } from './VersionDisplay';
 // Opened from the version line only: its own chunk, fetched on first open.
 const UpdatePanelDialog = lazy(() => import('@/components/UpdatePanelDialog'));
 import { overlay } from '@tingly/ui/theme/overlay';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { transition } from '@tingly/ui/theme/motion';
@@ -204,7 +204,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, footer, ac
                                 opacity: editing && item.hidden ? 0.5 : 1,
                                 ...(gatewayRow && {
                                     '& .MuiListItemSecondaryAction-root': { right: 12 },
-                                    ...(toggleable && { '&& > .MuiListItemButton-root': { pr: 4.25 } }),
+                                    ...(toggleable && { '&& > .MuiListItemButton-root': { pr: 4 } }),
                                 }),
                                 // The pin shows only on hover / keyboard focus; pinned rows already sit in their own group up top.
                                 '& .pin-btn': { opacity: 0, transition: transition('opacity') },
@@ -304,7 +304,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, footer, ac
                                         sx={{
                                             fontSize: iconSize.xs,
                                             flexShrink: 0,
-                                            ml: '4px',
+                                            ml: 0.5,
                                             opacity: active ? 0.6 : 0.35,
                                         }}
                                     />
@@ -376,7 +376,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, footer, ac
                         <Box sx={{ minWidth: 0 }}>
                             <Typography variant="body2">{t('layout.sidebar.profileHowStep3')}</Typography>
                             <Box sx={{ mt: 0.5, px: 1, py: 0.25, borderRadius: radius.card, bgcolor: 'action.hover' }}>
-                                <Typography variant="body2" sx={{ fontFamily: fontMono, fontSize: fontSizes.md }}>tingly-box profile &lt;name&gt;</Typography>
+                                <Typography variant="body2" sx={{ ...textRole.mono }}>tingly-box profile &lt;name&gt;</Typography>
                             </Box>
                             <Typography variant="body2" sx={{ mt: 0.5 }}>{t('layout.sidebar.profileHowStep3b')}</Typography>
                         </Box>

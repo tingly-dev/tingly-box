@@ -5,7 +5,6 @@ import {
     Button,
     ButtonBase,
     Card,
-    Chip,
     Dialog,
     DialogContent,
     DialogTitle,
@@ -16,6 +15,7 @@ import {
     Typography,
     alpha,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import React, {useMemo, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useInRouterContext, useNavigate} from 'react-router-dom';
@@ -24,6 +24,9 @@ import ProviderIcon from '@/components/ProviderIcon';
 import {FALLBACK_OAUTH_PROVIDERS, type OAuthProvider} from './oauth/fallbackProviders';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { quietTextButtonSx } from '@tingly/ui/theme/states';
+import { transition } from '@tingly/ui/theme/motion';
+import { elevation } from '@tingly/ui/theme/elevation';
 
 // What the picker emits when a card is chosen. The parent routes each kind to
 // the matching existing dialog (API-key form, OAuth flow, or a blank custom
@@ -97,7 +100,7 @@ const SectionHeader: React.FC<{icon: React.ReactNode; title: string; count?: num
                 fontWeight: 600
             }}>{title}</Typography>
             {typeof count === 'number' && (
-                <Chip label={count} size="small" sx={{height: 18, fontWeight: 600}}/>
+                <Tag label={count} size="sm" />
             )}
         </Stack>
     );
@@ -123,8 +126,8 @@ const ProviderCard: React.FC<{
                 position: 'relative',
                 border: 1, borderColor: 'divider', borderRadius: radius.row,
                 display: 'flex', alignItems: 'stretch',
-                boxShadow: 0,
-                transition: 'border-color 0.15s ease, background-color 0.15s ease',
+                boxShadow: elevation.flat,
+                transition: transition(['border-color', 'background-color']),
                 '&:hover': {
                     borderColor: 'primary.main',
                     bgcolor: (theme) => alpha(theme.palette.primary.main, 0.04),
@@ -214,7 +217,7 @@ const ProviderCard: React.FC<{
             {showDetails && (
                 <Stack
                     direction="row"
-                    spacing={0.3}
+                    spacing={0.25}
                     sx={{
                         position: 'absolute',
                         right: 6,
@@ -596,7 +599,7 @@ const BrowseCatalogButton: React.FC<{onClose: () => void}> = ({onClose}) => {
                 onClose();
                 navigate('/help');
             }}
-            sx={{textTransform: 'none', color: 'text.secondary', '&:hover': {color: 'primary.main'}}}
+            sx={{ textTransform: 'none', ...quietTextButtonSx }}
         >
             Provider catalog
         </Button>

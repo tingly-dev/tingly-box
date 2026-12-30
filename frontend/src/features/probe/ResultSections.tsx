@@ -1,5 +1,6 @@
 import React, { memo, useState } from 'react';
-import { Box, Typography, Chip, Collapse, Alert } from '@mui/material';
+import { Box, Typography, Collapse, Alert } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import {
     CheckCircle as CheckIcon,
     Error as ErrorIcon,
@@ -14,6 +15,7 @@ import type { ProbeResult, ProbeProtocol, ProbeTargetType } from '@/types/probe'
 import { CopyIconButton } from '@tingly/ui/components/CopyIconButton';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // ResultSections: the probe result vocabulary shared by the probe dialog and
 // the Bench page — one-glance verdict (StatusBar), the request's path
@@ -222,10 +224,10 @@ export const StatusBar = memo(({ result }: { result: ProbeResult }) => {
                 borderRadius: radius.card,
                 borderWidth: 2,
                 '& .MuiAlert-icon': {
-                    fontSize: 28,
+                    fontSize: iconSize.xl,
                 },
             }}
-            icon={ok ? <CheckIcon sx={{ fontSize: 28 }} /> : <ErrorIcon sx={{ fontSize: 28 }} />}
+            icon={ok ? <CheckIcon sx={{ fontSize: iconSize.xl }} /> : <ErrorIcon sx={{ fontSize: iconSize.xl }} />}
         >
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
                 <Typography
@@ -237,19 +239,7 @@ export const StatusBar = memo(({ result }: { result: ProbeResult }) => {
                     {ok ? t('probe.success') : t('probe.failed')}
                 </Typography>
                 {d?.latency_ms ? (
-                    <Chip
-                        icon={<SpeedIcon sx={{ fontSize: 16 }} />}
-                        label={`${d.latency_ms}ms`}
-                        size="medium"
-                        sx={{
-                            height: 28,
-                            bgcolor: ok ? 'success.main' : 'error.main',
-                            color: 'common.white',
-                            '& .MuiChip-icon': {
-                                color: 'common.white',
-                            },
-                        }}
-                    />
+                    <Tag icon={<SpeedIcon sx={{ fontSize: iconSize.sm }} />} label={`${d.latency_ms}ms`} size="lg" tone={ok ? 'success' : 'error'} look="solid" />
                 ) : null}
                 {(() => {
                     // Canonical TokenUsage total = input + output (cache tracked
@@ -258,19 +248,7 @@ export const StatusBar = memo(({ result }: { result: ProbeResult }) => {
                         (d?.usage?.input_tokens || 0) + (d?.usage?.output_tokens || 0);
                     if (!total) return null;
                     return (
-                        <Chip
-                            icon={<TokenIcon sx={{ fontSize: 16 }} />}
-                            label={`${total} tokens`}
-                            size="medium"
-                            sx={{
-                                height: 28,
-                                bgcolor: ok ? 'success.main' : 'error.main',
-                                color: 'common.white',
-                                '& .MuiChip-icon': {
-                                    color: 'common.white',
-                                },
-                            }}
-                        />
+                        <Tag icon={<TokenIcon sx={{ fontSize: iconSize.sm }} />} label={`${total} tokens`} size="lg" tone={ok ? 'success' : 'error'} look="solid" />
                     );
                 })()}
             </Box>

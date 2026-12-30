@@ -2,7 +2,6 @@ import {
     Autocomplete,
     Box,
     Button,
-    Chip,
     Dialog,
     DialogActions,
     DialogContent,
@@ -17,6 +16,7 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import {
     Add as AddIcon,
     Delete as DeleteIcon,
@@ -41,9 +41,10 @@ import {
     timezoneOptions,
 } from './timeRange';
 import { makeCategoryMeta, type CategoryMeta } from './catalogGrouping';
-import { fontSizes } from '@tingly/ui/theme/fonts';
 import { alpha } from '@mui/material/styles';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transitions, transition } from '@tingly/ui/theme/motion';
 
 interface PositionMeta {
     value: SmartOp['position'];
@@ -329,7 +330,7 @@ export const SmartRuleCatalogDialog: React.FC<SmartRuleCatalogDialogProps> = ({
 
     return (
         <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
-            <DialogTitle sx={{ pb: 1 }}>
+            <DialogTitle>
                 Smart Rule
                 <Typography variant="caption" component="div" sx={{
                     color: "text.secondary"
@@ -384,17 +385,7 @@ export const SmartRuleCatalogDialog: React.FC<SmartRuleCatalogDialogProps> = ({
                             const meta = categoryMeta(cat);
                             const valid = isOpValid(op);
                             return (
-                                <Chip
-                                    key={op.uuid}
-                                    size="small"
-                                    icon={meta.icon}
-                                    label={opSummary(op)}
-                                    onClick={() => setActiveCategory(cat || 'agent')}
-                                    onDelete={() => handleRemoveOp(op.uuid)}
-                                    deleteIcon={<CloseIcon />}
-                                    color={valid ? 'default' : 'warning'}
-                                    sx={{ maxWidth: 240 }}
-                                />
+                                <Tag key={op.uuid} icon={meta.icon} label={opSummary(op)} onClick={() => setActiveCategory(cat || 'agent')} onDelete={() => handleRemoveOp(op.uuid)} deleteIcon={<CloseIcon />} tone={valid ? 'neutral' : 'warning'} size="lg" sx={{ maxWidth: 240 }} />
                             );
                         })}
                     </Stack>
@@ -433,7 +424,7 @@ export const SmartRuleCatalogDialog: React.FC<SmartRuleCatalogDialogProps> = ({
                                     '&:hover': {
                                         bgcolor: selected ? 'action.selected' : 'action.hover',
                                     },
-                                    transition: 'background-color 0.15s',
+                                    transition: transition('background-color'),
                                 }}
                             >
                                 <Box sx={{ color: selected ? 'primary.main' : 'text.secondary', display: 'flex' }}>
@@ -450,13 +441,7 @@ export const SmartRuleCatalogDialog: React.FC<SmartRuleCatalogDialogProps> = ({
                                     {meta.label}
                                 </Typography>
                                 {count > 0 && (
-                                    <Chip
-                                        size="small"
-                                        label={count}
-                                        color={invalidByCategory[cat] ? 'warning' : 'primary'}
-                                        variant="filled"
-                                        sx={{ height: 18, fontSize: fontSizes.micro }}
-                                    />
+                                    <Tag label={count} tone={invalidByCategory[cat] ? 'warning' : 'primary'} look="soft" size="sm" />
                                 )}
                             </Box>
                         );
@@ -479,7 +464,7 @@ export const SmartRuleCatalogDialog: React.FC<SmartRuleCatalogDialogProps> = ({
                                         borderColor: posOps.length > 0 ? 'primary.light' : 'divider',
                                         borderRadius: radius.row,
                                         bgcolor: posOps.length > 0 ? 'action.hover' : 'transparent',
-                                        transition: 'border-color 0.15s, background-color 0.15s',
+                                        transition: transition(['border-color', 'background-color']),
                                     }}
                                 >
                                     {/* Position header */}
@@ -530,7 +515,7 @@ export const SmartRuleCatalogDialog: React.FC<SmartRuleCatalogDialogProps> = ({
                                                             border: '1px solid',
                                                             borderColor: pulseOpUuid === op.uuid ? 'primary.main' : valid ? 'divider' : 'warning.light',
                                                             boxShadow: (theme) => pulseOpUuid === op.uuid ? `0 0 0 3px ${alpha(theme.palette.primary.main, 0.18)}` : 'none',
-                                                            transition: 'box-shadow 0.2s, border-color 0.2s',
+                                                            transition: transitions({ base: ['box-shadow'], fast: ['border-color'] }),
                                                         }}
                                                     >
                                                         <Stack direction="row" spacing={1} sx={{
@@ -553,24 +538,17 @@ export const SmartRuleCatalogDialog: React.FC<SmartRuleCatalogDialogProps> = ({
                                                                                 title={opt.description}
                                                                                 placement="top"
                                                                             >
-                                                                                <Chip
-                                                                                    size="small"
-                                                                                    label={opt.label}
-                                                                                    onClick={() =>
+                                                                                <Tag label={opt.label} onClick={() =>
                                                                                         updateOp(op.uuid, { operation: opt.value })
-                                                                                    }
-                                                                                    color={
+                                                                                    } tone={
                                                                                         op.operation === opt.value
                                                                                             ? 'primary'
-                                                                                            : 'default'
-                                                                                    }
-                                                                                    variant={
+                                                                                            : 'neutral'
+                                                                                    } look={
                                                                                         op.operation === opt.value
-                                                                                            ? 'filled'
-                                                                                            : 'outlined'
-                                                                                    }
-                                                                                    sx={{ cursor: 'pointer' }}
-                                                                                />
+                                                                                            ? 'soft'
+                                                                                            : 'outline'
+                                                                                    } size="lg" sx={{ cursor: 'pointer' }} />
                                                                             </Tooltip>
                                                                         ))}
                                                                     </Stack>
@@ -674,7 +652,7 @@ export const SmartRuleCatalogDialog: React.FC<SmartRuleCatalogDialogProps> = ({
                                                                         '&:hover': { opacity: 1, color: 'error.main' },
                                                                     }}
                                                                 >
-                                                                    <DeleteIcon sx={{ fontSize: 16 }} />
+                                                                    <DeleteIcon sx={{ fontSize: iconSize.sm }} />
                                                                 </IconButton>
                                                             </Tooltip>
                                                         </Stack>

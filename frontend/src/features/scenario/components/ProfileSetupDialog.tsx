@@ -1,9 +1,11 @@
 import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
+import { textRole } from '@tingly/ui/theme/text';
 import { CheckCircle as CheckCircleIcon } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 import CopyIconButton from '@tingly/ui/components/CopyIconButton';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 export interface ProfileSetupDialogProps {
     open: boolean;
@@ -19,7 +21,7 @@ export interface ProfileSetupDialogProps {
 
 const Step: React.FC<{ n: number; done: boolean; active: boolean; loading?: boolean }> = ({ n, done, active, loading }) => (
     loading ? <CircularProgress size={20} sx={{ flexShrink: 0 }} /> : done ? (
-        <CheckCircleIcon sx={{ fontSize: 22, color: 'success.main', flexShrink: 0 }} />
+        <CheckCircleIcon sx={{ fontSize: iconSize.lg, color: 'success.main', flexShrink: 0 }} />
     ) : (
         <Box sx={{
             width: 22, height: 22, borderRadius: '50%', flexShrink: 0,
@@ -45,7 +47,7 @@ export const ProfileSetupDialog: React.FC<ProfileSetupDialogProps> = ({ open, on
 
     return (
         <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth slotProps={{ paper: { sx: { borderRadius: radius.card } } }}>
-            <DialogTitle sx={{ pb: 1 }}>
+            <DialogTitle>
                 <Typography variant="h6" component="span" sx={{ fontWeight: 600 }}>{t('agentSetup.profile.title')}</Typography>
             </DialogTitle>
             <DialogContent sx={{ pt: 1 }}>
@@ -68,10 +70,10 @@ export const ProfileSetupDialog: React.FC<ProfileSetupDialogProps> = ({ open, on
                         {launchDone && <Typography variant="body2" color="text.secondary">{t('agentSetup.profile.step2Done')}</Typography>}
                     </Stack>
                     {!launchDone && (
-                        <Box sx={{ pl: 4.25, mt: 0.75 }}>
+                        <Box sx={{ pl: 4, mt: 0.75 }}>
                             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.75 }}>{t('agentSetup.profile.step2Hint')}</Typography>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, maxWidth: 640, px: 1.5, py: 0.5, borderRadius: radius.card, bgcolor: 'action.hover' }}>
-                                <Typography variant="body2" sx={{ fontFamily: fontMono, fontSize: fontSizes.md, flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{command}</Typography>
+                                <Typography variant="body2" sx={{ ...textRole.mono, flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{command}</Typography>
                                 <CopyIconButton value={command} label={t('agentSetup.profile.copy')} copiedLabel={t('common.copied', { defaultValue: 'Copied' })} />
                             </Box>
                         </Box>
@@ -82,7 +84,7 @@ export const ProfileSetupDialog: React.FC<ProfileSetupDialogProps> = ({ open, on
                 {t('agentSetup.profile.inherit')}
             </Typography>
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 <Button onClick={onClose} variant="contained" size="small">{t('agentSetup.profile.close')}</Button>
             </DialogActions>
         </Dialog>
