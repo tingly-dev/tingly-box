@@ -716,6 +716,34 @@ gateway like every other Projects route.
   shows "Models unavailable" until it is upgraded. No legacy mapping: the
   gateway forwards Projects routes only.
 
+### D16 — An optional SOCKS5 proxy for the first SSH hop (decided)
+
+Some networks only reach sshd through a proxy. A host gets an optional
+`ssh.proxy_url`: just an address, `host:port` or `socks5://host:port` (port
+1080 by default; `socks5h://` means the same).
+
+- **SOCKS5, address only** (user, 2026-12-27/28). No proxy user or password,
+  so nothing proxy-related goes to the secrets file. HTTP CONNECT was left
+  out too: many corporate proxies only allow CONNECT to 443.
+- **Only the first hop**: the path is this machine → sshd. However many jump
+  hosts follow, only the first connection from this machine goes through the
+  proxy (the jump host when the alias has a `ProxyJump`), as in OpenSSH. It is
+  used for both Test connection (host-key inspection) and the connection
+  itself. The dialling is done in tingly-ssh (`sshclient.Config.ProxyURL`,
+  PR #13, via `golang.org/x/net/proxy`); the per-hop 30 s connect timeout and
+  cancellation cover the SOCKS handshake.
+- **The proxy resolves the host name** (the name is sent unresolved), so
+  internal names work behind the proxy.
+- **Form placement**: like a model provider's optional proxy after its URL and
+  key, the proxy field comes right after the SSH connection (the alias card,
+  or the manual host and auth fields), before the remote endpoint and token.
+  The other settings stay where they were, including under Advanced.
+- **Not adopted**: proxy authentication (keeps this to a single field; add it
+  later if needed), reading `ALL_PROXY`/`HTTPS_PROXY` (tb often runs with a
+  different environment from the user's shell, so it would work only some of
+  the time), and `ProxyCommand` (it lets anyone who can edit a host run any
+  command on this machine).
+
 ### Decided
 
 - **One Projects API** (D14): a remote entity is `<host>~<id>`; the server
@@ -761,7 +789,8 @@ gateway like every other Projects route.
         "ssh_config_host": "dev-box",
         "ssh_config_file": "",
         "auth": "agent",
-        "known_hosts_file": ""
+        "known_hosts_file": "",
+        "proxy_url": ""
       },
       "remote": {
         "scheme": "http",

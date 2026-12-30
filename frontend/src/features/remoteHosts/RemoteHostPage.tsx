@@ -117,6 +117,9 @@ export default function RemoteHostPage() {
                         {host.jump && (
                             <Typography variant="caption" color="text.disabled">{t('remoteHosts.dialog.sshConfigJump', { jump: host.jump })}</Typography>
                         )}
+                        {host.proxy_url && (
+                            <Typography variant="caption" color="text.disabled">{t('remoteHosts.dialog.proxyVia', { proxy: host.proxy_url })}</Typography>
+                        )}
                         <Typography variant="body2" color="text.secondary">·</Typography>
                         <Typography variant="body2" color="text.secondary">{host.remote}</Typography>
                         {host.version && <Typography variant="caption" color="text.disabled">{host.version}</Typography>}

@@ -75,7 +75,9 @@ type RemoteHostStatus struct {
 	KnownHostsFile string `json:"known_hosts_file,omitempty"`
 	SSHConfigHost  string `json:"ssh_config_host,omitempty"`
 	SSHConfigFile  string `json:"ssh_config_file,omitempty"`
-	Endpoint       string `json:"endpoint"`
+	// ProxyURL is the SOCKS5 proxy for the first hop (HostConfig.SSH.ProxyURL).
+	ProxyURL string `json:"proxy_url,omitempty"`
+	Endpoint string `json:"endpoint"`
 	// Resolved and Jump are the alias's effective target and jump host once a
 	// connection has resolved them ("user@host:port").
 	Resolved      string `json:"resolved,omitempty"`
@@ -494,6 +496,7 @@ func (h *host) status() RemoteHostStatus {
 		KnownHostsFile:     h.cfg.SSH.KnownHostsFile,
 		SSHConfigHost:      h.cfg.SSH.SSHConfigHost,
 		SSHConfigFile:      h.cfg.SSH.SSHConfigFile,
+		ProxyURL:           h.cfg.SSH.ProxyURL,
 		Endpoint:           h.cfg.Remote.Endpoint,
 		Resolved:           h.resolved,
 		Jump:               h.jump,
@@ -979,6 +982,9 @@ func sshConfig(cfg HostConfig, sec Secret) (*sshclient.Config, *sshResolution, e
 		}
 		sc.Jump = jump
 	}
+	// The proxy is set on the target config; tingly-ssh applies it to the
+	// first hop (the jump host when there is one).
+	sc.ProxyURL = cfg.SSH.ProxyURL
 	return sc, resolved, nil
 }
 

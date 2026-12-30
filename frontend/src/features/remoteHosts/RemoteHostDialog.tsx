@@ -61,6 +61,7 @@ export default function RemoteHostDialog({ open, host, onClose, onSaved }: Props
     const [token, setToken] = useState('');
     const [passphrase, setPassphrase] = useState('');
     const [password, setPassword] = useState('');
+    const [proxyUrl, setProxyUrl] = useState('');
     const [sshConfigHost, setSshConfigHost] = useState('');
     const [advanced, setAdvanced] = useState(false);
 
@@ -88,6 +89,7 @@ export default function RemoteHostDialog({ open, host, onClose, onSaved }: Props
         setAuth(h?.ssh_auth ?? 'agent');
         setIdentityFile(h?.identity_file ?? '');
         setKnownHostsFile(h?.known_hosts_file ?? '');
+        setProxyUrl(h?.proxy_url ?? '');
         setEndpoint(h?.endpoint ?? '127.0.0.1:12580');
         setTeamBaseUrl(h?.team_base_url ?? '');
         setSshConfigHost(h?.ssh_config_host ?? '');
@@ -134,6 +136,7 @@ export default function RemoteHostDialog({ open, host, onClose, onSaved }: Props
             identity_file: !sshConfigHost && auth === 'key' ? identityFile.trim() : undefined,
             known_hosts_file: knownHostsFile.trim() || undefined,
             ssh_config_host: sshConfigHost || undefined,
+            proxy_url: proxyUrl.trim() || undefined,
         },
         remote: { scheme: 'http', endpoint: endpoint.trim() },
         team_base_url: teamBaseUrl.trim(),
@@ -147,6 +150,11 @@ export default function RemoteHostDialog({ open, host, onClose, onSaved }: Props
             if (!sshHost.trim()) return t('remoteHosts.dialog.hostRequired');
             if (!user.trim()) return t('remoteHosts.dialog.userRequired');
             if (auth === 'key' && !identityFile.trim()) return t('remoteHosts.dialog.identityRequired');
+        }
+        // An address (host:port or socks5://host:port); no proxy auth.
+        const proxy = proxyUrl.trim();
+        if (proxy && ((proxy.includes('://') && !/^socks5h?:\/\//i.test(proxy)) || proxy.includes('@'))) {
+            return t('remoteHosts.dialog.proxyInvalid');
         }
         if (!editing && !token) return t('remoteHosts.dialog.tokenRequired');
         return null;
@@ -206,6 +214,13 @@ export default function RemoteHostDialog({ open, host, onClose, onSaved }: Props
         <TextField size="small" fullWidth label={t('remoteHosts.dialog.teamBaseUrl')} value={teamBaseUrl}
                    onChange={(e) => setTeamBaseUrl(e.target.value)} placeholder="https://tb.example.com"
                    helperText={t('remoteHosts.dialog.teamBaseUrlHelp')} />
+    );
+
+    // Optional, right after the SSH connection (like a provider's proxy after
+    // its URL and key). Only the first hop from this machine uses it.
+    const proxyField = (
+        <TextField size="small" fullWidth label={t('remoteHosts.dialog.proxy')} value={proxyUrl}
+                   onChange={(e) => setProxyUrl(e.target.value)} placeholder="socks5://127.0.0.1:1080" />
     );
 
     const advancedFields = (
@@ -320,6 +335,7 @@ export default function RemoteHostDialog({ open, host, onClose, onSaved }: Props
                                     </Box>
                                 </Stack>
                             </Surface>
+                            {proxyField}
 
                             <Stack spacing={1.5}>
                                 <TextField size="small" fullWidth label={t('remoteHosts.dialog.endpoint')} value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="127.0.0.1:12580" />
@@ -380,6 +396,7 @@ export default function RemoteHostDialog({ open, host, onClose, onSaved }: Props
                             {auth === 'password' && (
                                 <TextField size="small" fullWidth type="password" label={t('remoteHosts.dialog.password')} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={editing && host?.has_password ? t('remoteHosts.dialog.keepSecret') : ''} />
                             )}
+                            {proxyField}
 
                             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
                                 <TextField size="small" fullWidth label={t('remoteHosts.dialog.endpoint')} value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="127.0.0.1:12580" />

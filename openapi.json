@@ -28751,6 +28751,10 @@
               "$ref": "#/components/schemas/ProjectRef"
             }
           },
+          "proxy_url": {
+            "type": "string",
+            "description": "Field proxy_url"
+          },
           "remote": {
             "type": "string",
             "description": "Field remote"
@@ -29709,6 +29713,10 @@
             "type": "integer",
             "format": "int64",
             "description": "Field port"
+          },
+          "proxy_url": {
+            "type": "string",
+            "description": "Field proxy_url"
           },
           "ssh_config_file": {
             "type": "string",

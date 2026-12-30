@@ -27,6 +27,7 @@ type MockHost = {
     has_token: boolean
     has_password: boolean
     has_passphrase: boolean
+    proxy_url?: string
     ssh_config_host?: string
     resolved?: string
     jump?: string
@@ -87,6 +88,7 @@ const hosts: MockHost[] = [
         has_token: true,
         has_password: false,
         has_passphrase: true,
+        proxy_url: 'socks5://proxy.corp:1080',
         projects: [],
         teams: [{ id: '00000000-0000-0000-0000-000000000002', name: 'Research', slug: 't1' }],
     },
