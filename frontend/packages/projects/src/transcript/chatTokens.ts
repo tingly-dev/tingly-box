@@ -4,6 +4,7 @@
 // text roles, radii, icon sizes, motion and shadows are not repeated here: they
 // come from `@tingly/ui/theme` (space, text, radius, iconSize, motion,
 // elevation). Colours come from the palette.
+import { mobile } from '@tingly/ui/theme/mobile';
 
 /** Line heights unitless, one per kind of text. */
 export const chatLeading = {
@@ -61,7 +62,7 @@ export const chatRule = {
 /** Minimum heights in px of rows that are tapped. */
 export const chatRow = {
     /** A tappable row of a message (footer, expand, show more): the 44px touch target. */
-    touch: 44,
+    touch: mobile.tapMin,
     /** The conversation's header strip. */
     header: 52,
     /** A bar row in the session list. */

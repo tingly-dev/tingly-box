@@ -180,7 +180,7 @@ export default function ModelCard({
                             top: 4,
                             left: 4,
                             bgcolor: 'success.main',
-                            color: 'white',
+                            color: 'success.contrastText',
                             fontSize: fontSizes.micro,
                             px: 0.5,
                             py: 0.25,

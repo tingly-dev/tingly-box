@@ -37,7 +37,7 @@ const ALLOWED = [
 ];
 
 // Rules with no baseline: any hit fails.
-const STRICT = new Set(['colour', 'radius', 'weight', 'iconSize', 'transition', 'space', 'shadow', 'zIndex', 'chart', 'chip']);
+const STRICT = new Set(['colour', 'radius', 'weight', 'iconSize', 'transition', 'space', 'shadow', 'zIndex', 'chart', 'chip', 'breakpoint', 'cornerRadius', 'namedColour']);
 
 const RULES = {
   // '#2563eb', 'rgba(0, 0, 0, 0.1)' — use the palette or theme tokens. A hex
@@ -51,8 +51,23 @@ const RULES = {
   // '@media (min-width: 1280px)', '(max-width: 760px)', innerWidth >= 900 —
   // use `media` / `container` / `breakpoint` from `@tingly/ui/theme/responsive`.
   breakpoint: /\((?:min|max)-width\s*:\s*\d|innerWidth\s*[<>]=?\s*\d/g,
-  // borderRadius: 2 / '8px' — use `radius.*` ('50%' for dots and 0 are fine).
-  radius: /borderRadius:\s*(?:[1-9][\d.]*|0\.\d+|['"`]\d+px['"`])/g,
+  // borderRadius: 2 / '8px' / '8px !important' / '0 4px 4px 0' — use `radius.*` /
+  // `radiusPx.*` ('50%' for dots and 0 are fine).
+  radius: /borderRadius:\s*(?:[1-9][\d.]*|0\.\d+|['"`]\d+px\b|['"`][\d.]+(?:px)?\s+[\d.]+(?:px)?)/g,
+  // borderTopLeftRadius: 4 (and the other three corners) — same steps as `radius`;
+  // a single corner is rarely wanted: prefer `borderRadius: radius.*` or a
+  // `radiusPx` template for a multi-value string.
+  cornerRadius: /border(?:Top|Bottom)(?:Left|Right)Radius:\s*(?:[1-9][\d.]*|0\.\d+|['"`]\d+px)/g,
+  // color: 'white' / fill="red" — a named CSS colour is a colour too: use
+  // `*.contrastText`, a palette key or a named token (`overlay.badgeInk`).
+  namedColour: /\b(?:color|bgcolor|backgroundColor|borderColor|background)\s*:\s*['"`](?:white|black|red|green|blue|orange|yellow|purple|pink|gr[ae]y)['"`]|\b(?:fill|stroke|stopColor|floodColor)=["'](?!none|currentColor|url|transparent|inherit)[a-zA-Z]+["']/g,
+  // fontWeight: 400 / 500 / 600 — use `fontWeights.regular|medium|semibold`
+  // (`theme/text.ts`) or a `textRole.*`. Frozen baseline: only goes down.
+  fontWeightLit: /fontWeight:\s*(?:400|500|600)\b/g,
+  // lineHeight: 1.4 — comes with a `textRole.*` / typography variant. Frozen baseline.
+  lineHeightLit: /lineHeight:\s*[1-9]\.\d+/g,
+  // letterSpacing: '0.04em' — `textRole.eyebrow` / `badge` carry tracking. Frozen baseline.
+  letterSpacingLit: /letterSpacing:\s*['"`]?-?[\d.]/g,
   // space: counted by `countSpace` (an AST walk) — steps live in `theme/space.ts`.
   // boxShadow: 3 / theme.shadows[2] — MUI's numeric scale; use `elevation.*`
   // (`@tingly/ui/theme/elevation`, ladder in `.design/card-tokens.md`). 0 is fine.
@@ -298,7 +313,9 @@ if (grown.length) {
   console.error('style literals: new colour / size / weight / radius / breakpoint literals outside the theme');
   console.error(grown.join('\n'));
   console.error('Use the palette, theme tokens, typography variants, fontSizes or radius instead (a chip / badge is `<Tag>`); spacing steps are in theme/space.ts.');
-  console.error('Colours, radii, weights and breakpoints have no baseline: add a named token under src/theme/ instead.');
+  console.error('Colours, radii, corner radii, weights and breakpoints have no baseline: add a named token under src/theme/ instead.');
+  console.error('fontWeightLit → fontWeights.* / textRole.*; lineHeightLit and letterSpacingLit → textRole.* / a typography variant; cornerRadius → radius.* / radiusPx.*; namedColour → *.contrastText / a palette key / a named token.');
+  console.error('Rule list and exemptions: .design/token-lint.md');
   process.exit(1);
 }
 if (shrunk) console.log(`style literals: ok (${shrunk} entries below baseline — run with --update to lock them in)`);

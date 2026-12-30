@@ -37,6 +37,8 @@ export const overlay = {
 
   /** Dark caption badge over an image. */
   badge: 'rgba(0, 0, 0, 0.7)',
+  /** Text on `badge`. */
+  badgeInk: '#fff',
   /** Diagonal hatch on a disabled canvas area. */
   hatch: 'rgba(0, 0, 0, 0.03)',
   /** Scrollbar thumb over a light surface. */

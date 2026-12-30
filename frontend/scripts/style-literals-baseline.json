@@ -1,5 +1,604 @@
 {
+  "packages/projects/src/components/attachments.tsx": {
+    "letterSpacingLit": 1
+  },
+  "packages/projects/src/components/BookmarkList.tsx": {
+    "fontWeightLit": 2
+  },
+  "packages/projects/src/components/composerPicker.ts": {
+    "lineHeightLit": 1
+  },
+  "packages/projects/src/components/EffortPicker.tsx": {
+    "fontWeightLit": 1
+  },
+  "packages/projects/src/components/im/ChoiceList.tsx": {
+    "lineHeightLit": 2
+  },
+  "packages/projects/src/components/im/ImSourceBadge.tsx": {
+    "lineHeightLit": 2
+  },
   "packages/projects/src/components/Markdown.tsx": {
-    "textSize": 3
+    "textSize": 3,
+    "lineHeightLit": 1
+  },
+  "packages/projects/src/components/NavTree.tsx": {
+    "fontWeightLit": 2,
+    "lineHeightLit": 1
+  },
+  "packages/projects/src/components/project/CoordinatorStatus.tsx": {
+    "fontWeightLit": 1
+  },
+  "packages/projects/src/components/project/library/LibraryPreview.tsx": {
+    "lineHeightLit": 2
+  },
+  "packages/projects/src/components/project/links/LinkItem.tsx": {
+    "lineHeightLit": 3
+  },
+  "packages/projects/src/components/project/links/linkView.tsx": {
+    "lineHeightLit": 1
+  },
+  "packages/projects/src/components/project/NeedsYouView.tsx": {
+    "fontWeightLit": 1
+  },
+  "packages/projects/src/components/project/PlacementMenu.tsx": {
+    "fontWeightLit": 2
+  },
+  "packages/projects/src/components/project/settings/ForkProjectDialog.tsx": {
+    "lineHeightLit": 1
+  },
+  "packages/projects/src/components/project/settings/ProjectSettingsDialog.tsx": {
+    "lineHeightLit": 3
+  },
+  "packages/projects/src/components/project/threads/infoRail.tsx": {
+    "fontWeightLit": 1
+  },
+  "packages/projects/src/components/project/threads/StatusGroups.tsx": {
+    "fontWeightLit": 1
+  },
+  "packages/projects/src/components/project/threads/ThreadActivityPopover.tsx": {
+    "fontWeightLit": 3
+  },
+  "packages/projects/src/components/project/threads/ThreadRequests.tsx": {
+    "fontWeightLit": 3
+  },
+  "packages/projects/src/components/project/threads/threadStatus.tsx": {
+    "fontWeightLit": 2
+  },
+  "packages/projects/src/components/project/threads/ThreadTitle.tsx": {
+    "fontWeightLit": 3
+  },
+  "packages/projects/src/components/project/useProjectReferences.tsx": {
+    "fontWeightLit": 2
+  },
+  "packages/projects/src/components/TextEditDialog.tsx": {
+    "lineHeightLit": 1
+  },
+  "packages/projects/src/components/usage/UsageViews.tsx": {
+    "lineHeightLit": 1
+  },
+  "packages/projects/src/layout/Sidebar.tsx": {
+    "fontWeightLit": 5
+  },
+  "packages/projects/src/transcript/conversationStyles.ts": {
+    "lineHeightLit": 1
+  },
+  "packages/ui/src/components/cards/CollapsibleCard.tsx": {
+    "fontWeightLit": 1
+  },
+  "packages/ui/src/components/cards/UnifiedCard.tsx": {
+    "lineHeightLit": 1
+  },
+  "packages/ui/src/components/dialogs/ConfirmPopover.tsx": {
+    "fontWeightLit": 1
+  },
+  "packages/ui/src/components/feedback/CoachMark.tsx": {
+    "fontWeightLit": 1
+  },
+  "packages/ui/src/components/feedback/EmptyState.tsx": {
+    "fontWeightLit": 1
+  },
+  "packages/ui/src/components/feedback/EntityLabel.tsx": {
+    "fontWeightLit": 1
+  },
+  "packages/ui/src/components/feedback/NotificationProvider.tsx": {
+    "fontWeightLit": 2
+  },
+  "packages/ui/src/components/feedback/StepGuide.tsx": {
+    "fontWeightLit": 1
+  },
+  "packages/ui/src/components/inputs/ChoiceToggle.tsx": {
+    "lineHeightLit": 1
+  },
+  "packages/ui/src/components/inputs/TimeRangeControl.tsx": {
+    "fontWeightLit": 1
+  },
+  "packages/ui/src/components/layout/ConfigRow.tsx": {
+    "fontWeightLit": 1,
+    "lineHeightLit": 1
+  },
+  "packages/ui/src/components/navigation/SidebarGroupHeader.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/components/ApiStyleBadge.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/components/CodeBlock.tsx": {
+    "lineHeightLit": 1
+  },
+  "src/components/graph/styles.tsx": {
+    "fontWeightLit": 2,
+    "lineHeightLit": 1
+  },
+  "src/components/UpdatePanelDialog.tsx": {
+    "fontWeightLit": 4
+  },
+  "src/constants/platformGuides.tsx": {
+    "fontWeightLit": 12
+  },
+  "src/features/bench/PayloadPanel.tsx": {
+    "lineHeightLit": 1
+  },
+  "src/features/bench/RequestEditor.tsx": {
+    "lineHeightLit": 1
+  },
+  "src/features/bots/BotAuthForm.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/bots/BotChatTable.tsx": {
+    "fontWeightLit": 3
+  },
+  "src/features/bots/ChatManageDialog.tsx": {
+    "fontWeightLit": 2
+  },
+  "src/features/bots/CollapsibleGuide.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/bots/GuideDrawer.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/bots/nodes/ImBotNode.tsx": {
+    "fontWeightLit": 1,
+    "lineHeightLit": 1
+  },
+  "src/features/bots/notify/BotNotifyGroup.tsx": {
+    "fontWeightLit": 2
+  },
+  "src/features/bots/notify/NotifyGuide.tsx": {
+    "fontWeightLit": 4
+  },
+  "src/features/bots/PlatformPicker.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/credential/CredentialCards.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/credential/CredentialsKindPage.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/credential/CredentialTable.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/credential/ProviderQuotaPanel.tsx": {
+    "fontWeightLit": 2
+  },
+  "src/features/credential/QuotaBarItem.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/credential/QuotaCell.tsx": {
+    "fontWeightLit": 3,
+    "lineHeightLit": 5
+  },
+  "src/features/credential/QuotaRawResponseButton.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/credential/TokenResetSuccessAlert.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/credential/useQuotaBars.tsx": {
+    "fontWeightLit": 1,
+    "lineHeightLit": 1
+  },
+  "src/features/dashboard/AgentQuickNav.tsx": {
+    "fontWeightLit": 2,
+    "lineHeightLit": 1
+  },
+  "src/features/dashboard/DashboardFilterBar.tsx": {
+    "fontWeightLit": 5
+  },
+  "src/features/dashboard/PerformanceSummary.tsx": {
+    "fontWeightLit": 2
+  },
+  "src/features/dashboard/QuotaHistoryView.tsx": {
+    "fontWeightLit": 8
+  },
+  "src/features/dashboard/RequestsView.tsx": {
+    "lineHeightLit": 3
+  },
+  "src/features/dashboard/RosterAxis.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/dashboard/ServiceStatsTable.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/dashboard/StatCard.tsx": {
+    "fontWeightLit": 2,
+    "lineHeightLit": 3
+  },
+  "src/features/dashboard/TokenHistoryChart/components.tsx": {
+    "fontWeightLit": 7
+  },
+  "src/features/dashboard/UsageMetricCells.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/dashboard/userUsage/RosterDetailHeader.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/dashboard/userUsage/RosterDetailSection.tsx": {
+    "fontWeightLit": 2
+  },
+  "src/features/dashboard/userUsage/RosterTable.tsx": {
+    "fontWeightLit": 5
+  },
+  "src/features/design/EnableDesign.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/guardrails/FragmentExportDialog.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/guardrails/GroupsPage.tsx": {
+    "fontWeightLit": 2
+  },
+  "src/features/guardrails/GuardrailsPage.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/guardrails/rules/PolicyEditorDialog.tsx": {
+    "fontWeightLit": 3
+  },
+  "src/features/guardrails/rules/PolicyListSection.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/guardrails/rules/RegistryCard.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/guardrails/rules/ScenarioScopeSelector.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/hub/HubPage.tsx": {
+    "lineHeightLit": 1
+  },
+  "src/features/image/components/GenerationRunCard.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/image/components/ImageGenGalleryDialog.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/image/components/ImageGenLightbox.tsx": {
+    "lineHeightLit": 1
+  },
+  "src/features/image/components/ImageGenPlaygroundCard.tsx": {
+    "fontWeightLit": 3
+  },
+  "src/features/image/components/ImageGenQuickStartDialog.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/image/components/ImageOutputControls.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/image/components/ImageSliceDialog.tsx": {
+    "lineHeightLit": 2
+  },
+  "src/features/image/components/ImportedImageCard.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/image/components/SvgEditor.tsx": {
+    "letterSpacingLit": 1
+  },
+  "src/features/image/prompt/InstructionsField.tsx": {
+    "lineHeightLit": 1
+  },
+  "src/features/image/prompt/PromptRunCard.tsx": {
+    "lineHeightLit": 1
+  },
+  "src/features/logs/LogExplorer.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/logs/RequestJourney.tsx": {
+    "fontWeightLit": 1,
+    "letterSpacingLit": 1
+  },
+  "src/features/mcp/GitHubScope.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/mcp/MCPProfilesPage.tsx": {
+    "fontWeightLit": 2
+  },
+  "src/features/mcp/MCPSourceDrawer.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/mcp/MCPSourceWorkspace.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/mcp/MCPToolGroup.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/mcp/MCPToolRow.tsx": {
+    "fontWeightLit": 2
+  },
+  "src/features/mcp/ProfileConnect.tsx": {
+    "lineHeightLit": 1
+  },
+  "src/features/model-select/AddCustomModelCard.tsx": {
+    "fontWeightLit": 1,
+    "lineHeightLit": 2
+  },
+  "src/features/model-select/AuthTypeBadge.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/model-select/CustomModelCard.tsx": {
+    "fontWeightLit": 1,
+    "lineHeightLit": 1
+  },
+  "src/features/model-select/ModelCard.tsx": {
+    "fontWeightLit": 2,
+    "lineHeightLit": 2
+  },
+  "src/features/model-select/ModelPickerDialog.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/model-select/ModelsPanel.tsx": {
+    "fontWeightLit": 3
+  },
+  "src/features/model-select/NewModelsSection.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/model-select/ProviderSidebar.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/model-select/RecentModelsSection.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/powerUps/PowerUpsList.tsx": {
+    "fontWeightLit": 1,
+    "lineHeightLit": 1
+  },
+  "src/features/probe/AxisPrimitives.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/probe/ModelTestPage.tsx": {
+    "fontWeightLit": 3
+  },
+  "src/features/probe/ProbeControls.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/probe/ProbeDialog.tsx": {
+    "fontWeightLit": 3
+  },
+  "src/features/probe/QuickProbeButton.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/probe/ResultSections.tsx": {
+    "fontWeightLit": 2
+  },
+  "src/features/projects/claudeCode/ModelProfileSelect.tsx": {
+    "fontWeightLit": 2
+  },
+  "src/features/projects/session/SessionQuotaRing.tsx": {
+    "fontWeightLit": 1,
+    "lineHeightLit": 1
+  },
+  "src/features/provider/cloud/CloudProviderDialog.tsx": {
+    "lineHeightLit": 1
+  },
+  "src/features/provider/ConnectProviderDialog.tsx": {
+    "fontWeightLit": 4,
+    "lineHeightLit": 1,
+    "letterSpacingLit": 1
+  },
+  "src/features/provider/oauth/OAuthAuthorizationDialog.tsx": {
+    "letterSpacingLit": 1
+  },
+  "src/features/provider/OAuthDetailDialog.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/provider/OAuthDialog.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/provider/paste-detect/PasteDetectPanel.tsx": {
+    "fontWeightLit": 2
+  },
+  "src/features/provider/provider-form-dialog/ProtocolSlot.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/provider/provider-form-dialog/VerificationResultPanel.tsx": {
+    "fontWeightLit": 3
+  },
+  "src/features/remoteHosts/RemoteHostDialog.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/remoteHosts/RemoteHostPage.tsx": {
+    "fontWeightLit": 2
+  },
+  "src/features/remoteHosts/RemoteProjectsDialog.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/routing/ModelRequestHeader.tsx": {
+    "fontWeightLit": 5,
+    "lineHeightLit": 3,
+    "letterSpacingLit": 1
+  },
+  "src/features/routing/nodes/ActionAddNode.tsx": {
+    "lineHeightLit": 1
+  },
+  "src/features/routing/nodes/ServiceNode.tsx": {
+    "fontWeightLit": 3,
+    "lineHeightLit": 2
+  },
+  "src/features/routing/nodes/SmartOpNode.tsx": {
+    "fontWeightLit": 5,
+    "lineHeightLit": 1,
+    "letterSpacingLit": 1
+  },
+  "src/features/routing/nodes/TierNode.tsx": {
+    "fontWeightLit": 2,
+    "lineHeightLit": 1
+  },
+  "src/features/routing/PluginFeatures.tsx": {
+    "fontWeightLit": 3
+  },
+  "src/features/routing/rule-card/CodexCompactLimit.tsx": {
+    "fontWeightLit": 2,
+    "lineHeightLit": 2
+  },
+  "src/features/routing/rule-card/FlagCatalogDialog.tsx": {
+    "fontWeightLit": 2
+  },
+  "src/features/routing/rule-card/MaxOutputTokensLimit.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/routing/rule-card/PhoneRuleTargets.tsx": {
+    "fontWeightLit": 3
+  },
+  "src/features/routing/rule-card/RulePluginsCard.tsx": {
+    "fontWeightLit": 3,
+    "lineHeightLit": 1
+  },
+  "src/features/routing/rule-card/RulePluginsPopover.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/routing/rule-card/SmartRuleCatalogDialog.tsx": {
+    "fontWeightLit": 2
+  },
+  "src/features/routing/tier/EntryGuideDialog.tsx": {
+    "fontWeightLit": 1,
+    "lineHeightLit": 3
+  },
+  "src/features/routing/tier/GuideToolbarPreview.tsx": {
+    "fontWeightLit": 1,
+    "letterSpacingLit": 1
+  },
+  "src/features/routing/tier/TierGuideDialog.tsx": {
+    "fontWeightLit": 1,
+    "lineHeightLit": 1
+  },
+  "src/features/routing/UnifiedRoutingGraph.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/scenario/components/AgentStatusRow.tsx": {
+    "fontWeightLit": 1,
+    "lineHeightLit": 1
+  },
+  "src/features/scenario/components/AmpConfigModal.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/scenario/components/ClaudeCodeConfigModal.tsx": {
+    "fontWeightLit": 5
+  },
+  "src/features/scenario/components/ClaudeCodeLaunchCommandRow.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/scenario/components/ClaudeCodeProfileOverrides.tsx": {
+    "fontWeightLit": 2,
+    "lineHeightLit": 1
+  },
+  "src/features/scenario/components/ClaudeCodeQuickConfig.tsx": {
+    "fontWeightLit": 4,
+    "lineHeightLit": 5,
+    "letterSpacingLit": 1
+  },
+  "src/features/scenario/components/ClaudeDesktopConfigModal.tsx": {
+    "fontWeightLit": 4,
+    "lineHeightLit": 1
+  },
+  "src/features/scenario/components/CodexQuickConfig.tsx": {
+    "fontWeightLit": 4
+  },
+  "src/features/scenario/components/config/ConfigModalShell.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/scenario/components/CursorConfigModal.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/scenario/components/DecisionsGuideModal.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/scenario/components/DecisionTryCard.tsx": {
+    "fontWeightLit": 8,
+    "lineHeightLit": 1
+  },
+  "src/features/scenario/components/DshQuickConfig.tsx": {
+    "fontWeightLit": 4
+  },
+  "src/features/scenario/components/PiConfigModal.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/scenario/components/ProfileSetupDialog.tsx": {
+    "fontWeightLit": 4
+  },
+  "src/features/scenario/components/VSCodeConfigModal.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/scenario/components/WorkBuddyConfigModal.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/scenario/components/XcodeConfigModal.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/skills/AutoDiscoveryDialog.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/skills/SkillDetailColumn.tsx": {
+    "fontWeightLit": 1,
+    "lineHeightLit": 2
+  },
+  "src/features/skills/SkillLocationsColumn.tsx": {
+    "fontWeightLit": 2
+  },
+  "src/features/skills/SkillSkillsColumn.tsx": {
+    "fontWeightLit": 3
+  },
+  "src/features/system/AccessControl.tsx": {
+    "fontWeightLit": 5
+  },
+  "src/features/team/SharingKeysList.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/team/SharingKeysTable.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/features/team/TeamGuideDialog.tsx": {
+    "lineHeightLit": 2
+  },
+  "src/features/virtualModels/VirtualModelsTable.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/layout/ActivityBar.tsx": {
+    "lineHeightLit": 4
+  },
+  "src/layout/GatewayGroups.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/layout/MockProfileSwitch.tsx": {
+    "lineHeightLit": 1
+  },
+  "src/layout/PowerUpsMenu.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/layout/PreferencesMenu.tsx": {
+    "fontWeightLit": 1
+  },
+  "src/layout/QuotaMenu.tsx": {
+    "lineHeightLit": 1
+  },
+  "src/layout/Sidebar.tsx": {
+    "fontWeightLit": 4
+  },
+  "src/shell/MorePage.tsx": {
+    "fontWeightLit": 2
+  },
+  "src/shell/SubPageSwitcher.tsx": {
+    "fontWeightLit": 2
+  },
+  "src/styles/toggleStyles.tsx": {
+    "fontWeightLit": 1
   }
 }

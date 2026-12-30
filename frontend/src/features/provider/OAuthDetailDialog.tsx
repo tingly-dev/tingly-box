@@ -17,6 +17,7 @@ import AccountLimitsSection from '@/features/routing/limits/AccountLimitsSection
 import type {Limits} from '@/features/routing/limits/LimitsEditor';
 import {isHttpUrl} from './provider-form-dialog/validation';
 import {fontMono} from '@tingly/ui/theme/fonts';
+import {radiusPx} from '@tingly/ui/theme/radius';
 
 interface OAuthEditFormData {
     name: string;
@@ -135,7 +136,7 @@ export default function OAuthDetailDialog({open, provider, onClose, onSubmit, on
             enabled={formData.enabled} onEnabledChange={enabled => setFormData(previous => ({...previous, enabled}))}/>
         <ProviderFormSection title={t('providerDialog.editUx.authentication')}>
             <Accordion expanded={detailsOpen} onChange={(_, expanded) => setDetailsOpen(expanded)} disableGutters elevation={0}
-                sx={{border: 1, borderColor: 'divider', borderRadius: '8px !important', '&::before': {display: 'none'}}}>
+                sx={{border: 1, borderColor: 'divider', borderRadius: `${radiusPx.row}px !important`, '&::before': {display: 'none'}}}>
                 <AccordionSummary expandIcon={<ExpandMore fontSize="small"/>}>
                     <Box sx={{flex: 1, minWidth: 0}}>
                         <Typography variant="body2" sx={{fontWeight: 600}}>OAuth{detail?.issuer ? ` · ${detail.issuer}` : ''}</Typography>
