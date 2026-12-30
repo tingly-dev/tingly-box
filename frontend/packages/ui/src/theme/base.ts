@@ -2,6 +2,7 @@ import type { ThemeOptions } from '@mui/material/styles';
 import { fontSans } from './fonts';
 import { iconSize } from './iconSize';
 import { typeVariants } from './text';
+import { formComponents } from './forms';
 
 // One type scale, 14px-based, three weights (400 / 500 / 600). See
 // `.design/visual-system.md` §2.1 for which variant each kind of text uses.
@@ -18,6 +19,8 @@ export const baseShape: ThemeOptions['shape'] = {
 };
 
 export const baseComponents: ThemeOptions['components'] = {
+  // Fields, menu items, switch / check / radio: see forms.ts.
+  ...formComponents,
   // Native controls (buttons, tabs, list rows, menu items) keep the arrow
   // cursor; a hand cursor is a web-link affordance. Real links (`<a>`,
   // MuiLink) and disabled/drag states set their own cursor and are unaffected.
@@ -56,16 +59,6 @@ export const baseComponents: ThemeOptions['components'] = {
       },
     },
   },
-  // Control glyphs are part of the control, not icons: a checkbox / radio keeps
-  // MUI's own 24 (medium) and 20 (small) so the mark still fills its hit area.
-  ...Object.fromEntries(['MuiCheckbox', 'MuiRadio'].map((name) => [name, {
-    styleOverrides: {
-      root: {
-        '& .MuiSvgIcon-root.MuiSvgIcon-fontSizeMedium': { fontSize: 24 },
-        '& .MuiSvgIcon-root.MuiSvgIcon-fontSizeSmall': { fontSize: 20 },
-      },
-    },
-  }])),
   MuiCssBaseline: {
     styleOverrides: {
       '@keyframes spin': {

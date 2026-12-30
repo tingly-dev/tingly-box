@@ -1,5 +1,6 @@
 import { motion, transition } from '@tingly/ui/theme/motion';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { form } from '@tingly/ui/theme/forms';
 import {
     Box,
     Collapse,
@@ -1189,16 +1190,15 @@ const DefaultModeSection: React.FC<{
                             slotProps: { paper: { sx: { maxHeight: 320, width: 360 } }, list: { sx: { py: 0.5 } } },
                         }}
                         sx={{
-                            height: 40,
+                            height: form.height.regular,
                             '& .MuiSelect-select': {
                                 display: 'flex',
                                 alignItems: 'center',
-                                py: 1,
                             },
                         }}
                     >
                         {CLAUDE_CODE_DEFAULT_MODE_OPTIONS.map((mode) => (
-                            <MenuItem key={mode} value={mode} sx={{ minHeight: 40, py: 1 }}>
+                            <MenuItem key={mode} value={mode} sx={{ py: 1 }}>
                                 <Tooltip title={text[mode].description} arrow placement="left">
                                     <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 2, width: '100%' }}>
                                         <Typography variant="body2">{text[mode].label}</Typography>

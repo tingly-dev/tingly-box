@@ -4,6 +4,7 @@ import type { SxProps, Theme } from '@mui/material';
 import { KeyboardArrowDown } from '../../icons';
 import { fontSizes } from '../../theme/fonts';
 import { iconSize } from '../../theme/iconSize';
+import { form } from '../../theme/forms';
 
 export interface TimeRangeOption<T extends string> {
     value: T;
@@ -11,7 +12,7 @@ export interface TimeRangeOption<T extends string> {
 }
 
 /** Same height as the small outlined selects beside it in the toolbars. */
-export const TOOLBAR_CONTROL_HEIGHT = 36;
+export const TOOLBAR_CONTROL_HEIGHT = form.height.compact;
 
 const MORE = '__more';
 const NO_MORE: never[] = [];

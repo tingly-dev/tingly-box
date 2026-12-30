@@ -8,6 +8,7 @@ import {composerPickerMenuProps, launchProfiles, TailText, useMachine, type Laun
 import {fontMono, fontSizes} from '@tingly/ui/theme/fonts';
 import {radius} from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { form } from '@tingly/ui/theme/forms';
 
 interface Props {
     /** The effective profile whose tiers are offered ('' is the main routing). */
@@ -182,7 +183,7 @@ const ModelProfileSelect = ({profile, model, disabled, outlined, onProfileChange
                 sx={outlined ? {
                     // A normal form control: full width, bordered, aligned with
                     // the settings fields around it.
-                    width: '100%', maxWidth: 'none', minWidth: 0, height: 40, boxSizing: 'border-box',
+                    width: '100%', maxWidth: 'none', minWidth: 0, height: form.height.regular, boxSizing: 'border-box',
                     border: 1, borderColor: 'divider', borderRadius: radius.row, px: 1.5,
                     color: 'text.primary', fontWeight: 400, fontSize: fontSizes.base, textAlign: 'left',
                     textTransform: 'none', justifyContent: 'space-between',

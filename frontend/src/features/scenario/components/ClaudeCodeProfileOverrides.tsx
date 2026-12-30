@@ -43,6 +43,7 @@ import { fontMono } from '@tingly/ui/theme/fonts';
 import { useNotify } from '@/hooks/useNotify';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { denseFieldSx } from '@tingly/ui/theme/forms';
 
 type OverrideKey = PrefsKey | 'defaultMode';
 
@@ -173,10 +174,8 @@ const FIELD_BY_KEY = new Map<PrefsKey, FieldStruct>(
     CLAUDE_CODE_FIELD_STRUCT.map(field => [field.envName, field]),
 );
 
-// Rows are single-line, so controls drop to a 32px height to match.
-const COMPACT_INPUT_SX = {
-    '& .MuiInputBase-input, & .MuiSelect-select': { py: 0.75 },
-} as const;
+// Rows are single-line, so controls drop to the dense 32px height to match.
+const COMPACT_INPUT_SX = denseFieldSx;
 
 const ClaudeCodeProfileOverrides: React.FC<ClaudeCodeProfileOverridesProps> = ({
     profileId,

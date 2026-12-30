@@ -67,7 +67,6 @@ const TOOLBAR_WIDE_PX = 1100;
 const SELECT_SX = {
     borderRadius: radius.row,
     height: TOOLBAR_CONTROL_HEIGHT,
-    '& .MuiOutlinedInput-input': { py: 0.75 },
 } as const;
 
 /**
