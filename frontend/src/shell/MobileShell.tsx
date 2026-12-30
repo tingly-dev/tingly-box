@@ -17,6 +17,7 @@ import { activeTab, buildTabs } from './mobileTabs';
 import { SubPageSwitcher } from './SubPageSwitcher';
 import { usePhoneShellBody } from './usePhoneShellBody';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { phonePageInset } from '@tingly/ui/theme/page';
 
 // Workspace pages lay themselves out edge to edge; every other page is a
 // padded, scrolling column. (Same split as the desktop Layout.)
@@ -57,7 +58,7 @@ export default function MobileShell({ children }: LayoutProps) {
                     component="main"
                     sx={isWorkspacePath(pathname)
                         ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }
-                        : { flex: 1, minHeight: 0, overflowX: 'hidden', overflowY: 'auto', px: 2, py: 2 }}
+                        : { flex: 1, minHeight: 0, overflowX: 'hidden', overflowY: 'auto', ...phonePageInset }}
                 >
                     {children ?? <Outlet />}
                 </Box>

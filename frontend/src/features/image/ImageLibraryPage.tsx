@@ -18,6 +18,7 @@ import {
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
+import PageToolbar from '@tingly/ui/components/PageToolbar';
 import UnifiedCard from '@tingly/ui/components/UnifiedCard';
 import { CopyIconButton } from '@tingly/ui/components/CopyIconButton';
 import { Add, Close, DeleteOutline, Download, Edit } from '@/components/icons';
@@ -104,7 +105,7 @@ const ImageLibraryPage: React.FC = () => {
                     </Stack>
                 ) : undefined}
             >
-                <Stack direction="row" sx={{ mb: 2.5, alignItems: 'center' }}>
+                <PageToolbar>
                     <ToggleButtonGroup
                         size="small"
                         exclusive
@@ -123,7 +124,7 @@ const ImageLibraryPage: React.FC = () => {
                             {t('imageLibrary.newSnippet', { defaultValue: 'New snippet' })}
                         </Button>
                     )}
-                </Stack>
+                </PageToolbar>
 
                 {tab === 'images' && (
                     !ready ? null : assets.length === 0 ? (

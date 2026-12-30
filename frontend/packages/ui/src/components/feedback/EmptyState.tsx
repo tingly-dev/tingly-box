@@ -2,6 +2,8 @@ import { Add } from '../../icons';
 import { Box, Button, Stack, Typography } from '@mui/material';
 import { type ReactNode } from 'react';
 import { radius } from '../../theme/radius';
+import { pageState } from '../../theme/page';
+import { space } from '../../theme/space';
 
 interface EmptyStateAction {
     label: ReactNode;
@@ -38,8 +40,8 @@ const EmptyState = ({
         <Box
             sx={{
                 width: '100%',
-                px: 2,
-                py: compact ? 4 : 6,
+                px: space.stack,
+                py: compact ? pageState.emptyPy.compact : pageState.emptyPy.default,
                 textAlign: 'center',
             }}
         >
@@ -47,10 +49,10 @@ const EmptyState = ({
                 <Box
                     aria-hidden="true"
                     sx={{
-                        width: 56,
-                        height: 56,
+                        width: pageState.emptyIconTile,
+                        height: pageState.emptyIconTile,
                         mx: 'auto',
-                        mb: 2,
+                        mb: space.stack,
                         borderRadius: radius.card,
                         bgcolor: 'action.hover',
                         color: 'primary.main',
@@ -58,7 +60,7 @@ const EmptyState = ({
                         alignItems: 'center',
                         justifyContent: 'center',
                         '& > svg': {
-                            fontSize: 28,
+                            fontSize: pageState.emptyIconSize,
                         },
                     }}
                 >
@@ -77,8 +79,8 @@ const EmptyState = ({
                     variant="body1"
                     sx={{
                         color: 'text.secondary',
-                        mt: 1,
-                        maxWidth: 560,
+                        mt: space.inline,
+                        maxWidth: pageState.emptyDescriptionMaxWidth,
                         mx: 'auto',
                     }}
                 >
@@ -88,11 +90,11 @@ const EmptyState = ({
             {actions.length > 0 && (
                 <Stack
                     direction="row"
-                    spacing={1.5}
+                    spacing={space.inlineLoose}
                     sx={{
                         justifyContent: 'center',
                         flexWrap: 'wrap',
-                        mt: 3,
+                        mt: space.section,
                     }}
                 >
                     {actions.map((action, index) => (

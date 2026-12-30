@@ -13,9 +13,10 @@ import { BOT_PLATFORM_IDS, PLATFORM_BRAND_ICONS, platformDisplayName, usePlatfor
 import { countBotsByPlatform } from '@/types/bot';
 import { useBotList } from './useBotList';
 import { useBotToggle } from './useBotToggle';
+import LoadingState from '@tingly/ui/components/LoadingState';
 import { useNotify } from '@/hooks/useNotify';
 import { Add, ArrowBack, HelpOutline, ListAlt } from '@/components/icons';
-import { Box, Button, CircularProgress, Dialog, DialogContent, DialogTitle, IconButton } from '@mui/material';
+import { Box, Button, Dialog, DialogContent, DialogTitle, IconButton } from '@mui/material';
 import { Close } from '@/components/icons';
 import type { NotifyTarget } from '@/types/bot';
 import BotNotifyGroup from './notify/BotNotifyGroup';
@@ -242,9 +243,7 @@ const BotOverview = () => {
             <PlatformPicker items={pickerItems} value={selectedPlatform} onChange={selectPlatform} />
             <Box role="region" id="bot-platform-panel" aria-labelledby={`bot-platform-${selectedPlatform}`} sx={{minWidth: 0}}>
                 {botLoading ? (
-                    <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
-                        <CircularProgress />
-                    </Box>
+                    <LoadingState variant="block" />
                 ) : filteredBots.length === 0 ? (
                     <Surface sx={{ mb: 2 }}>
                         <EmptyState

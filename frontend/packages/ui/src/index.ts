@@ -3,9 +3,14 @@
 // Layout and navigation
 export { PageLayout, PageLoading, type PageLayoutProps, type PageLoadingProps } from './components/layout/PageLayout';
 export { default as PageHeader, type PageHeaderProps } from './components/layout/PageHeader';
+export { default as PageContainer, type PageContainerProps } from './components/layout/PageContainer';
+export { default as PageSection, type PageSectionProps } from './components/layout/PageSection';
+export { default as PageToolbar, type PageToolbarProps } from './components/layout/PageToolbar';
 export { SidebarGroupHeader, type SidebarGroupHeaderProps } from './components/navigation/SidebarGroupHeader';
 export { default as Surface, type SurfaceProps } from './components/layout/Surface';
 export { default as EmptyState, type EmptyStateProps } from './components/feedback/EmptyState';
+export { default as LoadingState, type LoadingStateProps } from './components/feedback/LoadingState';
+export { default as ErrorState, type ErrorStateProps } from './components/feedback/ErrorState';
 export { ConfigRow, type ConfigRowProps, type ConfigTab, type TabKey } from './components/layout/ConfigRow';
 
 // Cards and sections

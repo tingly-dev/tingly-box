@@ -7,11 +7,11 @@ import { ChatActionsMenu } from '../components/ChatActionsMenu';
 import { Add, ChatBubble, MoreHoriz, Search, Star } from '../components/icons';
 import { useNotify } from '../hooks/useNotify';
 import { timeAgo } from '../utils/format';
-import { EmptyState, PageHeader } from '@tingly/ui';
+import { EmptyState, PageContainer, PageHeader } from '@tingly/ui';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { iconSize } from '@tingly/ui/theme/iconSize';
-import { projectsPageInset } from '@tingly/ui/theme/space';
+import { space } from '@tingly/ui/theme/space';
 
 function Row({ chat, onChanged }: { chat: Conversation; onChanged: () => void }) {
     const { t, i18n } = useTranslation('projects');
@@ -69,11 +69,11 @@ export default function ChatsPage() {
 
     return (
         <Box sx={{ flex: 1, overflowY: 'auto' }}>
-            <Box sx={{ maxWidth: 860, mx: 'auto', ...projectsPageInset() }}>
+            <PageContainer width="default" inset="standalone">
                 <PageHeader
                     title={t('chats.title')}
                     actions={<Button variant="contained" startIcon={<Add />} onClick={() => navigate('/chat')}>{t('nav.newChat')}</Button>}
-                    sx={{ mb: 3 }}
+                    sx={{ mb: space.header }}
                 />
                 <TextField
                     fullWidth
@@ -89,7 +89,7 @@ export default function ChatsPage() {
                 ) : chats.length === 0 ? (
                     <EmptyState
                         compact
-                        icon={<ChatBubble sx={{ fontSize: 32 }} />}
+                        icon={<ChatBubble />}
                         title={q ? t('chats.noneFound') : t('nav.noChats')}
                         primaryAction={q ? undefined : { label: t('nav.newChat'), onClick: () => navigate('/chat') }}
                     />
@@ -101,7 +101,7 @@ export default function ChatsPage() {
                         </Box>
                     </>
                 )}
-            </Box>
+            </PageContainer>
         </Box>
     );
 }
