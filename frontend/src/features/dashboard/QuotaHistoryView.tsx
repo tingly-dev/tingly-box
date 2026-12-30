@@ -30,7 +30,8 @@ import {
 } from '@/types/quota';
 import { quotaTone, type StatusTone } from '@tingly/ui/theme/status';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-import { radius, radiusPx } from '@tingly/ui/theme/radius';
+import { chartAxis, chartHeight, chartLine, chartMargin, chartTick, chartTooltipSx, getChartColors } from '@tingly/ui/theme/chart';
+import { radius } from '@tingly/ui/theme/radius';
 import { cardPanelSx } from '@tingly/ui/theme/card';
 import {
     dayBands,
@@ -206,8 +207,6 @@ function toneLabel(t: (k: string) => string, tone: StatusTone): string {
 
 // ── charts ──────────────────────────────────────────────────────────────────
 
-const axisTick = (theme: Theme) => ({ fontSize: 11, fill: theme.palette.text.secondary });
-
 function LineTooltip({ active, payload, series, language }: any) {
     const { t } = useTranslation();
     const valueText = useValueText();
@@ -215,7 +214,7 @@ function LineTooltip({ active, payload, series, language }: any) {
     const sample: QuotaSample | undefined = payload.find((p: any) => p.value != null)?.payload?.sample;
     if (!sample) return null;
     return (
-        <Box sx={{ backgroundColor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: radiusPx.row, p: 1.25 }}>
+        <Box sx={chartTooltipSx}>
             <Typography variant="caption" sx={{ fontWeight: 600, display: 'block', mb: 0.5 }}>
                 {new Date(sample.time).toLocaleString(language)}
             </Typography>
@@ -235,7 +234,7 @@ function BandTooltip({ active, payload }: any) {
     const datum = payload[0].payload;
     if (!datum?.label) return null;
     return (
-        <Box sx={{ backgroundColor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: radiusPx.row, p: 1.25 }}>
+        <Box sx={chartTooltipSx}>
             <Typography variant="caption" sx={{ fontWeight: 600, display: 'block', mb: 0.5 }}>{datum.label}</Typography>
             {datum.hasData ? (
                 <>
@@ -292,8 +291,9 @@ function QuotaChart({ series, language, daily }: { series: QuotaSeries; language
     const tone: StatusTone = isPercent ? quotaTone(latest.value) : 'neutral';
     const lineColor = isPercent ? markColor(theme, tone) : theme.palette.primary.main;
     const dangerTint = alpha(theme.palette.error.main, 0.07);
-    const axisColor = theme.palette.divider;
-    const tickStyle = axisTick(theme);
+    const colors = getChartColors(theme);
+    const axisColor = colors.axis;
+    const tickStyle = chartTick(theme);
 
     const delta = seriesDelta([...series.samples].sort((a, b) => a.time - b.time));
     const deltaUnit = isPercent ? '%' : ` ${latest.window.currency_code || latest.window.unit || ''}`;
@@ -330,15 +330,15 @@ function QuotaChart({ series, language, daily }: { series: QuotaSeries; language
                     </Box>
                 </Box>
             </Stack>
-            <Box sx={{ width: '100%', height: 200 }}>
+            <Box sx={{ width: '100%', height: chartHeight.compact }}>
                 <ResponsiveContainer width="100%" height="100%">
                     {chart.kind === 'band' ? (
-                        <ComposedChart data={chart.data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }} barCategoryGap="18%">
+                        <ComposedChart data={chart.data} margin={chartMargin.compact} barCategoryGap="18%">
                             {isPercent && <ReferenceArea y1={0} y2={DANGER_PERCENT} fill={dangerTint} fillOpacity={1} />}
-                            <CartesianGrid vertical={false} stroke={axisColor} strokeDasharray="3 3" strokeOpacity={0.6} />
-                            <XAxis dataKey="label" tick={tickStyle} tickLine={false} minTickGap={16} height={26} />
-                            <YAxis domain={isPercent ? [0, 100] : [0, 'auto']} tickFormatter={yTick} tick={tickStyle} tickLine={false} width={46} />
-                            <Tooltip cursor={{ fill: theme.palette.action.hover }} content={<BandTooltip />} />
+                            <CartesianGrid vertical={false} stroke={colors.grid} strokeDasharray={chartLine.gridDash} strokeOpacity={chartLine.gridOpacity} />
+                            <XAxis dataKey="label" tick={tickStyle} tickLine={false} minTickGap={16} height={chartAxis.compact.xHeight} />
+                            <YAxis domain={isPercent ? [0, 100] : [0, 'auto']} tickFormatter={yTick} tick={tickStyle} tickLine={false} width={chartAxis.compact.yWidth} />
+                            <Tooltip cursor={{ fill: colors.cursorFill }} content={<BandTooltip />} />
                             <Bar dataKey="low" stackId="band" fill="transparent" isAnimationActive={false} />
                             <Bar dataKey="band" stackId="band" maxBarSize={22} radius={[2, 2, 2, 2]} isAnimationActive={false}>
                                 {chart.data.map((d: any, i: number) => (
@@ -350,17 +350,17 @@ function QuotaChart({ series, language, daily }: { series: QuotaSeries; language
                             </Bar>
                             <Line type="linear" dataKey="latest" stroke={theme.palette.text.secondary} strokeWidth={1.5} dot={false} connectNulls={false} isAnimationActive={false} />
                             {chart.bands.filter((b) => !b.hasData).map((b) => (
-                                <ReferenceLine key={b.key} x={b.label} stroke={axisColor} strokeDasharray="2 3" />
+                                <ReferenceLine key={b.key} x={b.label} stroke={axisColor} strokeDasharray={chartLine.gridDash} />
                             ))}
                         </ComposedChart>
                     ) : (
-                        <LineChart data={chart.data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+                        <LineChart data={chart.data} margin={chartMargin.compact}>
                             {isPercent && <ReferenceArea y1={0} y2={DANGER_PERCENT} fill={dangerTint} fillOpacity={1} />}
-                            <CartesianGrid vertical={false} stroke={axisColor} strokeDasharray="3 3" strokeOpacity={0.6} />
-                            <XAxis dataKey="time" type="number" domain={[chart.t0, chart.t1]} allowDataOverflow tickFormatter={tickTime} tick={tickStyle} tickLine={false} minTickGap={32} height={26} />
-                            <YAxis domain={isPercent ? [0, 100] : [0, 'auto']} tickFormatter={yTick} tick={tickStyle} tickLine={false} width={46} />
+                            <CartesianGrid vertical={false} stroke={colors.grid} strokeDasharray={chartLine.gridDash} strokeOpacity={chartLine.gridOpacity} />
+                            <XAxis dataKey="time" type="number" domain={[chart.t0, chart.t1]} allowDataOverflow tickFormatter={tickTime} tick={tickStyle} tickLine={false} minTickGap={32} height={chartAxis.compact.xHeight} />
+                            <YAxis domain={isPercent ? [0, 100] : [0, 'auto']} tickFormatter={yTick} tick={tickStyle} tickLine={false} width={chartAxis.compact.yWidth} />
                             <Tooltip cursor={{ stroke: axisColor }} content={<LineTooltip series={series} language={language} />} />
-                            {resetMarker && <ReferenceLine x={resetMarker} stroke={theme.palette.text.disabled} strokeDasharray="4 4" />}
+                            {resetMarker && <ReferenceLine x={resetMarker} stroke={theme.palette.text.disabled} strokeDasharray={chartLine.referenceDash} />}
                             <Line type="linear" dataKey="value" stroke={lineColor} strokeWidth={2} dot={false} activeDot={{ r: 3 }} connectNulls={false} isAnimationActive={false} />
                         </LineChart>
                     )}
