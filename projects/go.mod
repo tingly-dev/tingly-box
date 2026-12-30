@@ -24,7 +24,7 @@ require (
 	github.com/sirupsen/logrus v1.10.2
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
-	github.com/tingly-dev/agentboot v0.0.0-20261230080713-81384f08f0a7
+	github.com/tingly-dev/agentboot v0.1.0
 	github.com/tingly-dev/puresqlite v0.3.0
 	github.com/tingly-dev/puresqlite/gorm/sqlite v0.3.0
 	github.com/tingly-dev/tingly-box/agentskills v0.0.0-00010101000000-000000000000

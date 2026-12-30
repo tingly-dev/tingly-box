@@ -173,7 +173,7 @@ require (
 	github.com/tidwall/pretty v1.3.0 // indirect
 	github.com/tidwall/sjson v1.2.7 // indirect
 	github.com/tiktoken-go/tokenizer v0.8.0 // indirect
-	github.com/tingly-dev/agentboot v0.0.0-20261230080713-81384f08f0a7 // indirect
+	github.com/tingly-dev/agentboot v0.1.0 // indirect
 	github.com/tingly-dev/puresqlite v0.3.0 // indirect
 	github.com/tingly-dev/puresqlite/gorm/sqlite v0.3.0 // indirect
 	github.com/tingly-dev/spii v0.0.0-20261217074100-553e2e395fa6 // indirect
