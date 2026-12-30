@@ -1,5 +1,5 @@
 import { Box, Button, Skeleton, Typography } from '@mui/material';
-import { EmptyState, GuideButton, PageHeader, StepGuide, Surface, useDocumentTitle, useStepGuide } from '@tingly/ui';
+import { EmptyState, GuideButton, PageContainer, PageHeader, StepGuide, Surface, useDocumentTitle, useStepGuide } from '@tingly/ui';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { Link as RouterLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +8,7 @@ import { PlatformMark, usePlatformLabel } from '../components/im/PlatformMark';
 import { chatKey } from '../components/im/useImBindings';
 import { ChatBubble } from '../components/icons';
 import { useProjectsHost } from '../host/ProjectsHost';
-import { projectsPageInset } from '@tingly/ui/theme/space';
+import { space } from '@tingly/ui/theme/space';
 
 /**
  * IM settings (the sidebar's "IM" entry in standalone Projects): each bot with
@@ -34,13 +34,13 @@ function ImSettings({ setupPath }: { setupPath?: string }) {
 
     return (
         <Box sx={{ flex: 1, overflowY: 'auto' }}>
-            <Box sx={{ maxWidth: 1040, mx: 'auto', ...projectsPageInset(embedded) }}>
+            <PageContainer width="default" inset={embedded ? 'embedded' : 'standalone'}>
                 <PageHeader
                     title={t('im.settings.title')}
                     subtitle={t('im.settings.intro')}
                     icon={<ChatBubble />}
                     actions={guide.offer && <GuideButton open={guide.asked} onToggle={guide.toggle} label={t('workspace.howItWorks')} hideLabel={t('workspace.hideGuide')} />}
-                    sx={{ mb: 3 }}
+                    sx={{ mb: space.header }}
                 />
 
                 {guide.shown && (
@@ -65,7 +65,7 @@ function ImSettings({ setupPath }: { setupPath?: string }) {
                 {loading ? (
                     <Skeleton variant="rounded" height={180} />
                 ) : bots.length === 0 ? (
-                    <EmptyState icon={<ChatBubble sx={{ fontSize: 40 }} />} title={t('im.settings.emptyTitle')} description={t('im.settings.emptyBody')} />
+                    <EmptyState icon={<ChatBubble />} title={t('im.settings.emptyTitle')} description={t('im.settings.emptyBody')} />
                 ) : (
                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                         {bots.map((bot) => {
@@ -91,7 +91,7 @@ function ImSettings({ setupPath }: { setupPath?: string }) {
                         })}
                     </Box>
                 )}
-            </Box>
+            </PageContainer>
 
         </Box>
     );

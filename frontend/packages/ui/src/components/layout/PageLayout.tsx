@@ -1,7 +1,8 @@
-import { CircularProgress, Box, Alert, IconButton } from '@mui/material';
+import { Box, Alert, IconButton } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
 import { CopyIconButton } from '../inputs/CopyIconButton';
 import PageHeader from './PageHeader';
+import LoadingState from '../feedback/LoadingState';
 import { space } from '../../theme/space';
 
 type TimerId = ReturnType<typeof setTimeout>;
@@ -17,21 +18,9 @@ export interface PageLoadingProps {
   minHeight?: number;
 }
 
-export const PageLoading: React.FC<PageLoadingProps> = ({ minHeight = 400 }) => {
-  return (
-    <Box
-      role="status"
-      aria-label="Loading page"
-      sx={{
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "center",
-        minHeight: minHeight
-      }}>
-      <CircularProgress aria-hidden="true" />
-    </Box>
-  );
-};
+export const PageLoading: React.FC<PageLoadingProps> = ({ minHeight }) => (
+  <LoadingState variant="page" minHeight={minHeight} label="Loading page" />
+);
 
 interface NotificationConfig {
   open: boolean;
@@ -62,7 +51,7 @@ export interface PageLayoutProps {
 export const PageLayout: React.FC<PageLayoutProps> = ({
   loading,
   children,
-  loadingMinHeight = 400,
+  loadingMinHeight,
   loadingContent,
   notification,
   title,

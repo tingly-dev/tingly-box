@@ -252,3 +252,7 @@ hover 只用背景状态层（`action.hover`），裸图标字深一档到 `text
 ## 表单控件
 
 字段高度（32 / 36 / 40）、菜单项、标签、勾选尺寸都在 `ui/theme/forms.ts`，盘点和取值依据见 `form-tokens.md`。
+
+## 页面结构
+
+页面容器、页头、分区标题、筛选行、加载 / 空 / 错误状态的 token 和共享组件见 `page-structure.md`（`ui/theme/page.ts`）。

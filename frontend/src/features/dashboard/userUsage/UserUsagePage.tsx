@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import ErrorState from '@tingly/ui/components/ErrorState';
 import {
     Alert,
     Box,
@@ -74,9 +75,7 @@ export default function UserUsagePage() {
     const { t } = useTranslation();
     const [params] = useSearchParams();
     if (loading && !teams.length) return <UserUsageSkeleton />;
-    if (error) return <Alert severity="error" action={
-        <Button disabled={loading} onClick={() => void refresh()}>{t('health.retry', { defaultValue: 'Retry' })}</Button>
-    }>{error}</Alert>;
+    if (error) return <ErrorState retrying={loading} onRetry={() => void refresh()} retryLabel={t('health.retry', { defaultValue: 'Retry' })}>{error}</ErrorState>;
     if (teamId && !teams.some(team => team.id === teamId)) {
         if (loading) return <UserUsageSkeleton />;
         return <Navigate replace to={{ pathname: '/dashboard/users', search: params.toString() }} />;
