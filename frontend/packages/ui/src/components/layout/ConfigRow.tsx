@@ -100,9 +100,10 @@ export const ConfigRow: React.FC<ConfigRowProps> = (props) => {
         </Box>
     );
 
-    // Narrow (below `sm`, and always in the phone shell): the label and its
-    // actions share the first line; the value gets the full width below, wrapped
-    // instead of cut to "http://l…". From `sm` up: label | value | actions.
+    // Label | value share one row at every width. From `sm` up the actions take a
+    // third column; below `sm` (and always in the phone shell) they drop under the
+    // value, because beside it they leave the value a few characters wide. The
+    // value wraps inside its own column instead of being cut to "http://l…".
     return (
         <Box
             className="config-row"
@@ -111,12 +112,11 @@ export const ConfigRow: React.FC<ConfigRowProps> = (props) => {
                 alignItems: 'center',
                 columnGap: 1,
                 rowGap: 0.5,
-                gridTemplateColumns: 'auto minmax(0, 1fr)',
+                gridTemplateColumns: '84px minmax(0, 1fr)',
                 width: '100%',
-                // TabButton pads its label 12px; pull it back so the text lines up with the value below.
-                '& > .config-row-label': { gridColumn: 1, gridRow: 1, minWidth: 0, ml: -1.5, whiteSpace: 'nowrap' },
-                '& > .config-row-actions': { gridColumn: 2, gridRow: 1, justifySelf: 'end' },
-                '& > .config-row-content': { gridColumn: '1 / -1', gridRow: 2, minWidth: 0 },
+                '& > .config-row-label': { gridColumn: 1, gridRow: 1, minWidth: 0 },
+                '& > .config-row-content': { gridColumn: 2, gridRow: 1, minWidth: 0 },
+                '& > .config-row-actions': { gridColumn: 2, gridRow: 2, justifySelf: 'start', flexWrap: 'wrap' },
                 [phone ? '&' : theme.breakpoints.down('sm')]: {
                     '& > .config-row-content .MuiTypography-root': { whiteSpace: 'normal', overflowWrap: 'anywhere', overflow: 'visible', textOverflow: 'clip' },
                 },
@@ -125,25 +125,20 @@ export const ConfigRow: React.FC<ConfigRowProps> = (props) => {
                         columnGap: 3,
                         rowGap: 0,
                         gridTemplateColumns: '168px minmax(0, 1fr) auto',
-                        '& > .config-row-label': { gridColumn: 1, gridRow: 1, ml: 0, whiteSpace: 'normal' },
-                        '& > .config-row-content': {
-                            gridColumn: 2,
-                            gridRow: 1,
-                            overflow: 'hidden',
-                        },
-                        '& > .config-row-actions': { gridColumn: 3 },
+                        '& > .config-row-content': { overflow: 'hidden' },
+                        '& > .config-row-actions': { gridColumn: 3, gridRow: 1, justifySelf: 'end', flexWrap: 'nowrap' },
                     },
                     ...(maxWidth === 'responsive' ? { [theme.breakpoints.up('xl')]: { maxWidth: 1200 } } : { maxWidth }),
                 }),
             })}
         >
             <Box className="config-row-label">{leftContent}</Box>
+            <Box className="config-row-content">{currentTab?.content}</Box>
             {currentTab?.actions && (
                 <Stack direction="row" spacing={0.5} className="config-row-actions" sx={{ alignItems: 'center' }}>
                     {currentTab.actions}
                 </Stack>
             )}
-            <Box className="config-row-content">{currentTab?.content}</Box>
         </Box>
     );
 };
