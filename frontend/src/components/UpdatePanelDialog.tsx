@@ -131,12 +131,12 @@ export const UpdatePanelDialog: React.FC<UpdatePanelDialogProps> = ({ open, onCl
 
     const getStatusIcon = () => {
         if (checking) {
-            return <Refresh sx={{ fontSize: 32, color: statusPalette.main, animation: 'spin 1s linear infinite' }} />;
+            return <Refresh sx={{ fontSize: iconSize.display, color: statusPalette.main, animation: 'spin 1s linear infinite' }} />;
         }
         if (hasVersionUpdate) {
-            return <GitHub sx={{ fontSize: 32, color: statusPalette.main }} />;
+            return <GitHub sx={{ fontSize: iconSize.display, color: statusPalette.main }} />;
         }
-        return <Refresh sx={{ fontSize: 32, color: statusPalette.main }} />;
+        return <Refresh sx={{ fontSize: iconSize.display, color: statusPalette.main }} />;
     };
 
     const getStatusTitle = () => {

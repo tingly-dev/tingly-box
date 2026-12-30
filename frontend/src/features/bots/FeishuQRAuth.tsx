@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { useQrPollingSession, usePollingLoop } from './useQrPollingSession';
 import { radius } from '@tingly/ui/theme/radius';
 import { qrColors } from '@/theme/dataviz';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface FeishuQRAuthProps {
     botUUID?: string; // Existing bot UUID for edit mode; omit for new bot flow
@@ -165,7 +166,7 @@ export const FeishuQRAuth: React.FC<FeishuQRAuthProps> = ({ botUUID, platform, b
             case 'confirmed':
                 return (
                     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', py: 4 }}>
-                        <CheckCircleIcon sx={{ fontSize: 60, color: 'success.main', mb: 2 }} />
+                        <CheckCircleIcon sx={{ fontSize: iconSize.hero, color: 'success.main', mb: 2 }} />
                         <Typography variant="h6" sx={{
                             color: "success.main"
                         }}>

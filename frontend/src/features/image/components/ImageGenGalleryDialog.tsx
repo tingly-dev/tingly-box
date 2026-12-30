@@ -379,8 +379,8 @@ const ImageGenGalleryDialog: React.FC<ImageGenGalleryDialogProps> = ({
                                             />
                                             <Box className="tile-zoom" sx={zoomScrimSx}>
                                                 {tile.kind === 'import'
-                                                    ? <Edit sx={{ fontSize: 28 }} />
-                                                    : <RestartAlt sx={{ fontSize: 28 }} />}
+                                                    ? <Edit sx={{ fontSize: iconSize.xl }} />
+                                                    : <RestartAlt sx={{ fontSize: iconSize.xl }} />}
                                             </Box>
                                         </ButtonBase>
                                     )}

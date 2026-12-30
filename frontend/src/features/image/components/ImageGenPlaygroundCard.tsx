@@ -894,7 +894,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                     )
                 ) : starting ? (
                     <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-                        <AutoAwesome color="primary" sx={{ fontSize: 30 }} />
+                        <AutoAwesome color="primary" sx={{ fontSize: iconSize.display }} />
                         <Typography component="span" sx={{ fontWeight: 600, fontSize: fontSizes.display }}>
                             {i18n.language.startsWith('zh') ? '选一个起点' : 'Pick a starting point'}
                         </Typography>

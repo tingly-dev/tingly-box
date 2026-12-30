@@ -45,6 +45,7 @@ import { useNotify } from '@/hooks/useNotify';
 import { radius } from '@tingly/ui/theme/radius';
 import { space } from '@tingly/ui/theme/space';
 import { buttonMinWidth } from '@tingly/ui/theme/buttons';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 type CredentialView = 'table' | 'card';
 const VIEW_STORAGE_KEY = 'tb.credentials.view';
@@ -197,14 +198,14 @@ const CredentialPage = () => {
                     actions={credentialCounts.total === 0 ? undefined : (
                         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
                             <Tooltip title={`${t('credentialPage.sortBy')}: ${t(sort === 'name' ? 'credentialPage.sortName' : 'credentialPage.sortProvider')}`}>
-                                <IconButton aria-label={t('credentialPage.sortBy')} aria-haspopup="menu" aria-expanded={Boolean(sortAnchor)} onClick={event => setSortAnchor(event.currentTarget)} size="small" sx={{ border: 1, borderColor: 'divider', borderRadius: radius.row, p: 0.75 }}><IconArrowsSort size={18}/></IconButton>
+                                <IconButton aria-label={t('credentialPage.sortBy')} aria-haspopup="menu" aria-expanded={Boolean(sortAnchor)} onClick={event => setSortAnchor(event.currentTarget)} size="small" sx={{ border: 1, borderColor: 'divider', borderRadius: radius.row, p: 0.75 }}><IconArrowsSort size={iconSize.md} /></IconButton>
                             </Tooltip>
                             <Menu anchorEl={sortAnchor} open={Boolean(sortAnchor)} onClose={() => setSortAnchor(null)}>
                                 {(['name', 'provider'] as const).map(option => <MenuChoiceItem key={option} selected={sort === option} onClick={() => { changeSort(option); setSortAnchor(null); }} sx={{ minWidth: 155 }} label={t(option === 'name' ? 'credentialPage.sortName' : 'credentialPage.sortProvider')} />)}
                             </Menu>
                             <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, next: CredentialView | null) => changeView(next)} aria-label={t('credentialPage.viewMode')}>
-                                <ToggleButton value="table" aria-label={t('credentialPage.tableView')}><Tooltip title={t('credentialPage.tableView')}><IconTable size={18}/></Tooltip></ToggleButton>
-                                <ToggleButton value="card" aria-label={t('credentialPage.cardView')}><Tooltip title={t('credentialPage.cardView')}><IconLayoutGrid size={18}/></Tooltip></ToggleButton>
+                                <ToggleButton value="table" aria-label={t('credentialPage.tableView')}><Tooltip title={t('credentialPage.tableView')}><IconTable size={iconSize.md} /></Tooltip></ToggleButton>
+                                <ToggleButton value="card" aria-label={t('credentialPage.cardView')}><Tooltip title={t('credentialPage.cardView')}><IconLayoutGrid size={iconSize.md} /></Tooltip></ToggleButton>
                             </ToggleButtonGroup>
                             <Button variant="contained" startIcon={<Add />} onClick={handleConnectAIClick} size="small" sx={{ minWidth: buttonMinWidth }}>{t('templateActions.connectAI')}</Button>
                         </Stack>

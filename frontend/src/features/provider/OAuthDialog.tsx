@@ -25,6 +25,7 @@ import WorkBuddyConnectionNote from './oauth/WorkBuddyConnectionNote';
 import QoderConnectionNote from './oauth/QoderConnectionNote';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 interface OAuthDialogProps {
     open: boolean;
@@ -327,7 +328,7 @@ const OAuthDialog = ({open, onClose, onSuccess, autoStartProviderId, reauthProvi
                                     }}>
                                         <Box
                                             sx={{
-                                                fontSize: 32,
+                                                fontSize: iconSize.display,
                                                 width: 48,
                                                 height: 48,
                                                 display: 'flex',

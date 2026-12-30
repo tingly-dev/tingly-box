@@ -6,6 +6,7 @@ import { Close, ContentCopy, Download, RestartAlt } from '@/components/icons';
 import { downloadText, slugify } from '@/utils/download';
 import { useCopyFeedback } from '@tingly/ui/hooks/useCopyFeedback';
 import { fontMono } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 import { overlay } from '@tingly/ui/theme/overlay';
 import type { SelectedImage } from '../ImageGenPlayground.types';
 import { fullBleedDialogPaperSx } from './ImageGenPlayground.chrome';
@@ -128,9 +129,9 @@ export default function SvgEditor({ image, zh, onClose }: Props) {
             <Typography variant="h4" sx={{ flex: 1 }}>{zh ? 'SVG 编辑器' : 'SVG editor'}</Typography>
             <ToggleButtonGroup size="small" exclusive value={mode} onChange={(_, next) => next && setLayout(next)}
                 sx={{ order: narrow ? 1 : 0, width: narrow ? '100%' : 'auto', '& button': { flex: 1, gap: 0.75, px: 2, whiteSpace: 'nowrap' } }}>
-                <ToggleButton value="preview"><IconEye size={17}/>{zh ? '预览' : 'Preview'}</ToggleButton>
-                {!narrow && <ToggleButton value="split"><IconLayoutColumns size={17}/>{zh ? '分屏' : 'Split'}</ToggleButton>}
-                <ToggleButton value="source"><IconCode size={17}/>{zh ? '源码' : 'Source'}</ToggleButton>
+                <ToggleButton value="preview"><IconEye size={iconSize.md} />{zh ? '预览' : 'Preview'}</ToggleButton>
+                {!narrow && <ToggleButton value="split"><IconLayoutColumns size={iconSize.md} />{zh ? '分屏' : 'Split'}</ToggleButton>}
+                <ToggleButton value="source"><IconCode size={iconSize.md} />{zh ? '源码' : 'Source'}</ToggleButton>
             </ToggleButtonGroup>
             <Stack direction="row" sx={{ flex: narrow ? 'none' : 1, justifyContent: 'end', gap: 1 }}>
                 <Button variant="contained" startIcon={<Download />} disabled={!ready} onClick={exportSvg}>{zh ? '导出 SVG' : 'Export SVG'}</Button>

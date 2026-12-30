@@ -28,7 +28,7 @@
 | `pageHeader` | `pb 2.5`、`gap = space.stack`、`titleGap 1.25`、`subtitleMt 0.5`、`subtitleMaxWidth 72ch`、`actionsGap = space.inlineLoose` | 页头内部 |
 | `pageSection` | `headGap = space.inlineLoose`、`titleGap = space.inline` | 分区标题行 |
 | `pageToolbarSx` | 单行 flex、`wrap` 仅在放不下时、`gap = space.inlineLoose`、`mb = space.header` | 列表上方筛选行 |
-| `pageState` | `loadingMinHeight 400`、`loadingBlockPy 4`、`emptyPy {6, 4}`、`emptyIconTile 56`、`emptyIconSize 28` | 三种状态块 |
+| `pageState` | `loadingMinHeight 400`、`loadingBlockPy 4`、`emptyPy {6, 4}`、`emptyIconTile 56`、`emptyIconSize 24`（= `iconSize.xl`） | 三种状态块 |
 
 页头到正文的间距统一为 `space.header`（2）；区块之间 `space.stack`（2）；大分组之间 `space.section`（3）。页头标题是 `pageTitle` 角色（h1，h3 变体），分区标题是 `sectionTitle`（h2，h4 变体）。
 

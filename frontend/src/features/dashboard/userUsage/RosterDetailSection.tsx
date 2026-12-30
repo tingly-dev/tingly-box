@@ -17,6 +17,7 @@ import RosterDetailHeader from './RosterDetailHeader';
 import { tableCardSx } from '@tingly/ui/theme/table';
 import type { UserUsageRow, ViewMode } from './userUsageModel';
 import { fontMono } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 
 type ActiveAxis =
     | RosterAxisState<UserUsageRow, AggregatedStat>
@@ -159,10 +160,10 @@ export default function RosterDetailSection({
                         <Box sx={{ width: '100%', py: 6, display: 'grid', placeItems: 'center', textAlign: 'center' }}>
                             <Box>
                                 {viewMode === 'account'
-                                    ? <Users sx={{ fontSize: 42, color: 'text.disabled', mb: 1 }} />
+                                    ? <Users sx={{ fontSize: iconSize.hero, color: 'text.disabled', mb: 1 }} />
                                     : viewMode === 'model'
-                                    ? <Server sx={{ fontSize: 42, color: 'text.disabled', mb: 1 }} />
-                                    : <Cloud sx={{ fontSize: 42, color: 'text.disabled', mb: 1 }} />}
+                                    ? <Server sx={{ fontSize: iconSize.hero, color: 'text.disabled', mb: 1 }} />
+                                    : <Cloud sx={{ fontSize: iconSize.hero, color: 'text.disabled', mb: 1 }} />}
                                 <Typography variant="body1">
                                     {viewMode === 'account'
                                         ? t('dashboard.userUsage.selectUser', { defaultValue: 'Select a user to see details.' })

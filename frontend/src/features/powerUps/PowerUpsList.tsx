@@ -14,6 +14,7 @@ import { useFeatureFlags } from '@/contexts/FeatureFlagsContext';
 import { useHiddenScenarios } from '@/features/scenario/scenarioRegistry';
 import { useBotPlatformSummary } from '@/layout/useBotPlatformSummary';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 import { radius } from '@tingly/ui/theme/radius';
 import type { PowerUpFlag } from '@/constants/powerUpFlags';
 import { POWER_UPS, powerUpName, type PowerUpDef } from './registry';
@@ -59,7 +60,7 @@ export const PowerUpsList: React.FC<PowerUpsListProps> = ({ variant, highlight, 
     );
     const inline = variant === 'inline';
 
-    const iconSx = { fontSize: 20, color: 'text.secondary' };
+    const iconSx = { fontSize: iconSize.lg, color: 'text.secondary' };
     const rows: Row[] = [
         // VModel — the built-in synthetic providers (onboarding, demos,
         // dry-runs). The same switch shows the VModel scenario and Credentials
