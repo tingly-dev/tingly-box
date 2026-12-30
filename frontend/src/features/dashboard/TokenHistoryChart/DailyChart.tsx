@@ -89,11 +89,8 @@ export function DailyTokenHistoryChart({ data }: DailyTokenHistoryChartProps) {
     };
 
     return (
-        <ChartWrapper title={t('dashboard.chart.dailyTitle', { defaultValue: 'Token Usage Over Time (Daily)' })} hasData={hasData}>
-            {hasData ? (
-                <>
-                    <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 3, mb: 1 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 3 }}>
+        <ChartWrapper title={t('dashboard.chart.dailyTitle', { defaultValue: 'Token Usage Over Time (Daily)' })} hasData={hasData} actions={hasData ? (
+                        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
                             <LegendItem
                                 label={t('dashboard.chart.cacheRead', { defaultValue: 'Cache Read' })}
                                 color={colors.series.cache}
@@ -113,9 +110,11 @@ export function DailyTokenHistoryChart({ data }: DailyTokenHistoryChartProps) {
                                 onToggle={() => toggleSeries('output')}
                             />
                         </Box>
-                        <Box sx={{ ml: 'auto' }}>
-                            <LowCacheSummaryChip points={chartData} />
-                        </Box>
+) : undefined}>
+            {hasData ? (
+                <>
+                    <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1, '&:empty': { display: 'none' } }}>
+                        <LowCacheSummaryChip points={chartData} />
                     </Box>
                     <ResponsiveContainer width="100%" height={chartHeight.standard}>
                         <BarChart

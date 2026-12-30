@@ -16,6 +16,7 @@ export { ConfigRow, type ConfigRowProps, type ConfigTab, type TabKey } from './c
 // Cards and sections
 export { UnifiedCard, type UnifiedCardProps, type UnifiedCardGridSpan } from './components/cards/UnifiedCard';
 export { CardGrid, CardGridItem, type CardGridProps, type CardGridItemProps } from './components/cards/CardGrid';
+export { SectionCard, type SectionCardProps } from './components/cards/SectionCard';
 export { CollapsibleCard, type CollapsibleCardProps } from './components/cards/CollapsibleCard';
 export { AdvancedSection, type AdvancedSectionProps } from './components/cards/AdvancedSection';
 

@@ -64,11 +64,8 @@ export function HourlyTokenHistoryChart({data}: HourlyTokenHistoryChartProps) {
     const hasData = chartData.length > 0;
 
     return (
-        <ChartWrapper title={t('dashboard.chart.hourlyTitle', {defaultValue: 'Token Usage Over Time (5-Min)'})} hasData={hasData}>
-            {hasData ? (
-                <>
-                    <Box sx={{display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 3, mb: 1}}>
-                        <Box sx={{display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 3}}>
+        <ChartWrapper title={t('dashboard.chart.hourlyTitle', {defaultValue: 'Token Usage Over Time (5-Min)'})} hasData={hasData} actions={hasData ? (
+                        <Box sx={{display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1}}>
                             <LegendItem
                                 label={t('dashboard.chart.cacheRead', {defaultValue: 'Cache Read'})}
                                 color={colors.series.cache}
@@ -88,9 +85,11 @@ export function HourlyTokenHistoryChart({data}: HourlyTokenHistoryChartProps) {
                                 onToggle={() => toggleSeries('output')}
                             />
                         </Box>
-                        <Box sx={{ml: 'auto'}}>
-                            <LowCacheSummaryChip points={chartData}/>
-                        </Box>
+) : undefined}>
+            {hasData ? (
+                <>
+                    <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1, '&:empty': { display: 'none' } }}>
+                        <LowCacheSummaryChip points={chartData} />
                     </Box>
                     <ResponsiveContainer width="100%" height={chartHeight.standard}>
                         <ComposedChart data={markerData} margin={chartMargin.standard}>

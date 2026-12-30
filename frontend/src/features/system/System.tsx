@@ -2,13 +2,13 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import CardGrid from '@tingly/ui/components/CardGrid';
 import { displayVersion } from '@/utils/version';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
-import UnifiedCard from '@tingly/ui/components/UnifiedCard';
+import SectionCard from '@tingly/ui/components/SectionCard';
 import { Logout, Refresh as RefreshIcon, CheckCircle as IconCircleCheck, Cancel as IconCircleX, Info as IconInfoCircle, Lock as IconLock, License as IconLicense, GitHub as IconBrandGithub, Translate as IconLanguage, Brush as IconBrush, Computer as IconInterface, Check as IconCheck, AccessTime as IconClock, Router as IconRouter, tablerMui } from '@/components/icons';
 import { IconPalette } from '@tabler/icons-react';
 import { UpdatePanelDialog } from '@/components/UpdatePanelDialog';
 import { CopyIconButton } from '@tingly/ui/components/CopyIconButton';
 import Tag from '@tingly/ui/components/Tag';
-import { Box, Button, CircularProgress, Divider, IconButton, InputAdornment, Link, Stack, Switch, TextField, Tooltip, Typography } from '@mui/material';
+import { Box, Button, Grid, CircularProgress, Divider, IconButton, InputAdornment, Link, Stack, Switch, TextField, Tooltip, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -33,7 +33,7 @@ const IconPaletteMui = tablerMui(IconPalette);
 const LABEL_WIDTH = 140;
 
 // Cards span the full page width (consistent with every other page); only the
-// *content* inside each card is capped (via UnifiedCard.contentMaxWidth) so
+// *content* inside each card is capped (via the Box maxWidth in each SectionCard) so
 // settings rows and inputs don't stretch uncomfortably wide on big screens.
 const CONTENT_MAX_WIDTH = 720;
 
@@ -213,13 +213,9 @@ const System = () => {
                 {/* Server Status — "Is the gateway healthy?" Actions sit on
                     the Server row itself (trailing icons), matching how the
                     About card keeps its copy button on the Version row. */}
-                <UnifiedCard
-                    grid={{ xs: 12, md: 12 }}
-                    title={t('system.serverStatus.title')}
-                    titleHeadingLevel={1}
-                    size="full"
-                    contentMaxWidth={CONTENT_MAX_WIDTH}
-                >
+<Grid size={12}>
+                <SectionCard title={t('system.serverStatus.title')} titleComponent="h1" padded>
+                <Box sx={{ maxWidth: CONTENT_MAX_WIDTH }}>
                     <Stack spacing={1.5}>
                         <SettingsRow
                             icon={
@@ -321,11 +317,15 @@ const System = () => {
                             </Box>
                         </SettingsRow>
                     </Stack>
-                </UnifiedCard>
+                </Box>
+                </SectionCard>
+                </Grid>
 
 
                 {/* Preferences — "How do I want the UI to behave?" */}
-                <UnifiedCard grid={{ xs: 12, md: 12 }} title={t('system.preferences.title')} size="full" contentMaxWidth={CONTENT_MAX_WIDTH}>
+                <Grid size={12}>
+                <SectionCard title={t('system.preferences.title')} padded>
+                <Box sx={{ maxWidth: CONTENT_MAX_WIDTH }}>
                     <Stack spacing={1.5}>
                         <SettingsRow icon={<IconLanguage sx={{ fontSize: iconSize.sm }} />} label={t('system.language.title')}>
                             {SUPPORTED_LANGUAGES.map(({ code, labelKey }) => (
@@ -367,11 +367,15 @@ const System = () => {
                             <ThemePalettePreview />
                         </SettingsRow>
                     </Stack>
-                </UnifiedCard>
+                </Box>
+                </SectionCard>
+                </Grid>
 
                 {/* Proxy — "How does TB reach upstream?" Env-proxy policy +
                     reusable URL preset, kept on their own card. */}
-                <UnifiedCard grid={{ xs: 12, md: 12 }} title={t('system.proxy.title')} size="full" contentMaxWidth={CONTENT_MAX_WIDTH}>
+                <Grid size={12}>
+                <SectionCard title={t('system.proxy.title')} padded>
+                <Box sx={{ maxWidth: CONTENT_MAX_WIDTH }}>
                     <Stack spacing={2}>
                         {/* Env-proxy policy — an honest switch, not a flip-chip.
                             The off-state is just "off" (no `common.direct`
@@ -435,10 +439,14 @@ const System = () => {
                             </Stack>
                         </Box>
                     </Stack>
-                </UnifiedCard>
+                </Box>
+                </SectionCard>
+                </Grid>
 
                 {/* About — "What is this?" */}
-                <UnifiedCard title={t('system.about.title')} size="full" contentMaxWidth={CONTENT_MAX_WIDTH}>
+                <Grid size={12}>
+                <SectionCard title={t('system.about.title')} padded>
+                <Box sx={{ maxWidth: CONTENT_MAX_WIDTH }}>
                     <Stack spacing={1.5}>
                         <SettingsRow icon={<IconLicense sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} />} label={t('system.about.license')}>
                             <Typography variant="body2" sx={{ color: 'text.primary' }}>
@@ -457,7 +465,9 @@ const System = () => {
                             </Link>
                         </SettingsRow>
                     </Stack>
-                </UnifiedCard>
+                </Box>
+                </SectionCard>
+                </Grid>
 
             </CardGrid>
             {/* Update Panel Dialog */}

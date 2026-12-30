@@ -1,5 +1,5 @@
-import { fontSizes } from './fonts';
 import { radius } from './radius';
+import { sectionCardSx, sectionFooterSx, sectionHeaderBarSx, sectionTitleSx, sectionToolbarSx } from './section';
 
 // A table has one of two shapes (`.design/visual-system.md` §2.4 rule 8):
 //
@@ -20,53 +20,26 @@ export const tableFrameSx = {
 } as const;
 
 /** The card that is itself the table (rule 8, second shape): no padding, its border is
- *  the table's frame. A header bar (below) may sit above the table. */
+ *  the table's frame. A header bar (below) may sit above the table. It is the section
+ *  card (`section.ts`) plus the rule that drops the last row's line. */
 export const tableCardSx = {
-    borderRadius: radius.card,
-    border: '1px solid',
-    borderColor: 'divider',
-    backgroundColor: 'background.paper',
-    boxShadow: 'none',
-    overflow: 'hidden',
+    ...sectionCardSx,
     // The card is the frame: the last row drops its rule so it doesn't double the bottom edge.
     '& .MuiTableBody-root > .MuiTableRow-root:last-of-type > .MuiTableCell-root': { borderBottom: 0 },
 } as const;
 
 /** The strip above a tableCardSx's table: a title, a count, a toolbar. Same height on
- *  every table so the first row starts at the same y. */
-export const tableHeaderBarSx = {
-    minHeight: 56,
-    px: 2.5,
-    py: 1.5,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 1.5,
-    borderBottom: '1px solid',
-    borderColor: 'divider',
-} as const;
+ *  every table so the first row starts at the same y. The section card's header bar. */
+export const tableHeaderBarSx = sectionHeaderBarSx;
 
-/** A toolbar row inside a table card, under the header bar: filters, search, segmented
- *  controls. Padded like the header bar, separated from the table by the divider. */
-export const tableToolbarSx = {
-    px: 2.5,
-    py: 1.5,
-    borderBottom: '1px solid',
-    borderColor: 'divider',
-} as const;
+/** A toolbar row inside a table card, under the header bar. The section card's toolbar. */
+export const tableToolbarSx = sectionToolbarSx;
 
-/** A footer row inside a table card: a note under the table. Padded like the header
- *  bar, separated from the table by the divider. */
-export const tableFooterSx = {
-    px: 2.5,
-    py: 1.5,
-    borderTop: '1px solid',
-    borderColor: 'divider',
-} as const;
+/** A footer row inside a table card: a note under the table. The section card's footer. */
+export const tableFooterSx = sectionFooterSx;
 
-/** A table's title, in its header bar. */
-export const tableTitleSx = { fontWeight: 600, fontSize: fontSizes.base } as const;
+/** A table's title, in its header bar. The section card's title. */
+export const tableTitleSx = sectionTitleSx;
 
 /** Cell paddings, in MUI spacing units. They are the theme's defaults for every body
  *  cell of an MUI table (see MuiTableCell in components/factory.ts): a table sets no

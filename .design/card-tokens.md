@@ -2,6 +2,8 @@
 
 `@tingly/ui/theme/card.ts`（卡片的内边距、外形、嵌套、标题条）+ `theme/elevation.ts`（阴影阶梯）。表格卡（`tableCardSx`，见 `table-tokens.md`）是同一张卡加 `overflow: hidden` 与 0 内边距，语义不变。
 
+区块卡（头部条 + 分割线 + 内容，表格卡的通用化）见 `section-card.md`。
+
 ## 盘点（统一前）
 
 - **圆角**：已经全部走 `radius.card`（守卫严格拦字面量）；唯一裸写的是主题里 `MuiCard` 的 `12`，现改为 `radiusPx.card`。
