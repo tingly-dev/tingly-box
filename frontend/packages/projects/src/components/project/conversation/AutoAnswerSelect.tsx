@@ -6,6 +6,7 @@ import { formatDurationShort } from '@tingly/ui/utils/duration';
 import type { Thread } from '../../../client';
 import { AutoFixHigh, ExpandMore } from '../../icons';
 import { composerPickerLabelSx, composerPickerMenuProps, composerPickerSx } from '../../composerPicker';
+import { chatLeading, chatPicker } from '../../../transcript/chatTokens';
 
 /** off, delay (the default wait), now, or `delay:<minutes>` (1 to 60) for a wait of the user's own. */
 export type AutoAnswer = string;
@@ -74,11 +75,11 @@ export function AutoAnswerSelect({ thread, folder = false, value, fallback = 'of
             onChange={(m) => { if (!disabled) onChange(m); }}
             options={options}
             menuHeader={(
-                <ListSubheader key="header" sx={{ lineHeight: 1.4, pt: 0.5, pb: 0.75, bgcolor: 'transparent', fontSize: fontSizes.sm, color: 'text.secondary' }}>
+                <ListSubheader key="header" sx={{ lineHeight: chatLeading.meta, pt: 0.5, pb: 0.75, bgcolor: 'transparent', fontSize: fontSizes.sm, color: 'text.secondary' }}>
                     {t('autoAnswer.menuTitle')}
                     {/* Turning it on never answers the backlog: the server only
                         answers what is asked after the latest turn-on. */}
-                    <Typography component="span" sx={{ display: 'block', mt: 0.25, fontSize: fontSizes.micro, lineHeight: 1.4, color: 'text.disabled' }}>
+                    <Typography component="span" sx={{ display: 'block', mt: 0.25, fontSize: fontSizes.micro, lineHeight: chatLeading.meta, color: 'text.disabled' }}>
                         {t('autoAnswer.menuHint')}
                     </Typography>
                 </ListSubheader>
@@ -109,7 +110,7 @@ export function AutoAnswerSelect({ thread, folder = false, value, fallback = 'of
                 </Stack>
             )}
             sx={composerPickerSx}
-            MenuProps={{ ...composerPickerMenuProps, slotProps: { paper: { sx: { maxWidth: 340 } } } }}
+            MenuProps={{ ...composerPickerMenuProps, slotProps: { paper: { sx: { maxWidth: chatPicker.autoAnswerMenu } } } }}
         />
     );
 }

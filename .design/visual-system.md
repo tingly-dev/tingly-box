@@ -269,3 +269,5 @@ hover 只用背景状态层（`action.hover`），裸图标字深一档到 `text
 浮层（对话框、抽屉 / 底部弹窗、菜单、Popover、Tooltip、Toast）的宽度档、内边距、圆角、阴影、遮罩和 z-index 阶梯在 `ui/theme/layers.ts` 与 `zIndex.ts`，盘点和取值依据见 `overlay-tokens.md`。
 
 图表（recharts）的颜色、字号、边距、高度档、tooltip 和图例在 `ui/theme/chart.ts`，盘点、色板对比度和取值依据见 `chart-tokens.md`。
+
+聊天与 Composer（行高档、阅读列宽、消息内滚动上限、小标记、触摸行高、选择器宽度）在 `projects/src/transcript/chatTokens.ts`，盘点和取值见 `chat-tokens.md`。

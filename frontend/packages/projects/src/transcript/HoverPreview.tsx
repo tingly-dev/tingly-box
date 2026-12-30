@@ -7,6 +7,7 @@ import {radius} from '@tingly/ui/theme/radius';
 import type {FocusEvent, KeyboardEvent, PointerEvent, ReactNode} from 'react';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import { Z_INDEX } from '@tingly/ui/theme/zIndex';
+import { chatPreview } from './chatTokens';
 
 // How long the pointer rests on a row before its preview shows, and how long
 // the preview lingers after the pointer leaves (time to cross the gap into it).
@@ -140,7 +141,7 @@ export const HoverPreview = ({render, disabled = false, children, sx, ...rest}: 
                             onPointerEnter={clear}
                             onClick={(e) => e.stopPropagation()}
                             sx={{
-                                width: 'max-content', minWidth: 240, maxWidth: 'min(640px, calc(100vw - 32px))',
+                                width: 'max-content', ...chatPreview,
                                 maxHeight: 'min(360px, 50vh)', overflow: 'auto', overscrollBehavior: 'contain',
                                 p: 1.25, borderRadius: radius.card, border: 1, borderColor: 'divider', userSelect: 'text', cursor: 'auto',
                             }}

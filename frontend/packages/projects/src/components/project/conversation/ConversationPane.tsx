@@ -43,6 +43,8 @@ import { radius } from '@tingly/ui/theme/radius';
 import { LoadingPill, useShowAfter } from '../../common/LoadingPill';
 import { transition } from '@tingly/ui/theme/motion';
 import { elevation } from '@tingly/ui/theme/elevation';
+import { fontWeights } from '@tingly/ui/theme/text';
+import { chatColumn, chatFocusRing, chatMark, chatOpacity, chatRow, chatRule } from '../../../transcript/chatTokens';
 
 /** The cards' payloads arrive parsed (the transcript adapter reads them); accept both shapes. */
 function parse<T>(payload: unknown): T | null {
@@ -69,16 +71,16 @@ export function ThreadCard({ thread, onOpen, onTasks }: { thread: Thread; onOpen
             onClick={() => onOpen(thread.id)}
             onKeyDown={(e) => e.key === 'Enter' && onOpen(thread.id)}
             sx={{
-                display: 'flex', alignItems: 'center', gap: 1, minHeight: 40, px: 1.25, py: 0.5, borderRadius: radius.row, cursor: 'pointer',
+                display: 'flex', alignItems: 'center', gap: 1, minHeight: chatRow.bar, px: 1.25, py: 0.5, borderRadius: radius.row, cursor: 'pointer',
                 border: 1, borderColor: 'divider', bgcolor: 'background.paper', outline: 'none',
                 '&:hover': { bgcolor: 'action.hover' },
-                '&:focus-visible': { boxShadow: (th) => `inset 0 0 0 2px ${th.palette.primary.main}` },
+                '&:focus-visible': { boxShadow: (th) => `inset 0 0 0 ${chatFocusRing.card}px ${th.palette.primary.main}` },
             }}
         >
             <Box component="span" title={t(`thread.status.${thread.status === 'working' && thread.queued ? 'queued' : thread.status}`)} sx={{ display: 'inline-flex', flexShrink: 0 }}>
                 <ThreadStateMark status={thread.status} queued={thread.queued} />
             </Box>
-            <Typography noWrap sx={{ flex: { xs: 1, sm: '0 1 auto' }, minWidth: 0, maxWidth: { sm: '45%' }, fontSize: fontSizes.base, fontWeight: 600, color: 'text.primary' }}><NumberedTitle thread={thread} /></Typography>
+            <Typography noWrap sx={{ flex: { xs: 1, sm: '0 1 auto' }, minWidth: 0, maxWidth: { sm: '45%' }, fontSize: fontSizes.base, fontWeight: fontWeights.semibold, color: 'text.primary' }}><NumberedTitle thread={thread} /></Typography>
             {/* On a phone the line keeps the title; the thread holds the rest. */}
             <Typography noWrap component="div" sx={{ display: { xs: 'none', sm: 'block' }, flex: 1, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary' }}>
                 <ThreadSubtitle thread={thread} />
@@ -167,7 +169,7 @@ export function ThreadUpdateRow({ message, onOpen }: { message: TranscriptEntry;
                 <Box component="span" title={t(`thread.status.${pl.status}`)} sx={{ display: 'inline-flex', flexShrink: 0 }}>
                     <ThreadStateMark status={pl.status} />
                 </Box>
-                <Typography noWrap component="span" sx={{ minWidth: 0, fontSize: 'inherit', fontWeight: 600, color: 'text.primary' }}>{pl.title}</Typography>
+                <Typography noWrap component="span" sx={{ minWidth: 0, fontSize: 'inherit', fontWeight: fontWeights.semibold, color: 'text.primary' }}>{pl.title}</Typography>
                 <Typography noWrap component="span" sx={{ flexShrink: 0, fontSize: 'inherit' }}>{t(`conversation.updateKind.${pl.kind}`, { defaultValue: pl.kind })}</Typography>
                 <Box sx={{ flex: 1 }} />
                 <Box component="button" type="button" onClick={(e) => { e.stopPropagation(); onOpen(pl.thread_id); }}
@@ -177,7 +179,7 @@ export function ThreadUpdateRow({ message, onOpen }: { message: TranscriptEntry;
             </DisclosureRow>
             </HoverPreview>
             <Collapse in={open} unmountOnExit>
-                <Box sx={{ mt: 0.5, ml: 0.5, pl: 1.5, borderLeft: 2, borderColor: 'divider', color: 'text.secondary', fontSize: fontSizes.sm }}>
+                <Box sx={{ mt: 0.5, ml: 0.5, pl: 1.5, borderLeft: chatRule.nest, borderColor: 'divider', color: 'text.secondary', fontSize: fontSizes.sm }}>
                     <Markdown text={message.content} />
                     <ReportQuotes pl={pl} />
                 </Box>
@@ -333,7 +335,7 @@ export function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, o
     };
     return (
         <Paper variant="outlined" data-testid="suggestions-card" data-event-id={message.id}
-            sx={{ borderRadius: radius.card, p: 1.5, transition: transition(['border-color', 'box-shadow'], 'highlight'), '&[data-focused]': { borderColor: 'primary.main', boxShadow: (th) => `0 0 0 2px ${th.palette.primary.main}` } }}>
+            sx={{ borderRadius: radius.card, p: 1.5, transition: transition(['border-color', 'box-shadow'], 'highlight'), '&[data-focused]': { borderColor: 'primary.main', boxShadow: (th) => `0 0 0 ${chatFocusRing.card}px ${th.palette.primary.main}` } }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <Typography variant="overline" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>{pl?.title || t('conversation.suggested')}</Typography>
                 <CardTime at={message.created_at ?? message.timestamp} />
@@ -352,9 +354,9 @@ export function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, o
                     // number the server returned instead of waiting for a reload.
                     const started = !!s.thread_id;
                     return (
-                        <Box key={i} data-testid={`proposal-row-${i}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: radius.row, bgcolor: 'action.hover', opacity: expired ? 0.55 : 1 }}>
+                        <Box key={i} data-testid={`proposal-row-${i}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: radius.row, bgcolor: 'action.hover', opacity: expired ? chatOpacity.spent : 1 }}>
                             <Box sx={{ flex: 1, minWidth: 0 }}>
-                                <Typography sx={{ display: 'flex', alignItems: 'center', gap: 0.75, fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>
+                                <Typography sx={{ display: 'flex', alignItems: 'center', gap: 0.75, fontWeight: fontWeights.semibold, fontSize: fontSizes.base, color: 'text.primary' }}>
                                     <ThreadNumber seq={s.seq ?? 0} />
                                     {s.title}
                                     {expired && <Tag label={t('conversation.expired')} size="sm" />}
@@ -667,11 +669,11 @@ export function ConversationPane({ bookmark, locateMessage, projectId, messages,
                 <Box ref={contentRef} sx={{ ...transcriptScaleSx(fontScale, column), mx: 'auto', width: '100%' }}>
                     {more && onLoadEarlier && <LoadEarlier scrollRef={scrollRef} onLoad={onLoadEarlier} />}
                     {messages.length === 0 && (
-                        <Box sx={{ py: { xs: 3, md: 6 }, maxWidth: 650 }}>
+                        <Box sx={{ py: { xs: 3, md: 6 }, maxWidth: chatColumn.welcome }}>
                             <Typography variant="h3" sx={{ mb: 2 }}>{t('conversation.emptyTitle')}</Typography>
                             {[1, 2, 3].map((i) => (
                                 <Box key={i} sx={{ display: 'flex', gap: 1.5, mb: 1.5 }}>
-                                    <Box sx={{ width: 22, height: 22, borderRadius: '50%', bgcolor: 'primary.main', color: 'primary.contrastText', fontSize: fontSizes.sm, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, mt: 0.25 }}>{i}</Box>
+                                    <Box sx={{ width: chatMark.badge, height: chatMark.badge, borderRadius: '50%', bgcolor: 'primary.main', color: 'primary.contrastText', fontSize: fontSizes.sm, fontWeight: fontWeights.semibold, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, mt: 0.25 }}>{i}</Box>
                                     <Typography color="text.secondary">{t(`conversation.step${i}`)}</Typography>
                                 </Box>
                             ))}
