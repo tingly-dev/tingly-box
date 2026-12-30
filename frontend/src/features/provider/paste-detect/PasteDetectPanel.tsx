@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import {useTranslation} from 'react-i18next';
 import {
     Alert,
@@ -104,7 +105,7 @@ const PasteDetectPanel: React.FC<PasteDetectPanelProps> = ({onPick, onManualFill
                 placeholder={PLACEHOLDER}
                 spellCheck={false}
                 slotProps={{
-                    htmlInput: {style: {fontFamily: fontMono, fontSize: 13}}
+                    htmlInput: {style: {...textRole.mono}}
                 }}
             />
             <Stack direction="row" spacing={1.5} sx={{mt: 1.5}}>

@@ -1,4 +1,5 @@
 import { useEffect, useState, type MouseEvent } from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import { Box, CircularProgress, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { getReadableAccent } from '@tingly/ui/theme/status';
@@ -127,7 +128,7 @@ export function ThreadActivityPopover({ targets, onOpenAgent, onOpenTask, onOpen
 function GroupHeader({ label, count }: { label: string; count: number }) {
     return (
         <Typography variant="caption" component="div"
-            sx={{ px: 1.5, pt: 1, pb: 0.5, color: 'text.secondary', fontWeight: 600, letterSpacing: 0.3, textTransform: 'uppercase', fontSize: fontSizes.micro }}>
+            sx={{ px: 1.5, pt: 1, pb: 0.5, color: 'text.secondary', ...textRole.eyebrow }}>
             {label} · {count}
         </Typography>
     );

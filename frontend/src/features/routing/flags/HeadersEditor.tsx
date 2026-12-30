@@ -1,7 +1,7 @@
 import { Add as AddIcon, Delete as DeleteIcon } from '@/components/icons';
+import { textRole } from '@tingly/ui/theme/text';
 import { Box, Button, IconButton, Stack, TextField, Typography } from '@mui/material';
 import React, { useMemo, useState } from 'react';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 
 // RFC 7230 header-name token characters.
 const TOKEN_RE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
@@ -84,7 +84,7 @@ export const HeadersEditor: React.FC<HeadersEditorProps> = ({ value, onChange, d
                         error={!!errors[i]}
                         helperText={errors[i]}
                         onChange={(e) => emit(rows.map((r) => r.id === row.id ? { ...r, name: e.target.value } : r))}
-                        sx={{ flex: '0 0 40%', '& input': { fontFamily: fontMono, fontSize: fontSizes.md } }}
+                        sx={{ flex: '0 0 40%', '& input': { ...textRole.mono } }}
                     />
                     <TextField
                         size="small"
@@ -92,7 +92,7 @@ export const HeadersEditor: React.FC<HeadersEditorProps> = ({ value, onChange, d
                         value={row.value}
                         disabled={disabled}
                         onChange={(e) => emit(rows.map((r) => r.id === row.id ? { ...r, value: e.target.value } : r))}
-                        sx={{ flexGrow: 1, '& input': { fontFamily: fontMono, fontSize: fontSizes.md } }}
+                        sx={{ flexGrow: 1, '& input': { ...textRole.mono } }}
                     />
                     <IconButton
                         size="small"

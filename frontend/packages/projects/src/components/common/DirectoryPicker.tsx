@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import { Alert, Box, Breadcrumbs, Button, Checkbox, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, List, ListItemButton, ListItemIcon, ListItemText, TextField, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { fontMono } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { apiFetch } from '../../client';
 import { folderName } from '../../utils/format';
@@ -163,7 +164,7 @@ export function DirectoryPicker({ onClose, onSelect, initialPath, host }: {
                             sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, py: 0.75, borderBottom: 1, borderColor: 'divider' }}>
                             <TextField size="small" fullWidth value={pathText} onChange={(e) => setPathText(e.target.value)}
                                 placeholder={t('directory.pathPlaceholder')}
-                                slotProps={{ htmlInput: { 'aria-label': t('directory.path'), style: { fontFamily: fontMono, fontSize: fontSizes.sm }, spellCheck: false } }} />
+                                slotProps={{ htmlInput: { 'aria-label': t('directory.path'), style: { ...textRole.monoSmall }, spellCheck: false } }} />
                             <Button size="small" type="submit" disabled={!pathText.trim()} sx={{ flexShrink: 0 }}>{t('directory.go')}</Button>
                         </Box>
                         {creating ? (

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import { Box, Button, CircularProgress, Collapse, Stack, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { getReadableAccent } from '@tingly/ui/theme/status';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { api, unwrap, type components } from '../../client';
 import { Block, Cancel, CheckCircle, PlayerStop, Robot, Terminal } from '../icons';
 import { DisclosureChevron } from '../common/Disclosure';
@@ -28,7 +28,7 @@ interface Props {
     onReveal: (callId: string) => void;
 }
 
-const mono = { fontFamily: fontMono, fontSize: fontSizes.sm };
+const mono = { ...textRole.monoSmall };
 const OUTPUT_TAIL = 16 * 1024;
 const OUTPUT_REFRESH_MS = 2000;
 
@@ -84,7 +84,7 @@ export function BackgroundTasksPanel({ sessionId, tasks, initialOpenId, onChange
 function GroupHeader({ label, count }: { label: string; count: number }) {
     return (
         <Typography variant="caption" component="div"
-            sx={{ px: 1.5, pt: 1.25, pb: 0.5, color: 'text.secondary', fontWeight: 600, letterSpacing: 0.3, textTransform: 'uppercase', fontSize: fontSizes.micro }}>
+            sx={{ px: 1.5, pt: 1.25, pb: 0.5, color: 'text.secondary', ...textRole.eyebrow }}>
             {label} · {count}
         </Typography>
     );

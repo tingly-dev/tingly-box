@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import { Alert, Box, Button, IconButton, LinearProgress, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
 import { Close as RemoveIcon } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
@@ -93,7 +94,7 @@ export const PayloadPanel: React.FC<{
 
             {data && tab === 'request' && (
                 <Box sx={{ opacity: loading ? 0.6 : 1, transition: transition('opacity') }}>
-                    <Box sx={{ fontFamily: fontMono, fontSize: fontSizes.md, display: 'flex', gap: 1, alignItems: 'baseline', wordBreak: 'break-all' }}>
+                    <Box sx={{ ...textRole.mono, display: 'flex', gap: 1, alignItems: 'baseline', wordBreak: 'break-all' }}>
                         <Box component="span" sx={{ color: 'success.main', fontWeight: 600, whiteSpace: 'nowrap' }}>{data.method}</Box>
                         <span>{data.url}</span>
                     </Box>

@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { textRole } from '@tingly/ui/theme/text';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { useTranslation } from 'react-i18next';
 import {
     Alert,
@@ -32,9 +34,7 @@ import type { MCPCatalogTool, MCPProfileRoute, MCPRouteSource, MCPSourceConfig }
 // Quiet uppercase heading for the card's two zones (configuration vs enablement).
 const zoneHeadingSx = {
     display: 'block',
-    textTransform: 'uppercase',
-    letterSpacing: '0.08em',
-    fontWeight: 600,
+    ...textRole.eyebrow,
     color: 'text.secondary',
 } as const;
 
@@ -205,7 +205,7 @@ export default function MCPToolsPanel({
                                         key={key}
                                         size="small"
                                         variant="outlined"
-                                        sx={{ fontSize: 11.5, height: 22 }}
+                                        sx={{ fontSize: fontSizes.micro, height: 22 }}
                                         label={`${workspace(`detail_${key}`, key)}${key === 'proxy' ? '' : ` · ${count}`}`}
                                     />
                                 ))}
@@ -216,7 +216,7 @@ export default function MCPToolsPanel({
                                         color="warning"
                                         variant="outlined"
                                         clickable
-                                        sx={{ fontSize: 11.5, height: 22 }}
+                                        sx={{ fontSize: fontSizes.micro, height: 22 }}
                                         onClick={() => onConfigureSource(source.id!)}
                                         label={workspace(`missing_${key}`, `Needs ${key}`)}
                                     />

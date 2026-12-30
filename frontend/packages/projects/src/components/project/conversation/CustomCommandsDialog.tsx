@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, IconButton, TextField, Typography } from '@mui/material';
 import { DialogHeader } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
@@ -154,7 +155,7 @@ export function CustomCommandsDialog({ open, onClose, commands, onSave, ready = 
                             maxRows={14}
                             size="small"
                             fullWidth
-                            slotProps={{ input: { sx: { fontFamily: fontMono, fontSize: fontSizes.sm } } }}
+                            slotProps={{ input: { sx: { ...textRole.monoSmall } } }}
                         />
                     </Box>
                 ) : (

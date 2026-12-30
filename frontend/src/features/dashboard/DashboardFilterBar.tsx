@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { textRole } from '@tingly/ui/theme/text';
 import {
     Box,
     Divider,
@@ -42,10 +43,7 @@ const identityLabel = (t: Translate, identity: UsageIdentity): string =>
 
 // Shared by the provider and sharing-key pickers so both group the same way.
 const GROUP_SUBHEADER_SX = {
-    fontWeight: 600,
-    fontSize: fontSizes.micro,
-    textTransform: 'uppercase',
-    letterSpacing: '0.05em',
+    ...textRole.eyebrow,
     lineHeight: '28px',
     pt: 1,
     pl: 1.5,

@@ -1025,7 +1025,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                         />
                     </MenuItem>
                 ))}
-                <MenuItem onClick={() => { setSnippetAnchor(null); navigate('/image/library?tab=snippets'); }} sx={{ fontSize: 13, color: 'primary.main', borderTop: snippets.length ? 1 : 0, borderColor: 'divider' }}>
+                <MenuItem onClick={() => { setSnippetAnchor(null); navigate('/image/library?tab=snippets'); }} sx={{ fontSize: fontSizes.md, color: 'primary.main', borderTop: snippets.length ? 1 : 0, borderColor: 'divider' }}>
                     {snippets.length
                         ? t('imageLibrary.manageSnippets', { defaultValue: 'Manage snippets…' })
                         : t('imageLibrary.noSnippets', { defaultValue: 'No snippets yet — add some in the library' })}

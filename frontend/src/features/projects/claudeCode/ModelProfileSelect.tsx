@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import {Box, Button, Divider, Menu, MenuList, Typography, useMediaQuery, useTheme} from '@mui/material';
 import {useTranslation} from 'react-i18next';
 import {MenuChoiceItem} from '@tingly/ui';
@@ -140,7 +141,7 @@ const ModelProfileSelect = ({profile, model, disabled, outlined, onProfileChange
                     label={options.length === 1 ? concrete(tier) : tierLabel(tier.alias)}
                     description={tier.provider_name ? `${concrete(tier)} @ ${tier.provider_name}` : tier.model}
                     labelSx={{fontSize: fontSizes.base}}
-                    descriptionSx={{fontFamily: fontMono, fontSize: fontSizes.sm}} />
+                    descriptionSx={{...textRole.monoSmall}} />
             ))}
             {!options.length && result && id !== undefined && (
                 <MenuChoiceItem selected={checked === ''} onClick={() => pick('')} label={tierLabel('')} />
@@ -242,7 +243,7 @@ const ModelProfileSelect = ({profile, model, disabled, outlined, onProfileChange
                             <MenuChoiceItem key={id} selected={profile === id}
                                 {...branch(1, () => setPreview(id), preview === id)}
                                 label={title(id)} description={id || undefined}
-                                labelSx={{fontSize: fontSizes.base}} descriptionSx={{fontFamily: fontMono, fontSize: fontSizes.sm}} />
+                                labelSx={{fontSize: fontSizes.base}} descriptionSx={{...textRole.monoSmall}} />
                         ))}
                     </MenuList>
                 )}

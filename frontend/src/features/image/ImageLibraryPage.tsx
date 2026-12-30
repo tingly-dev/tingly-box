@@ -140,7 +140,7 @@ const ImageLibraryPage: React.FC = () => {
                                     <Box sx={{ aspectRatio: '1 / 1', borderRadius: radius.card, overflow: 'hidden', bgcolor: 'action.hover' }}>
                                         <ThumbImage src={asset.src} alt={asset.name} edge={THUMB_EDGE_TILE} fit="contain" />
                                     </Box>
-                                    <Typography noWrap sx={{ mt: 0.75, fontSize: 13 }}>{asset.name}</Typography>
+                                    <Typography noWrap sx={{ mt: 0.75, fontSize: fontSizes.md }}>{asset.name}</Typography>
                                 </ButtonBase>
                             ))}
                         </Box>
@@ -153,7 +153,7 @@ const ImageLibraryPage: React.FC = () => {
                             <Stack key={snippet.id} direction="row" spacing={1} sx={{ py: 1.25, alignItems: 'flex-start' }}>
                                 <Box sx={{ flex: 1, minWidth: 0 }}>
                                     <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{snippet.name}</Typography>
-                                    <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{snippet.text}</Typography>
+                                    <Typography sx={{ fontSize: fontSizes.md, color: 'text.secondary' }}>{snippet.text}</Typography>
                                 </Box>
                                 <Tooltip title={t('imageLibrary.editSnippet', { defaultValue: 'Edit' })}>
                                     <IconButton size="small" onClick={() => setSnippetDraft(snippet)} aria-label={t('imageLibrary.editSnippet', { defaultValue: 'Edit' })}>
@@ -233,7 +233,7 @@ const ImageLibraryPage: React.FC = () => {
                                 <Box component="img" src={openAsset.src} alt={openAsset.name} sx={{ maxWidth: '100%', maxHeight: 360, display: 'block' }} />
                             </Box>
                             {confirmingDelete && (
-                                <Typography sx={{ fontSize: 13, color: 'error.main' }}>
+                                <Typography sx={{ fontSize: fontSizes.md, color: 'error.main' }}>
                                     {t('imageLibrary.deleteHint', { defaultValue: 'Deletes the image and its file. Profiles that already use it keep their copy.' })}
                                 </Typography>
                             )}

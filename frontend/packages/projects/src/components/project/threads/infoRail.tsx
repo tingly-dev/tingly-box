@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import { Box, Button, Collapse, LinearProgress, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import type { Thread } from '../../../client';
 import { Check } from '../../icons';
@@ -17,7 +18,7 @@ import { iconSize } from '@tingly/ui/theme/iconSize';
 export const RAIL_MIN_PANEL = 880;
 export const RAIL_WIDTH = 288;
 
-const mono = { fontFamily: fontMono, fontSize: fontSizes.sm } as const;
+const mono = { ...textRole.monoSmall } as const;
 
 /**
  * Whether the info rail sits beside a conversation: the box must be wide

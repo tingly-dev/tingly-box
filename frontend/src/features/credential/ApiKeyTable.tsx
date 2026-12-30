@@ -1,4 +1,5 @@
 import {CredentialTable} from './CredentialTable';
+import { textRole } from '@tingly/ui/theme/text';
 import type {ProxyControl} from './ProxySwitch';
 import ModelListDialog from './ModelListDialog';
 import {
@@ -183,7 +184,7 @@ const ApiKeyTable = ({
                 onQuotaRefresh={onQuotaRefresh} onQuotaRedeem={onQuotaRedeem}
                 renderDetail={provider => (
                     <Stack direction="row" spacing={0.5} sx={{alignItems: "center"}}>
-                        <Typography variant="body2" noWrap color="text.secondary" sx={{fontFamily: fontMono, fontSize: fontSizes.sm}}>
+                        <Typography variant="body2" noWrap color="text.secondary" sx={{...textRole.monoSmall}}>
                             {!provider.token ? t("providerTable.token.notSet")
                                 : provider.token.length <= 12 ? "••••••••"
                                 : `${provider.token.slice(0, 4)}••••${provider.token.slice(-4)}`}

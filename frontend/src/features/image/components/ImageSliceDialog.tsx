@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import {
     Box,
     Button,
@@ -972,7 +973,7 @@ const ImageSliceDialog: React.FC<ImageSliceDialogProps> = ({
                                     {t('playground.slice.frameReset', { defaultValue: 'Whole image' })}
                                 </Button>
                             </Stack>
-                            <Typography variant="body2" sx={{ fontFamily: fontMono, fontSize: fontSizes.md }}>
+                            <Typography variant="body2" sx={{ ...textRole.mono }}>
                                 {t('playground.slice.frameValue', {
                                     defaultValue: '{{width}}×{{height}} px at {{x}},{{y}}',
                                     width: Math.round(crop.width * naturalWidth),

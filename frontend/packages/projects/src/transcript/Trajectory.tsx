@@ -1,4 +1,5 @@
 import {Box, ButtonBase, Chip, Stack, Tooltip, Typography} from '@mui/material';
+import { textRole } from '@tingly/ui/theme/text';
 import type {Theme} from '@mui/material/styles';
 import {Fragment, useMemo, useState} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -144,7 +145,7 @@ const Trajectory = ({blocks, working, pendingRequestId, project, onOpen}: Trajec
                                 <Typography component="span" variant="body2" noWrap sx={{color: r.kind === 'note' || r.kind === 'system' ? 'text.secondary' : 'text.primary', minWidth: 0}}>
                                     {r.kind === 'tool' || r.kind === 'agent' ? <Box component="span" sx={{fontWeight: 600}}>{r.title}</Box> : r.title}
                                     {r.detail && (
-                                        <Box component="span" sx={{fontFamily: fontMono, fontSize: fontSizes.sm, color: 'text.secondary', ml: 1}}>{relative(r.detail, project)}</Box>
+                                        <Box component="span" sx={{...textRole.monoSmall, color: 'text.secondary', ml: 1}}>{relative(r.detail, project)}</Box>
                                     )}
                                 </Typography>
                                 <Typography component="span" variant="caption" noWrap sx={{maxWidth: 200, color: 'text.secondary'}}>

@@ -219,7 +219,7 @@ const KindBadge = ({ kind, tone }: { kind: JourneyRow['kind']; tone: RowTone }) 
             height: 17,
             fontSize: fontSizes.micro,
             fontWeight: 600,
-            letterSpacing: '0.04em',
+            letterSpacing: '0.05em',
             textTransform: 'uppercase',
             borderRadius: radius.chip,
             color: tone === 'error' ? 'error.main' : kind !== 'log' ? 'primary.main' : 'text.disabled',

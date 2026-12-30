@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { Box, Button, CircularProgress, IconButton, Stack, TextField, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { IconTextPlus } from '@tabler/icons-react';
@@ -69,7 +70,7 @@ const PromptRunCard = ({ run, aside, header, pendingLabel, failedHint, onCommit,
                         onChange={(event) => setDraft(event.target.value)}
                         onBlur={commit}
                         slotProps={{ htmlInput: { 'aria-label': t('imagePrompt.promptField', { defaultValue: 'Prompt' }) } }}
-                        sx={{ '& .MuiInputBase-root': { fontSize: 13, lineHeight: 1.55 } }}
+                        sx={{ '& .MuiInputBase-root': { fontSize: fontSizes.md, lineHeight: 1.55 } }}
                     />
                 )}
                 <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>

@@ -1,4 +1,5 @@
 import { memo, useEffect } from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import { Box } from '@mui/material';
 import { alpha, type Theme } from '@mui/material/styles';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
@@ -24,7 +25,7 @@ export const listSx = (t: Theme) => ({
     '& .f.sel, & .f.sel:hover': { backgroundColor: t.palette.action.selected },
     '& .f.seen:not(.sel)': { opacity: 0.55 },
     '& .f input': { flexShrink: 0, margin: 0, cursor: 'pointer', accentColor: t.palette.primary.main },
-    '& .st': { width: '1.5ch', flexShrink: 0, fontFamily: fontMono, fontSize: fontSizes.sm, fontWeight: 600, color: t.palette.text.secondary },
+    '& .st': { width: '1.5ch', flexShrink: 0, ...textRole.monoSmall, fontWeight: 600, color: t.palette.text.secondary },
     '& .st.added': { color: t.palette.success.main },
     '& .st.deleted': { color: t.palette.error.main },
     '& .st.renamed, & .st.copied': { color: t.palette.info.main },

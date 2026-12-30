@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import { Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { api, unwrap, type ProjectLeftover, type ProjectLeftovers } from '../../../client';
 import { formatBytes } from '../../../utils/format';
 import { CopyIconButton } from '@tingly/ui';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
-const mono = { fontFamily: fontMono, fontSize: fontSizes.sm } as const;
+const mono = { ...textRole.monoSmall } as const;
 
 /** One thing still on disk: what it is, where, how big, and whether removing it loses work. */
 function Row({ item }: { item: ProjectLeftover }) {

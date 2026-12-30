@@ -1,7 +1,8 @@
 import { motion } from '@tingly/ui/theme/motion';
 import {Box, Fade, Paper, Popper, Typography} from '@mui/material';
+import { textRole } from '@tingly/ui/theme/text';
 import type {SxProps, Theme} from '@mui/material/styles';
-import {fontMono, fontSizes} from '@tingly/ui/theme/fonts';
+import {fontSizes} from '@tingly/ui/theme/fonts';
 import {radius} from '@tingly/ui/theme/radius';
 import type {FocusEvent, KeyboardEvent, PointerEvent, ReactNode} from 'react';
 import {useCallback, useEffect, useRef, useState} from 'react';
@@ -162,7 +163,7 @@ export const PreviewSection = ({label, text, mono = true}: {label?: string; text
             sx={{
                 m: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word', color: 'text.primary',
                 ...(mono
-                    ? {fontFamily: fontMono, fontSize: fontSizes.sm, p: 0.75, borderRadius: radius.row, bgcolor: 'action.hover'}
+                    ? {...textRole.monoSmall, p: 0.75, borderRadius: radius.row, bgcolor: 'action.hover'}
                     : {fontFamily: 'inherit', fontSize: fontSizes.sm}),
             }}
         >
