@@ -33,6 +33,7 @@ import { DEFAULT_GROUP_ID, type GuardrailsPolicy, type PolicyGroup } from './rul
 import { useGuardrailsConfig } from './rules/useGuardrailsConfig';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { cardPanelSx } from '@tingly/ui/theme/card';
 
 type GroupEditorState = {
     id: string;
@@ -478,7 +479,7 @@ const GuardrailsGroupsPage = () => {
                 <DialogTitle>{editingGroupId ? 'Edit Group' : 'New Group'}</DialogTitle>
                 <DialogContent>
                     <Stack spacing={2} sx={{ pt: 1 }}>
-                        <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: radius.card, p: 2 }}>
+                        <Box sx={cardPanelSx}>
                             <Stack spacing={2}>
                                 <Typography variant="subtitle2">Basic Settings</Typography>
                                 <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
@@ -503,7 +504,7 @@ const GuardrailsGroupsPage = () => {
                             </Stack>
                         </Box>
 
-                        <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: radius.card, p: 2 }}>
+                        <Box sx={cardPanelSx}>
                             <Stack spacing={2}>
                                 <Typography variant="subtitle2">Group State</Typography>
 

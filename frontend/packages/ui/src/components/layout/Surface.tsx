@@ -2,7 +2,7 @@ import { Box } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import { radius } from '../../theme/radius';
-import { space } from '../../theme/space';
+import { cardPadding, cardSx } from '../../theme/card';
 
 export interface SurfaceProps {
   children: ReactNode;
@@ -11,7 +11,7 @@ export interface SurfaceProps {
   sx?: SxProps<Theme>;
 }
 
-const DEFAULT_PADDING = space.card;
+const DEFAULT_PADDING = cardPadding.panel;
 
 export default function Surface({
   children,
@@ -22,16 +22,12 @@ export default function Surface({
   const variantSx: Record<NonNullable<SurfaceProps['variant']>, SxProps<Theme>> = {
     plain: {
       bgcolor: 'transparent',
+      borderRadius: radius.card,
     },
-    outlined: {
-      bgcolor: 'background.paper',
-      border: '1px solid',
-      borderColor: 'divider',
-    },
+    outlined: cardSx,
     soft: {
-      bgcolor: 'action.hover',
-      border: '1px solid',
-      borderColor: 'divider',
+      ...cardSx,
+      backgroundColor: 'action.hover',
     },
   };
 
@@ -39,8 +35,6 @@ export default function Surface({
     <Box
       sx={[
         {
-          borderRadius: radius.card,
-          boxShadow: 'none',
           p: padding as number | string,
         },
         variantSx[variant],

@@ -17,6 +17,7 @@ import {
 } from '../../utils/notify';
 import { radius } from '../../theme/radius';
 import { fontSizes } from '../../theme/fonts';
+import { elevation } from '../../theme/elevation';
 
 // Above this, a toast collapses behind a "Show more" toggle instead of
 // dumping its full text in the user's face.
@@ -59,7 +60,7 @@ function NotificationToast({ item }: { item: NotifyItem }) {
         <Slide direction="left" in={open} appear>
           {action ? (
             <Box role="status" sx={{ display: 'flex', alignItems: 'stretch', bgcolor: 'background.paper',
-              borderRadius: radius.card, boxShadow: 4, overflow: 'hidden', borderLeft: 3, borderColor: `${item.severity}.main` }}>
+              borderRadius: radius.card, boxShadow: elevation.floating, overflow: 'hidden', borderLeft: 3, borderColor: `${item.severity}.main` }}>
               <ButtonBase
                 title={action.label}
                 disabled={!open}
@@ -109,7 +110,7 @@ function NotificationToast({ item }: { item: NotifyItem }) {
                 width: '100%',
                 alignItems: 'flex-start',
                 bgcolor: 'background.paper',
-                boxShadow: 3,
+                boxShadow: elevation.floating,
                 borderLeft: 3,
                 borderColor: `${item.severity}.main`,
                 '& .MuiAlert-message': { overflowWrap: 'anywhere', minWidth: 0 },

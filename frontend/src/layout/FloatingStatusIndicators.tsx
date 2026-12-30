@@ -5,6 +5,7 @@ import { useHealth } from '@/contexts/HealthContext';
 import { useVersion as useAppVersion } from '@/contexts/VersionContext';
 import { Z_INDEX } from '@tingly/ui/theme/zIndex';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { elevation } from '@tingly/ui/theme/elevation';
 
 export const FloatingStatusIndicators = () => {
     const { t } = useTranslation();
@@ -47,7 +48,7 @@ export const FloatingStatusIndicators = () => {
                             color: 'error.main',
                             border: { xs: 'none', md: '1px solid' },
                             borderColor: 'divider',
-                            boxShadow: { xs: 0, md: 2 },
+                            boxShadow: { xs: elevation.flat, md: elevation.floating },
                             '&:hover': {
                                 bgcolor: 'action.hover',
                                 color: 'error.dark',

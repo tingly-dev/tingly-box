@@ -6,6 +6,7 @@ import { nodeScrollbar, routeGraphColors, routeGraphShadows } from '@/theme/rout
 const scrollbarOf = (theme: Theme) => nodeScrollbar[theme.palette.mode === 'dark' ? 'dark' : 'light'];
 import { radius } from '@tingly/ui/theme/radius';
 import { cardTransition, transition, transitions } from '@tingly/ui/theme/motion';
+import { elevation } from '@tingly/ui/theme/elevation';
 
 export const routeGraphActive = routeGraphColors.active;
 export const routeGraphActiveBg = routeGraphColors.activeBg;
@@ -249,7 +250,7 @@ export const ActionButtonsBox = styled(Box)(({ theme }: { theme: Theme }) => ({
     backgroundColor: theme.palette.background.paper,
     borderRadius: theme.shape.borderRadius,
     padding: '4px',
-    boxShadow: theme.shadows[2],
+    boxShadow: elevation.floating,
     border: '1px solid',
     borderColor: alpha(getRouteGraphBorderColor(theme), 0.6),
     zIndex: 10,

@@ -26,6 +26,7 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { quietTextButtonSx } from '@tingly/ui/theme/states';
 import { transition } from '@tingly/ui/theme/motion';
+import { elevation } from '@tingly/ui/theme/elevation';
 
 // What the picker emits when a card is chosen. The parent routes each kind to
 // the matching existing dialog (API-key form, OAuth flow, or a blank custom
@@ -125,7 +126,7 @@ const ProviderCard: React.FC<{
                 position: 'relative',
                 border: 1, borderColor: 'divider', borderRadius: radius.row,
                 display: 'flex', alignItems: 'stretch',
-                boxShadow: 0,
+                boxShadow: elevation.flat,
                 transition: transition(['border-color', 'background-color']),
                 '&:hover': {
                     borderColor: 'primary.main',

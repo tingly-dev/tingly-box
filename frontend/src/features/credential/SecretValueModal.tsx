@@ -4,6 +4,7 @@ import { Cancel, Check, ContentCopy } from '@/components/icons';
 import { useCopyFeedback } from '@tingly/ui/hooks/useCopyFeedback';
 import { fontMono } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { elevation } from '@tingly/ui/theme/elevation';
 
 interface SecretValueModalProps {
     open: boolean;
@@ -47,7 +48,7 @@ export function SecretValueModal({
                     width: 600,
                     maxWidth: "80vw",
                     bgcolor: "background.paper",
-                    boxShadow: 24,
+                    boxShadow: elevation.overlay,
                     p: 4,
                     borderRadius: radius.card,
                 }}

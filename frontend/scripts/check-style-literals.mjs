@@ -5,7 +5,7 @@
 // typography variants or `fontSizes`, and `radius`. This check counts the
 // literals that bypass it in every source file outside the theme.
 //
-// Colours, radii, font weights and transition timings are strict: none are allowed outside the
+// Colours, radii, font weights, shadows and transition timings are strict: none are allowed outside the
 // theme (or `src/mocks/`, or a canvas package's `colors.ts`), there is no
 // baseline for them. Icon sizes are strict too (see `iconSize`), and so are spacing literals off the ladder (see `countSpace`). Text sizes are compared with a frozen baseline, which
 // holds the one deliberate exception.
@@ -36,7 +36,7 @@ const ALLOWED = [
 ];
 
 // Rules with no baseline: any hit fails.
-const STRICT = new Set(['colour', 'radius', 'weight', 'iconSize', 'transition', 'space']);
+const STRICT = new Set(['colour', 'radius', 'weight', 'iconSize', 'transition', 'space', 'shadow']);
 
 const RULES = {
   // '#2563eb', 'rgba(0, 0, 0, 0.1)' — use the palette or theme tokens. A hex
@@ -50,6 +50,9 @@ const RULES = {
   // borderRadius: 2 / '8px' — use `radius.*` ('50%' for dots and 0 are fine).
   radius: /borderRadius:\s*(?:[1-9][\d.]*|0\.\d+|['"`]\d+px['"`])/g,
   // space: counted by `countSpace` (an AST walk) — steps live in `theme/space.ts`.
+  // boxShadow: 3 / theme.shadows[2] — MUI's numeric scale; use `elevation.*`
+  // (`@tingly/ui/theme/elevation`, ladder in `.design/card-tokens.md`). 0 is fine.
+  shadow: /boxShadow:\s*[1-9]\d*\b(?!\s*px)|\btheme\.shadows\[|\bshadows\[\d/g,
   // iconSize: counted by `countIconSizes` (an AST walk), not a regex.
   // transition: 'opacity 0.2s' / theme.transitions.create / <Collapse timeout={300}>
   // — use `transition()` / `motion.duration` from `@tingly/ui/theme/motion`.

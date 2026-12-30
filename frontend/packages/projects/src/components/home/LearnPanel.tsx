@@ -7,6 +7,7 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { Check } from '../icons';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { cardPanelSx } from '@tingly/ui/theme/card';
 
 export interface LearnStep {
     /** The i18n key of its title: `workspaceHome.stepN`; its explanation is `workspaceHome.stepNWhy`. */
@@ -25,7 +26,7 @@ export function LearnPanel({ steps, onStarter }: {
     const current = steps.findIndex((s) => !s.done);
     const done = steps.filter((s) => s.done).length;
     const starters = [1, 2, 3].map((n) => t(`workspaceHome.starter${n}`));
-    const section = { border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'background.paper', p: 2 } as const;
+    const section = { ...cardPanelSx, bgcolor: 'background.paper' } as const;
     return (
         <Box sx={{ display: 'grid', gap: 2 }}>
             <Box component="section" aria-label={t('workspaceHome.stepsTitle')} sx={section}>

@@ -11,6 +11,7 @@ import { toggleValue } from './listField';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { transition } from '@tingly/ui/theme/motion';
+import { cardPanelSx } from '@tingly/ui/theme/card';
 
 const getScenarioPresentation = (scenario: string) => {
     switch (scenario) {
@@ -88,7 +89,7 @@ const ScenarioScopeSelector = ({
     onChange,
     helperText,
 }: ScenarioScopeSelectorProps) => (
-    <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: radius.card, p: 2 }}>
+    <Box sx={cardPanelSx}>
         <Stack spacing={1.5}>
             <Box>
                 <Typography variant="subtitle2">{title}</Typography>

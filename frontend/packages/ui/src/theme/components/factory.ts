@@ -3,6 +3,8 @@ import type { ThemeTokens } from '../tokens';
 import { softSelectedColors } from '../selection';
 import { tableCell } from '../table';
 import { transition } from '../motion';
+import { elevation } from '../elevation';
+import { radiusPx } from '../radius';
 
 const solid = (color: string) => `1px solid ${color}`;
 
@@ -26,8 +28,8 @@ export const createComponents = (t: ThemeTokens): ThemeOptions['components'] => 
       root: {
         // Surfaces on the page are flat: a border, no shadow. Shadows are for
         // things that float (menus, popovers, dialogs, tooltips).
-        boxShadow: 'none',
-        borderRadius: 12,
+        boxShadow: elevation.flat,
+        borderRadius: radiusPx.card,
         border: solid(t.border.card),
         backgroundColor: t.surface.card,
         backgroundImage: 'none',

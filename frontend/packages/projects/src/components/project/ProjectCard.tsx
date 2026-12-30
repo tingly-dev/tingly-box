@@ -35,7 +35,6 @@ export function ProjectCard({ p }: { p: ProjectSummary }) {
         <Card variant="outlined" sx={{
             position: 'relative',
             borderRadius: radius.card,
-            '&:hover': { borderColor: 'text.disabled' },
             // The corner shows a set star always; the rest waits for hover or
             // focus, and touch screens (no hover) always show it.
             '&:hover .card-corner-btn, &:focus-within .card-corner-btn': { opacity: 1 },

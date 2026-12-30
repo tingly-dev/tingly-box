@@ -12,6 +12,7 @@ import { canShowFiles, PrDiffDialog } from './PrDiffDialog';
 import { canResolveConflicts, useResolveConflicts } from './ConflictBadge';
 import { pill } from '../pillStyle';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { elevation } from '@tingly/ui/theme/elevation';
 
 export { pill };
 
@@ -205,7 +206,7 @@ export function LinkCardTip({ thread, links, renderTrigger }: { thread: Thread; 
                     title={<Box data-link-card sx={{ py: 0.25, width: 500, maxWidth: '100%', fontSize: fontSizes.sm, lineHeight: 1.4, color: 'text.secondary' }}>{links.map((l) => <LinkItem key={linkKey(l)} link={l} thread={thread} surface="card" />)}</Box>}
                     slotProps={{
                         popper: { sx: { zIndex: (th) => th.zIndex.modal - 1 } },
-                        tooltip: { onClick: (e: MouseEvent) => { stop(e); setPinned(true); }, onKeyDown: stop, sx: { bgcolor: 'background.paper', color: 'text.primary', boxShadow: 3, border: 1, borderColor: 'divider', maxWidth: 520, px: 0 } },
+                        tooltip: { onClick: (e: MouseEvent) => { stop(e); setPinned(true); }, onKeyDown: stop, sx: { bgcolor: 'background.paper', color: 'text.primary', boxShadow: elevation.floating, border: 1, borderColor: 'divider', maxWidth: 520, px: 0 } },
                     }}>
                     {renderTrigger(open, pin)}
                 </Tooltip>
