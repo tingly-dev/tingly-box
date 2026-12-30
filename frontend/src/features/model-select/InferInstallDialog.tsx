@@ -6,6 +6,7 @@ import { Alert, Button, Dialog, DialogActions, DialogContent, LinearProgress, St
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import DialogHeader from '@tingly/ui/components/DialogHeader';
+import { layers } from '@tingly/ui/theme/layers';
 import { useNotify } from '@/hooks/useNotify';
 import { inferErrorText, type CatalogEntry } from '@/features/infer/inferApi';
 import { formatBytes, percent } from '@/features/infer/format';
@@ -95,7 +96,7 @@ export default function InferInstallDialog({ model, entry, onClose, onInstalled 
     }
 
     return (
-        <Dialog open onClose={onClose} maxWidth="xs" fullWidth aria-labelledby={titleId}>
+        <Dialog open onClose={onClose} maxWidth={layers.dialog.widths.confirm} fullWidth aria-labelledby={titleId}>
             <DialogHeader
                 title={running ? t('infer.dialog.installingTitle', { defaultValue: 'Installing {{model}}', model }) : t('infer.dialog.title', { defaultValue: 'Install {{model}}?', model })}
                 titleId={titleId}

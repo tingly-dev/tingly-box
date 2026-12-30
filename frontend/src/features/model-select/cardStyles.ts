@@ -1,4 +1,5 @@
 import { cardTransition } from '@tingly/ui/theme/motion';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { alpha, type Theme } from '@mui/material/styles';
 import { routeGraphColors, routeGraphShadows } from '@/theme/routeGraph';
 
@@ -57,6 +58,22 @@ export const getModelCardStateStyles = (theme: Theme, isSelected: boolean) => {
         },
     };
 };
+
+// The second line under a model card's name: an API description, or a local
+// model's state (Infer). One role for both card kinds so a custom card and a
+// catalog card read the same.
+export const modelCardDescriptionSx = (phone: boolean) => ({
+    fontSize: fontSizes.micro,
+    lineHeight: 1.1,
+    color: 'text.secondary',
+    textAlign: phone ? 'left' : 'center',
+    display: '-webkit-box',
+    WebkitLineClamp: 2,
+    WebkitBoxOrient: 'vertical',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    width: '100%',
+} as const);
 
 // Phone shell: the grid is one column of rows — the name on the left, the
 // selected check before it, the (always visible) actions on the right.

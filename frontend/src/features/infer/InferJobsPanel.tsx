@@ -3,6 +3,9 @@
 // Resume / Retry, and one toast says when a model is ready
 // (.design/infer-extension.md §0.1). Hidden while nothing is installing.
 import { Z_INDEX } from '@tingly/ui/theme/zIndex';
+import { layers } from '@tingly/ui/theme/layers';
+import { elevation } from '@tingly/ui/theme/elevation';
+import { cardSx } from '@tingly/ui/theme/card';
 import { Box, Button, IconButton, LinearProgress, Paper, Stack, Typography } from '@mui/material';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -32,12 +35,22 @@ export default function InferJobsPanel() {
     const act = (fn: () => Promise<unknown>) => () => { fn().catch((err) => notify.error(inferErrorText(err))); };
     return (
         <Paper
-            elevation={6}
+            elevation={0}
             role="status"
             aria-live="polite"
-            sx={{ position: 'fixed', right: 16, bottom: 16, width: { xs: 'calc(100% - 32px)', sm: 340 }, p: 1.5, zIndex: Z_INDEX.snackbar }}
+            sx={{
+                ...cardSx,
+                boxShadow: elevation.floating,
+                position: 'fixed',
+                right: layers.toast.inset,
+                bottom: layers.toast.inset,
+                left: { xs: layers.toast.inset.xs, sm: 'auto' },
+                width: { xs: 'auto', sm: 340 },
+                p: 1.5,
+                zIndex: Z_INDEX.snackbar,
+            }}
         >
-            <Typography variant="subtitle2" sx={{ mb: 1 }}>
+            <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
                 {active
                     ? t('infer.panel.title', { defaultValue: 'Installing {{count}} local model', count: active })
                     : t('infer.panel.finished', { defaultValue: 'Local model installs' })}

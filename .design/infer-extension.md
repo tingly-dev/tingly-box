@@ -109,6 +109,15 @@ Mocks: `mocks/inferHandlers.ts` (catalog, install, jobs, events, pause, with
 one installed, one paused and one failed model) and the builtin
 `tingly-infer-llama` in the provider fixtures.
 
+Style follows upstream's tokens, no Infer-specific values: the cards are the
+shared `ModelCard` / `CustomModelCard` (their description line is one
+`modelCardDescriptionSx` in `model-select/cardStyles.ts`), the dialog uses
+`DialogHeader` and `layers.dialog.widths.confirm`, and the corner panel uses
+`cardSx` + `elevation.floating`, `layers.toast.inset` and `Z_INDEX.snackbar`
+(`.design/card-tokens.md`, `overlay-tokens.md`, `spacing-tokens.md`,
+`text-roles.md`). `InferJobsPanel` was moved onto those after upstream's
+tokenisation pass (2026-12-30).
+
 ### 0.4 Later or out of scope
 
 Moved to L3+ (not in the MVP): the standalone `/infer` page and its nav entry,
