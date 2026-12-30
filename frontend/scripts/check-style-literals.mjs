@@ -126,7 +126,7 @@ function countIconSizes(path, src) {
       else if (ts.isArrayLiteralExpression(node.initializer)) node.initializer.elements.forEach((x) => ts.isObjectLiteralExpression(x) && obj(x, true));
     }
     // const dialogIconSx = { fontSize: 16 } — a shared sx object named for an icon.
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && /svg|icon/i.test(node.name.text) && node.initializer) {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && /(?:svg|icon)(?:s|sx|style|styles)?$/i.test(node.name.text) && node.initializer) {
       const init = ts.isAsExpression(node.initializer) ? node.initializer.expression : node.initializer;
       if (ts.isObjectLiteralExpression(init)) obj(init, true);
     }
@@ -142,10 +142,14 @@ function countIconSizes(path, src) {
 function countMotion(path, src) {
   const sf = ts.createSourceFile(path, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const consts = new Map();
+  // A name declared more than once (a local shadowing a module const) is not resolved.
+  const declared = new Map();
+  const count = (nd) => { if (ts.isVariableDeclaration(nd) && ts.isIdentifier(nd.name)) declared.set(nd.name.text, (declared.get(nd.name.text) ?? 0) + 1); ts.forEachChild(nd, count); };
+  count(sf);
   for (const st of sf.statements) {
     if (!ts.isVariableStatement(st) || !(st.declarationList.flags & ts.NodeFlags.Const)) continue;
     for (const d of st.declarationList.declarations) {
-      if (ts.isIdentifier(d.name) && d.initializer) consts.set(d.name.text, d.initializer);
+      if (ts.isIdentifier(d.name) && d.initializer && declared.get(d.name.text) === 1) consts.set(d.name.text, d.initializer);
     }
   }
   const TIME = /\d(?:ms|s)\b/;
@@ -177,7 +181,6 @@ function countMotion(path, src) {
       const e = node.initializer;
       if (key === 'transition' && ts.isIdentifier(e) && timeStr(e)) n++;
       else if (key === 'transitionDuration' && (durationNum(e) || timeStr(e))) n++;
-      else if (key === 'timeout' && ts.isIdentifier(e) && durationNum(e)) n++;
     }
     ts.forEachChild(node, visit);
   };

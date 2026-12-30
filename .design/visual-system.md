@@ -164,7 +164,7 @@
 
 MUI 的 `fontSize` 由主题接管（`theme/base.ts`）：`small` 20→18（md），默认 `medium` 24→20（lg），大号 Button 里的图标 22→20；所以 `fontSize="small"` 与不写尺寸的图标都落在阶梯上，不必逐个替换。
 
-守卫：`scripts/check-style-literals.mjs` 的 `iconSize` 规则是 AST 扫描，**严格、无基线**，范围是整个前端（`src`、`packages/*`，含 Projects；`.ts` 与 `.tsx`）。会拦：多行 `sx`、`'& svg': { fontSize }` 选择器、`<Icon fontSize={N}>`、**任意大小的数字**（含 24+）、响应式 `fontSize: { xs: 16, sm: 20 }`、名字含 `icon` / `svg` 的共享 sx 对象（`const iconSx = { fontSize: 16 }`，`.ts` 里也算）、Tabler 图标的 `size={N}`。已知盲区：把数字放进变量再引用（`fontSize: SIZE`）、名字里不带 icon 的共享对象——这些写法不报，靠评审。
+守卫：`scripts/check-style-literals.mjs` 的 `iconSize` 规则是 AST 扫描，**严格、无基线**，范围是整个前端（`src`、`packages/*`，含 Projects；`.ts` 与 `.tsx`）。会拦：多行 `sx`、`'& svg': { fontSize }` 选择器、`<Icon fontSize={N}>`、**任意大小的数字**（含 24+）、响应式 `fontSize: { xs: 16, sm: 20 }`、名字含 `icon` / `svg` 的共享 sx 对象（`const iconSx = { fontSize: 16 }`，`.ts` 里也算）、Tabler 图标的 `size={N}`。没有 14 以下的档，图标写 12 / 13 同样会报（现有站点没有这种图标；真需要时先在 `iconSize` 加档）。共享对象按名字结尾识别（`…Icon` / `…IconSx` / `…Svg`）。已知盲区：把数字放进变量再引用（`fontSize: SIZE`）、名字里不带 icon 的共享对象——这些写法不报，靠评审。
 
 动效守卫的补充（`transition` 规则）：除了字面 `transition: '… 0.2s'` / `transitions.create` / `timeout={300}`，现在还拦对象式 `timeout={{ enter: 300 }}`、`transitionDuration={300}`，以及本文件内 `const` 解析得到时长字面量的 `timeout={D}` / `transition: T`。只拦静态可解析的；跨文件导入的变量不查。
 
