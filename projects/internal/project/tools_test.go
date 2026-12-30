@@ -106,7 +106,7 @@ func TestToolsOfEachScope(t *testing.T) {
 	// coordinator does not have.
 	// notify_coordinator is how a thread reaches the coordinator mid-turn.
 	// request_permission is how a thread asks the user for a permission on purpose.
-	thread := []string{"close", "comment", "create_issue", "create_pr", "merge", "notify_coordinator", "request_permission", "send_file", "update", "view"}
+	thread := []string{"close", "comment", "create_issue", "create_pr", "fetch", "merge", "notify_coordinator", "request_permission", "send_file", "update", "view"}
 	for _, c := range []struct {
 		name     string
 		threadID string

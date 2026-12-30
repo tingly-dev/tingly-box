@@ -88,6 +88,9 @@ type Client interface {
 	MergePR(ctx context.Context, r Repo, number int, method, sha, title, message string) error
 	// UpdatePR changes only the fields that are not nil.
 	UpdatePR(ctx context.Context, r Repo, number int, title, body, base *string) (Item, error)
+	// SetDraft marks an open PR ready for review (draft false) or turns it
+	// back into a draft (true); REST cannot, so it is GraphQL's two mutations.
+	SetDraft(ctx context.Context, r Repo, number int, draft bool) (Item, error)
 	// UpdateIssue changes only the fields that are not nil.
 	UpdateIssue(ctx context.Context, r Repo, number int, title, body *string) (Item, error)
 	// Close sets an issue or PR to closed and nothing else: no merge, no branch
@@ -375,6 +378,61 @@ func (g CLI) UpdatePR(ctx context.Context, r Repo, number int, title, body, base
 	var out ghPull
 	err := g.api(ctx, r, "PATCH", fmt.Sprintf("%s/pulls/%d", r.path(), number), patchBody(map[string]*string{"title": title, "body": body, "base": base}), &out)
 	return out.item(), err
+}
+
+// setDraftMutation is markPullRequestReadyForReview or
+// convertPullRequestToDraft on the PR's node id, answering with the fields
+// Item keeps.
+const setDraftMutation = `mutation($id:ID!){%s(input:{pullRequestId:$id}){pullRequest{number url title body state isDraft headRefName baseRefName}}}`
+
+func (g CLI) SetDraft(ctx context.Context, r Repo, number int, draft bool) (Item, error) {
+	var node struct {
+		Data struct {
+			Repository struct {
+				PullRequest *struct {
+					ID string `json:"id"`
+				} `json:"pullRequest"`
+			} `json:"repository"`
+		} `json:"data"`
+	}
+	q := map[string]any{"query": `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){id}}}`,
+		"variables": map[string]any{"owner": r.Owner, "name": r.Name, "number": number}}
+	if err := g.api(ctx, r, "POST", "graphql", q, &node); err != nil {
+		return Item{}, err
+	}
+	if node.Data.Repository.PullRequest == nil {
+		return Item{}, fmt.Errorf("GitHub has no PR #%d in %s", number, r.Slug())
+	}
+	name := "markPullRequestReadyForReview"
+	if draft {
+		name = "convertPullRequestToDraft"
+	}
+	type pr struct {
+		Number      int    `json:"number"`
+		URL         string `json:"url"`
+		Title       string `json:"title"`
+		Body        string `json:"body"`
+		State       string `json:"state"`
+		IsDraft     bool   `json:"isDraft"`
+		HeadRefName string `json:"headRefName"`
+		BaseRefName string `json:"baseRefName"`
+	}
+	var out struct {
+		Data map[string]*struct {
+			PullRequest *pr `json:"pullRequest"`
+		} `json:"data"`
+	}
+	m := map[string]any{"query": fmt.Sprintf(setDraftMutation, name), "variables": map[string]any{"id": node.Data.Repository.PullRequest.ID}}
+	if err := g.api(ctx, r, "POST", "graphql", m, &out); err != nil {
+		return Item{}, err
+	}
+	res := out.Data[name]
+	if res == nil || res.PullRequest == nil {
+		return Item{}, fmt.Errorf("GitHub did not change PR #%d", number)
+	}
+	p := res.PullRequest
+	return Item{Number: p.Number, URL: p.URL, Title: p.Title, Body: p.Body, State: strings.ToLower(p.State), IsPR: true,
+		Draft: p.IsDraft, Head: p.HeadRefName, Base: p.BaseRefName}, nil
 }
 
 // Close goes through the issues endpoint, which serves PRs too.

@@ -18,6 +18,11 @@ import (
 
 // Run runs a git command in dir and returns trimmed stdout.
 func Run(ctx context.Context, dir string, args ...string) (string, error) {
+	return RunInput(ctx, dir, "", args...)
+}
+
+// RunInput is Run with stdin.
+func RunInput(ctx context.Context, dir, stdin string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	// core.fsmonitor names a command git runs; a repository a sandboxed thread
@@ -29,6 +34,9 @@ func Run(ctx context.Context, dir string, args ...string) (string, error) {
 	// index.lock, and an agent's or the user's commit in the same work tree
 	// would fail on it meanwhile.
 	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANGUAGE=C", "GIT_OPTIONAL_LOCKS=0")
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {

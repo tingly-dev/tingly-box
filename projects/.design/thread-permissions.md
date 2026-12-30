@@ -28,7 +28,7 @@ Claude Code 原生的权限提示又不可靠：auto 模式分类器会静默拒
 
 | 开关 | 覆盖的动作 | 为什么归一组 |
 |---|---|---|
-| `publish` 发布 | `create_issue`；`comment`；`create_pr` 开 PR、再推送本线程分支、改本线程 PR 的标题/正文/base；`update` 本线程开的 issue/PR；`merge` 的 `merge_request`（只开 PR） | 日常交付，都是“把本线程的工作公开出去”，都可撤回或可再改 |
+| `publish` 发布 | `create_issue`；`comment`；`create_pr` 开 PR、再推送本线程分支、改本线程 PR 的标题/正文/base；`update` 本线程开的 issue/PR（含 `draft`：转 ready / 转回草稿）；`merge` 的 `merge_request`（只开 PR） | 日常交付，都是“把本线程的工作公开出去”，都可撤回或可再改 |
 | `rewrite` 改写自有分支 | `create_pr(force=true)`：对本线程建的、或本线程开过 PR 的分支做 `--force-with-lease` | 改写已推送的历史，风险高于普通推送，但只动自己的东西，lease 保证不覆盖别人的提交 |
 | `others` 动别人的 | `update` 别人开的 issue/PR；普通推送另一个线程的分支、为它开 PR（堆叠） | 越出本线程的边界，但不改写历史 |
 | `close` 关闭 | `close` 任何 issue/PR（本线程的、别的线程的、GitHub 上别人开的） | 对外可见、会通知别人，但 GitHub 上可重开 |
