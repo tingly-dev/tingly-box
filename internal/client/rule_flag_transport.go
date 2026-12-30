@@ -2,6 +2,7 @@ package client
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -36,6 +37,72 @@ type ruleFlagTransport struct {
 	// applyExtraHeaders is the api_key release gate, decided once at wrap time
 	// (the provider is fixed for the transport's lifetime).
 	applyExtraHeaders bool
+	// forwardAnthropicHeaders replays the inbound x-app header and allowlisted
+	// anthropic-beta values (typ.GetAnthropicInboundHeaders, attached only for
+	// Anthropic-protocol inbound). Set only by the generic Anthropic client's
+	// api_key chain; OpenAI/Google chains and the Claude OAuth chain never see it.
+	forwardAnthropicHeaders bool
+}
+
+// forwardedAnthropicBetas is the allowlist of inbound anthropic-beta values the
+// generic api_key chain replays. Relays that enforce claude_code_only match on
+// x-app plus the Claude Code beta set, so these are the capability betas Claude
+// Code itself sends that are safe on any Anthropic-compatible upstream:
+//
+//   - claude-code-20250219: identifies the Claude Code client to such relays.
+//   - interleaved-thinking-2025-05-14: thinking between tool calls.
+//   - context-management-2025-06-27: context editing / clearing.
+//   - prompt-caching-scope-2026-01-05: cache scoping fields in the body.
+//   - effort-2025-11-24: output_config.effort in the body.
+//   - structured-outputs-2025-12-15: structured output fields in the body.
+//
+// Deliberately excluded: oauth-* (subscription auth, meaningless with an API
+// key), context-1m (owned by the context_1m rule flag, added at the SDK layer)
+// and every unlisted/unknown beta, which an upstream may reject with 400.
+var forwardedAnthropicBetas = map[string]struct{}{
+	"claude-code-20250219":            {},
+	"interleaved-thinking-2025-05-14": {},
+	"context-management-2025-06-27":   {},
+	"prompt-caching-scope-2026-01-05": {},
+	"effort-2025-11-24":               {},
+	"structured-outputs-2025-12-15":   {},
+}
+
+// allowlistedBetas returns the inbound values the generic api_key chain forwards.
+func allowlistedBetas(inbound []string) []string {
+	var out []string
+	for _, b := range inbound {
+		if _, ok := forwardedAnthropicBetas[b]; ok {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// mergeBetas adds the allowlisted inbound betas to the request's existing
+// anthropic-beta values (e.g. context-1m added by the SDK), deduplicated.
+func mergeBetas(req *http.Request, inbound []string) {
+	seen := map[string]struct{}{}
+	var merged []string
+	for _, v := range req.Header.Values("anthropic-beta") {
+		for _, b := range strings.Split(v, ",") {
+			if b = strings.TrimSpace(b); b != "" {
+				if _, dup := seen[b]; !dup {
+					seen[b] = struct{}{}
+					merged = append(merged, b)
+				}
+			}
+		}
+	}
+	for _, b := range allowlistedBetas(inbound) {
+		if _, dup := seen[b]; !dup {
+			seen[b] = struct{}{}
+			merged = append(merged, b)
+		}
+	}
+	if len(merged) > 0 {
+		req.Header.Set("anthropic-beta", strings.Join(merged, ","))
+	}
 }
 
 // wrapWithRuleFlags mounts the rule-flag layer on a client transport chain.
@@ -84,7 +151,12 @@ func (t *ruleFlagTransport) RoundTrip(req *http.Request) (*http.Response, error)
 		}
 	}
 
-	if len(extra) == 0 && ua == "" {
+	var fwd typ.AnthropicInboundHeaders
+	if t.forwardAnthropicHeaders {
+		fwd = typ.GetAnthropicInboundHeaders(ctx)
+	}
+
+	if len(extra) == 0 && ua == "" && fwd.XApp == "" && len(fwd.Betas) == 0 {
 		return inner.RoundTrip(req)
 	}
 
@@ -95,6 +167,14 @@ func (t *ruleFlagTransport) RoundTrip(req *http.Request) (*http.Response, error)
 	// resolution wins, same precedence the old two-transport stack produced
 	// (extra headers outermost, UA innermost). Inner chains still write after
 	// this layer and win any remaining conflict by ordering.
+	// Forwarded inbound headers go before extra_headers so a rule's
+	// extra_headers (Set below) always win.
+	if fwd.XApp != "" {
+		req.Header.Set("x-app", fwd.XApp)
+	}
+	if len(fwd.Betas) > 0 {
+		mergeBetas(req, fwd.Betas)
+	}
 	for name, value := range extra {
 		req.Header.Set(name, value)
 	}

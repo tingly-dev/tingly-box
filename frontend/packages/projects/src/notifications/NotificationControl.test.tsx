@@ -148,6 +148,15 @@ describe('NotificationControl', () => {
         expect(screen.getByText('notifyControl.blockedBody')).toBeInTheDocument();
     });
 
+    it('can mute in-page notifications while the browser is blocked', () => {
+        FakeNotification.permission = 'denied';
+        render(<NotificationControl />);
+        open('blocked');
+        fireEvent.click(screen.getByRole('button', { name: 'common.turnOff' }));
+        expect(notificationsPreferred()).toBe(false);
+        expect(FakeNotification.asked).toBe(0);
+    });
+
     it('keeps the choice "on" when the dialog is dismissed, and offers Enable again', async () => {
         FakeNotification.answer = 'default';
         render(<NotificationControl />);

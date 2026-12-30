@@ -1,4 +1,5 @@
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
 import { radius } from '@tingly/ui/theme/radius';
 
 /** Composer menus open above their trigger to leave room at the bottom of the page. */
@@ -25,8 +26,8 @@ export const composerPickerSx = {
         py: { xs: 0.75, md: 0.5 }, pr: '18px !important', minHeight: 'initial !important',
         display: 'flex', alignItems: 'center', bgcolor: 'transparent !important',
     },
-    '& .MuiSelect-icon': { fontSize: 16, right: 0, color: 'inherit' },
-    '& svg:not(.MuiSelect-icon)': { fontSize: 14 },
+    '& .MuiSelect-icon': { fontSize: iconSize.sm, right: 0, color: 'inherit' },
+    '& svg:not(.MuiSelect-icon)': { fontSize: iconSize.xs },
 } as const;
 
 /** The picker's label: the same size as the strip, inheriting its color. */

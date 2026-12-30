@@ -5,6 +5,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 
+	"github.com/tingly-dev/spii"
 	guardrails "github.com/tingly-dev/tingly-box/internal/guardrails"
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
 )
@@ -17,18 +18,15 @@ type requestToolResultFunc func(
 	input guardrailscore.Input,
 ) (ToolResultMutation, error)
 
-type requestMaskFunc func(
-	credentials []guardrailscore.ProtectedCredential,
-	state *guardrailscore.CredentialMaskState,
-) (bool, bool)
+type requestMaskFunc func(mapping *spii.Mapping) (bool, bool)
 
 // processAnthropicRequest runs the shared request-side pipeline:
 // 1. rebuild the normalized input from the latest raw request
-// 2. apply credential masking to the raw request when possible
+// 2. auto-detect and mask PII/secrets in the raw request
 // 3. rebuild the input after masking so later stages see the safe payload
 // 4. evaluate tool_result content as a fallback check on the masked request
 //
-// This ordering lets credential masking de-risk secrets that are safe to alias
+// This ordering lets masking de-risk PII and secrets that are safe to alias
 // in-place, while still leaving tool_result evaluation as a final policy guard
 // for anything the mask step did not neutralize.
 func processAnthropicRequest(
@@ -46,27 +44,23 @@ func processAnthropicRequest(
 	initialInput := refresh(input)
 
 	// ------------------------------------------------------------------
-	// Stage 2: apply credential masking on the latest raw request
+	// Stage 2: auto-detect and mask PII/secrets in the latest raw request
 	// ------------------------------------------------------------------
-	postMask := initialInput
-	credentials := runtime.CredentialMaskCredentials(initialInput.Scenario)
-	if len(credentials) > 0 {
-		maskState := initialInput.CredentialMaskState()
-		if maskState == nil {
-			maskState = guardrailscore.NewCredentialMaskState()
-		}
-		maskChanged, latestTurnChanged := applyMask(credentials, maskState)
-		initialInput.State.CredentialMask = maskState
+	maskState := initialInput.SensitiveMaskState()
+	if maskState == nil {
+		maskState = spii.NewMapping()
+	}
+	maskChanged, latestTurnChanged := applyMask(maskState)
+	initialInput.State.SensitiveMask = maskState
 
-		// --------------------------------------------------------------
-		// Stage 3: rebuild after masking so later stages see final text
-		// --------------------------------------------------------------
-		postMask = refresh(initialInput)
-		postMask.State.CredentialMask = maskState
-		if maskChanged && latestTurnChanged {
-			recordGuardrailsMaskHistory(runtime, postMask, maskState, "request_mask")
-			logrus.Debugf("Guardrails credential mask applied (%s) refs=%d", protocolLabel, len(maskState.UsedRefs))
-		}
+	// ------------------------------------------------------------------
+	// Stage 3: rebuild after masking so later stages see final text
+	// ------------------------------------------------------------------
+	postMask := refresh(initialInput)
+	postMask.State.SensitiveMask = maskState
+	if maskChanged && latestTurnChanged {
+		recordGuardrailsMaskHistory(runtime, postMask, maskState, "request_mask")
+		logrus.Debugf("Guardrails sensitive-data mask applied (%s) aliases=%d", protocolLabel, len(maskState.AliasToReal))
 	}
 
 	// ------------------------------------------------------------------

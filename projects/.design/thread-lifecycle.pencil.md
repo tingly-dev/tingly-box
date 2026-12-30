@@ -193,7 +193,7 @@ Reopen 一个“在 GitHub 上已合并”的线程 → `ready` 🧪：因为它
                   ▼
 PR            #34 open ── Sweep 每分钟一次，open 的每 5 分钟读一次 ──▶ GitHub 上被合并
                                                                           │
-                                                            applyReading（links.go:870）
+                                                            applyReading（links/links.go）
                                                             · link.state = merged
                                                             · 推送页面刷新
                                                             · ✗ 不改 Status / MergedAt / ResolvedAt
@@ -220,7 +220,7 @@ merge_request（只开 PR）         open           不变             —
 service.go 启动
  ├─ 启动时一次   Recover ............ §4
  ├─ 每分钟       CheckStalled ....... working 且 20 分钟无活动 → report stalled（不改状态）
- ├─ 每分钟       Links.Sweep ........ 到期的 open link（5 分钟，失败退避到 1 小时，每次最多 20 个）
+ ├─ 每分钟       links.Service.Sweep ........ 到期的 open link（5 分钟，失败退避到 1 小时，每次最多 20 个）
  │                                   只改 link，不改线程（§7）
  └─ 每小时       AutoResolve ........ idle ∧ 7 天 ∧ 非文件夹 → Resolve（§5 R6）
 

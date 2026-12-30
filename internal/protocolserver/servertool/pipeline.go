@@ -49,12 +49,11 @@ func (p *Pipeline) RegisterInto(registry VirtualToolRegistry) {
 }
 
 // NewExecutor returns a DefaultExecutor wired with the current hook list.
-func (p *Pipeline) NewExecutor(rt RuntimeCaller, deps HookDeps) *DefaultExecutor {
+func (p *Pipeline) NewExecutor(rt RuntimeCaller) *DefaultExecutor {
 	hooks := make([]Hook, len(p.hooks))
 	copy(hooks, p.hooks)
 	return &DefaultExecutor{
 		runtime: rt,
-		deps:    deps,
 		hooks:   hooks,
 	}
 }

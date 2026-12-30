@@ -159,8 +159,8 @@ func buildCommandExecutionPolicyEvaluator(policy guardrailscore.Policy, groups [
 }
 
 func buildContentPolicyEvaluator(policy guardrailscore.Policy, groups []guardrailscore.PolicyGroup) (guardrailscore.Evaluator, error) {
-	if len(policy.Match.Patterns) == 0 && len(policy.Match.CredentialRefs) == 0 {
-		return nil, fmt.Errorf("policy %s: content policies require patterns or credential refs", policy.ID)
+	if len(policy.Match.Patterns) == 0 {
+		return nil, fmt.Errorf("policy %s: content policies require patterns", policy.ID)
 	}
 
 	contentTypes := []guardrailscore.ContentType{guardrailscore.ContentTypeText}
@@ -168,14 +168,13 @@ func buildContentPolicyEvaluator(policy guardrailscore.Policy, groups []guardrai
 	scope.Content = contentTypes
 
 	params := TextMatchConfig{
-		Patterns:       append([]string(nil), policy.Match.Patterns...),
-		CredentialRefs: append([]string(nil), policy.Match.CredentialRefs...),
-		Targets:        contentTypes,
-		Verdict:        resolvePolicyVerdict(policy, guardrailscore.VerdictBlock),
-		Mode:           MatchMode(policy.Match.MatchMode),
-		MinMatches:     policy.Match.MinMatches,
-		CaseSensitive:  policy.Match.CaseSensitive,
-		Reason:         policy.Reason,
+		Patterns:      append([]string(nil), policy.Match.Patterns...),
+		Targets:       contentTypes,
+		Verdict:       resolvePolicyVerdict(policy, guardrailscore.VerdictBlock),
+		Mode:          MatchMode(policy.Match.MatchMode),
+		MinMatches:    policy.Match.MinMatches,
+		CaseSensitive: policy.Match.CaseSensitive,
+		Reason:        policy.Reason,
 	}
 	if policy.Match.PatternMode == "regex" {
 		params.UseRegex = true

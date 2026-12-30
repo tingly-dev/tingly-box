@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
 )
 
 // A PR opened wrong is put right on the same PR: create_pr on a branch that has
@@ -33,80 +34,32 @@ func (f *linksFixture) creates() int {
 	return n
 }
 
-func TestCreatePRAgainAmendsTheOpenPRInsteadOfOpeningAnother(t *testing.T) {
+func TestCreatePRAgainIsRefusedAndNamesThePR(t *testing.T) {
 	f := newLinksFixture(t)
-	f.stackBranch(t, "release", "main")
-	run(t, f.repo, "git", "push", "-q", "origin", "release")
 	cs, _ := f.client(t, f.worker.ID)
-	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Wrong title", "body": "Wrong text", "base": "release"})
-	require.False(t, isErr, out)
+	_, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Wrong title", "body": "Wrong text"})
+	require.False(t, isErr)
 
-	out, isErr = f.call(t, cs, "create_pr", map[string]any{"title": "Right title", "body": "Right text", "base": "main"})
-	require.False(t, isErr, out)
-	assert.Contains(t, out, "already open")
-	assert.Contains(t, out, "title, description, base")
+	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Right title", "body": "Right text"})
+	require.True(t, isErr, out)
+	assert.Contains(t, out, "acme/widgets#11")
+	assert.Contains(t, out, "Wrong title")
+	assert.Contains(t, out, "update tool")
 	assert.Equal(t, 1, f.creates(), "no second PR")
-	assert.Equal(t, []string{"update-pr acme/widgets #11 title=Right title body=Right text base=main"}, f.updates())
-
-	l, err := f.store.FindThreadLink(f.worker.ID, "acme/widgets", 11)
-	require.NoError(t, err)
-	assert.Equal(t, "Right title", l.Title)
-	assert.Equal(t, [2]string{"tp/work", "main"}, [2]string{l.Head, l.Base}, "the record follows the PR")
-	assert.Equal(t, db.LinkOpened, l.Role)
+	assert.Empty(t, f.updates(), "nothing is edited behind the thread's back")
 }
 
-func TestCreatePRAgainChangesOnlyWhatDiffersAndNeverGuessesABase(t *testing.T) {
+func TestCreatePRForcePushesAnOpenPRsBranchWithoutEditingIt(t *testing.T) {
 	f := newLinksFixture(t)
 	cs, _ := f.client(t, f.worker.ID)
 	_, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Add a", "body": "Adds a."})
 	require.False(t, isErr)
 
-	// Same words: nothing to change, nothing sent.
-	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Add a", "body": "Adds a."})
+	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Other words", "force": true})
 	require.False(t, isErr, out)
+	assert.Contains(t, out, "already open")
 	assert.Empty(t, f.updates())
-	assert.NotContains(t, out, "updated")
-
-	// No body and no base given: the PR keeps its description and its base.
-	out, isErr = f.call(t, cs, "create_pr", map[string]any{"title": "Add a, properly"})
-	require.False(t, isErr, out)
-	assert.Equal(t, []string{"update-pr acme/widgets #11 title=Add a, properly"}, f.updates())
-	assert.Contains(t, out, "updated its title")
-	assert.Equal(t, "Adds a.", f.gh.items[11].Body)
-	assert.Equal(t, "main", f.gh.items[11].Base)
-}
-
-func TestCreatePRAgainRefusesABaseThatIsNotOnGitHubBeforeAnythingChanges(t *testing.T) {
-	f := newLinksFixture(t)
-	cs, _ := f.client(t, f.worker.ID)
-	_, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Add a"})
-	require.False(t, isErr)
-
-	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Changed", "base": "nowhere"})
-	assert.True(t, isErr)
-	assert.Contains(t, out, "not on GitHub")
-	assert.Empty(t, f.updates(), "a refused call changes nothing, title included")
-}
-
-func TestCreatePRAgainDoesNotEditAPRTheThreadDoesNotHold(t *testing.T) {
-	f := newLinksFixture(t)
-	// Someone opened a PR from the thread's branch by hand.
-	byHand := f.gh.add(db.LinkPR, "Hand written", func(it *GitHubItem) { it.Head, it.Base, it.Body = "tp/work", "main", "Careful text" })
-	cs, _ := f.client(t, f.worker.ID)
-
-	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Thread's idea", "body": "Other text"})
-	require.False(t, isErr, out)
-	assert.Contains(t, out, "not edited")
-	assert.Empty(t, f.updates())
-	assert.Equal(t, "Careful text", f.gh.items[byHand.Number].Body)
-	l, err := f.store.FindThreadLink(f.worker.ID, "acme/widgets", byHand.Number)
-	require.NoError(t, err, "it is recorded, as it always was")
-	assert.Equal(t, db.LinkOpened, l.Role)
-
-	// Held now: the same call edits it.
-	out, isErr = f.call(t, cs, "create_pr", map[string]any{"title": "Thread's idea"})
-	require.False(t, isErr, out)
-	assert.Equal(t, []string{"update-pr acme/widgets #" + itoa(byHand.Number) + " title=Thread's idea"}, f.updates())
+	assert.Equal(t, 1, f.creates())
 }
 
 func TestMergeRequestDoesNotRewriteAnOpenPR(t *testing.T) {
@@ -127,7 +80,7 @@ func TestAClosedPRIsRecordedAsClosedWhenItsBranchGetsANewOne(t *testing.T) {
 	_, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Wrong PR"})
 	require.False(t, isErr)
 	// The user closes it on GitHub; the thread's record still says open.
-	f.gh.set(11, func(it *GitHubItem) { it.State = "closed" })
+	f.gh.set(11, func(it *github.Item) { it.State = "closed" })
 	old, _ := f.store.FindThreadLink(f.worker.ID, "acme/widgets", 11)
 	require.Equal(t, db.LinkStateOpen, old.State)
 
@@ -152,7 +105,7 @@ func TestAClosedRecordIsMarkedClosedEvenWhenGitHubCannotBeRead(t *testing.T) {
 	cs, _ := f.client(t, f.worker.ID)
 	_, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Wrong PR"})
 	require.False(t, isErr)
-	f.gh.set(11, func(it *GitHubItem) { it.State = "closed" })
+	f.gh.set(11, func(it *github.Item) { it.State = "closed" })
 	f.gh.failPR = assert.AnError
 
 	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Right PR"})
@@ -166,7 +119,7 @@ func TestAMergedBranchWithNothingNewCannotGetAnotherPR(t *testing.T) {
 	cs, _ := f.client(t, f.worker.ID)
 	_, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Add a"})
 	require.False(t, isErr)
-	f.gh.set(11, func(it *GitHubItem) { it.State = "merged" })
+	f.gh.set(11, func(it *github.Item) { it.State = "merged" })
 	// The merge landed on main (as a squash commit would): the branch has no commit beyond it.
 	run(t, f.repo, "git", "branch", "-f", "main", "tp/work")
 	run(t, f.repo, "git", "push", "-q", "origin", "main")
@@ -202,7 +155,7 @@ func TestUpdateRefusalOfAClosedPRSaysHowToCarryOn(t *testing.T) {
 	f := newLinksFixture(t)
 	cs, _ := f.client(t, f.worker.ID)
 	_, _ = f.call(t, cs, "create_pr", map[string]any{"title": "Add a"})
-	f.gh.set(11, func(it *GitHubItem) { it.State = "closed" })
+	f.gh.set(11, func(it *github.Item) { it.State = "closed" })
 	_, _ = f.call(t, cs, "view", map[string]any{})
 
 	out, isErr := f.call(t, cs, "update", map[string]any{"title": "x", "base": "main"})

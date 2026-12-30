@@ -132,7 +132,7 @@ gate(thread, groups, approval):
 ### 3.7 实现说明（与上文的差异）
 
 - 授权存在 `threads.grants`（`db.ThreadGrant`：`id`、`action`、`group|rule`、`scope`、`granted_at`、`expires_at`），只由 `Store.UpdateThreadGrants` 写；`SaveThread` 不写它。线程关闭时清空。
-- 闸门（`Links.gate`）在开关没开时认授权：每个没开的组都要有一条有效授权；优先用线程范围的，一次性的在此被删掉。§2.3 的动作不看授权。
+- 闸门（`links.Service.gate`）在开关没开时认授权：每个没开的组都要有一条有效授权；优先用线程范围的，一次性的在此被删掉。§2.3 的动作不看授权。
 - 卡片是普通审批卡（`threadPrompter.wait`），不设“对本线程允许”的 Key；用户在卡上点“对本线程允许”时，**只把这一条请求**升级为线程范围（不会让以后的请求免卡）。
 - `rule` 授权：写进线程设置文件的 `permissions.allow`（`grantRules`，过期的不写），然后调用新的 `engine.RefreshSettings` 立即把权限规则下发给常驻进程（agentboot 的 `ApplySettings` 注释写明“从下一次工具调用起生效，不重启”）；没有常驻进程或下发失败时，下一轮开始时照常下发，工具返回里如实说明。**未用真实 Claude Code 探针**：一轮进行中下发是否真的在当轮生效、auto 模式分类器是否让位于 allow 规则，仍是 §3.6 的探针 1、2。
 - 文件夹会话拒绝 `rule`（它的设置来自 profile，不经 `writeSettings`）。

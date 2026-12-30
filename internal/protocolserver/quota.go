@@ -12,7 +12,10 @@ import (
 )
 
 // QuotaReader reads stored provider quota; it never fetches upstream, so the
-// quota endpoint cannot drive requests to the vendors behind this box.
+// quota endpoint cannot drive requests to the vendors behind this box. It is
+// the display read, freshness annotated: RelayUsage relays only fresh readings
+// as current and passes a last-known one on with its error and freshness kept
+// (.design/quota-freshness.md).
 type QuotaReader interface {
 	GetQuota(ctx context.Context, providerUUID string) (*quota.ProviderUsage, error)
 }

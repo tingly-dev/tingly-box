@@ -1,8 +1,11 @@
 package command
 
 import (
+	"net"
 	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/tingly-dev/tingly-box/internal/app"
 	"github.com/tingly-dev/tingly-box/internal/lock"
@@ -10,16 +13,15 @@ import (
 
 // TestServerManagerStopWithoutStart tests stopping a server that was never started
 func TestServerManagerStopWithoutStart(t *testing.T) {
-	tempDir, err := os.MkdirTemp("", "tingly-test-no-start-*")
-	if err != nil {
-		t.Fatalf("Failed to create temp dir: %v", err)
-	}
-	defer os.RemoveAll(tempDir)
+	// A subdirectory: the server keeps embedded Projects' data beside the
+	// config dir ("<config dir>-project"), and both must go with the test.
+	tempDir := filepath.Join(t.TempDir(), "config")
 
 	appManager, err := app.NewAppManager(tempDir)
 	if err != nil {
 		t.Fatalf("Failed to create app manager: %v", err)
 	}
+	t.Cleanup(func() { _ = appManager.GetGlobalConfig().CloseStores() })
 
 	serverManager := app.NewServerManager(appManager.AppConfig())
 
@@ -176,4 +178,19 @@ func TestServerPortConfiguration(t *testing.T) {
 		// Note: Port persistence is handled by config file, not by SaveConfig
 		// The test just verifies that SetServerPort works within the same instance
 	})
+}
+
+// A free lock does not guarantee that the previous listener is gone.
+func TestWaitForStartPortDuringListenerShutdown(t *testing.T) {
+	listener, err := net.Listen("tcp", ":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	port := listener.Addr().(*net.TCPAddr).Port
+	timer := time.AfterFunc(150*time.Millisecond, func() { _ = listener.Close() })
+	defer timer.Stop()
+	if err := waitForStartPort(port); err != nil {
+		t.Fatal(err)
+	}
 }

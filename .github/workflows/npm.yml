@@ -206,6 +206,7 @@ jobs:
           gh release download "$RELEASE_TAG" --repo "$REPO" \
             --pattern "tingly-box-linux-amd64.zip" \
             --pattern "tingly-box-linux-arm64.zip" \
+            --pattern "tingly-box-linux-musl-*.zip" \
             --pattern "tingly-box-macos-amd64.zip" \
             --pattern "tingly-box-macos-arm64.zip" \
             --pattern "tingly-box-windows-amd64.zip" \

@@ -6,8 +6,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/tingly-dev/tingly-box/agentboot"
+	"github.com/tingly-dev/agentboot"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 var ErrRestarting = errors.New("the session is restarting")
@@ -133,7 +134,7 @@ func (m *Threads) expireRequests(t *db.Thread) error {
 			continue
 		}
 		payload.State, payload.AutoAt = "expired", nil
-		ev.Payload = jsonString(payload)
+		ev.Payload = utils.JSONString(payload)
 		if err := m.store.UpdateThreadEvent(ev); err != nil {
 			return err
 		}

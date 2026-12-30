@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/openai/openai-go/v4"
 	"github.com/tingly-dev/tingly-box/internal/mcp/runtime"
 	"github.com/tingly-dev/tingly-box/internal/protocol/request"
@@ -29,44 +29,14 @@ func (t *MCPToolInjectionTransform) Apply(ctx *protocoltransform.TransformContex
 		return nil
 	}
 
-	// Skip injection for advisor loopback requests (X-Tingly-Advisor-Depth header
-	// present). advisor_call.go marks its outbound context via
-	// client.WithAdvisorLoopback, and the generic transport chains stamp the
-	// header (client/advisor_loopback.go) — so any advisor call that looped back
-	// through tingly-box has IsAdvisorRequest=true here.
-	if ctx.IsAdvisorRequest {
-		return nil
-	}
-
 	mcpTools := t.runtime.ListServerToolsForInjectionForFlags(ctx.Context, ctx.RuleFlags)
 	if len(mcpTools) == 0 {
 		return nil
 	}
 
-	if ctx.HasNativeAdvisor {
-		filtered := make([]openai.ChatCompletionToolUnionParam, 0, len(mcpTools))
-		for _, tool := range mcpTools {
-			fn := tool.GetFunction()
-			if fn != nil && fn.Name == advisorInjectedToolName {
-				continue
-			}
-			filtered = append(filtered, tool)
-		}
-		mcpTools = filtered
-		if len(mcpTools) == 0 {
-			return nil
-		}
-	}
-
-	advisorInjected := containsAdvisorTool(mcpTools)
-
 	switch req := ctx.Request.(type) {
 	case *openai.ChatCompletionNewParams:
 		req.Tools = mergeUniqueOpenAITools(req.Tools, mcpTools)
-		if advisorInjected {
-			req.Messages = appendAdvisorBehaviorToOpenAISystem(req.Messages)
-
-		}
 	case *anthropic.MessageNewParams:
 		betaTools := request.ConvertOpenAIToAnthropicTools(mcpTools)
 		if len(betaTools) == 0 {
@@ -78,17 +48,11 @@ func (t *MCPToolInjectionTransform) Apply(ctx *protocoltransform.TransformContex
 		}
 		if len(toolsV1) > 0 {
 			req.Tools = mergeUniqueAnthropicV1Tools(req.Tools, toolsV1)
-			if advisorInjected {
-				req.System = appendAdvisorBehaviorToAnthropicV1System(req.System)
-			}
 		}
 	case *anthropic.BetaMessageNewParams:
 		tools := request.ConvertOpenAIToAnthropicTools(mcpTools)
 		if len(tools) > 0 {
 			req.Tools = mergeUniqueAnthropicBetaTools(req.Tools, tools)
-			if advisorInjected {
-				req.System = appendAdvisorBehaviorToAnthropicBetaSystem(req.System)
-			}
 		}
 	default:
 		return nil // Responses and other protocols are deliberately not supported.

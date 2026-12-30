@@ -27,7 +27,7 @@ trace、控制接口）在 vmodel；具体应用——Projects 的旅程文件�
 | `tb vmodel --capture` / `--fallback` | 逐字节记录客户端请求、任意 model id 都回答 | 只观察，不编排 |
 | `projects/internal/harness` | 真实协调者/线程管理/存储/git，Brain/Actor 脚本 | 进程内：`enginetest.Agent` 直接把类型化消息送进引擎，**没有真实 CLI、没有 wire**；CLI 层的 bug（MCP 接线、权限提示、stdin 插入、usage 解析）看不到（项目记忆 real-run-projects-with-scripted-model） |
 | `agentboot/process.FakeFactory` / `claude/fixture` | 假 CLI 进程回放 stream-json | 仍然不是真实 CLI |
-| `projects/showcase/e2e-demo/mock_anthropic.py`、`.research/inject-probe/probe.py` | 真实 CLI + 手写 Python 脚本模型 | 每个场景重写一遍；识别"谁在请求"靠临时启发式；没有断言、没有覆盖检查、没有 trace |
+| `projects/showcase/e2e-demo/mock_anthropic.py`、agentboot 的 `claude/ref/inject-probe.py` | 真实 CLI + 手写 Python 脚本模型 | 每个场景重写一遍；识别"谁在请求"靠临时启发式；没有断言、没有覆盖检查、没有 trace |
 
 **为什么全局顺序不行。** 一个真实 Projects 运行里，同一时刻会有多条互不相干的对话在请求模型：
 协调者 session、每个线程的 session、线程里的子 agent、CLI 自己的辅助请求（标题生成、分类器、
@@ -126,7 +126,7 @@ trace、控制接口）在 vmodel；具体应用——Projects 的旅程文件�
 - `after: <track>.<step>`：这一步的请求到达后**扣住不回答**，直到引用的步骤已经送出。
 - `after: signal:<name>`：扣到测试驱动发出这个信号（例如"审批已点"、"消息已插入"）。
 - `hold: {before: first_byte | stop, until: signal:<name>}`：回答流到一半停住。用于确定性地测
-  消息插入：实测插入会落在"写入之后的下一个模型请求"（`.research/mid-turn-injection.md`），
+  消息插入：实测插入会落在"写入之后的下一个模型请求"（[agentboot `.design/claude-code-mid-turn-injection.md`](https://github.com/tingly-dev/agentboot/blob/main/.design/claude-code-mid-turn-injection.md)），
   把流停在 `message_stop` 之前、驱动插入消息、再放行，下一个请求一定带着它。
 - 每个扣住都有超时（默认 30s，可配），超时即失败并写明在等什么。CLI 的请求超时是 600s
   （`X-Stainless-Timeout`），不会先断。
@@ -508,7 +508,7 @@ GitHub 工具）各做一条真实版本，名字对齐，便于对照"进程内
 | `cli/harness agent --mock` | 拓扑不同（经网关）。`agent --mock --config script.yaml` 是 `cli-harness-refactor.md` §5.4 那个延后项的一种答案；那一项仍等用户讨论，本系列不碰 |
 | `projects/internal/harness` | 补充（§5.4）；真实档的 runner 放在它旁边（`projects/internal/harness/live`） |
 | `e2e-demo/mock_anthropic.py`、`run.sh` | 第一阶段的第一条场景就是它的流程；之后可以用脚本替换 `mock_anthropic.py`（`run.sh` 已过时，修它是另一件事） |
-| `.research/inject-probe/probe.py` | 以后的协议探针直接写成脚本（`hold` + trace 覆盖了它手写的部分） |
+| agentboot 的 `claude/ref/inject-probe.py` | 以后的协议探针直接写成脚本（`hold` + trace 覆盖了它手写的部分） |
 
 ## 8. 否决的做法
 

@@ -1,6 +1,6 @@
 package project
 
-import "github.com/tingly-dev/tingly-box/agentboot/engine"
+import "github.com/tingly-dev/agentboot/engine"
 
 // outcome is how a Worker's turn ended, read the same way for every role
 // (.design/worker-loop.md §4.2). Each role still decides what to do with it:

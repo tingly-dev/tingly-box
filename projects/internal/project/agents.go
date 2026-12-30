@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tingly-dev/tingly-box/agentboot"
-	"github.com/tingly-dev/tingly-box/agentboot/claude"
-	"github.com/tingly-dev/tingly-box/agentboot/pool"
+	"github.com/tingly-dev/agentboot"
+	"github.com/tingly-dev/agentboot/claude"
+	"github.com/tingly-dev/agentboot/pool"
 )
 
 // Agents run coordinator and thread turns. Turns go through agentboot's
@@ -44,11 +44,10 @@ type SessionConfig struct {
 	CoordinatorIdleTimeout time.Duration
 }
 
-// The defaults outlast Claude Code's one-hour prompt cache: a session
-// resumed within the hour still reads its context from the cache, so closing
-// it sooner only makes the next turn dearer. A thread gets pool.DefaultIdleTimeout
-// (65 min). The coordinator waits on the threads and on the user, so it gets
-// twice that.
+// The defaults keep a resident process through a normal working pause
+// (pool.DefaultIdleTimeout, 30 minutes) without holding one per thread for
+// most of an hour: a thread gets pool.DefaultIdleTimeout, and the coordinator
+// — which waits on the threads and on the user — gets twice that.
 const (
 	DefaultThreadIdleTimeout      = pool.DefaultIdleTimeout
 	DefaultCoordinatorIdleTimeout = 2 * pool.DefaultIdleTimeout
@@ -104,7 +103,7 @@ func ClaudeAgents(cfg SessionConfig) Agents {
 	if err != nil {
 		panic(err) // only fails on an invalid default config
 	}
-	svc.RegisterAgent(agentboot.AgentTypeClaude, claude.NewAgentWithConfig(claude.DefaultConfig()))
+	svc.RegisterAgent(agentboot.AgentTypeClaude, claude.NewAgentWithProcessFactory(claude.DefaultConfig(), newSandboxFactory()))
 	hold := &lateHold{}
 	return Agents{
 		Service:         svc,

@@ -15,17 +15,7 @@ func SourceVisibility(source typ.MCPSourceConfig) typ.ToolVisibility {
 	if source.Visibility == typ.ToolVisibilityServer {
 		return typ.ToolVisibilityServer
 	}
-	if source.Visibility == "" && (source.ID == mcptools.BuiltinAdvisorSourceID || source.Transport == "advisor") {
-		return typ.ToolVisibilityServer
-	}
 	return typ.ToolVisibilityClient
-}
-
-func SourceImplementation(source typ.MCPSourceConfig) typ.ToolImplementation {
-	if source.Transport == "advisor" {
-		return typ.ToolImplementationVirtual
-	}
-	return typ.ToolImplementationMCP
 }
 
 func SourceProvider(source typ.MCPSourceConfig) typ.ToolProvider {
@@ -46,7 +36,7 @@ func SourceToolDescriptor(source typ.MCPSourceConfig, tool SourceTool) typ.ToolD
 		Name:           tool.Name,
 		SourceID:       source.ID,
 		Visibility:     SourceVisibility(source),
-		Implementation: SourceImplementation(source),
+		Implementation: typ.ToolImplementationMCP,
 		Provider:       SourceProvider(source),
 		Description:    tool.Description,
 	}
@@ -84,11 +74,9 @@ func IsClientVisibleVirtualTool(tool coretool.VirtualTool) bool {
 }
 
 // IsServerToolSource is independent of implementation: built-in web tools use
-// stdio MCP internally but have gateway-only Server Tool semantics. The
-// Advisor source is one by its reserved ID too, before a consultation model
-// (and with it the advisor transport) is set.
+// stdio MCP internally but have gateway-only Server Tool semantics.
 func IsServerToolSource(source typ.MCPSourceConfig) bool {
-	return source.ID == mcptools.ServerWebtoolsSourceID || source.ID == mcptools.BuiltinAdvisorSourceID || SourceImplementation(source) == typ.ToolImplementationVirtual
+	return source.ID == mcptools.ServerWebtoolsSourceID
 }
 
 func IsBuiltinSourceID(sourceID string) bool {

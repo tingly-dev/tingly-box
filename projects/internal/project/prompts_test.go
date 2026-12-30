@@ -63,9 +63,10 @@ func TestThreadPromptRules(t *testing.T) {
 	assert.Contains(t, s, "Memory is background")
 	assert.Contains(t, s, "wins; if the two conflict")
 	assert.Contains(t, s, "use make test")
-	assert.Contains(t, s, "caches are shared")
-	assert.Contains(t, s, "for example GOMODCACHE")
-	assert.Contains(t, s, "PIP_CACHE_DIR")
+	assert.Contains(t, s, "use the caches this machine already has configured")
+	assert.Contains(t, s, "Do not set or invent cache directories")
+	assert.Contains(t, s, "say so in your report instead of working around it")
+	assert.NotContains(t, s, "GOCACHE", "the rule is generic: naming variables invites setting them")
 	assert.Contains(t, s, filepath.Join(l.LibraryDir(p.ID), ".cache"), "the prompt names the shared cache")
 	assert.NotContains(t, s, "pull request", "a thread without a repository has no PR rule")
 

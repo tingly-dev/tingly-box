@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-    Alert, Autocomplete, Box, Button, Chip, CircularProgress, IconButton, InputAdornment, MenuItem, Paper, Select,
+    Alert, Autocomplete, Box, Button, CircularProgress, IconButton, InputAdornment, MenuItem, Paper, Select,
     Stack, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { useTranslation } from 'react-i18next';
 import { api, unwrap, type ConnectionDraft, type Model, type TestResponse } from '../client';
 import { Cable, Check, Refresh, Visibility, VisibilityOff, Warning } from '../components/icons';
@@ -13,9 +14,12 @@ import { useThemeMode, type ThemeMode } from '../contexts/ThemeModeContext';
 import { THEME_MODE_VALUES, ThemeModeIcon } from '../theme/modes';
 import { NotificationSettingsCard } from '../notifications/NotificationSettings';
 import { LANGUAGES } from '../i18n';
-import { MenuChoiceContent, PageHeader } from '@tingly/ui';
+import { MenuChoiceContent, PageContainer, PageHeader } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { space } from '@tingly/ui/theme/space';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 type Style = 'anthropic' | 'openai';
 
@@ -37,7 +41,7 @@ const mono = { fontFamily: fontMono, fontSize: fontSizes.base } as const;
 
 function Card({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
     return (
-        <Paper variant="outlined" sx={{ borderRadius: radius.card, p: { xs: 2, md: 3 }, mb: 3 }}>
+        <Paper variant="outlined" sx={{ borderRadius: radius.card, p: space.panel, mb: 3 }}>
             <Typography variant="h4">{title}</Typography>
             {subtitle && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{subtitle}</Typography>}
             <Box sx={{ mt: 2.5 }}>{children}</Box>
@@ -128,8 +132,8 @@ export default function SettingsPage() {
 
     return (
         <Box sx={{ flex: 1, overflowY: 'auto' }}>
-            <Box sx={{ maxWidth: 760, mx: 'auto', px: { xs: 2, md: 4 }, pt: { xs: 7, md: 5 }, pb: 6 }}>
-                <PageHeader title={t('settings.title')} sx={{ mb: 3 }} />
+            <PageContainer width="form" inset="standalone">
+                <PageHeader title={t('settings.title')} sx={{ mb: space.header }} />
 
                 <Card title={t('settings.connectionTitle')} subtitle={t('settings.connectionIntro')}>
                     {!settings ? (
@@ -142,18 +146,11 @@ export default function SettingsPage() {
                                     {PRESETS.map((p) => {
                                         const active = p.style === style && p.url === baseURL;
                                         return (
-                                            <Chip
-                                                key={p.key}
-                                                label={t(`settings.preset.${p.key}`)}
-                                                variant={active ? 'filled' : 'outlined'}
-                                                color={active ? 'primary' : 'default'}
-                                                icon={active ? <Check sx={{ fontSize: 16 }} /> : undefined}
-                                                onClick={() => {
+                                            <Tag key={p.key} label={t(`settings.preset.${p.key}`)} look={active ? 'soft' : 'outline'} tone={active ? 'primary' : 'neutral'} icon={active ? <Check sx={{ fontSize: iconSize.sm }} /> : undefined} onClick={() => {
                                                     setStyle(p.style);
                                                     setBaseURL(p.url);
                                                     setTest(null);
-                                                }}
-                                            />
+                                                }} size="lg" />
                                         );
                                     })}
                                 </Box>
@@ -251,7 +248,7 @@ export default function SettingsPage() {
 
                             {test && (
                                 <Alert severity={test.ok ? 'success' : 'error'} icon={test.ok ? <Check /> : <Warning />} sx={{ '& .MuiAlert-message': { minWidth: 0, width: '100%' } }}>
-                                    <Typography variant="body2" sx={{ fontWeight: 600, color: 'inherit' }}>
+                                    <Typography variant="body2" sx={{ fontWeight: fontWeights.semibold, color: 'inherit' }}>
                                         {test.ok ? t('settings.testOk', { ms: test.latency_ms }) : t('settings.testFailed')}
                                     </Typography>
                                     <Box component="dl" sx={{ m: 0, mt: 0.75, display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 1.5, rowGap: 0.25, fontSize: fontSizes.sm, '& dt': { color: 'text.secondary' }, '& dd': { m: 0, ...mono, fontSize: fontSizes.sm, wordBreak: 'break-all' } }}>
@@ -300,7 +297,7 @@ export default function SettingsPage() {
                         </Box>
                     </Stack>
                 </Card>
-            </Box>
+            </PageContainer>
         </Box>
     );
 }

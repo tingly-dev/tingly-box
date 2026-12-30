@@ -8,9 +8,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tingly-dev/tingly-box/agentboot"
-	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
-	"github.com/tingly-dev/tingly-box/agentboot/pool"
+	"github.com/tingly-dev/agentboot"
+	"github.com/tingly-dev/agentboot/engine/enginetest"
+	"github.com/tingly-dev/agentboot/pool"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
@@ -128,8 +128,8 @@ func TestCoordinatorNeeded(t *testing.T) {
 
 func TestSessionConfigIdleTimeouts(t *testing.T) {
 	zero := SessionConfig{}
-	assert.Equal(t, 65*time.Minute, zero.threadPoolConfig().IdleTimeout)
-	assert.Equal(t, 130*time.Minute, zero.coordinatorPoolConfig(nil).IdleTimeout)
+	assert.Equal(t, 30*time.Minute, zero.threadPoolConfig().IdleTimeout)
+	assert.Equal(t, 60*time.Minute, zero.coordinatorPoolConfig(nil).IdleTimeout)
 	assert.Greater(t, zero.coordinatorPoolConfig(nil).IdleTimeout, zero.threadPoolConfig().IdleTimeout)
 
 	set := SessionConfig{ThreadIdleTimeout: 3 * time.Minute, CoordinatorIdleTimeout: 7 * time.Minute}

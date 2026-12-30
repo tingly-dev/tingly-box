@@ -1,7 +1,11 @@
+import type { DesktopSession } from '@/routes/desktopLogin';
+import { saveLoginReturn } from '@/routes/returnLocation';
 import React, { createContext, useContext, useEffect, useState, useRef, type ReactNode } from 'react';
-import { api } from '../services/api';
-import { authEvents } from '../services/authState';
-import { getControlApiClient } from '../services/openapi';
+import { setDesignProjects } from '@/services/designProjects';
+import { api } from '@/services/api';
+import { authEvents } from '@/services/authState';
+import { getControlApiClient } from '@/services/openapi';
+import type { components } from '@/client';
 import {
     Dialog,
     DialogTitle,
@@ -13,11 +17,23 @@ import {
 import { ErrorOutline as ErrorOutlineIcon } from '@/components/icons';
 import { elevation } from '@tingly/ui/theme/elevation';
 import { radius } from '@tingly/ui/theme/radius';
+import { buttonMinWidth } from '@tingly/ui/theme/buttons';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+
+/** The global power-up flags the startup token check came back with. */
+export type BootFlags = components['schemas']['AuthBootFlags'];
 
 interface AuthContextType {
     token: string | null;
     isAuthenticated: boolean;
     isLoading: boolean;
+    /**
+     * Flags from the startup validate response, so FeatureFlagsProvider needs
+     * no request of its own. Null when the check didn't run or didn't answer
+     * with them (no stored token, a /login/<token> link, an older server, a
+     * network error): the provider then reads the flags itself.
+     */
+    bootFlags: BootFlags | null;
     login: (token: string) => Promise<void>;
     logout: () => void;
 }
@@ -33,6 +49,7 @@ export const useAuth = () => {
 };
 
 interface AuthProviderProps {
+    session?: DesktopSession;
     children: ReactNode;
 }
 
@@ -68,7 +85,7 @@ const AuthPromptDialog: React.FC<{
                 gap: 1,
                 pb: 1,
             }}>
-                <ErrorOutlineIcon color="warning" sx={{ fontSize: 28 }} />
+                <ErrorOutlineIcon color="warning" sx={{ fontSize: iconSize.xl }} />
                 <Typography variant="h6" component="span">
                     Session Expired
                 </Typography>
@@ -80,11 +97,11 @@ const AuthPromptDialog: React.FC<{
                     Your authentication token has expired or is invalid. Please log in again to continue.
                 </Typography>
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 <Button
                     variant="contained"
                     onClick={onGoToLogin}
-                    sx={{ minWidth: 120 }}
+                    sx={{ minWidth: buttonMinWidth }}
                 >
                     Go to Login
                 </Button>
@@ -93,14 +110,15 @@ const AuthPromptDialog: React.FC<{
     );
 };
 
-export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
-    const [token, setToken] = useState<string | null>(null);
-    const [isLoading, setIsLoading] = useState(true);
+export const AuthProvider: React.FC<AuthProviderProps> = ({ children, session }) => {
+    const [token, setToken] = useState<string | null>(session?.token ?? null);
+    const [isLoading, setIsLoading] = useState(!session);
+    const [bootFlags, setBootFlags] = useState<BootFlags | null>(session?.flags ?? null);
     const [authPromptOpen, setAuthPromptOpen] = useState(false);
 
     // Track whether initialization is complete
     // This prevents showing the auth dialog during initial token validation
-    const isInitializingRef = useRef(true);
+    const isInitializingRef = useRef(!session);
 
     // Check both state and localStorage for authentication
     // This prevents race conditions where state hasn't updated yet but token is in storage
@@ -115,6 +133,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     };
 
     const logout = () => {
+        setDesignProjects([]);
+        void fetch('/api/v1/design/api/session', { method: 'DELETE', keepalive: true }).catch(() => {});
         setToken(null);
         localStorage.removeItem('user_auth_token');
     };
@@ -122,12 +142,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     const handleGoToLogin = () => {
         setAuthPromptOpen(false);
         // Save current location for redirect after login
-        const currentPath = window.location.pathname + window.location.search + window.location.hash;
-        sessionStorage.setItem('redirectAfterLogin', currentPath);
+        saveLoginReturn(window.location);
         window.location.href = '/login';
     };
 
     useEffect(() => {
+        if (session) return;
         const initializeAuth = async () => {
             try {
                 // Check if we're on the login page with a token path
@@ -157,13 +177,21 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                             },
                         });
 
-                        if (result.response.ok) {
-                            // Token is valid
-                            setToken(finalToken);
-                            await api.initialize();
-                        } else {
-                            // Token is invalid
+                        if (result.response.status === 401) {
+                            // The server rejected this token: it is stale.
                             localStorage.removeItem('user_auth_token');
+                        } else {
+                            // Valid, or the server could not answer: a 502/503
+                            // from a reverse proxy while tingly-box restarts says
+                            // nothing about the token, and dropping it here would
+                            // log the user out of every tab. API calls report a
+                            // real 401 later (services/authState.ts).
+                            if (!result.response.ok) {
+                                console.warn('Token validation got HTTP', result.response.status, '- keeping the stored token');
+                            }
+                            setToken(finalToken);
+                            setBootFlags(result.data?.flags ?? null);
+                            await api.initialize();
                         }
                     } catch (validateError) {
                         // Validation request failed (network error, server error, etc.)
@@ -185,7 +213,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         };
 
         initializeAuth();
-    }, []);
+    }, [session]);
 
     // Listen for auth failure events from API layer (401 responses)
     useEffect(() => {
@@ -193,7 +221,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
             // Only show prompt if:
             // 1. Initialization is complete (don't show for initial invalid token)
             // 2. Not already on login page
-            if (!isInitializingRef.current && window.location.pathname !== '/login') {
+            if (!isInitializingRef.current && !window.location.pathname.startsWith('/login')) {
                 setToken(null);
                 setAuthPromptOpen(true);
             }
@@ -205,7 +233,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                 if (e.newValue === null) {
                     setToken(null);
                 } else if (e.newValue && e.newValue.trim() !== '') {
+                    // Logged in (or the token was reset) in another tab: this
+                    // tab is authenticated again, so drop its login prompt.
                     setToken(e.newValue);
+                    setAuthPromptOpen(false);
                 }
             }
         };
@@ -230,7 +261,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }, []);
 
     return (
-        <AuthContext.Provider value={{ token, isAuthenticated, isLoading, login, logout }}>
+        <AuthContext.Provider value={{ token, isAuthenticated, isLoading, bootFlags, login, logout }}>
             {children}
             <AuthPromptDialog open={authPromptOpen} onGoToLogin={handleGoToLogin} />
         </AuthContext.Provider>

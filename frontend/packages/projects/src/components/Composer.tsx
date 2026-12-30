@@ -1,10 +1,12 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Box, Button, CircularProgress, Divider, IconButton, InputBase, ListItemText, Menu, MenuItem, Paper, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { BookmarkButton } from './MessageBookmarks';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Box, Button, CircularProgress, IconButton, InputBase, ListItemText, Menu, MenuItem, Paper, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Attachment } from '../client';
 import { isLongText, lineCount, pastedTextFile } from './attachments';
 import { DisclosureChevron } from './common/Disclosure';
-import { Add, ArrowUpward, Attach, Close, Description, ExpandMore, Settings, Stop } from './icons';
+import { ArrowUpward, Close, Description, ExpandMore, Stop } from './icons';
+import { ComposerPlusButton, ComposerPlusMenu, KIND_COL, SOURCE_COL, kindKey, sourceKey, sourceTipKey, type SlashCommand } from './ComposerPlusMenu';
 import { ControlTooltip } from './ControlTooltip';
 import { ModelPicker } from './ModelPicker';
 import { EffortPicker } from './EffortPicker';
@@ -15,39 +17,15 @@ import { radius } from '@tingly/ui/theme/radius';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { elevation } from '@tingly/ui/theme/elevation';
 import { useInputHistory, type HistoryItem } from '@tingly/ui/hooks/useInputHistory';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { transitions } from '@tingly/ui/theme/motion';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
+import { fontWeights } from '@tingly/ui/theme/text';
+import { chatColumn, chatFocusRing, chatLeading, chatMark } from '../transcript/chatTokens';
 
-/** A command in the slash menu. Built-ins carry i18n keys; a custom command's
- * description is the user's own text. */
-interface SlashCommand {
-    name: string;
-    /** i18n key for the argument hint, or '' */
-    hint: string;
-    /** i18n key, or the user's description when literal */
-    description: string;
-    literal?: boolean;
-    /** The prompt a custom command expands to, shown on hover. */
-    prompt?: string;
-    /** Where a loaded skill lives: project, repo, user (home) or global (config.json). */
-    scope?: string;
-}
-
-/** Width of the left (kind) and right (source) columns of a command row, so
- * names and sources line up on every row. */
-const KIND_COL = '44px';
-const SOURCE_COL = '56px';
 /** The command lists show about eight rows, less when the window is short,
  * and scroll inside; a row's description is one line, the full text on hover. */
 const SLASH_MAX_HEIGHT = 'min(18rem, 40vh)';
-const PLUS_MAX_HEIGHT = 'min(24rem, 60vh)';
-
-/** The left column: blank for a built-in, "skill" for anything loaded. */
-const kindKey = (c: SlashCommand): string => (c.literal ? 'composer.tag.skill' : '');
-/** Home and config.json skills are "global"; everything nearer is "project". */
-const isGlobalScope = (scope?: string): boolean => scope === 'user' || scope === 'global';
-/** The right column: the source of a loaded skill, blank for a built-in. */
-const sourceKey = (c: SlashCommand): string => (c.literal ? (isGlobalScope(c.scope) ? 'composer.tag.from.global' : 'composer.tag.from.project') : '');
-/** The tooltip's source sentence. */
-const sourceTipKey = (c: SlashCommand): string => (c.literal ? (isGlobalScope(c.scope) ? 'composer.tag.tip.global' : 'composer.tag.tip.project') : '');
 
 /** The commands the slash menu offers; the host runs them (Projects intercepts the text). */
 const SLASH_COMMANDS: SlashCommand[] = [
@@ -61,6 +39,8 @@ const BTW_RE = /^\/btw(?:\s+([\s\S]*))?$/i;
 
 /** What a side question answers. */
 export interface BtwAnswer {
+    question_id?: string;
+    answer_id?: string;
     answer: string;
     /** Set when the agent could not answer directly (it tried to call a tool, say). */
     synthetic?: boolean;
@@ -154,6 +134,11 @@ export interface ComposerProps {
     /** Text to place in the box when it changes (e.g. a refused first message). */
     seed?: string;
     /**
+     * Files already stored to add to the message when it changes (a sent
+     * file attached again from its menu). One already in the box is not added twice.
+     */
+    attachSeed?: Attachment[];
+    /**
      * Keep the text in the box until onSend accepts it, instead of clearing
      * it at once. For a send that is a quick request (a page reload while it
      * is in flight keeps the text); a streamed reply clears at once instead.
@@ -169,7 +154,7 @@ export interface ComposerProps {
     /** Typing "/" at the start offers the slash commands the host runs. */
     slashCommands?: boolean;
     /**
-     * Skills to offer beside the built-ins, from GET /threads/{id}/commands.
+     * Skills to offer beside the built-ins, from GET /projects/threads/{id}/commands.
      * They come from the project's .agents/skills (Agent Skills), with Claude
      * Code's files and config.json as read-compatible fallbacks. Selecting one
      * inserts "/name "; the host expands it to its instructions.
@@ -232,22 +217,6 @@ const FileInput = memo(function FileInput({ onFiles, fileInput }: {
     );
 });
 
-const AttachButton = memo(function AttachButton({ title, label, disabled, thread, onPick, onFiles, fileInput }: {
-    title: string; label: string; disabled: boolean; thread: boolean;
-    onPick: () => void; onFiles: (files: File[]) => void; fileInput: React.RefObject<HTMLInputElement | null>;
-}) {
-    return (
-        <ControlTooltip title={title}>
-            <span>
-                <IconButton size="small" disabled={disabled} onClick={onPick} aria-label={label} sx={{ color: 'text.secondary' }}>
-                    {thread ? <Add fontSize="small" /> : <Attach fontSize="small" />}
-                </IconButton>
-                <FileInput onFiles={onFiles} fileInput={fileInput} />
-            </span>
-        </ControlTooltip>
-    );
-});
-
 const SendButton = memo(function SendButton({ title, label, disabled, sending, onClick }: {
     title: string; label: string; disabled: boolean; sending: boolean; onClick: () => void;
 }) {
@@ -266,7 +235,7 @@ const SendButton = memo(function SendButton({ title, label, disabled, sending, o
                         '&.Mui-disabled': { bgcolor: 'action.selected', color: 'text.disabled' },
                     }}
                 >
-                    {sending ? <CircularProgress size={18} color="inherit" /> : <ArrowUpward fontSize="small" />}
+                    {sending ? <CircularProgress size={chatMark.spinner.button} color="inherit" /> : <ArrowUpward fontSize="small" />}
                 </IconButton>
             </span>
         </ControlTooltip>
@@ -280,7 +249,7 @@ const SendButton = memo(function SendButton({ title, label, disabled, sending, o
  */
 export function Composer({
     onSend, attach, attachBlocked, onAttachmentsChange, streaming, onStop, sendWhileStreaming, sendModes, insertable = true, disabled, canSubmit = true, placeholder, autoFocus, model, onModelChange, modelLabel, effort, onEffortChange, effortLabel, modelSource,
-    context, contextCollapsible = false, contextLabel, leftSlot, modelSlot, inlineRow = false, compactToolbar = false, minRows = 1, seed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands, commands, onManageCommands, onBtw, suggestion, history: historyEntries, historyKey,
+    context, contextCollapsible = false, contextLabel, leftSlot, modelSlot, inlineRow = false, compactToolbar = false, minRows = 1, seed, attachSeed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands, commands, onManageCommands, onBtw, suggestion, history: historyEntries, historyKey,
 }: ComposerProps) {
     const { t } = useTranslation('projects');
     const mobile = useMediaQuery(useTheme().breakpoints.down('sm'));
@@ -350,6 +319,15 @@ export function Composer({
             setAttachError((e as Error).message || t('composer.attachFailed'));
         }
     };
+    useEffect(() => {
+        if (!attachSeed?.length || !attach || attachBlocked) return;
+        setFiles((cur) => {
+            const have = new Set(cur.flatMap((f) => (f.done ? [f.done.path] : [])));
+            const add = attachSeed.filter((a) => !have.has(a.path));
+            return add.length === 0 ? cur : [...cur, ...add.map((a) => ({ key: nextKey.current++, name: a.name, done: a }))];
+        });
+        // Only a new seed adds files.
+    }, [attachSeed]);
     const removeFile = (key: number) => setFiles((cur) => cur.filter((f) => {
         if (f.key === key && f.preview) URL.revokeObjectURL(f.preview);
         return f.key !== key;
@@ -448,7 +426,7 @@ export function Composer({
         | { kind: 'idle' }
         | { kind: 'hint' }
         | { kind: 'loading'; question: string }
-        | { kind: 'answer'; question: string; answer: string; synthetic?: boolean }
+        | ({ kind: 'answer'; question: string } & BtwAnswer)
         | { kind: 'error'; question: string; message: string };
     const [btw, setBtw] = useState<BtwState>({ kind: 'idle' });
     const btwAbort = useRef<AbortController | null>(null);
@@ -473,7 +451,7 @@ export function Composer({
         onBtw(question, ac.signal).then(
             (answer) => {
                 if (!ac.signal.aborted && btwAbort.current === ac) {
-                    setBtw({ kind: 'answer', question, answer: answer.answer, synthetic: answer.synthetic });
+                    setBtw({ kind: 'answer', question, ...answer });
                 }
             },
             (e) => {
@@ -622,7 +600,7 @@ export function Composer({
                     aria-label={t('composer.stop')}
                     sx={{ bgcolor: 'text.primary', color: 'background.paper', '&:hover': { bgcolor: 'text.secondary' } }}
                 >
-                    {stopping ? <CircularProgress size={18} color="inherit" /> : <Stop fontSize="small" />}
+                    {stopping ? <CircularProgress size={chatMark.spinner.button} color="inherit" /> : <Stop fontSize="small" />}
                 </IconButton>
             </span>
         </ControlTooltip>
@@ -638,92 +616,34 @@ export function Composer({
 
     const onAttachPick = useEvent(() => fileInput.current?.click());
     const onAttachFiles = useEvent((list: File[]) => { void addFiles(list); });
-    const attachButton = attach && (
-        <AttachButton
-            title={attachBlocked || t('composer.attachHint', { limit: uploadLimitLabel() })}
-            label={t('composer.attach')}
-            disabled={!!disabled || !!attachBlocked}
-            thread={threadLayout}
-            onPick={onAttachPick}
-            onFiles={onAttachFiles}
-            fileInput={fileInput}
+    const onPlusOpen = useEvent((anchor: HTMLElement) => setPlusMenu(anchor));
+    // Every composer has the same "+": it opens one menu with what the host
+    // offers (commands when it runs them, files when it takes them, managing
+    // skills when it can). Nothing usable in it disables the button, and its
+    // tooltip says why (e.g. no folder picked yet).
+    const hasPlus = !!attach || !!slashCommands;
+    const plusUsable = !!slashCommands || (!!attach && !attachBlocked);
+    // A stable element, so the memoized + button does not re-render on every keystroke.
+    const takesFiles = !!attach;
+    const fileInputNode = useMemo(() => (takesFiles ? <FileInput onFiles={onAttachFiles} fileInput={fileInput} /> : undefined), [takesFiles, onAttachFiles]);
+    const plusButton = hasPlus && (
+        <ComposerPlusButton
+            disabled={!!disabled || !plusUsable}
+            blockedReason={!plusUsable ? attachBlocked : undefined}
+            open={!!plusMenu}
+            onOpen={onPlusOpen}
+            fileInput={fileInputNode}
         />
     );
-    // One "+" beside the box: it opens a menu with files and, when the host
-    // runs slash commands, the commands; picking one inserts "/name " into the
-    // box, so arguments can be added before sending. Hover shows a custom
-    // command's full prompt. Without commands it stays a direct attach button.
-    const plusButton = slashCommands ? (
-        <ControlTooltip title={t('composer.add')}>
-            <span>
-                <IconButton
-                    size="small"
-                    disabled={disabled}
-                    onClick={(e) => setPlusMenu(e.currentTarget)}
-                    aria-label={t('composer.add')}
-                    aria-haspopup="menu"
-                    sx={{ color: 'text.secondary' }}
-                >
-                    <Add fontSize="small" />
-                </IconButton>
-                {attach && <FileInput onFiles={onAttachFiles} fileInput={fileInput} />}
-            </span>
-        </ControlTooltip>
-    ) : attachButton;
-    const plusMenuNode = slashCommands && (
-        <Menu
-            anchorEl={plusMenu}
-            open={!!plusMenu}
+    const plusMenuNode = hasPlus && (
+        <ComposerPlusMenu
+            anchor={plusMenu}
             onClose={() => setPlusMenu(null)}
-            anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
-            transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-            slotProps={{ paper: { sx: { minWidth: 320, maxWidth: 460, maxHeight: PLUS_MAX_HEIGHT } } }}
-        >
-            {allCommands.map((c) => (
-                <Tooltip
-                    key={c.name}
-                    placement="right"
-                    enterDelay={400}
-                    title={(
-                        <Box component="span" sx={{ display: 'block', whiteSpace: 'pre-wrap', fontSize: fontSizes.sm }}>
-                            {c.literal && <Box component="span" sx={{ display: 'block', fontFamily: fontMono, fontWeight: 600, mb: 0.5 }}>/{c.name}</Box>}
-                            {sourceTipKey(c) && <Box component="span" sx={{ display: 'block', opacity: 0.8, mb: 0.5, fontFamily: 'inherit' }}>{t(sourceTipKey(c))}</Box>}
-                            {commandDescription(c)}
-                            {c.prompt && c.prompt !== commandDescription(c) && <Box component="span" sx={{ display: 'block', mt: 0.5, fontFamily: fontMono }}>{c.prompt}</Box>}
-                        </Box>
-                    )}
-                >
-                    <MenuItem onClick={() => { setPlusMenu(null); pickSlash(c.name); }} sx={{ gap: 1 }}>
-                        <Typography component="span" variant="caption" color="text.disabled" sx={{ flex: `0 0 ${KIND_COL}` }}>{kindKey(c) && t(kindKey(c))}</Typography>
-                        <Box component="span" sx={{ fontFamily: fontMono, fontWeight: 600, fontSize: fontSizes.base, flexShrink: 0.3, maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>/{c.name}</Box>
-                        {c.hint && <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ flexShrink: 2, minWidth: 0 }}>{t(c.hint)}</Typography>}
-                        <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ ml: 'auto', pl: 2, textAlign: 'right', maxWidth: 220, flex: '1 1 0', minWidth: 0 }}>{c.literal ? c.description : t(c.description)}</Typography>
-                        <Typography component="span" variant="caption" color="text.disabled" sx={{ flex: `0 0 ${SOURCE_COL}`, textAlign: 'right' }}>{sourceKey(c) && t(sourceKey(c))}</Typography>
-                    </MenuItem>
-                </Tooltip>
-            ))}
-            {/* The bottom action area: commands are the list's content, the
-                actions that are not one of them stay fixed below it, so the
-                first row is always a command whether or not files can attach. */}
-            {(attach || onManageCommands) && <Divider sx={{ my: 0.5 }} />}
-            {attach && (
-                <MenuItem
-                    disabled={!!disabled || !!attachBlocked}
-                    title={attachBlocked || t('composer.attachHint', { limit: uploadLimitLabel() })}
-                    onClick={() => { setPlusMenu(null); onAttachPick(); }}
-                    sx={{ gap: 1 }}
-                >
-                    <Attach fontSize="small" sx={{ color: 'text.secondary' }} />
-                    <Box component="span">{t('composer.attach')}</Box>
-                </MenuItem>
-            )}
-            {onManageCommands && (
-                <MenuItem onClick={() => { setPlusMenu(null); onManageCommands(); }} sx={{ gap: 1 }}>
-                    <Settings fontSize="small" sx={{ color: 'text.secondary' }} />
-                    <Box component="span">{t('project.commands.manage')}</Box>
-                </MenuItem>
-            )}
-        </Menu>
+            commands={slashCommands ? allCommands : []}
+            onPickCommand={pickSlash}
+            attach={attach && { blocked: attachBlocked, disabled: !!disabled || !!attachBlocked, onPick: onAttachPick }}
+            onManageCommands={slashCommands ? onManageCommands : undefined}
+        />
     );
     const chips = (files.length > 0 || attachError !== '') && (
         <Box sx={{ mb: 1 }}>
@@ -732,17 +652,17 @@ export function Composer({
                     {files.map((f) => (
                         <Box
                             key={f.key}
-                            sx={{ display: 'flex', alignItems: 'center', gap: 0.75, pl: f.preview ? 0.5 : 1, pr: 0.5, py: 0.5, borderRadius: radius.row, border: 1, borderColor: 'divider', maxWidth: 240 }}
+                            sx={{ display: 'flex', alignItems: 'center', gap: 0.75, pl: f.preview ? 0.5 : 1, pr: 0.5, py: 0.5, borderRadius: radius.row, border: 1, borderColor: 'divider', maxWidth: chatColumn.attachmentChip }}
                         >
                             {f.preview
-                                ? <Box component="img" src={f.preview} alt="" sx={{ width: 28, height: 28, borderRadius: radius.chip, objectFit: 'cover' }} />
+                                ? <Box component="img" src={f.preview} alt="" sx={{ width: chatMark.thumb, height: chatMark.thumb, borderRadius: radius.chip, objectFit: 'cover' }} />
                                 : <Description fontSize="small" sx={{ color: 'text.secondary', flexShrink: 0 }} />}
                             <Typography variant="caption" noWrap sx={{ minWidth: 0 }}>
                                 {f.lines !== undefined ? t('composer.pastedText', { count: f.lines }) : f.name}
                             </Typography>
                             {f.done
-                                ? <IconButton size="small" onClick={() => removeFile(f.key)} aria-label={t('composer.removeAttachment', { name: f.name })} sx={{ p: 0.25 }}><Close sx={{ fontSize: 14 }} /></IconButton>
-                                : <CircularProgress size={14} sx={{ mx: 0.5 }} />}
+                                ? <IconButton size="small" onClick={() => removeFile(f.key)} aria-label={t('composer.removeAttachment', { name: f.name })} sx={{ p: iconButtonPadding.inline }}><Close sx={{ fontSize: iconSize.xs }} /></IconButton>
+                                : <CircularProgress size={chatMark.spinner.inline} sx={{ mx: 0.5 }} />}
                         </Box>
                     ))}
                 </Box>
@@ -763,7 +683,7 @@ export function Composer({
             placeholder={ghost ? suggested : placeholder ?? t('composer.placeholder')}
             inputProps={{ 'aria-label': placeholder ?? t('composer.placeholder'), ...(ghost && { 'aria-description': t('composer.suggestionHint', { text: suggested }) }) }}
             endAdornment={ghost ? (
-                <Box component="kbd" aria-hidden sx={{ alignSelf: 'center', ml: 1, px: 0.75, py: 0.125, border: 1, borderColor: 'divider', borderRadius: radius.chip, fontFamily: 'inherit', fontSize: fontSizes.micro, color: 'text.secondary', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                <Box component="kbd" aria-hidden sx={{ alignSelf: 'center', ml: 1, px: 0.75, py: 0.25, border: 1, borderColor: 'divider', borderRadius: radius.chip, fontFamily: 'inherit', fontSize: fontSizes.micro, color: 'text.secondary', whiteSpace: 'nowrap', flexShrink: 0 }}>
                     {t('composer.suggestionKey')}
                 </Box>
             ) : undefined}
@@ -815,7 +735,7 @@ export function Composer({
                     void submit(modesAvailable && (e.altKey || !insertable) ? 'next_turn' : undefined);
                 }
             }}
-            sx={{ fontSize: fontSizes.base, lineHeight: 1.65, color: 'text.primary', ...(inline && { py: 0.5 }) }}
+            sx={{ fontSize: fontSizes.base, lineHeight: chatLeading.reading, color: 'text.primary', ...(inline && { py: 0.5 }) }}
         />
     );
 
@@ -838,7 +758,7 @@ export function Composer({
                     sx={{ display: 'flex', alignItems: 'baseline', gap: 1, px: 1.5, py: 0.75, cursor: 'pointer', bgcolor: i === slashActive ? 'action.selected' : 'transparent' }}
                 >
                     <Typography component="span" variant="caption" color="text.disabled" sx={{ flex: `0 0 ${KIND_COL}` }}>{kindKey(c) && t(kindKey(c))}</Typography>
-                    <Typography component="span" title={`/${c.name}`} sx={{ fontFamily: fontMono, fontSize: fontSizes.base, fontWeight: 600, flexShrink: 0.3, maxWidth: '40%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>/{c.name}</Typography>
+                    <Typography component="span" title={`/${c.name}`} sx={{ fontFamily: fontMono, fontSize: fontSizes.base, fontWeight: fontWeights.semibold, flexShrink: 0.3, maxWidth: '40%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>/{c.name}</Typography>
                     {c.hint && <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ flexShrink: 2, minWidth: 0 }}>{t(c.hint)}</Typography>}
                     <Typography component="span" variant="body2" color="text.secondary" noWrap sx={{ ml: 'auto', textAlign: 'right', flex: '1 1 0', minWidth: '10ch' }}>{c.literal ? c.description : t(c.description)}</Typography>
                     <Typography component="span" variant="caption" color="text.disabled" sx={{ flex: `0 0 ${SOURCE_COL}`, textAlign: 'right' }}>{sourceKey(c) && t(sourceKey(c))}</Typography>
@@ -855,7 +775,7 @@ export function Composer({
             sx={{ position: 'absolute', left: 0, right: 0, bottom: '100%', mb: 0.75, px: 1.5, py: 1.25, borderRadius: radius.row, zIndex: 2, border: 1, borderColor: 'divider', bgcolor: 'background.paper' }}
         >
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Typography component="span" variant="caption" sx={{ fontFamily: fontMono, fontWeight: 600, color: 'text.secondary', whiteSpace: 'nowrap' }}>
+                <Typography component="span" variant="caption" sx={{ fontFamily: fontMono, fontWeight: fontWeights.semibold, color: 'text.secondary', whiteSpace: 'nowrap' }}>
                     {t('composer.btwLabel')}
                 </Typography>
                 {btw.kind !== 'hint' && (
@@ -863,8 +783,9 @@ export function Composer({
                         {btw.question}
                     </Typography>
                 )}
-                <IconButton size="small" onClick={closeBtw} aria-label={t('composer.btwClose')} sx={{ p: 0.25, ml: 'auto' }}>
-                    <Close sx={{ fontSize: 16 }} />
+                {btw.kind === 'answer' && btw.question_id && <BookmarkButton target={btw.question_id} />}
+                <IconButton size="small" onClick={closeBtw} aria-label={t('composer.btwClose')} sx={{ p: iconButtonPadding.inline, ml: 'auto' }}>
+                    <Close sx={{ fontSize: iconSize.sm }} />
                 </IconButton>
             </Box>
             {btw.kind === 'hint' && (
@@ -872,7 +793,7 @@ export function Composer({
             )}
             {btw.kind === 'loading' && (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
-                    <CircularProgress size={14} />
+                    <CircularProgress size={chatMark.spinner.inline} />
                     <Typography variant="body2" color="text.secondary">{t('composer.btwAsking')}</Typography>
                     <Button size="small" color="inherit" onClick={closeBtw} sx={{ ml: 'auto', color: 'text.secondary' }}>{t('composer.btwCancel')}</Button>
                 </Box>
@@ -880,6 +801,7 @@ export function Composer({
             {btw.kind === 'answer' && (
                 <>
                     <Typography variant="body2" sx={{ mt: 0.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{btw.answer}</Typography>
+                    {btw.answer_id && <BookmarkButton target={btw.answer_id} />}
                     {btw.synthetic && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('composer.btwSynthetic')}</Typography>}
                 </>
             )}
@@ -898,13 +820,13 @@ export function Composer({
             variant="outlined"
             sx={{
                 borderRadius: radius.card,
-                px: inline ? 1.5 : 1.75,
+                px: inline ? 1.5 : 2,
                 pt: inline ? 0.75 : 1.25,
                 pb: 0.75,
                 bgcolor: 'background.paper',
                 boxShadow: elevation.faint,
-                transition: 'border-color .15s, box-shadow .15s',
-                '&:focus-within': { borderColor: 'primary.main', boxShadow: (theme) => `0 0 0 3px ${theme.palette.action.selected}` },
+                transition: transitions({ fast: ['border-color'], base: ['box-shadow'] }),
+                '&:focus-within': { borderColor: 'primary.main', boxShadow: (theme) => `0 0 0 ${chatFocusRing.composer}px ${theme.palette.action.selected}` },
                 ...(dragging && { borderColor: 'primary.main', borderStyle: 'dashed' }),
             }}
             onDragOver={attach && !attachBlocked ? (e) => {
@@ -990,7 +912,7 @@ export function Composer({
             )}
         </Paper>
         {threadLayout && (modelSlot || leftSlot) && (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mt: 0.75, px: 1.75, minWidth: 0 }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mt: 0.75, px: 2, minWidth: 0 }}>
                 {modelSlot}
                 {leftSlot}
             </Box>

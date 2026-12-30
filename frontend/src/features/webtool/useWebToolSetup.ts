@@ -1,20 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/services/api';
 import type { WebToolSetup } from './webToolUtils';
+import { useScopeApi } from '@/services/scopeApi';
 
 /** Loads the shared Web Tool setup (sources, key states, global switches); skipped while not enabled. */
 export function useWebToolSetup(enabled = true) {
+    const scope = useScopeApi();
     const [setup, setSetup] = useState<WebToolSetup | null>(null);
     const [error, setError] = useState('');
     const reload = useCallback(async () => {
-        const result = await api.getWebToolSetup();
+        const result = await scope.getWebToolSetup();
         if (result?.success && result.setup) {
             setSetup(result.setup);
             setError('');
         } else {
             setError(result?.error || 'Request failed');
         }
-    }, []);
+    }, [scope]);
     useEffect(() => {
         if (enabled) void reload();
     }, [reload, enabled]);

@@ -141,11 +141,26 @@ func (a *Adapter) extractContent(msg *discordgo.Message) core.Content {
 
 	// Register handlers in priority order
 	registry.Register(core.NewTextHandler(func(m *discordgo.Message) (string, []core.Entity, bool) {
-		if m.Content != "" {
+		// With attachments the text is their caption (below); reading it as
+		// the message's text dropped the files.
+		if m.Content != "" && len(m.Attachments) == 0 {
 			// Discord uses markdown by default, extract it as text
 			return m.Content, nil, true
 		}
 		return "", nil, false
+	}))
+
+	registry.Register(core.NewMediaHandler("attachment", func(m *discordgo.Message) ([]core.MediaAttachment, string, bool) {
+		if len(m.Attachments) > 0 {
+			media := make([]core.MediaAttachment, len(m.Attachments))
+			for i, att := range m.Attachments {
+				media[i] = a.convertAttachment(att)
+			}
+			// The message's text is the files' caption. (A file's name is
+			// on the attachment, not repeated as text.)
+			return media, m.Content, true
+		}
+		return nil, "", false
 	}))
 
 	registry.Register(core.NewMediaHandler("embed", func(m *discordgo.Message) ([]core.MediaAttachment, string, bool) {
@@ -158,22 +173,6 @@ func (a *Adapter) extractContent(msg *discordgo.Message) core.Content {
 				Title: m.Embeds[0].Title,
 				Raw:   map[string]interface{}{"embeds": m.Embeds},
 			}}, text, true
-		}
-		return nil, "", false
-	}))
-
-	registry.Register(core.NewMediaHandler("attachment", func(m *discordgo.Message) ([]core.MediaAttachment, string, bool) {
-		if len(m.Attachments) > 0 {
-			media := make([]core.MediaAttachment, len(m.Attachments))
-			for i, att := range m.Attachments {
-				media[i] = a.convertAttachment(att)
-			}
-			// Use first attachment filename as caption
-			caption := ""
-			if len(m.Attachments) == 1 && m.Attachments[0].Filename != "" {
-				caption = m.Attachments[0].Filename
-			}
-			return media, caption, true
 		}
 		return nil, "", false
 	}))

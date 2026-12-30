@@ -6,6 +6,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
 )
 
 // Tool is one MCP tool: what the model sees, who is offered it, and what it does.
@@ -23,6 +24,10 @@ type Tool struct {
 	ThreadOnly bool
 	// Strict refuses input properties the schema does not list.
 	Strict bool
+	// ReadOnly marks a tool that changes nothing (MCP readOnlyHint). Claude
+	// Code runs read-only tools of one response in parallel; every other MCP
+	// tool runs one at a time.
+	ReadOnly bool
 	// Output is the JSON Schema of the structured result, for a tool whose
 	// handler returns one (StructuredContent).
 	Output map[string]any
@@ -47,9 +52,9 @@ func threadTool[T any](f *sessionToolsMCP, fn func(ctx context.Context, t *db.Th
 		}
 		out, err := fn(ctx, t, in)
 		if err != nil {
-			return textResult(redact(err.Error()), true), nil
+			return textResult(github.Redact(err.Error()), true), nil
 		}
-		return textResult(redact(out), false), nil
+		return textResult(github.Redact(out), false), nil
 	}
 }
 

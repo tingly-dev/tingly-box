@@ -39,4 +39,21 @@ describe('ProjectsPage', () => {
         act(() => { window.dispatchEvent(new Event(PROJECTS_CHANGED)); });
         await waitFor(() => expect(cardNames()).toEqual(['Beta', 'Gamma', 'Alpha']));
     });
+
+    it('opens the project defaults when the sidebar gear lands with ?defaults=1', async () => {
+        answer([project('a', 'Alpha')]);
+        render(<MemoryRouter initialEntries={['/projects?defaults=1']}><ProjectsHostProvider host={host}><ProjectsPage /></ProjectsHostProvider></MemoryRouter>);
+        await waitFor(() => expect(list).toHaveBeenCalledWith('/api/v1/projects/defaults', {}));
+    });
+});
+
+describe('ProjectsPage new project on a remote host (?host=, D14)', () => {
+    it('reads that host\'s defaults and names it in the dialog', async () => {
+        list.mockImplementation((url: string) => Promise.resolve({ data: url === '/api/v1/projects/defaults' ? { defaults: project('d', 'Defaults') } : { projects: [] }, response: new Response() }));
+        render(<MemoryRouter initialEntries={['/projects?new=1&host=dev']}><ProjectsHostProvider host={{ ...host, hostName: (id) => (id === 'dev' ? 'dev-box' : undefined) }}><ProjectsPage /></ProjectsHostProvider></MemoryRouter>);
+        expect(await screen.findByText('projects.newOn')).toBeInTheDocument();
+        await waitFor(() => expect(list.mock.calls.some(([url]) => url === '/api/v1/projects/defaults')).toBe(true));
+        const [, options] = list.mock.calls.find(([url]) => url === '/api/v1/projects/defaults')!;
+        expect(options?.fetch).toBeTypeOf('function');
+    });
 });

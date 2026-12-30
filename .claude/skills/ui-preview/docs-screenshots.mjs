@@ -103,6 +103,9 @@ async function shoot(browser, route, filename, opts = {}) {
     const { theme = 'light', waitFor = 'nav', settle = 2500, interact, flagsOn = [] } = opts;
     const page = await makePage(browser, theme, flagsOn);
     await page.goto(`${BASE}${route}`, { waitUntil: 'networkidle' });
+    // The dev-only mock data switch (layout/MockProfileSwitch) sits in the
+    // activity bar on the mock dev server; it is not part of the product.
+    await page.addStyleTag({ content: 'button[aria-label^="Mock data:"] { display: none !important; }' });
     try { await page.waitForSelector(waitFor, { timeout: 8000 }); } catch { /* ok */ }
     await page.waitForTimeout(settle);
     if (interact) await interact(page);
@@ -124,7 +127,7 @@ await shoot(browser, '/agent/claude_desktop', '1-1-agents.png', {
     settle: 2500,
     interact: async (page) => {
         try {
-            await page.getByRole('button', { name: 'Show or hide agents' }).first().click();
+            await page.getByRole('button', { name: 'Edit gateway navigation' }).first().click();
             await page.mouse.move(VP.width - 10, VP.height - 10);
             await page.waitForTimeout(800);
         } catch (e) { console.warn('  ⚠ agent edit mode failed:', e.message.slice(0, 80)); }

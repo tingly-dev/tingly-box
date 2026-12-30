@@ -70,3 +70,26 @@ func TestResponsesToAnthropicStreamIncompleteKeepsUsageAndMaxTokens(t *testing.T
 	// No error event should be surfaced.
 	assert.NotContains(t, body, `"type":"error"`)
 }
+
+func TestResponsesToAnthropicPolicyRefusal(t *testing.T) {
+	for code, category := range map[string]any{"cyber_policy": "cyber", "bio_policy": "bio", "misalignment_policy_violation": nil} {
+		t.Run(code, func(t *testing.T) {
+			w := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder()}
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+			events := eventsToStrings([]map[string]any{
+				{"type": "response.output_text.delta", "delta": "partial"},
+				{"type": "response.failed", "response": gin.H{"error": gin.H{"code": code, "message": "blocked"}}},
+			})
+			upstream := openaistream.NewStream[responses.ResponseStreamEventUnion](newFakeResponsesDecoder(events), nil)
+			_, err := writeAnthropicSSE(protocol.NewHandleContext(c, "proxy-model"), NewOpenAIResponsesToAnthropicConverter(context.Background(), upstream, "proxy-model"))
+			require.True(t, protocol.IsCodexPolicyError(err))
+			wire := parseSSEEvents(w.Body.String())
+			require.Contains(t, wire, eventTypeMessageStop)
+			require.NotContains(t, wire, "error")
+			delta := wire[eventTypeMessageDelta]["delta"].(map[string]any)
+			require.Equal(t, "refusal", delta["stop_reason"])
+			require.Equal(t, map[string]any{"type": "refusal", "category": category, "explanation": nil}, delta["stop_details"])
+		})
+	}
+}

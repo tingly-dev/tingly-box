@@ -1,4 +1,6 @@
-import {Box, ButtonBase, Chip, Stack, Tooltip, Typography} from '@mui/material';
+import { Box, ButtonBase, Stack, Tooltip, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
+import { textRole } from '@tingly/ui/theme/text';
 import type {Theme} from '@mui/material/styles';
 import {Fragment, useMemo, useState} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -8,6 +10,7 @@ import type {TranscriptBlock} from './model';
 import type {TrajectoryAnchor, TrajectoryFilter, TrajectoryKind} from './trajectoryRows';
 import {matchesFilter, trajectoryRows, trajectorySummary} from './trajectoryRows';
 import { radius } from '@tingly/ui/theme/radius';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 interface TrajectoryProps {
     blocks: TranscriptBlock[];
@@ -100,14 +103,7 @@ const Trajectory = ({blocks, working, pendingRequestId, project, onOpen}: Trajec
                     {chips.filter((c) => c.count > 0).map((c) => {
                         const active = filter === c.filter;
                         const chip = (
-                            <Chip
-                                size="small"
-                                variant={active ? 'filled' : 'outlined'}
-                                color={active ? 'primary' : 'default'}
-                                label={`${c.label} ${c.count}`}
-                                onClick={() => setFilter(active ? null : c.filter)}
-                                aria-pressed={active}
-                            />
+                            <Tag look={active ? 'soft' : 'outline'} tone={active ? 'primary' : 'neutral'} label={`${c.label} ${c.count}`} onClick={() => setFilter(active ? null : c.filter)} aria-pressed={active} size="lg" />
                         );
                         return c.hint ? <Tooltip key={c.filter} title={c.hint}>{chip}</Tooltip> : <Fragment key={c.filter}>{chip}</Fragment>;
                     })}
@@ -134,17 +130,17 @@ const Trajectory = ({blocks, working, pendingRequestId, project, onOpen}: Trajec
                                 aria-label={`${kindLabel[r.kind]}: ${r.title}${r.detail ? ` ${r.detail}` : ''} — ${t('projects.transcript.trajectoryOpen', {defaultValue: 'show in chat'})}`}
                                 sx={{
                                     display: 'grid', gridTemplateColumns: '72px minmax(0, 1fr) auto', columnGap: 1.5, alignItems: 'baseline',
-                                    width: '100%', textAlign: 'left', px: 1, py: 0.625, pl: 1 + r.depth * 2.5, borderRadius: radius.row,
+                                    width: '100%', textAlign: 'left', px: 1, py: 0.75, pl: 1 + r.depth * 2.5, borderRadius: radius.row,
                                     '&:hover': {bgcolor: 'action.hover'},
                                 }}
                             >
-                                <Typography component="span" sx={{fontFamily: fontMono, fontSize: fontSizes.micro, fontWeight: 600, textTransform: 'uppercase', color: (theme) => kindColor(theme, r.kind), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'}}>
+                                <Typography component="span" sx={{fontFamily: fontMono, fontSize: fontSizes.micro, fontWeight: fontWeights.semibold, textTransform: 'uppercase', color: (theme) => kindColor(theme, r.kind), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'}}>
                                     {kindLabel[r.kind]}
                                 </Typography>
                                 <Typography component="span" variant="body2" noWrap sx={{color: r.kind === 'note' || r.kind === 'system' ? 'text.secondary' : 'text.primary', minWidth: 0}}>
-                                    {r.kind === 'tool' || r.kind === 'agent' ? <Box component="span" sx={{fontWeight: 600}}>{r.title}</Box> : r.title}
+                                    {r.kind === 'tool' || r.kind === 'agent' ? <Box component="span" sx={{fontWeight: fontWeights.semibold}}>{r.title}</Box> : r.title}
                                     {r.detail && (
-                                        <Box component="span" sx={{fontFamily: fontMono, fontSize: fontSizes.sm, color: 'text.secondary', ml: 1}}>{relative(r.detail, project)}</Box>
+                                        <Box component="span" sx={{...textRole.monoSmall, color: 'text.secondary', ml: 1}}>{relative(r.detail, project)}</Box>
                                     )}
                                 </Typography>
                                 <Typography component="span" variant="caption" noWrap sx={{maxWidth: 200, color: 'text.secondary'}}>

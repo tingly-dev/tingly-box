@@ -1,3 +1,0 @@
-{"type":"system","subtype":"init","session_id":"sess-abc","cwd":"/tmp"}
-{"type":"assistant","message":{"content":[{"type":"text","text":"Hello"}]}}
-{"type":"result","subtype":"success","session_id":"sess-abc","is_error":false}

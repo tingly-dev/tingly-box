@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
+	"github.com/tingly-dev/tingly-box/internal/protocol/thinking"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -52,6 +54,13 @@ type ModelInfo struct {
 	// any subset of "chat", "responses"; unrecognized entries are ignored so
 	// a typo degrades to "no declaration" rather than a wrong route.
 	OpenAIEndpoints []string `json:"openai_endpoints,omitempty"`
+
+	// ThinkingLevels lists the thinking levels this model accepts: values of
+	// thinking.Ladder (off, none, minimal … max, ultra) or custom tokens
+	// (thinking.IsLevelToken). "off" / "none" mean thinking can be turned off.
+	// Empty = unknown: requests are not clamped and nothing is advertised.
+	// A rule's thinking_levels flag replaces it (.design/thinking-levels.md).
+	ThinkingLevels []string `json:"thinking_levels,omitempty"`
 }
 
 // NamingRules defines the naming conventions for provider IDs
@@ -120,6 +129,10 @@ type ProviderCatalog struct {
 
 	// CHANGED: Models now include context/max_output directly (Schema V2)
 	Models []ModelInfo `json:"models"`
+
+	// ImageModels supplies ImageGen picker suggestions independently of the
+	// chat model cache. Many image endpoints are absent from /models.
+	ImageModels []string `json:"image_models,omitempty"`
 
 	SupportsModelsEndpoint bool `json:"supports_models_endpoint"`
 
@@ -551,7 +564,17 @@ func (tm *ProviderCatalogManager) mergeEmbeddedOnly(external map[string]*Provide
 	for id, tmpl := range tm.embedded {
 		merged[id] = deepCopyTemplate(tmpl)
 	}
-	maps.Copy(merged, external)
+	for id, remote := range external {
+		// Older remote catalogs omit the image list. Respect an explicit []
+		// and never write the embedded fallback into the remote cache.
+		if embedded := merged[id]; embedded != nil && remote != nil && remote.ImageModels == nil && len(embedded.ImageModels) > 0 {
+			withImages := *remote
+			withImages.ImageModels = embedded.ImageModels
+			merged[id] = &withImages
+		} else {
+			merged[id] = remote
+		}
+	}
 	return merged
 }
 
@@ -743,6 +766,7 @@ func (tm *ProviderCatalogManager) searchEmbedded(matcher func(*ProviderCatalog) 
 // deepCopyTemplate creates a deep copy of a ProviderCatalog
 func deepCopyTemplate(tmpl *ProviderCatalog) *ProviderCatalog {
 	result := *tmpl
+	result.ImageModels = slices.Clone(tmpl.ImageModels)
 
 	// Copy models slice (NEW: ModelInfo array)
 	if tmpl.Models != nil {
@@ -888,6 +912,36 @@ func (tm *ProviderCatalogManager) GetModelInfoForProvider(provider *typ.Provider
 	return ModelInfo{}, false
 }
 
+// ThinkingLevelsForModel is the catalog's thinking level set for model on
+// provider, in ladder order: the template's ModelInfo.ThinkingLevels first,
+// then the Claude capability catalog (matched by model name, like the vendor
+// stage does). nil when the catalog knows nothing.
+func (tm *ProviderCatalogManager) ThinkingLevelsForModel(provider *typ.Provider, model string) []string {
+	if info, ok := tm.GetModelInfoForProvider(provider, model); ok {
+		if levels := thinking.NormalizeLevels(info.ThinkingLevels); len(levels) > 0 {
+			return levels
+		}
+	}
+	if caps, ok := LookupClaudeThinkingCaps(model); ok {
+		return caps.ThinkingLevels()
+	}
+	return nil
+}
+
+// EffectiveThinkingLevels is the level set a route enforces and advertises:
+// the rule's thinking_levels flag when set (it replaces the catalog, the user
+// knows their upstream), else ThinkingLevelsForModel. nil = no restriction.
+// tm may be nil (rule flag only).
+func (tm *ProviderCatalogManager) EffectiveThinkingLevels(ruleLevels string, provider *typ.Provider, model string) []string {
+	if levels := thinking.ParseLevels(ruleLevels); len(levels) > 0 {
+		return levels
+	}
+	if tm == nil {
+		return nil
+	}
+	return tm.ThinkingLevelsForModel(provider, model)
+}
+
 // GetOpenAIEndpointOverrideForModel looks up ModelInfo.OpenAIEndpoints for
 // this model on this provider's template and returns the mode it declares.
 // ai.EndpointModeUnknown means no declaration — resolve exactly as if this
@@ -895,20 +949,14 @@ func (tm *ProviderCatalogManager) GetModelInfoForProvider(provider *typ.Provider
 // GetMaxTokensForModelByProvider, so it works regardless of the provider's
 // display name.
 func (tm *ProviderCatalogManager) GetOpenAIEndpointOverrideForModel(provider *typ.Provider, model string) ai.OpenAIEndpointMode {
-	if tm == nil || provider == nil || model == "" {
-		return ai.EndpointModeUnknown
-	}
-	tmpl := tm.findTemplateByProvider(provider)
-	if tmpl == nil {
-		return ai.EndpointModeUnknown
-	}
-	for _, m := range tmpl.Models {
-		if m.ID != model {
-			continue
-		}
-		return openAIEndpointModeFromList(m.OpenAIEndpoints)
-	}
-	return ai.EndpointModeUnknown
+	info, _ := tm.GetModelInfoForProvider(provider, model)
+	return info.OpenAIEndpointMode()
+}
+
+// OpenAIEndpointMode returns the model's declaration, or EndpointModeUnknown
+// when the provider default should apply.
+func (m ModelInfo) OpenAIEndpointMode() ai.OpenAIEndpointMode {
+	return openAIEndpointModeFromList(m.OpenAIEndpoints)
 }
 
 // openAIEndpointModeFromList folds a ModelInfo.OpenAIEndpoints list into the

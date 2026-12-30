@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/coordtest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
-	"github.com/tingly-dev/tingly-box/projects/internal/project"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 // G-merge: a thread merges its PR through its tool. The coordinator is told
@@ -48,7 +48,7 @@ func TestJourneyAMergedPRIsToldToTheCoordinatorAsAFact(t *testing.T) {
 	gh.bare = pointOriginAtGitHub(t, w.Repo)
 	w.Service.SetGitHub(gh)
 	// The user lets threads merge on their own (a new project asks first).
-	w.UpdateProject(func(p *db.Project) { p.GitHubAuto = []string{project.GitHubPublish, project.GitHubMerge} })
+	w.UpdateProject(func(p *db.Project) { p.GitHubAuto = []string{links.GitHubPublish, links.GitHubMerge} })
 
 	w.Say("Add the tool and merge it.")
 	th := w.ThreadIs(endTool, db.ThreadReady)
@@ -115,7 +115,7 @@ func TestJourneyAMergeOnGitHubIsFollowedUpThroughTheCoordinator(t *testing.T) {
 	gh.bare = pointOriginAtGitHub(t, w.Repo)
 	w.Service.SetGitHub(gh)
 	// Comments and PRs go without a card (the default asks).
-	w.UpdateProject(func(p *db.Project) { p.GitHubAuto = []string{project.GitHubPublish} })
+	w.UpdateProject(func(p *db.Project) { p.GitHubAuto = []string{links.GitHubPublish} })
 
 	w.Say("Add the tool and open its PR.")
 	w.Eventually("the thread answers the follow-up", func() bool {

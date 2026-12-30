@@ -122,7 +122,7 @@ func TestGetScenarioConfig_Success(t *testing.T) {
 	testConfig := typ.ScenarioConfig{
 		Scenario: testScenario,
 		Flags: typ.ScenarioFlags{
-			Unified: true,
+			SkipUsage: true,
 		},
 	}
 	cfg.SetScenarioConfig(testConfig)
@@ -449,7 +449,7 @@ func TestScenarioTypes(t *testing.T) {
 	updateReq := ScenarioUpdateRequest{
 		Scenario: "claude_code",
 		Flags: typ.ScenarioFlags{
-			Unified: true,
+			SkipUsage: true,
 		},
 	}
 	if updateReq.Scenario != "claude_code" {
@@ -462,7 +462,7 @@ func TestScenariosResponseStructure(t *testing.T) {
 		{
 			Scenario: "test_scenario",
 			Flags: typ.ScenarioFlags{
-				Unified: true,
+				SkipUsage: true,
 			},
 		},
 	}
@@ -489,7 +489,7 @@ func TestScenarioResponseStructure(t *testing.T) {
 	data := typ.ScenarioConfig{
 		Scenario: "test_scenario",
 		Flags: typ.ScenarioFlags{
-			Unified: true,
+			SkipUsage: true,
 		},
 	}
 
@@ -512,7 +512,7 @@ func TestScenarioFlagResponseStructure(t *testing.T) {
 		Success: true,
 	}
 	response.Data.Scenario = "claude_code"
-	response.Data.Flag = "unified"
+	response.Data.Flag = "skip_usage"
 	response.Data.Value = true
 
 	if !response.Success {
@@ -523,8 +523,8 @@ func TestScenarioFlagResponseStructure(t *testing.T) {
 		t.Errorf("expected Scenario 'claude_code', got %q", response.Data.Scenario)
 	}
 
-	if response.Data.Flag != "unified" {
-		t.Errorf("expected Flag 'unified', got %q", response.Data.Flag)
+	if response.Data.Flag != "skip_usage" {
+		t.Errorf("expected Flag 'skip_usage', got %q", response.Data.Flag)
 	}
 
 	if response.Data.Value != true {
@@ -536,7 +536,7 @@ func TestScenarioUpdateResponseStructure(t *testing.T) {
 	data := typ.ScenarioConfig{
 		Scenario: "claude_code",
 		Flags: typ.ScenarioFlags{
-			Unified: true,
+			SkipUsage: true,
 		},
 	}
 

@@ -27,7 +27,7 @@ export function ThreadSettingsPickers({ value, permissionMode, modes, onLaunchCh
     const permissionDefault = `${t(followsProject ? 'threadSettings.projectDefault' : 'threadSettings.defaultPermissions')} · ${t(`session.mode.${defaultPermissionMode}`, { defaultValue: defaultPermissionMode })}`;
     return (
         <>
-            {show !== 'permission' && (folder && session?.launchPickers ? session.launchPickers({ value, onChange: onLaunchChange, disabled }) : (
+            {show !== 'permission' && (folder && session?.launchPickers ? session.launchPickers({ variant: 'toolbar', value, onChange: onLaunchChange, disabled }) : (
                 <ModelPicker source="projects" value={value.model} defaultLabel={modelDefault} defaultDisplayLabel={defaultModel || t('threadSettings.defaultModel')}
                     inheritedModel={defaultModel} disabled={disabled} onChange={(model) => onLaunchChange({ ...value, model })} />
             ))}

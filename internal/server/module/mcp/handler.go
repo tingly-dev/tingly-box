@@ -8,6 +8,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/mcp/local"
 	mcpruntime "github.com/tingly-dev/tingly-box/internal/mcp/runtime"
+	"github.com/tingly-dev/tingly-box/internal/server/module/etag"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -107,7 +108,7 @@ func (h *Handler) GetMCPRuntimeConfig(c *gin.Context) {
 	found := h.cfg.GetToolConfig(config.ToolTypeMCPRuntime, &cfg)
 	if !found {
 		// Return empty config (not configured yet)
-		c.JSON(http.StatusOK, MCPRuntimeConfigResponse{
+		etag.JSON(c, http.StatusOK, MCPRuntimeConfigResponse{
 			Success: true,
 			Config:  &typ.MCPRuntimeConfig{RequestTimeout: 30},
 		})
@@ -116,7 +117,7 @@ func (h *Handler) GetMCPRuntimeConfig(c *gin.Context) {
 
 	typ.ApplyMCPRuntimeDefaults(&cfg)
 
-	c.JSON(http.StatusOK, MCPRuntimeConfigResponse{
+	etag.JSON(c, http.StatusOK, MCPRuntimeConfigResponse{
 		Success: true,
 		Config:  maskConfig(&cfg),
 	})

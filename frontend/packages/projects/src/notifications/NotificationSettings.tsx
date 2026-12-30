@@ -6,6 +6,8 @@ import { useTranslation } from 'react-i18next';
 import { radius } from '@tingly/ui/theme/radius';
 import { Bell } from '../components/icons';
 import { useNotifications, type NotificationStatus } from './useNotifications';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { space } from '@tingly/ui/theme/space';
 
 const STATUS_LINE: Record<NotificationStatus, string> = {
     on: 'settings.notificationsOn',
@@ -20,14 +22,15 @@ export function NotificationSettingsCard() {
     const { t } = useTranslation('projects');
     const { status, asking, turnOn, turnOff, testing, sendTest } = useNotifications();
     const on = status === 'on';
+    const canEnable = status === 'off' || status === 'ask';
 
     return (
-        <Paper variant="outlined" sx={{ borderRadius: radius.card, p: { xs: 2, md: 3 }, mb: 3 }}>
+        <Paper variant="outlined" sx={{ borderRadius: radius.card, p: space.panel, mb: 3 }}>
             <Typography variant="h4">{t('settings.notificationsTitle')}</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{t('settings.notificationsIntro')}</Typography>
-            <Box sx={{ mt: 2.5, display: 'flex', alignItems: 'center', gap: 2 }}>
-                <Bell sx={{ color: on ? 'primary.main' : 'text.secondary', fontSize: 22 }} />
-                <Box sx={{ flex: 1 }}>
+            <Box sx={{ mt: 2.5, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
+                <Bell sx={{ color: on ? 'primary.main' : 'text.secondary', fontSize: iconSize.lg }} />
+                <Box sx={{ flex: 1, minWidth: 160 }}>
                     <Typography sx={{ color: 'text.primary' }}>{t('settings.notificationsEnable')}</Typography>
                     <Typography variant="body2" color="text.secondary">
                         {t(STATUS_LINE[status])}
@@ -45,13 +48,14 @@ export function NotificationSettingsCard() {
                         {t('settings.notificationsTest')}
                     </Button>
                 )}
+                {status === 'ask' && <Button color="inherit" onClick={turnOff} disabled={asking}>{t('common.turnOff')}</Button>}
                 <Button
                     variant={on ? 'contained' : 'outlined'}
-                    disabled={status === 'unsupported' || status === 'insecure' || status === 'blocked' || asking}
+                    disabled={asking}
                     startIcon={asking ? <CircularProgress size={14} /> : undefined}
-                    onClick={() => (on ? turnOff() : void turnOn())}
+                    onClick={() => (canEnable ? void turnOn() : turnOff())}
                 >
-                    {on ? t('common.turnOff') : t('common.turnOn')}
+                    {canEnable ? t('common.turnOn') : t('common.turnOff')}
                 </Button>
             </Box>
             {status === 'blocked' && <Alert severity="warning" sx={{ mt: 2 }}>{t('settings.notificationsBlocked')}</Alert>}

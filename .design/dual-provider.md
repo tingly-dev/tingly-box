@@ -243,8 +243,8 @@ retain dual URLs; Google style remains excluded. There is no experimental flag g
 | `ai/provider_test.go` | Unit tests for `ResolveEndpoint` and `IsDual` |
 | `ai/provider.go` | `ResolveStyle` / `ResolveEndpoint` — dispatch-time endpoint resolution |
 | `internal/server/module/provider/handler.go` | `CreateProvider` / `UpdateProvider` — dual field validation and persistence |
-| `frontend/src/components/ProviderFormDialog.tsx` | Add + edit form; dual toggle, protocol lock, upgrade/downgrade logic |
-| `frontend/src/components/ProviderFormDialog.tsx` | Dual checkbox with tooltip |
-| `frontend/src/components/provider-form-dialog/ProtocolSlot.tsx` | Protocol checkboxes; respects `dualLocked` (covers both OAuth and edit-mode lock) |
+| `frontend/src/features/provider/ProviderFormDialog.tsx` | Add + edit form; dual toggle, protocol lock, upgrade/downgrade logic |
+| `frontend/src/features/provider/ProviderFormDialog.tsx` | Dual checkbox with tooltip |
+| `frontend/src/features/provider/provider-form-dialog/ProtocolSlot.tsx` | Protocol checkboxes; respects `dualLocked` (covers both OAuth and edit-mode lock) |
 | `frontend/src/pages/CredentialPage.tsx` | `buildAddProviderPayload` (split vs dual), `buildEditProviderPayload` |
 | `frontend/src/i18n/locales/en/providerDialog.ts` | `providerDialog.dual.*` strings |

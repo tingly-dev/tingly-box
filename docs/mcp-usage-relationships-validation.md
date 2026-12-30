@@ -1,5 +1,7 @@
 # MCP usage relationships validation
 
+> Historical revision only. For current pages and redirects see [Gateway → MCP](../.design/mcp.md#5-pages).
+
 This revision builds on `d0bf86fc`. Existing MCP protocol behavior is unchanged;
 the relation view consumes the existing effective routing API and saved profiles.
 

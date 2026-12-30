@@ -1,5 +1,5 @@
 // Package webtools is the single home for the builtin web-tool backends
-// (DeepSeek, Serper, Keenable, DuckDuckGo, Jina): backend selection, readiness, tool schemas and
+// (DeepSeek, Serper, Keenable, DuckDuckGo, Jina, Firecrawl): backend selection, readiness, tool schemas and
 // text rendering. It is the web-tool analog of internal/vision/visionproxy — a
 // self-contained package with one entry point (Call), consumed by the stdio MCP
 // server (internal/mcp/builtin_server) and the MCP runtime. It imports only
@@ -16,6 +16,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/webtools/deepseek"
 	"github.com/tingly-dev/tingly-box/internal/webtools/duckduckgo"
+	"github.com/tingly-dev/tingly-box/internal/webtools/firecrawl"
 	"github.com/tingly-dev/tingly-box/internal/webtools/jina"
 	"github.com/tingly-dev/tingly-box/internal/webtools/keenable"
 	"github.com/tingly-dev/tingly-box/internal/webtools/serper"
@@ -35,6 +36,7 @@ const (
 	BackendKeenable   = "keenable"
 	BackendDuckDuckGo = "duckduckgo"
 	BackendJina       = "jina"
+	BackendFirecrawl  = "firecrawl"
 )
 
 // envKeys is the web-tool connection's env contract. Search and Fetch share one
@@ -45,6 +47,7 @@ var envKeys = []string{
 	"SERPER_API_KEY",
 	"KEENABLE_API_KEY",
 	"JINA_API_KEY",
+	"FIRECRAWL_API_KEY",
 	"DEEPSEEK_API_KEY",
 	"DEEPSEEK_BASE_URL",
 	"WEB_SEARCH_BACKEND",
@@ -92,7 +95,7 @@ func BackendName(env map[string]string, tool string) (string, error) {
 	switch backend {
 	case "", "auto", BackendDeepSeek:
 		return BackendDeepSeek, nil
-	case legacy:
+	case legacy, BackendFirecrawl:
 		return backend, nil
 	case BackendKeenable, BackendDuckDuckGo:
 		// Opt-in search backends: only an explicit choice selects it.
@@ -106,7 +109,7 @@ func BackendName(env map[string]string, tool string) (string, error) {
 // Ready reports whether tool can serve given env. DeepSeek — the default — is
 // deliberately not a readiness gate (a missing token fails with an actionable
 // error on use, keeping the tool injectable); Serper and Keenable need their
-// keys; DuckDuckGo needs none and Jina's key is optional.
+// keys; DuckDuckGo needs none and Jina/Firecrawl keys are optional.
 func Ready(env map[string]string, tool string) bool {
 	name, err := BackendName(env, tool)
 	if err != nil {
@@ -119,7 +122,7 @@ func Ready(env map[string]string, tool string) bool {
 		return env["SERPER_API_KEY"] != ""
 	case BackendKeenable:
 		return env["KEENABLE_API_KEY"] != ""
-	case BackendDuckDuckGo, BackendJina:
+	case BackendDuckDuckGo, BackendJina, BackendFirecrawl:
 		return true
 	}
 	return false
@@ -135,15 +138,15 @@ const (
 // SecretEnvKeys are the env keys holding credentials. They are write-only in
 // the settings API and masked wherever the source config is returned.
 func SecretEnvKeys() []string {
-	return []string{"DEEPSEEK_API_KEY", "SERPER_API_KEY", "KEENABLE_API_KEY", "JINA_API_KEY"}
+	return []string{"DEEPSEEK_API_KEY", "SERPER_API_KEY", "KEENABLE_API_KEY", "JINA_API_KEY", "FIRECRAWL_API_KEY"}
 }
 
 // Backends lists the backends tool can be served by, default first.
 func Backends(tool string) []string {
 	if tool == ToolWebFetch {
-		return []string{BackendDeepSeek, BackendJina}
+		return []string{BackendDeepSeek, BackendJina, BackendFirecrawl}
 	}
-	return []string{BackendDeepSeek, BackendSerper, BackendKeenable, BackendDuckDuckGo}
+	return []string{BackendDeepSeek, BackendSerper, BackendKeenable, BackendDuckDuckGo, BackendFirecrawl}
 }
 
 // KeyEnv names the env key backend takes, or "" when it takes none. Whether
@@ -158,13 +161,15 @@ func KeyEnv(backend string) string {
 		return "KEENABLE_API_KEY"
 	case BackendJina:
 		return "JINA_API_KEY"
+	case BackendFirecrawl:
+		return "FIRECRAWL_API_KEY"
 	}
 	return ""
 }
 
-// KeyOptional reports whether backend works without its key (Jina Reader is
-// anonymous without one, only rate-limited harder).
-func KeyOptional(backend string) bool { return backend == BackendJina }
+// KeyOptional reports whether backend works without its key (Jina Reader and
+// Firecrawl run keyless per IP without one, and raise limits when set).
+func KeyOptional(backend string) bool { return backend == BackendJina || backend == BackendFirecrawl }
 
 // KeyState is the honest display state of tool under env: unlike Ready, a
 // DeepSeek backend without a token is "needs_key". Ready stays the injection
@@ -197,6 +202,8 @@ func Resolve(env map[string]string, tool string) (Backend, error) {
 		return duckduckgo.New(), nil
 	case BackendJina:
 		return jina.New(env["JINA_API_KEY"]), nil
+	case BackendFirecrawl:
+		return firecrawl.New(env["FIRECRAWL_API_KEY"]), nil
 	}
 	return nil, fmt.Errorf("unknown web backend %q", name)
 }

@@ -293,10 +293,15 @@ func (b *Bot) handleMessage(event *slack.MessageEvent) {
 	// Extract content
 	var content core.Content
 
-	if event.Text != "" {
-		content = core.NewTextContent(event.Text)
-	} else if event.Files != nil && len(event.Files) > 0 {
+	// Files first: a file sent with a comment carries both, and the comment
+	// is its caption rather than the whole message.
+	if len(event.Files) > 0 {
 		content = b.handleFiles(event.Files)
+		if mc, ok := content.(*core.MediaContent); ok && event.Text != "" {
+			mc.Caption = event.Text
+		}
+	} else if event.Text != "" {
+		content = core.NewTextContent(event.Text)
 	} else if event.Attachments != nil && len(event.Attachments) > 0 {
 		content = b.handleAttachments(event.Attachments)
 	} else {
@@ -361,12 +366,11 @@ func (b *Bot) getChatType(event *slack.MessageEvent) core.ChatType {
 
 // sendText sends a text message
 func (b *Bot) sendText(ctx context.Context, target string, opts *core.SendMessageOptions) (*core.SendResult, error) {
-	// Validate and chunk text if needed
-	if err := b.ValidateTextLength(opts.Text); err != nil {
+	// A long reply goes out as several messages, each within the limit.
+	chunks, err := b.SplitText(opts.Text)
+	if err != nil {
 		return nil, err
 	}
-
-	chunks := b.ChunkText(opts.Text)
 	var lastResult *core.SendResult
 
 	for i, chunk := range chunks {

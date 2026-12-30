@@ -41,6 +41,12 @@ export const GUI_PLATFORM_PACKAGES = {
 	"win32-x64": { name: "@tingly-dev/tingly-box-gui-win32-x64", zip: "tingly-box-gui-windows-amd64.zip" },
 };
 
+// Keep the same npm package names on both Linux libcs. Only CLI packages
+// have a second zip. Node reports its runtime glibc version on GNU/Linux.
+export function usesMusl() {
+	return process.platform === "linux" && !process.report.getReport().header.glibcVersionRuntime;
+}
+
 // The GUI package entry for this host, or null when the app is not built for it.
 export function guiPlatformPackage() {
 	return GUI_PLATFORM_PACKAGES[`${process.platform}-${process.arch}`] || null;
@@ -65,7 +71,11 @@ export function findPlatformPackage(fromUrl, packages = PLATFORM_PACKAGES) {
 		const resolver = createRequire(fromUrl);
 		const pkgJsonPath = resolver.resolve(`${entry.name}/package.json`);
 		const pkg = resolver(pkgJsonPath);
-		const zipPath = join(dirname(pkgJsonPath), "bin", entry.zip);
+		let zipPath = join(dirname(pkgJsonPath), "bin", entry.zip);
+		if (packages === PLATFORM_PACKAGES && usesMusl()) {
+			const musl = join(dirname(pkgJsonPath), "bin", entry.zip.replace("linux-", "linux-musl-"));
+			if (existsSync(musl)) zipPath = musl;
+		}
 		if (!existsSync(zipPath)) return null;
 		return { name: entry.name, version: pkg.version, zipPath };
 	} catch {

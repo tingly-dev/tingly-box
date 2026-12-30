@@ -1,4 +1,4 @@
-import type { ImageProfile } from './imageProfileTypes';
+import { DEFAULT_DRAWING_ID, type ImageProfile } from './imageProfileTypes';
 import { USE_MOCK, createWorkspaceCollection } from './imageWorkspaceDb';
 
 // Profiles, shared by the sidebar and the profile pages, kept in the browser
@@ -16,6 +16,7 @@ export const reviveProfile = (profile: ImageProfile): ImageProfile => {
         if (ref.file && ref.previewUrl.startsWith('data:')) migrate = true;
     });
     const refs = profile.refs.map((ref) => {
+        if (ref.mask?.file) ref.mask.previewUrl = URL.createObjectURL(ref.mask.file);
         if (!ref.file) return ref;
         const previewUrl = URL.createObjectURL(ref.file);
         if (migrate) return { ...ref, previewUrl };
@@ -32,6 +33,7 @@ const store = createWorkspaceCollection<ImageProfile>(
 );
 
 export const useImageProfiles = store.useItems;
+export const useImageProfilesReadFailed = store.useReadFailed;
 export const useImageProfilesReady = store.useReady;
 
 export const createImageProfile = (fields: Omit<ImageProfile, 'id' | 'updatedAt'>): ImageProfile => {
@@ -44,10 +46,24 @@ export const createImageProfile = (fields: Omit<ImageProfile, 'id' | 'updatedAt'
     return profile;
 };
 
+// Called after both stores have hydrated. The history itself stays in Playground.
+export const ensureDefaultDrawing = (build: () => ImageProfile | undefined) => {
+    if (store.get().some(profile => profile.id === DEFAULT_DRAWING_ID)) return;
+    const drawing = build();
+    if (drawing) store.set([...store.get(), drawing]);
+};
+
 export const updateImageProfile = (id: string, patch: Partial<Omit<ImageProfile, 'id'>>) => {
-    store.set(store.get().map((profile) => (profile.id === id ? { ...profile, ...patch, updatedAt: Date.now() } : profile)));
+    if (id === DEFAULT_DRAWING_ID && patch.name !== undefined) return;
+    const current = store.get().find(profile => profile.id === id);
+    if (!current) return;
+    // Mounting the editor is not an edit (old profiles omit default effort).
+    const previous = { ...current, reasoningEffort: current.reasoningEffort ?? 'auto' };
+    if ((Object.keys(patch) as Array<keyof typeof patch>).every(key => previous[key] === patch[key])) return;
+    store.set(store.get().map(profile => profile === current ? { ...profile, ...patch, updatedAt: Date.now() } : profile));
 };
 
 export const removeImageProfile = (id: string) => {
+    if (id === DEFAULT_DRAWING_ID) return;
     store.set(store.get().filter((profile) => profile.id !== id));
 };

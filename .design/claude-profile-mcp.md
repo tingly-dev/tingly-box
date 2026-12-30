@@ -16,8 +16,8 @@ two different ways:
 
 | Kind | What | Where | How a client reaches it |
 |---|---|---|---|
-| **Server Tools** | Advisor and the web tools Search / Fetch (Tingly Box runs them) | `internal/mcp/runtime/builtin_registry.go`, `internal/mcp/tools/`, source `server-webtools` | Only by **gateway injection** into model requests: Advisor when ready, web tools when a rule's `web_tool` selects them. Never on an MCP endpoint (`SourceUsage`: Server Tools are `Gateway` only). |
-| **MCP tools** | Tools of MCP connections the user added (any MCP, the GitHub preset) | `internal/mcp/runtime`, `typ.MCPSourceConfig` | Only through an **MCP profile endpoint** `/api/v1/mcp/{profileId}` (`Usage.Client`); never injected (§4.3). |
+| **Server Tools** | The web tools Search / Fetch (Tingly Box runs them) | `internal/mcp/runtime/builtin_registry.go`, `internal/mcp/tools/`, source `server-webtools` | Only by **gateway injection** into model requests, when a rule's `web_tool` selects them. Never on an MCP endpoint (`SourceUsage`: Server Tools are `Gateway` only). |
+| **MCP tools** | Tools of MCP connections the user added (any MCP, the GitHub preset) and the built-in `webtools`, `images` and `advisor` sources | `internal/mcp/runtime`, `typ.MCPSourceConfig` | Only through an **MCP profile endpoint** `/api/v1/mcp/{profileId}` (`Usage.Client`); never injected (§4.3). |
 
 `tingly-projects` (the Projects thread/coordinator server) is **not** Tingly
 Box's MCP in this sense: it is Projects' own, per-thread, and already wired
@@ -77,8 +77,8 @@ comparison of ways to connect that still holds.
    user connects (anything but the built-in Server Tools) reaches an agent only
    the normal way: the agent is started with the MCP server configured and
    calls it itself. The gateway no longer injects connected MCP tools into
-   model requests (`usage.gateway` is gone for them); Server Tools (Advisor,
-   Search, Fetch) keep their gateway injection.
+   model requests (`usage.gateway` is gone for them); Server Tools (Search,
+   Fetch) keep their gateway injection.
 2. **The agent decides authorization.** Tingly Box writes no allow rules for
    its MCP server: Claude Code's own permission mode and the user's rules
    decide, as for any MCP server. (Unlike `tingly-projects`, which is Tingly
@@ -165,8 +165,7 @@ longest GitHub tool is now
 
 ### 4.3 No injection of connected MCP
 
-`SourceUsage` gives ordinary sources `Client` only and Server Tools (`advisor`
-by ID too, `server-webtools`, virtual) `Gateway` only; stored `usage.gateway`,
+`SourceUsage` gives ordinary sources `Client` only and Server Tools (`server-webtools`) `Gateway` only; stored `usage.gateway`,
 per-tool usage and `visibility: server` are ignored. `ListServerToolsForInjection`
 is the Server Tools only; the remote tool cache and `WithConnectedTools` are
 gone. The toolround never claims a connected tool's call, so a model that
@@ -178,13 +177,12 @@ Tingly Box ships it:
 
 | Tool | Injected (Server Tool) | Ordinary MCP (through a profile) |
 |---|---|---|
-| Advisor | Only this way: it reads the whole conversation, which only the gateway sees | Never on an endpoint (`advisor_context_required`) |
+| Advisor | No longer (until 2026-12-17 it was, to read the whole conversation) | `advisor`, off by default; the agent sends the context to review (`advisor-mcp.md`, `advisor_builtin_mcp`) |
 | Search / Fetch | `server-webtools`, only when a rule's `web_tool` selects them (no global switch since #2885; `webtool.md`) | `webtools`, off by default (MCP Tools page, then a profile) |
 
 Both webtools sources run the same `tingly-box mcp-builtin` binary and keep
 their own switches and credentials. Injection is for model capability that
-must be transparent to the client: context only the gateway has (Advisor), or
-filling in what the upstream lacks (replacing native web search when Claude
+must be transparent to the client: filling in what the upstream lacks (replacing native web search when Claude
 Code is routed to a provider without it; the native definition is stripped
 only when the replacement was injected). These are read-only, so running
 them without the client's approval is acceptable. Actions on external systems

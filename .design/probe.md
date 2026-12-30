@@ -236,7 +236,7 @@ internal/server/module/probe/
   handler.go / routes.go — HTTP endpoints: /api/v2/probe, /api/v2/probe/curl,
                           /api/v2/probe/lightweight (+ swagger registration)
 
-frontend/src/components/probe/
+frontend/src/features/probe/
   probeConfig.ts    — ProbeAxes model, open-time association chain (props →
                       initialResult.stream → persisted per-target-type config →
                       defaults), per-target protocol availability

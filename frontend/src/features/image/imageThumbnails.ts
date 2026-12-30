@@ -51,7 +51,10 @@ const canThumbnail = (): boolean => typeof createImageBitmap === 'function'
     && typeof URL.createObjectURL === 'function';
 
 const render = async (src: string, edge: number): Promise<string> => {
-    const bitmap = await createImageBitmap(await fetchBlob(src));
+    const blob = await fetchBlob(src);
+    // A static thumbnail would turn a looping GIF into a still. Let the browser animate it.
+    if (blob.type === 'image/gif') return src;
+    const bitmap = await createImageBitmap(blob);
     try {
         const scale = edge / Math.max(bitmap.width, bitmap.height);
         // Already small: the original is the thumbnail.

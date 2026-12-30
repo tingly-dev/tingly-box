@@ -1,26 +1,34 @@
 # Workspace home
 
 > Status: implemented. Frontend only (`frontend/packages/projects` + Tingly Box routing); no backend or API change.
+> Naming: the UI now calls this the **Projects home**; "Workspace" below is the pre-2026-12-17 name ([projects.md §4.1](./projects.md)). Route and identifiers keep `workspace`.
 > Context: [projects.md](./projects.md), [projects-placement.md](./projects-placement.md).
 > Why it looks like this (audit, principles, the options the user chose between): [workspace-onboarding.md](./workspace-onboarding.md).
 
 ## What
 
-Entering Workspace (the rail item, the Power-ups menu) opens `/workspace`. The page has two things, one above the other
+Entering Workspace (the rail item, the Power-ups menu) opens `/workspace`. From top to bottom
 (why: [workspace-onboarding.md](./workspace-onboarding.md)):
 
-- **The start box** (`NewSessionView`, the same prompt as the Workdirs page): its heading is the page's, the target
-  picker sits above the text, the text is focused on open. The picker (`FolderPicker`, opening downward) has two groups
-  on the home: **Projects · to the coordinator** (active projects) and **Workdirs · a session right there**, then
-  **New Workdir**, which opens the same New Workdir dialog as the sidebar and the Workdirs page (no path box in the
-  menu); the folder it adds becomes the target. A folder: Enter starts a session in it and opens it. A project: the
-  placeholder names its coordinator, the model / effort / permission pickers go (the coordinator runs on the project's
-  own settings), files are not taken (they belong to a folder session; the attach button says so), and Enter sends the
-  text to the project's main thread (`POST /threads/{main}/messages`, as the project page's box does) and opens the
-  project. The target used last is remembered (`workspace.lastTarget`) while it still exists. Under the box one quiet
-  line: "A bigger goal that needs several threads? **New project →**" (`/projects?new=1`).
-- **Two tabs** under it, **Recent** and **Learn**:
-  - **Recent** (`components/workspace/RecentThreads.tsx`, `hooks/useRecentThreads.ts`): every open thread across every
+- **The start box** (`NewSessionView`, the same prompt as the Workdirs page; spec:
+  [workspace-home-target.md](./workspace-home-target.md)): a **Project | Workdir** switch under the heading names the
+  mode, with a one-line hint; the target picker below it (`FolderPicker`, opening downward, `kind` set) lists that kind
+  only — active projects, or workdirs plus **New Workdir** (the same dialog as the sidebar and the Workdirs page; the
+  folder it adds becomes the target). The text is focused on open. **Workdir** (heading "What should Claude work on?"):
+  Enter starts a session in the folder and opens it. **Project** (heading "What is the goal?"): the placeholder names
+  its coordinator, the model / effort / permission pickers go (the coordinator runs on the project's own settings),
+  files are not taken (the composer's `+` is disabled and its tooltip says so), and Enter sends the text to the
+  project's main thread (`POST /threads/{main}/messages`) and opens the project. The mode follows the target; switching
+  goes to that side's last target, else its default. Default target: the one used last (`workspace.lastTarget`) while
+  it still exists, else a project (first starred, else the one with the newest open thread, else the list's first),
+  else the first workdir. With no active project the Project side opens the New project dialog (`/projects?new=1`).
+- **Starred projects** between the start box and tabs, only when present. Filter the sidebar's `useProjectList`
+  projects by `starred`, preserving its order (including paused stars last). Render one `ProjectCard` per project,
+  in a single horizontally scrolling row on desktop and phones, so more stars never push Recent further down.
+  The card opens the same project and toggles the same shared star
+  as in Projects. Recent still lists individual threads and pending decisions, not another set of project cards.
+- **Two tabs**, **Recent** and **Learn**:
+  - **Recent** (`components/home/RecentThreads.tsx`, `hooks/useRecentThreads.ts`): every open thread across every
     project and folder (statuses `waiting`, `failed`, `working`, `ready`; main threads, archived, resolved and idle
     left out), one line each — state mark, title, a badge naming its project or folder (icon by kind), for a thread
     that waits the line it asks, and when it last moved. A project whose coordinator has decision cards waiting is one
@@ -32,7 +40,7 @@ Entering Workspace (the rail item, the Power-ups menu) opens `/workspace`. The p
     (a waiting coordinator counts once);
     it filters the list to those threads. This replaces the old **Needs you** block (approvals answered in place on
     the home): the user had hardly used it, and it filled the first screen.
-  - **Learn** (`components/workspace/LearnPanel.tsx`): **Get started**, four steps ticked off by the data — open a
+  - **Learn** (`components/home/LearnPanel.tsx`): **Get started**, four steps ticked off by the data — open a
     folder and give Claude a first task (done once a folder has a thread) · come back for the result (a thread ready or
     resolved) · make a project (one exists) · bind a chat (host with IM; a binding exists). The first open step is
     expanded with one line on why and the one solid button; the others are a title and a quiet text button (done is
@@ -45,7 +53,7 @@ Entering Workspace (the rail item, the Power-ups menu) opens `/workspace`. The p
   stays, Recent included while empty ("No open threads. Start one above and it shows up here.").
 - **First-visit hint.** The hint is tied to the enablement of the Workspace power-up, not to page visits: enabling it
   (the gate's "Enable Workspace" dialog, or the Projects toggle in the experimental settings) calls
-  `armWorkspaceImHint()` (`@tingly/projects/workspace-im-hint`), and the first render of the Workspace home after that
+  `armProjectsImHint()` (`@tingly/projects/im-hint`), and the first render of the Workspace home after that
   shows the shared `CoachMark` (`@tingly/ui`, the rail's own tip style) beside the layout's IM entry — the IM
   block at the top of the sidebar (`IM_SIDEBAR_ANCHOR_ID` in `ProjectsSidebar`; the sidebar mounts lazily, so the page
   waits briefly for it). A layout without that entry falls back to the Learn tab.
@@ -53,6 +61,8 @@ Entering Workspace (the rail item, the Power-ups menu) opens `/workspace`. The p
   (`workspace.imHintDone`): never again, not even when the feature is enabled again — enforced both when arming and on
   the page. While a hint is up but not dismissed, the rest of the browser visit stays quiet (`sessionStorage` flag),
   so a refresh does not nag. Only shown when the host has IM.
+
+The home sits on the paper surface (`background.paper`), like the conversation pages ([conversation-surface.md](./conversation-surface.md)), not the grey page background. Cards keep their `divider` border; neutral fills (`action.hover`) are for chips and the picker strip inside it.
 
 The home has no page header, card sections, IM line or per-section guides: the sidebar, the IM Bots page and Learn cover them.
 
@@ -65,7 +75,7 @@ The home has no page header, card sections, IM line or per-section guides: the s
   never moves the box. The reasoning is in [workspace-onboarding.md](./workspace-onboarding.md) §5.
 - **Existing pages unchanged.** `/projects`, `/projects/folder`, `/projects/:id`, `/projects/im` and the sidebar are as
   before. The rail stays lit on the home and on every page under Workspace.
-- **No new route in the standalone Projects app.** `WorkspaceHomePage` is exported for hosts (`embed.ts`); only Tingly Box
+- **No new route in the standalone Projects app.** Tingly Box loads `@tingly/projects/pages/ProjectsHomePage` and
   routes it (`/workspace`, behind the same Workspace power-up gate as the other Workspace routes).
 - Strings are in the `projects` namespace (`workspaceHome.*`, en, zh and ru; other languages fall back to English).
 
@@ -170,7 +180,7 @@ The mock's **New user** profile (`?mockData=newcomer`, or the dev switch under Q
 
 ## Tests
 
-`WorkspaceHomePage.test.tsx` (the focused start box above the tabs, which statuses are read, Learn for a user with
+`ProjectsHomePage.test.tsx` (the focused start box above the tabs, which statuses are read, Learn for a user with
 nothing recent and Recent otherwise, waiting first, the waiting filter, the cap, following the stream and leaving main
 threads out, the remembered tab and its fallback, the Learn steps ticked by data and their actions, suggestions that
 fill without sending, the notifications control on Learn, the IM hint), `NotificationControl.test.tsx` (each status, the

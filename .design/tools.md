@@ -1,8 +1,7 @@
 # Tools IA: Connections, Access profiles, built-in rule flags
 
-> Status: **backend staged** (2026-12). The Advisor's configuration is removed
-> and it is now an ordinary server tool selected by the internal `advisor` rule
-> flag; no UI or API writes that flag yet, so it ships unexposed. The
+> Status: **backend staged** (2026-12). The Advisor is a built-in MCP source
+> (`advisor-mcp.md`, 2026-12-17), no longer a server tool or a rule flag. The
 > Connections/Access naming and the Server Tools/Default UI removal are parked
 > on a separate frontend branch until this backend lands. `.design/mcp.md` is
 > the SSOT for how the pieces fit together; the Server Tool concept itself is
@@ -15,9 +14,9 @@
 |---|---|
 | **Connection** | A user-connected MCP (stdio / HTTP / SSE, GitHub preset). Its tools are ordinary MCP tools, reached only through an access profile. |
 | **Access profile** | A custom endpoint (`/api/v1/mcp/<id>`) exposing a chosen tool subset, with per-tool switches, GitHub repo scope and the global MCP token. "All tools" is implicit; it is not an object. |
-| **Built-in tool** (Server Tool, `server-tool.md`) | A capability injected into model requests rather than exposed on an endpoint: **Web Tool** (rule flag) and **Advisor** (unexposed). Not connections, not in profiles. |
-| **Rule flag** | A built-in's per-rule selection. `web_tool` is user-facing; `advisor` is backend-only (wired, but no surface writes it yet). |
-| **Agent default** | The scenario-level default for a built-in (`ScenarioConfig.Extensions["web_tool"]`), edited in the Agent Plugins panel. Resolution is rule > agent > off. The Advisor has none. |
+| **Built-in tool** (Server Tool, `server-tool.md`) | A capability injected into model requests rather than exposed on an endpoint: **Web Tool** (rule flag). Not connections, not in profiles. |
+| **Rule flag** | A built-in's per-rule selection: `web_tool`. |
+| **Agent default** | The scenario-level default for a built-in (`ScenarioConfig.Extensions["web_tool"]`), edited in the Agent Plugins panel. Resolution is rule > agent > off. |
 | **Account** | A sharing-key account with typed, default-deny permissions (currently `quota.read`). Future non-owner grant layer. |
 
 The **Server Tools page and its source-based configuration** are retired; the
@@ -55,31 +54,22 @@ routing snapshot so those pages keep working; it is no longer a stored object
 |---|---|---|
 | Connected MCP | source on **and** tool on **and** access profile on + contains + in-profile switch on (+ GitHub repo scope) | Connections; Access profile; Claude Code profile selects the profile |
 | Web Tool | rule `web_tool` (else agent default, else off); backend ready | rule Plugins rows; Agent row; shared source/key |
-| Advisor | rule `advisor` `{provider, model}` (wired, but nothing writes it yet) | none — no source, no settings, no UI |
+| Advisor | built-in `advisor` MCP source on **and** in an access profile (like any connection) | MCP Tools card; model chosen per call from `openai` rules (`advisor-mcp.md`) |
 | Account access | typed permission on the sharing-key account | Team key → permission chips |
 
 One word per scope: `On` (availability), `In this access profile`,
 `On demand / default for this agent` (rule/scenario), `Permission` (account).
-There is no MCP feature flag; there is no global Web Tool or Advisor switch.
+There is no MCP feature flag; there is no global Web Tool switch.
 
-## 4. Advisor: an ordinary server tool with no configuration
+## 4. Advisor: a built-in MCP source
 
-- The Advisor is just another server tool (`server-tool.md`): its virtual tool
-  and consultation logic are kept, and `RuleFlags.AdvisorService`
-  (`{provider, model}`) selects it per request. The flow is wired end to end and
-  tested.
-- Strictly, it is an in-process `coretool.VirtualTool` with
-  `Visibility: ToolVisibilityServer`; there is no product page or source
-  configuration.
-- **No configuration**: its source, `AdvisorConfig` settings on a source, the
-  agent/scenario default and `AdvisorDefaults` are gone. `serverToolsActive`
-  opens the built-in path only when the resolved flag selects it, and no UI or
-  API writes the flag yet, so in practice nothing triggers it until the flag is
-  exposed.
-- The virtual tool resolves provider/model from the request's resolved flags;
-  the code carries the default quota (3) and tokens (4096).
-- Migration (`20261203-remove-advisor-config`): delete the old `advisor` source
-  and its tool policy. Nothing is preserved. One-time (marker).
+Superseded on 2026-12-17: the Advisor is no longer a server tool selected by an
+internal `advisor` rule flag. It is the built-in in-process `advisor` MCP
+source, like Images; see `advisor-mcp.md`. The rule flag, the gateway path and
+the Server Tools page are gone. The old migration
+(`20261203-remove-advisor-config`) still deletes a pre-2026-12 source once;
+`RegisterBuiltinTools` then seeds the new source and rewrites any leftover
+record on every boot (#3262).
 
 ## 5. Default profile retirement
 
@@ -103,7 +93,7 @@ There is no MCP feature flag; there is no global Web Tool or Advisor switch.
 | Stage | Change | State |
 |---|---|---|
 | 0 | MCP always on; Web Tool rule-only; Server Tools hidden; SSOT docs (upstream #2885 #2894 #2898). | done upstream |
-| 1 | Remove the Advisor configuration; keep it an ordinary server tool selected by the internal `advisor` rule flag (no UI writes it). | this backend PR |
+| 1 | Remove the Advisor configuration; keep it an ordinary server tool selected by the internal `advisor` rule flag (no UI writes it). | done; superseded by `advisor-mcp.md` |
 | 2 | Retire the stored Default profile; fold exceptions; preserve the endpoint switch; ack endpoint. | this backend PR |
 | 3 | Frontend: Connections + Access naming, remove Server Tools page/row, "All tools", conflict notice, redirects. | parked frontend PR |
-| 4 | Later: expose the Advisor rule flag + agent row in the UI; account-permission scope beyond `quota.read`; duplicate `webtools` connection. | future |
+| 4 | Later: account-permission scope beyond `quota.read`; duplicate `webtools` connection. | future |

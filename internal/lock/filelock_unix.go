@@ -134,7 +134,7 @@ func (fl *FileLock) Unlock() error {
 // IsLocked checks if the lock is currently held by another process.
 // Returns false if the lock is available or if this process holds it.
 func (fl *FileLock) IsLocked() bool {
-	file, err := os.OpenFile(fl.lockFile, os.O_CREATE|os.O_WRONLY, 0644)
+	file, err := os.OpenFile(fl.lockFile, os.O_WRONLY, 0)
 	if err != nil {
 		return false
 	}

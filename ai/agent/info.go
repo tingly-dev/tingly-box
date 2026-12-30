@@ -13,9 +13,6 @@ type AgentInfo struct {
 
 	// ConfigFiles lists the configuration files this agent uses
 	ConfigFiles []string
-
-	// Scenario is the corresponding routing rule scenario
-	Scenario string
 }
 
 // ListAgentInfo returns information about all supported agent types
@@ -24,21 +21,19 @@ func ListAgentInfo() []AgentInfo {
 		{
 			Type:        AgentTypeClaudeCode,
 			Name:        "Claude Code",
-			Description: "Claude Code CLI agent (@cc)",
+			Description: "Claude Code CLI",
 			ConfigFiles: []string{
 				"~/.claude/settings.json",
 				"~/.claude.json",
 			},
-			Scenario: "claude_code",
 		},
 		{
 			Type:        AgentTypeOpenCode,
 			Name:        "OpenCode",
-			Description: "OpenCode IDE extension",
+			Description: "OpenCode coding agent",
 			ConfigFiles: []string{
 				"~/.config/opencode/opencode.json",
 			},
-			Scenario: "opencode",
 		},
 		{
 			Type:        AgentTypeCodex,
@@ -48,7 +43,6 @@ func ListAgentInfo() []AgentInfo {
 				"~/.codex/config.toml",
 				"~/.codex/auth.json",
 			},
-			Scenario: "codex",
 		},
 		{
 			Type:        AgentTypeDsh,
@@ -58,7 +52,6 @@ func ListAgentInfo() []AgentInfo {
 				"$DSH_HOME/settings.yaml",
 				"$DSH_HOME/.credentials.yaml",
 			},
-			Scenario: "dsh",
 		},
 	}
 }

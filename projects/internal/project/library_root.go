@@ -133,6 +133,12 @@ func (l Layout) OpenLibraryFile(projectID, rel string) (*os.File, fs.FileInfo, e
 		return nil, nil, err
 	}
 	defer root.Close()
+	return openRootFile(root, rel)
+}
+
+// openRootFile opens a clean, non-empty path inside root for reading under the
+// library's policy (see OpenLibraryFile). The caller closes the file.
+func openRootFile(root *os.Root, rel string) (*os.File, fs.FileInfo, error) {
 	if err := noLibrarySymlinks(root, rel, false); err != nil {
 		return nil, nil, err
 	}
@@ -250,6 +256,12 @@ func (l Layout) ListLibraryDir(projectID, rel string) ([]LibraryEntry, error) {
 		return nil, err
 	}
 	defer root.Close()
+	return listRootDir(root, rel)
+}
+
+// listRootDir lists one level of a directory inside root under the library's
+// policy (see ListLibraryDir); rel is clean and relative to root.
+func listRootDir(root *os.Root, rel string) ([]LibraryEntry, error) {
 	name := "."
 	if rel != "" {
 		if err := noLibrarySymlinks(root, rel, false); err != nil {

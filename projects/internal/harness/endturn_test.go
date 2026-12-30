@@ -98,3 +98,33 @@ func TestEndTurnNoUpdateOnUserMessageIsNotAReply(t *testing.T) {
 	assert.Contains(t, refused, "needs a reply")
 	assert.Empty(t, assistantTexts(w))
 }
+
+// E4: calling no_update again in a turn that already ended with it is not a
+// failure: the turn is already where the model wants it.
+func TestEndTurnNoUpdateRepeatIsNotAnError(t *testing.T) {
+	var again coordtest.Call
+	w := New(t, Options{
+		Files: projectsRepo,
+		Actor: Diligent("done"),
+		Brain: func(c *coordtest.Turn) error {
+			switch {
+			case c.CheckIn():
+				c.Call("no_update", map[string]string{"reason": "routine report"})
+				c.Call("no_update", map[string]string{"reason": "again"})
+				calls := c.Calls()
+				again = calls[len(calls)-1]
+			default:
+				startThread(c, endTool, "Add the no_update tool.")
+				c.Reply("Started.")
+			}
+			return nil
+		},
+	})
+
+	w.Say("Add an end-of-turn tool.")
+	w.ThreadIs(endTool, db.ThreadReady)
+	w.Quiet()
+
+	assert.False(t, again.IsError, "a repeated no_update is not a failure: %s", again.Out)
+	assert.Equal(t, []string{"Started."}, assistantTexts(w), "the report turn posted nothing")
+}

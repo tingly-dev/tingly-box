@@ -420,3 +420,16 @@ func TestRuleFlags_VisionProxyService_JSONRoundTrip(t *testing.T) {
 		t.Fatalf("unset VisionProxyService should be omitted, got: %s", empty)
 	}
 }
+
+func TestValidateThinkingLevels(t *testing.T) {
+	for _, ok := range []string{"", " ", "off", "low, HIGH ,max", "minimal,xhigh", "none,ultra", "low,turbo-2"} {
+		if err := (RuleFlags{ThinkingLevels: ok}).ValidateThinkingLevels(); err != nil {
+			t.Errorf("%q: unexpected error %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"two words", "low,-x", "low,,high", "a/b"} {
+		if err := (RuleFlags{ThinkingLevels: bad}).ValidateThinkingLevels(); err == nil {
+			t.Errorf("%q: want an error", bad)
+		}
+	}
+}

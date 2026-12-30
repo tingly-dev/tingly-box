@@ -2,6 +2,7 @@ package scenario
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -11,7 +12,6 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/server/module/statusline"
-	"github.com/tingly-dev/tingly-box/internal/tbclient"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -37,11 +37,9 @@ type ClaudeCodeModelsResponse struct {
 	Data    ClaudeCodeModelsData `json:"data"`
 }
 
-// ClaudeCodeModelsData: Unified means every tier requests one model, so Tiers
-// holds just the default and the model can only change through the rules.
+// ClaudeCodeModelsData lists the default tier alone when all tiers use the same model.
 type ClaudeCodeModelsData struct {
-	Unified bool                  `json:"unified"`
-	Tiers   []ClaudeCodeModelTier `json:"tiers"`
+	Tiers []ClaudeCodeModelTier `json:"tiers"`
 }
 
 // ClaudeCodeModelTier is one model Claude Code can be asked for: the alias
@@ -53,6 +51,9 @@ type ClaudeCodeModelTier struct {
 	ProviderName  string `json:"provider_name,omitempty"`
 	ProviderModel string `json:"provider_model,omitempty"`
 }
+
+// ErrProfileNotFound: no claude_code profile has the id asked for.
+var ErrProfileNotFound = errors.New("profile not found")
 
 // GetClaudeCodeModels lists the tiers of the main claude_code routing, or of
 // a profile (query: profile), read from the env Claude Code is given. Nothing
@@ -66,35 +67,46 @@ func (h *Handler) GetClaudeCodeModels(c *gin.Context) {
 		apierr.Failure(c, http.StatusInternalServerError, "config not available")
 		return
 	}
+	data, err := h.ClaudeCodeModels(c.Request.Context(), c.Query("profile"))
+	if errors.Is(err, ErrProfileNotFound) {
+		apierr.Failure(c, http.StatusNotFound, err.Error())
+		return
+	}
+	if err != nil {
+		apierr.Failure(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, ClaudeCodeModelsResponse{Success: true, Data: data})
+}
 
-	profileID := c.Query("profile")
+// ClaudeCodeModels is the tier listing of the main claude_code routing
+// (profileID "") or of a profile: the service behind GetClaudeCodeModels,
+// shared with Projects' launch picker (.design/remote-hosts.md D15).
+func (h *Handler) ClaudeCodeModels(ctx context.Context, profileID string) (ClaudeCodeModelsData, error) {
 	scenario := string(typ.ScenarioClaudeCode)
 	env := map[string]string{}
 	if profileID == "" {
-		list, err := tbclient.NewTBClient(h.config).GetClaudeCodeEnv(c.Request.Context())
+		list, err := agent.ClaudeCodeDefaultEnv(h.config)
 		if err != nil {
-			apierr.Failure(c, http.StatusInternalServerError, err.Error())
-			return
+			return ClaudeCodeModelsData{}, err
 		}
 		env = envMap(list)
 	} else {
 		profile, ok := h.config.GetProfile(typ.ScenarioClaudeCode, profileID)
 		if !ok {
-			apierr.Failure(c, http.StatusNotFound, "profile not found")
-			return
+			return ClaudeCodeModelsData{}, ErrProfileNotFound
 		}
 		scenario = string(typ.ProfiledScenarioName(typ.ScenarioClaudeCode, profile.ID))
 		resolved, err := agent.ResolveCCProfileSettings(h.config, "", "", scenario, profile)
 		if err != nil {
-			apierr.Failure(c, http.StatusInternalServerError, err.Error())
-			return
+			return ClaudeCodeModelsData{}, err
 		}
 		env = resolved.Env
 	}
 
 	tiers := agent.ClaudeCodeTiersFromEnv(env)
-	data := ClaudeCodeModelsData{Unified: tiers.Unified, Tiers: make([]ClaudeCodeModelTier, 0, len(tiers.Tiers))}
-	for _, t := range tiers.Tiers {
+	data := ClaudeCodeModelsData{Tiers: make([]ClaudeCodeModelTier, 0, len(tiers))}
+	for _, t := range tiers {
 		tier := ClaudeCodeModelTier{Alias: t.Alias, Model: t.Model}
 		if h.routes != nil && t.Model != "" {
 			if route := h.routes.PreviewRoute(scenario, t.Model); route != nil {
@@ -103,7 +115,7 @@ func (h *Handler) GetClaudeCodeModels(c *gin.Context) {
 		}
 		data.Tiers = append(data.Tiers, tier)
 	}
-	c.JSON(http.StatusOK, ClaudeCodeModelsResponse{Success: true, Data: data})
+	return data, nil
 }
 
 // ClaudeCodeRouteResponse is where a Claude Code session's requests go and
@@ -130,6 +142,12 @@ type RouteQuotaSegment struct {
 	UsedPercent  float64    `json:"used_percent"`
 	ResetsAt     *time.Time `json:"resets_at,omitempty"`
 	LimitReached bool       `json:"limit_reached"`
+	// Freshness is "fresh", or why the figure is only last-known: "stale"
+	// (older than a day), "failed" or "unauthorized" (the newest fetch failed
+	// or was refused). Show a non-fresh segment as last-known, not current.
+	Freshness string `json:"freshness,omitempty" example:"fresh"`
+	// FetchedAt is when the figure was last read successfully.
+	FetchedAt *time.Time `json:"fetched_at,omitempty"`
 }
 
 // GetClaudeCodeRoute resolves where a Claude Code session's next request
@@ -144,12 +162,22 @@ func (h *Handler) GetClaudeCodeRoute(c *gin.Context) {
 		apierr.Failure(c, http.StatusInternalServerError, "config not available")
 		return
 	}
-	ctx := c.Request.Context()
-	profileID := c.Query("profile")
+	resp, err := h.ClaudeCodeRoute(c.Request.Context(), c.Query("profile"), c.Query("tier"), c.Query("model"))
+	if err != nil {
+		apierr.Failure(c, http.StatusNotFound, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+// ClaudeCodeRoute is the service behind GetClaudeCodeRoute, shared with
+// Projects' quota views (.design/remote-hosts.md D15). The only error is
+// ErrProfileNotFound.
+func (h *Handler) ClaudeCodeRoute(ctx context.Context, profileID, tier, model string) (ClaudeCodeRouteResponse, error) {
 	resp := ClaudeCodeRouteResponse{Scenario: string(typ.ScenarioClaudeCode), Quota: []RouteQuotaSegment{}}
 	var env map[string]string
 	if profileID == "" {
-		if list, err := tbclient.NewTBClient(h.config).GetClaudeCodeEnv(ctx); err == nil {
+		if list, err := agent.ClaudeCodeDefaultEnv(h.config); err == nil {
 			env = envMap(list)
 		}
 	} else if profile, ok := h.config.GetProfile(typ.ScenarioClaudeCode, profileID); ok {
@@ -158,13 +186,12 @@ func (h *Handler) GetClaudeCodeRoute(c *gin.Context) {
 			env = resolved.Env
 		}
 	} else {
-		apierr.Failure(c, http.StatusNotFound, "profile not found")
-		return
+		return resp, ErrProfileNotFound
 	}
 	if env != nil {
-		tiers := agent.ClaudeCodeTiersFromEnv(env).Tiers
+		tiers := agent.ClaudeCodeTiersFromEnv(env)
 		for _, t := range tiers {
-			if t.Alias == c.Query("tier") {
+			if t.Alias == tier {
 				resp.RequestedModel = t.Model
 			}
 		}
@@ -173,7 +200,7 @@ func (h *Handler) GetClaudeCodeRoute(c *gin.Context) {
 		}
 	}
 	if resp.RequestedModel == "" {
-		resp.RequestedModel = c.Query("model")
+		resp.RequestedModel = model
 	}
 	if h.routes != nil && resp.RequestedModel != "" {
 		if route := h.routes.ResolveRoute(ctx, resp.Scenario, resp.RequestedModel); route != nil {
@@ -182,11 +209,20 @@ func (h *Handler) GetClaudeCodeRoute(c *gin.Context) {
 				resp.Quota = append(resp.Quota, RouteQuotaSegment{
 					Type: q.Type, Balance: q.Balance, Text: q.Text,
 					UsedPercent: q.UsedPercent, ResetsAt: q.ResetsAt, LimitReached: q.LimitReached,
+					Freshness: string(q.Freshness), FetchedAt: timePtr(q.FetchedAt),
 				})
 			}
 		}
 	}
-	c.JSON(http.StatusOK, resp)
+	return resp, nil
+}
+
+// timePtr is nil for the zero time, so an unknown time is left out.
+func timePtr(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
 }
 
 func envMap(list []string) map[string]string {

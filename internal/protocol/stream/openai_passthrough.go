@@ -478,6 +478,10 @@ func HandleOpenAIResponsesStream(hc *protocol.HandleContext, stream ResponsesStr
 			SendStreamingError(c, err)
 			return usage, err
 		}
+		// A terminal event already reached the client. Keep the error for usage tracking.
+		if sawTerminal {
+			return usage, err
+		}
 		errorEvent := wire.NewResponsesStreamErrorEvent(nextSeq, "stream_failed", protocol.UpstreamMessage(err))
 		OpenAIResponsesEvent(c, errorEvent.EventType(), errorEvent)
 		return usage, err

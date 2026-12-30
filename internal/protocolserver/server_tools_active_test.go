@@ -24,8 +24,6 @@ func TestServerToolsActiveFollowsBuiltinFlags(t *testing.T) {
 	require.False(t, ph.serverToolsActive(typ.RuleFlags{}), "a connected MCP offers nothing to inject")
 	require.True(t, ph.serverToolsActive(typ.RuleFlags{WebTool: "mcp_web_search"}), "a rule selecting a web tool opts in")
 	require.False(t, ph.serverToolsActive(typ.RuleFlags{WebTool: typ.WebToolNone}), "web_tool=none selects nothing")
-	require.True(t, ph.serverToolsActive(typ.RuleFlags{AdvisorService: &typ.AdvisorService{Provider: "p", Model: "m"}}), "a rule selecting the Advisor opts in")
-	require.False(t, ph.serverToolsActive(typ.RuleFlags{AdvisorService: &typ.AdvisorService{}}), "an empty advisor flag selects nothing")
 	require.False(t, NewHandler(ProtocolHandlerDeps{}).serverToolsActive(typ.RuleFlags{WebTool: "mcp_web_search"}), "no runtime, no MCP path")
 
 	// A server-visible virtual tool registered unconditionally (the harness's

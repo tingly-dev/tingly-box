@@ -53,6 +53,10 @@ func (h *BotHandler) handleCallbackQuery(bot imbot.Bot, botUUID, chatID string, 
 		}
 
 	case "project":
+		if payload.Arg(1) == "choose" {
+			h.chooseProject(hCtx, payload.Arg(2))
+			return
+		}
 		if payload.Arg(1) == "switch" {
 			if projectID := payload.Arg(2); projectID != "" {
 				h.handleProjectSwitch(hCtx, projectID)

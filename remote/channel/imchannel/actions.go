@@ -35,7 +35,7 @@ func (c *Channel) SendActions(ctx context.Context, chatID, text string, buttons 
 	for _, b := range buttons {
 		kb.AddRow(imbot.ActionButton(b.Label, b.Payload...))
 	}
-	res, err := c.sender.SendMessage(ctx, chatID, &imbot.SendMessageOptions{
+	res, err := sendSplit(ctx, c.sender, c.platform, chatID, &imbot.SendMessageOptions{
 		Text:      text,
 		ParseMode: imbot.ParseModeMarkdown,
 		Actions:   kb.BuildActions(),
@@ -49,18 +49,20 @@ func (c *Channel) SendActions(ctx context.Context, chatID, text string, buttons 
 
 // Restate replaces a message sent with SendActions with text and no buttons.
 // A platform that cannot restate gets text as a new message instead, so the
-// chat still learns the outcome.
+// chat still learns the outcome. When text is longer than one message, as a
+// split prompt is, only its last part replaces the message: the earlier parts
+// were sent before it and stay.
 func (c *Channel) Restate(ctx context.Context, chatID, messageID, text string) error {
 	if c.sender == nil {
 		return fmt.Errorf("imchannel: no sender")
 	}
 	if r, ok := c.sender.(imbot.MessageRestater); ok && messageID != "" {
 		ref := imbot.MessageRef{ChatID: chatID, MessageID: messageID}
-		if err := r.Restate(ctx, ref, imbot.RestateOptions{Text: text, ParseMode: imbot.ParseModeMarkdown}); err == nil {
+		if err := r.Restate(ctx, ref, imbot.RestateOptions{Text: restateText(c.platform, text), ParseMode: imbot.ParseModeMarkdown}); err == nil {
 			return nil
 		}
 	}
-	_, err := c.sender.SendMessage(ctx, chatID, &imbot.SendMessageOptions{
+	_, err := sendSplit(ctx, c.sender, c.platform, chatID, &imbot.SendMessageOptions{
 		Text:      text,
 		ParseMode: imbot.ParseModeMarkdown,
 		Metadata:  c.tokenMetadata(chatID),

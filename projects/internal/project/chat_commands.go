@@ -183,7 +183,7 @@ func (s *Service) folderCommand(b *db.ChannelBinding, name, arg string) (handled
 	next := fmt.Sprintf("Your next message starts a new session in %s.", where)
 	switch name {
 	case ChatSession:
-		p, err := s.Store.FindFolder(b.Folder)
+		p, err := s.channelFolderGroup(b, false)
 		if errors.Is(err, db.ErrNotFound) {
 			return true, "No sessions in this folder yet. " + next, nil
 		}
@@ -203,7 +203,7 @@ func (s *Service) folderCommand(b *db.ChannelBinding, name, arg string) (handled
 		if arg == "" {
 			return true, next, nil
 		}
-		p, err := s.Store.OpenFolder(b.Folder, "")
+		p, err := s.channelFolderGroup(b, true)
 		if err != nil {
 			return true, "", err
 		}

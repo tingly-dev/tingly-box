@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react';
+import { textRole, fontWeights } from '@tingly/ui/theme/text';
 import { Box, Button, CircularProgress, Collapse, Stack, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { getReadableAccent } from '@tingly/ui/theme/status';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { api, unwrap, type components } from '../../client';
 import { Block, Cancel, CheckCircle, PlayerStop, Robot, Terminal } from '../icons';
 import { DisclosureChevron } from '../common/Disclosure';
 import { useNotify } from '../../hooks/useNotify';
 import { formatBytes, formatTokens, timeAgo } from '../../utils/format';
+import { backgroundHeaders } from '../../utils/hosts';
 import { serverNow } from '../../utils/serverClock';
 import type { BackgroundTaskRow } from './backgroundTasks';
 import { radius } from '@tingly/ui/theme/radius';
 import { ListRow } from '../ListRow';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { panelMax, panelSx } from '../../theme/tokens';
 
 type TaskOutput = components['schemas']['TaskOutputResponse'];
 
@@ -26,7 +29,7 @@ interface Props {
     onReveal: (callId: string) => void;
 }
 
-const mono = { fontFamily: fontMono, fontSize: fontSizes.sm };
+const mono = { ...textRole.monoSmall };
 const OUTPUT_TAIL = 16 * 1024;
 const OUTPUT_REFRESH_MS = 2000;
 
@@ -58,13 +61,13 @@ export function BackgroundTasksPanel({ sessionId, tasks, initialOpenId, onChange
     if (tasks.length === 0) {
         return (
             <Box sx={{ p: 2, maxWidth: 360 }}>
-                <Typography variant="body2" sx={{ color: 'text.primary', fontWeight: 600, mb: 0.5 }}>{t('tasks.none')}</Typography>
+                <Typography variant="body2" sx={{ color: 'text.primary', fontWeight: fontWeights.semibold, mb: 0.5 }}>{t('tasks.none')}</Typography>
                 <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('tasks.hint')}</Typography>
             </Box>
         );
     }
     return (
-        <Box sx={{ width: 520, maxWidth: '92vw', maxHeight: '75vh', overflowY: 'auto', pb: 0.5 }}>
+        <Box sx={{ ...panelSx('wide'), maxHeight: panelMax.height, overflowY: 'auto', pb: 0.5 }}>
             <GroupHeader label={t('tasks.running')} count={running.length} />
             {running.length === 0
                 ? <Typography variant="body2" sx={{ px: 1.5, py: 1, color: 'text.secondary' }}>{t('tasks.nothingRunning')}</Typography>
@@ -82,7 +85,7 @@ export function BackgroundTasksPanel({ sessionId, tasks, initialOpenId, onChange
 function GroupHeader({ label, count }: { label: string; count: number }) {
     return (
         <Typography variant="caption" component="div"
-            sx={{ px: 1.5, pt: 1.25, pb: 0.5, color: 'text.secondary', fontWeight: 600, letterSpacing: 0.3, textTransform: 'uppercase', fontSize: fontSizes.micro }}>
+            sx={{ px: 1.5, pt: 1.25, pb: 0.5, color: 'text.secondary', ...textRole.eyebrow }}>
             {label} · {count}
         </Typography>
     );
@@ -125,7 +128,7 @@ function TaskRow({ sessionId, task, open, onToggle, onChanged, onReveal }: {
     const stop = async () => {
         setStopping(true);
         try {
-            await unwrap(api.POST('/api/v1/threads/{id}/tasks/{task_id}/stop', { params: { path: { id: sessionId, task_id: task.taskId } } }));
+            await unwrap(api.POST('/api/v1/projects/threads/{id}/tasks/{task_id}/stop', { params: { path: { id: sessionId, task_id: task.taskId } } }));
             onChanged();
         } catch (e) {
             notify((e as Error).message, 'error');
@@ -142,15 +145,15 @@ function TaskRow({ sessionId, task, open, onToggle, onChanged, onReveal }: {
     const icon = running
         ? <CircularProgress size={14} />
         : task.status === 'completed'
-            ? <CheckCircle sx={{ fontSize: 16, color: 'text.secondary' }} />
+            ? <CheckCircle sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} />
             : task.status === 'failed'
-                ? <Cancel sx={{ fontSize: 16, color: (theme) => getReadableAccent(theme, 'error') }} />
-                : <Block sx={{ fontSize: 16, color: 'text.secondary' }} />;
+                ? <Cancel sx={{ fontSize: iconSize.sm, color: (theme) => getReadableAccent(theme, 'error') }} />
+                : <Block sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} />;
 
     return (
         <Box>
             <ListRow aria-expanded={open} onClick={onToggle}
-                mark={isAgent ? <Robot sx={{ fontSize: 16 }} /> : <Terminal sx={{ fontSize: 16 }} />}
+                mark={isAgent ? <Robot sx={{ fontSize: iconSize.sm }} /> : <Terminal sx={{ fontSize: iconSize.sm }} />}
                 title={task.description || task.input?.description || task.taskId}
                 subtitle={[state, elapsed !== undefined ? formatDuration(elapsed) : ''].filter(Boolean).join(' · ')}
                 end={<>
@@ -199,7 +202,8 @@ function CommandDetail({ sessionId, task, running }: { sessionId: string; task: 
     useEffect(() => {
         if (!task.outputFile || snapshot) return;
         let live = true;
-        const load = () => unwrap(api.GET('/api/v1/threads/{id}/tasks/{task_id}/output', {
+        const load = (background = false) => unwrap(api.GET('/api/v1/projects/threads/{id}/tasks/{task_id}/output', {
+            headers: background ? backgroundHeaders(sessionId) : undefined,
             params: { path: { id: sessionId, task_id: task.taskId }, query: { tail: OUTPUT_TAIL } },
         }))
             .then((o) => {
@@ -210,7 +214,7 @@ function CommandDetail({ sessionId, task, running }: { sessionId: string; task: 
             })
             .catch(() => live && setMissing(true));
         void load();
-        const id = running ? setInterval(load, OUTPUT_REFRESH_MS) : undefined;
+        const id = running ? setInterval(() => void load(true), OUTPUT_REFRESH_MS) : undefined;
         return () => {
             live = false;
             if (id) clearInterval(id);
@@ -285,7 +289,7 @@ function AgentDetail({ task, running }: { task: BackgroundTaskRow; running: bool
                     <Stack spacing={0.25}>
                         {task.recent.map((step, i) => (
                             <Stack key={i} direction="row" spacing={1} sx={{ minWidth: 0, alignItems: 'baseline' }}>
-                                <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary', flexShrink: 0 }}>{step.name}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: fontWeights.semibold, color: 'text.primary', flexShrink: 0 }}>{step.name}</Typography>
                                 <Typography variant="body2" noWrap sx={{ ...mono, color: 'text.secondary' }}>{step.summary}</Typography>
                             </Stack>
                         ))}

@@ -6,6 +6,8 @@
 >
 > 证据：mock 模式 1440×900 截图（light / dark，另有 sunlit / claude / ds 各两页），以及 2026-11-12 `main`（d566a330a）上的代码统计。截图随第一个实施 PR 一起放进描述。
 
+> Lint 守卫总表与 token 对照表：[`token-lint.md`](./token-lint.md)。
+
 ## 0. 结论先行
 
 1. **先定规范，再整体升级。** 现在的问题不是某一页难看，而是没有一套能约束所有页面的规则：同一件事（选中、状态、卡片、标题）在每页各写一遍。先把规范写下来、落成主题里的 token 和少量组件，再一页页迁移；顺序反过来只会多一套新的不一致。
@@ -48,7 +50,7 @@
 
 ### 1.4 颜色使用：状态色当装饰
 
-- 机器人页（`components/bot/BotTable.tsx`）：每行一个绿色实心「On」徽标（和旁边的开关重复，即 ux-review F4），两个蓝色实心能力标签（像按钮，F3），刷新 / 编辑图标蓝色、删除图标红色——5 行就是 25 个彩色元素。
+- 机器人页（`features/bots/BotTable.tsx`）：每行一个绿色实心「On」徽标（和旁边的开关重复，即 ux-review F4），两个蓝色实心能力标签（像按钮，F3），刷新 / 编辑图标蓝色、删除图标红色——5 行就是 25 个彩色元素。
 - Guardrails：「Blocked」「Masked」计数是红 / 橙实心徽标，与「Allow」的描边徽标不是一套。
 - 凭证表：开关绿色、到期时间前的时钟也是绿色——「正常」不需要颜色。
 - Projects 已经定下「颜色只给『需要你』（琥珀）和『失败』（红）」的预算；宿主页面没有这条规则。
@@ -105,13 +107,15 @@
 | micro | 11 / 16 / 500 | `overline` / 徽标 | 只用于徽标、计数、rail 标签 |
 | code | 13，等宽 | — | URL、Key、命令、模型名 |
 
-`fontSizes` 与上表同一套步进：`micro 11 / sm 12 / md 13 / base 14 / title 16 / lead 18 / heading 20 / display 24`，另有相对单位的 `inlineCode`（0.85em，行内代码）；旧别名 `xs`、`lg` 已删除（第二轮 R4）。图标尺寸写 px 数字（`fontSize: 16`），不算字号。
+`fontSizes` 与上表同一套步进：`micro 11 / sm 12 / md 13 / base 14 / title 16 / lead 18 / heading 20 / display 24`，另有相对单位的 `inlineCode`（0.85em，行内代码）；旧别名 `xs`、`lg` 已删除（第二轮 R4）。图标尺寸取 `iconSize`（§2.5），不算字号。
+
+这些步进被收成语义角色（pageTitle、cardTitle、caption、eyebrow、mono 等），见 [`text-roles.md`](./text-roles.md)。
 
 ### 2.2 颜色（语义 token，每套主题只填这一张表）
 
 | Token | Light | Dark | 说明 |
 |---|---|---|---|
-| `bg.canvas` | `#f6f7f9` | `#07090f` | 页面底 |
+| `bg.canvas` | 同 `bg.surface` | 同 `bg.surface` | 页面底。页面与卡片同色，靠卡片边框区分；由主题的 `body` 底色统一给出，各外壳和页面不自己铺底（ds 保留渐变底） |
 | `bg.surface` | `#ffffff` | `#11141c` | 卡片、表格、对话框 |
 | `bg.subtle` | `#f3f4f6` | `rgba(255,255,255,.04)` | 代码块、分段控件底、表头（可选） |
 | `bg.raised` | `#ffffff` | `#181c26` | 菜单、弹层 |
@@ -127,8 +131,8 @@
 ### 2.3 形状、阴影、间距
 
 - 圆角三档：**12**（卡片、面板、对话框）、**8**（按钮、输入框、行、分段控件、Tab）、**6**（徽标、Chip、行内代码）；圆点用 50%。另有 `radius.mark`（2px）只给数据标记（热力图格子、裁切参考线），`radius.pill` 给胶囊、进度条和滚动条滑块；非 `sx` 场景（图表 tooltip、canvas、内联 style）用 `radiusPx` 的同名 px 值。`Surface` / `UnifiedCard` 从 16 收到 12，按钮和输入框从 6 改到 8，Chip 从 4 改到 6。
-- 阴影：页面上的面一律平面 + 1px `border`；阴影只给浮层（菜单、弹出层、对话框、Tooltip），用 `elevation.ts` 的三档。
-- 间距：4px 网格；页面左右 24（md 以上）；分区之间 24；卡片内边距 20（窄屏 16）；表格行高 44–48；侧栏行几何沿用 `NAV_ROW_SX`（52px，两行文字）；Projects 侧栏的单行条目（项目、工作目录、IM）用 `NAV_ROW_COMPACT_SX`（32px），三类行同高，带副标题的行才会撑高。
+- 阴影：页面上的面一律平面 + 1px `border`；阴影只给浮层（菜单、弹出层、对话框、Tooltip），用 `elevation.ts` 的阶梯（flat / raised / floating / lifted / popover / overlay），卡片的内边距、外形和嵌套见 `card-tokens.md` · `section-card.md`。
+- 间距：4px 网格；页面左右 24（md 以上）；分区之间 24；卡片内边距 20（窄屏 16）；表格行高 44–48；侧栏行几何沿用 `NAV_ROW_SX`（52px，两行文字）；Projects 侧栏的单行条目（项目、工作目录、IM）用 `NAV_ROW_COMPACT_SX`（32px），三类行同高，带副标题的行才会撑高。 数值与语义别名（`space.page`、`space.card` 等）及守卫见 `spacing-tokens.md`。
 - 宽度：表格、路由图、看板铺满；表单和设置类页面正文限宽 960，标题行仍铺满。
 
 ### 2.4 用法规则
@@ -140,9 +144,33 @@
 5. **保留卡片嵌套，不再去掉外层卡片。**（第二轮修订，见 §5 决定 6）页面 = 页头 + 卡片；页头是唯一不在卡片里的东西。卡片里再放带边框的卡片或表格是有意的设计（凭证页的外层卡片 + 带框表格、模型规则的外层卡片 + 每条规则一张卡 + 路由节点），不要压平；统一的是卡片本身的样子（圆角、边框、无阴影），不是层数。
 6. **每页都有页头。** `PageHeader`（20/600 标题、可选副标题、右侧操作）。Dashboard（第一行是工具栏）与 Agent 页的页头是 `ux-review.md` 定下的方案，保持不动（§6）。
 7. **不在调用处写颜色和字号。** 颜色用 palette / token，字号用变体或 `fontSizes`，圆角用 `radius`。主题目录（`packages/ui/src/theme/`、`src/theme/`）以外一律不许写 hex / rgba 颜色、圆角和 400/500/600 以外的字重，lint 直接拦下，没有存量基线；字号只有一个冻结的例外（Projects 详情 Markdown 标题，有测试钉着）。真正固定的颜色放进有名字的模块：品牌色 `brand.ts`、图表 / 热力图 / 二维码 `dataviz.ts`、路由图 `routeGraph.ts`、图片和暗色面上的遮罩 `overlay.ts`、阴影 `elevation.ts`、tint + 墨色的组合 `tone.ts`；画布包（`@tingly/vision`、`@tingly/mannequin`）各有一个自己的 `colors.ts`；mock 示例数据放 `src/mocks/`。
-8. **表格只有两种形状。**（第二轮，2026-11-13 用户确认）表格在卡片里、旁边还有标题或别的内容时，套一层自己的边框：`tableFrameSx`（`@tingly/ui/theme/table`，分隔线色、卡片圆角、透出卡片底色、末行不画下边线），凭证、机器人、Team 密钥、虚拟模型、护栏都是这种。表格就是整张卡片的内容（卡片无内边距、顶部一条标题栏、下面直接是表）时，卡片边框就是表格边框，不再套一层：仪表盘、用量、日志、Projects IM 设置。不要出现第三种（卡片里直接放无边框的表）。
+8. **表格即卡片。**（2026-12-29 修订，`.design/table-flattening.md`）表格默认以 `tableCardSx` 出现：卡片边框就是表格边框，标题、计数、过滤、说明各占卡内一条带内边距的横条（`tableHeaderBarSx` / `tableToolbarSx` / `tableFooterSx`），表格铺到卡片边缘——仪表盘、用量、日志、凭证、Team keys、护栏历史、虚拟模型、Projects 用量都是这种。表格和别的内容共享一张卡时（Bots 的 bot 卡：卡里还有设置）才保留外卡，表格直接铺在卡面；不在卡片里再套一层 `tableFrameSx` 内框。非表格的卡片嵌套（规则 5 / 决定 6）不变。 两种形状共用的尺寸与外壳 token 见 `table-tokens.md`（`tableCardSx`、`tableHeaderBarSx`、`tableCell`、`tableEmptySx`）。 响应式断点、容器查询档位与网格列数规则见 `responsive-tokens.md`（`theme/responsive.ts`）。
 
 ---
+
+### 2.5 图标尺寸（`@tingly/ui/theme/iconSize`，全站已落地）
+
+`iconSize = { xs: 14, sm: 16, md: 18, lg: 20, xl: 24, display: 32, hero: 48 }`，写法 `sx={{ fontSize: iconSize.sm }}`。七档，按用途选：
+
+| 档 | px | 用途 |
+|---|---|---|
+| `xs` | 14 | 行内 / 数据附注：文字旁的小图标、复制 / 眼睛 / 时钟、展开箭头、徽标里的图标 |
+| `sm` | 16 | 行内与表格里的操作图标、紧凑行、输入框内的装饰图标 |
+| `md` | 18 | 操作图标（按钮、IconButton）、卡片折叠箭头；MUI `fontSize="small"` 即此档 |
+| `lg` | 20 | 标题自带的图标、导航图标；MUI 不写尺寸的默认图标（原 24）即此档 |
+| `xl` | 24 | 展示图标·小：Alert / 横幅 / 状态条里的图标、空状态色块（`pageState.emptyIconTile`）里的图标、节点上的加号 |
+| `display` | 32 | 展示图标·中：对话框的状态图标、主图标 / hero mark、较小的空状态图标、图库悬停操作 |
+| `hero` | 48 | 展示图标·大：空面板里的大图标、二维码授权成功标记 |
+
+24 及以上是「展示图标」，单独成档，不再裸写字面数字。盘点前这一段有 11 个值（24 / 26 / 28 / 30 / 32 / 36 / 42 / 44 / 48 / 60 / 64），同类图标互不一致；归并规则：24 / 26 / 28 → `xl`，30 / 32 / 36 → `display`，42 / 44 / 48 / 60 / 64 → `hero`。**没有例外清单**：真正一次性的超大装饰图都应是 SVG 资源（`<img>` / `<svg>` 自带尺寸），不走图标 `fontSize`。MUI `fontSize="large"`（35）不再使用，需要大图标时写 `iconSize.display`。
+
+MUI 的 `fontSize` 由主题接管（`theme/base.ts`）：`small` 20→18（md），默认 `medium` 24→20（lg），大号 Button 里的图标 22→20；所以 `fontSize="small"` 与不写尺寸的图标都落在阶梯上，不必逐个替换。
+
+守卫：`scripts/check-style-literals.mjs` 的 `iconSize` 规则是 AST 扫描，**严格、无基线**，范围是整个前端（`src`、`packages/*`，含 Projects；`.ts` 与 `.tsx`）。会拦：多行 `sx`、`'& svg': { fontSize }` 选择器、`<Icon fontSize={N}>`、**任意大小的数字**（含 24+）、响应式 `fontSize: { xs: 16, sm: 20 }`、名字含 `icon` / `svg` 的共享 sx 对象（`const iconSx = { fontSize: 16 }`，`.ts` 里也算）、Tabler 图标的 `size={N}`。没有 14 以下的档，图标写 12 / 13 同样会报（现有站点没有这种图标；真需要时先在 `iconSize` 加档）。共享对象按名字结尾识别（`…Icon` / `…IconSx` / `…Svg`）。已知盲区：把数字放进变量再引用（`fontSize: SIZE`）、名字里不带 icon 的共享对象——这些写法不报，靠评审。
+
+动效守卫的补充（`transition` 规则）：除了字面 `transition: '… 0.2s'` / `transitions.create` / `timeout={300}`，现在还拦对象式 `timeout={{ enter: 300 }}`、`transitionDuration={300}`，以及本文件内 `const` 解析得到时长字面量的 `timeout={D}` / `transition: T`。只拦静态可解析的；跨文件导入的变量不查。
+
+间距守卫的盲区评估：`styled()` 和 `style={…}` 里的间距是原始 CSS 字符串（`'1.5rem'`、`'0 8px'`），没有可靠的「阶梯」判定（rem、多值简写、`calc`），而全站只有约 7 处 px 字符串间距，误报多于收益，所以**不加规则**，仍只检查 `sx` 与组件 props 里的数字（`.design/spacing-tokens.md`）。
 
 ## 3. 原型
 
@@ -222,3 +250,26 @@ PR 依次堆叠（每个 PR 以前一个的分支为 base），评审和合并�
 | R4.5 | 表格边框 | 卡片里的表格统一用 `tableFrameSx`（机器人、Team 密钥补上边框；凭证、虚拟模型、护栏换成同一份） |
 | R5 | 颜色 | 颜色字面量 → 主题具名模块（见 §2.4 规则 7）；Image 的 mock 示例数据挪进 `src/mocks/image/`；守门对颜色、圆角、字重改为严格模式（无基线） |
 
+
+
+## Hover 与 Disabled（页面内）
+
+按钮尺寸 token 见 `button-tokens.md`；Chip / 徽标 / 标签 token 见 `chip-tokens.md`。
+
+hover 只用背景状态层（`action.hover`），裸图标字深一档到 `text.primary`，不加边框、不变主色；disabled 用 `text.disabled` / `action.disabled*`，不用 opacity。token 在 `ui/theme/states.ts`，决定表见 `layout-tokens.md` §7。
+
+## 表单控件
+
+字段高度（32 / 36 / 40）、菜单项、标签、勾选尺寸都在 `ui/theme/forms.ts`，盘点和取值依据见 `form-tokens.md`。
+
+## 页面结构
+
+页面容器、页头、分区标题、筛选行、加载 / 空 / 错误状态的 token 和共享组件见 `page-structure.md`（`ui/theme/page.ts`）。
+
+## 浮层
+
+浮层（对话框、抽屉 / 底部弹窗、菜单、Popover、Tooltip、Toast）的宽度档、内边距、圆角、阴影、遮罩和 z-index 阶梯在 `ui/theme/layers.ts` 与 `zIndex.ts`，盘点和取值依据见 `overlay-tokens.md`。
+
+图表（recharts）的颜色、字号、边距、高度档、tooltip 和图例在 `ui/theme/chart.ts`，盘点、色板对比度和取值依据见 `chart-tokens.md`。 手绘图形（热力图、QuotaRing、箭头）、Projects 深层页和 Bench 的 token 见 `heatmap-quotaring-bench-tokens.md`。
+
+聊天与 Composer（行高档、阅读列宽、消息内滚动上限、小标记、触摸行高、选择器宽度）在 `projects/src/transcript/chatTokens.ts`，盘点和取值见 `chat-tokens.md`。

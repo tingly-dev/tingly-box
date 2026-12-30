@@ -18,10 +18,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tingly-dev/tingly-box/agentboot"
-	"github.com/tingly-dev/tingly-box/agentboot/claude"
-	"github.com/tingly-dev/tingly-box/agentboot/claude/session"
-	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
+	"github.com/tingly-dev/agentboot"
+	"github.com/tingly-dev/agentboot/claude"
+	"github.com/tingly-dev/agentboot/claude/session"
+	"github.com/tingly-dev/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/sandbox"
 )
 
@@ -139,10 +139,11 @@ func TestLiveSandboxedClaudeReachesOnlyItsWork(t *testing.T) {
 	t.Setenv("GH_TOKEN", "should-not-pass")
 	_, opts, err := f.threads.turnLaunch(context.Background(), th.ID, th, f.project, false)
 	require.NoError(t, err)
-	require.NotNil(t, opts.Sandbox)
+	sb := optsSandbox(t, opts)
+	require.NotNil(t, sb)
 	opts.Env = append(opts.Env, "ANTHROPIC_BASE_URL="+srv.URL, "ANTHROPIC_AUTH_TOKEN=x", "ANTHROPIC_MODEL=claude-sonnet-4-5",
 		"DISABLE_TELEMETRY=1", "DISABLE_AUTOUPDATER=1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1")
-	opts.Sandbox.Policy.Credentials.Env = append(opts.Sandbox.Policy.Credentials.Env, "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_MODEL")
+	sb.Policy.Credentials.Env = append(sb.Policy.Credentials.Env, "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_MODEL")
 	opts.PermissionMode = "bypassPermissions"
 	opts.PermissionPromptTool = ""
 	opts.ProjectPath = th.Cwd
@@ -151,8 +152,8 @@ func TestLiveSandboxedClaudeReachesOnlyItsWork(t *testing.T) {
 	// Projects finds the gateway in the launch's environment; this one is
 	// set after the launch was built, so expose it as Projects would.
 	port, _ := strconv.Atoi(srv.URL[strings.LastIndex(srv.URL, ":")+1:])
-	require.Equal(t, sandbox.NetworkInternet, opts.Sandbox.Policy.Network.Level, "threads run with the internet level")
-	opts.Sandbox.Policy.Network.Expose = append(opts.Sandbox.Policy.Network.Expose, sandbox.Endpoint{Port: port})
+	require.Equal(t, sandbox.NetworkInternet, sb.Policy.Network.Level, "threads run with the internet level")
+	sb.Policy.Network.Expose = append(sb.Policy.Network.Expose, sandbox.Endpoint{Port: port})
 	mock.command += "; curl -sS -m 5 -o /dev/null -w 'PUBLIC=%{http_code}\\n' https://example.com 2>&1 | tail -1; curl -sS -m 5 " + srv.URL + "/v1/models >/dev/null && echo VIA-EXPOSE"
 	network := sandbox.Level(os.Getenv("TB_SANDBOX_LIVE_NETWORK"))
 	if os.Getenv("TB_SANDBOX_LIVE_ALLOWLIST") == "1" {
@@ -161,18 +162,19 @@ func TestLiveSandboxedClaudeReachesOnlyItsWork(t *testing.T) {
 	if network != "" {
 		// Another level, with the model still exposed; allowlist grants
 		// nothing else.
-		opts.Sandbox.Policy.Network.Level = network
+		sb.Policy.Network.Level = network
 		if network == sandbox.NetworkAllowlist {
-			opts.Sandbox.Policy.Network.Allow = []string{"example.org"}
+			sb.Policy.Network.Allow = []string{"example.org"}
 		}
 	} else {
 		network = sandbox.NetworkInternet
 	}
 	if os.Getenv("TB_SANDBOX_LIVE_HOST") == "1" {
-		opts.Sandbox = nil // the same launch on the host, to compare
+		sb = nil // the same launch on the host, to compare
 	}
 
-	agent := claude.NewAgentWithConfig(claude.DefaultConfig())
+	require.NoError(t, setLaunchSandbox(&opts, sb))
+	agent := claude.NewAgentWithProcessFactory(claude.DefaultConfig(), newSandboxFactory())
 	h, err := agent.Execute(context.Background(), "probe", opts)
 	require.NoError(t, err)
 	go func() {

@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import { reviveProfile } from './imageProfileStore';
+import { renderHook, act } from '@testing-library/react';
+import { DEFAULT_DRAWING_ID } from './imageProfileTypes';
+import { createImageProfile, ensureDefaultDrawing, removeImageProfile, reviveProfile, updateImageProfile, useImageProfiles } from './imageProfileStore';
 import type { ImageProfile } from './imageProfileTypes';
 
 const profile = (previewUrls: string[]): ImageProfile => ({
@@ -34,4 +36,22 @@ describe('reviveProfile', () => {
         expect(saved.refs[0].previewUrl).toBe('data:image/png;base64,aW1n');
         create.mockRestore();
     });
+});
+
+
+it('reserves only the internal ID and never overwrites edits on another pass', () => {
+    const mine = createImageProfile({ ...profile([]), name: 'Default' });
+    const build = vi.fn(() => ({ ...profile([]), id: DEFAULT_DRAWING_ID, name: 'Default' }));
+    const view = renderHook(useImageProfiles);
+    act(() => {
+        ensureDefaultDrawing(build);
+        updateImageProfile(DEFAULT_DRAWING_ID, { model: 'edited' });
+        ensureDefaultDrawing(build);
+        removeImageProfile(DEFAULT_DRAWING_ID);
+    });
+    expect(view.result.current).toHaveLength(2);
+    expect(build).toHaveBeenCalledTimes(1);
+    act(() => removeImageProfile(mine.id));
+    expect(view.result.current).toMatchObject([{ id: DEFAULT_DRAWING_ID, model: 'edited' }]);
+    view.unmount();
 });

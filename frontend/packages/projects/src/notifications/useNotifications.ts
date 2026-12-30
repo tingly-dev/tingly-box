@@ -23,11 +23,11 @@ import {
 export type NotificationStatus = 'on' | 'off' | 'ask' | 'blocked' | 'insecure' | 'unsupported';
 
 export function notificationStatus(): NotificationStatus {
+    if (!notificationsPreferred()) return 'off';
     if (!notificationsSecure()) return 'insecure';
     if (!notificationsSupported()) return 'unsupported';
     const permission = notificationPermission();
-    if (permission === 'denied') return notificationsPreferred() ? 'blocked' : 'off';
-    if (!notificationsPreferred()) return 'off';
+    if (permission === 'denied') return 'blocked';
     return permission === 'granted' ? 'on' : 'ask';
 }
 
@@ -74,7 +74,7 @@ export function useNotifications(): Notifications {
     }, [refresh]);
 
     const turnOn = useCallback(async () => {
-        if (notificationPermission() !== 'granted') {
+        if (notificationsSecure() && notificationPermission() === 'default') {
             setAsking(true);
             await requestNotificationPermission();
             setAsking(false);

@@ -31,6 +31,9 @@ contents:
     dst: "/usr/bin/tingly-box-gui"
     file_info:
       mode: 0755
+  # Third-party Go dependencies' licenses and NOTICE texts.
+  - src: "./THIRD_PARTY_NOTICES.md"
+    dst: "/usr/share/doc/tingly-box-gui/THIRD_PARTY_NOTICES.md"
   # Pre-sized from build/appicon.png: hicolor has no 1024px directory.
   - src: "./build/linux/icons/dev.tingly.box-256.png"
     dst: "/usr/share/icons/hicolor/256x256/apps/dev.tingly.box.png"

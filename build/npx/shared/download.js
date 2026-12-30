@@ -37,7 +37,7 @@ function failDownload(url, reason, hints) {
 	process.exit(1);
 }
 
-export async function downloadAndExtractZip(url, extractDir, { hints = [], quietExtraction = false } = {}) {
+export async function downloadAndExtractZip(url, extractDir, { hints = [], quietExtraction = false, fallbackUrl } = {}) {
 	console.log(`🔄 Downloading ZIP from ${url}...`);
 
 	// Fetch with redirect following and optional proxy support
@@ -61,6 +61,9 @@ export async function downloadAndExtractZip(url, extractDir, { hints = [], quiet
 		failDownload(url, cause, hints);
 	}
 
+	if (res.status === 404 && fallbackUrl) {
+		return downloadAndExtractZip(fallbackUrl, extractDir, { hints, quietExtraction });
+	}
 	if (!res.ok) {
 		failDownload(url, `${res.status} ${res.statusText}`, hints);
 	}

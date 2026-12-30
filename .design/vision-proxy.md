@@ -149,7 +149,7 @@ Anthropic 两种形态还会**下钻 `OfToolResult.Content`** 处理工具返回
 
 ### 5.1 Scenario 级:场景 plugin 行
 
-落点:`frontend/src/components/PluginFeatures.tsx`,由
+落点:`frontend/src/features/routing/PluginFeatures.tsx`,由
 `ProviderConfigCard` 在共用 `AgentPage` 模板下的场景页面渲染。
 
 不在通用 `PLUGIN_FEATURES` 的 On/Off 列表里(那会产生"开关 + 独立
@@ -169,7 +169,7 @@ Anthropic 两种形态还会**下钻 `OfToolResult.Content`** 处理工具返回
 
 ### 5.2 Rule 级:Rule extensions catalog
 
-落点:`frontend/src/components/rule-card/FlagCatalogDialog.tsx`(rule
+落点:`frontend/src/features/routing/rule-card/FlagCatalogDialog.tsx`(rule
 编辑卡的 Extensions 弹窗)。flag registry 里 `vision_proxy_service` 项
 type=`service_ref`,catalog 自动按这个类型分支渲染——一个按钮显示当前
 所选 `<provider> / <model>`(未配显示 `Select vision model…`),点击
@@ -314,8 +314,8 @@ rule 内其他 op AND 组合形成"带条件的 vision proxy",但实际业务里
 - `internal/server/processor/processor.go` —— `RegisterAll` 不再 `smartrouting.RegisterProcessor(...)`(processor 仍然构造并返回给 vision_proxy.go 用)
 
 前端:
-- `frontend/src/components/rule-card/SmartRuleCatalogDialog.tsx` —— catalog 注释残留 + `OPERATION_OPTIONS.proxy_vision`
-- `frontend/src/components/RoutingGraphTypes.ts` —— `SmartOp.position` 字符串 union 去掉 `proxy_vision`
+- `frontend/src/features/routing/rule-card/SmartRuleCatalogDialog.tsx` —— catalog 注释残留 + `OPERATION_OPTIONS.proxy_vision`
+- `frontend/src/features/routing/RoutingGraphTypes.ts` —— `SmartOp.position` 字符串 union 去掉 `proxy_vision`
 
 ### 迁移
 
@@ -347,11 +347,11 @@ rule 内其他 op AND 组合形成"带条件的 vision proxy",但实际业务里
 | 场景配置 API | `internal/server/module/scenario/{routes,handler,types}.go` |
 | `ExtensionVisionProxyService` 常量(Extensions key) | `internal/constant/constant.go` |
 | 入站 handler(钩子点) | `internal/protocolserver/protocol_handler.go` 及各协议入口 |
-| Scenario 级 UI | `frontend/src/components/PluginFeatures.tsx` |
-| Rule 级 UI | `frontend/src/components/rule-card/FlagCatalogDialog.tsx` |
-| `RuleFlags` ↔ wire 转换 | `frontend/src/components/rule-card/{utils.ts,useRuleCardHooks.ts}` |
-| 类型定义 | `frontend/src/components/RoutingGraphTypes.ts` |
-| 服务选择器对话框(复用) | `frontend/src/components/ModelSelectDialog.tsx` |
+| Scenario 级 UI | `frontend/src/features/routing/PluginFeatures.tsx` |
+| Rule 级 UI | `frontend/src/features/routing/rule-card/FlagCatalogDialog.tsx` |
+| `RuleFlags` ↔ wire 转换 | `frontend/src/features/routing/rule-card/{utils.ts,useRuleCardHooks.ts}` |
+| 类型定义 | `frontend/src/features/routing/RoutingGraphTypes.ts` |
+| 服务选择器对话框(复用) | `frontend/src/features/model-select/ModelSelectDialog.tsx` |
 
 ---
 

@@ -92,11 +92,22 @@ func (ph *ProtocolHandler) planAttempt(c *gin.Context, rule *typ.Rule, provider 
 		Model:            model,
 		Flags:            flags,
 		PreBase:          RulePreBaseTransforms(flags),
-		PreVendor:        RulePreVendorTransforms(flags),
+		PreVendor:        ph.preVendorTransforms(flags, provider, model),
 		MaxAllowed:       ph.resolveMaxAllowed(flags, provider, model),
 		MaxOutputTokens:  flags.MaxOutputTokens,
 		DefaultMaxTokens: defaultMaxTokens,
 	}, nil
+}
+
+// preVendorTransforms is the rule's preVendor list plus, last, the clamp into
+// the route's thinking levels (rule flag, else the catalog entry of the model
+// this attempt actually sends to; .design/thinking-levels.md).
+func (ph *ProtocolHandler) preVendorTransforms(flags typ.RuleFlags, provider *typ.Provider, model string) []transform.Transform {
+	preVendor := RulePreVendorTransforms(flags)
+	if levels := ph.deps.TemplateManager.EffectiveThinkingLevels(flags.ThinkingLevels, provider, model); len(levels) > 0 {
+		preVendor = append(preVendor, transform.NewThinkingLevelsTransform(levels))
+	}
+	return preVendor
 }
 
 // resolveMaxAllowed returns the output-token limit to impose on the

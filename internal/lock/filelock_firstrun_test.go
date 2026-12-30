@@ -66,3 +66,32 @@ func TestFileLock_TryLockErrorKinds(t *testing.T) {
 		}
 	})
 }
+
+func TestFileLockProbeAndStaleFile(t *testing.T) {
+	dir := t.TempDir()
+	fl := NewFileLock(dir)
+	if fl.IsLocked() {
+		t.Fatal("missing lock reported as held")
+	}
+	if _, err := os.Stat(fl.lockFile); !os.IsNotExist(err) {
+		t.Fatalf("probe should leave the lock file absent, stat error = %v", err)
+	}
+
+	// An unlocked file can survive a crash, even with a valid-looking PID.
+	if err := os.WriteFile(fl.lockFile, []byte("123456789\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if fl.IsLocked() {
+		t.Fatal("stale lock reported as held")
+	}
+	if err := fl.TryLock(); err != nil {
+		t.Fatal(err)
+	}
+	defer fl.Unlock()
+	if pid, err := fl.GetPID(); err != nil || pid != os.Getpid() {
+		t.Fatalf("got PID %d, %v, want %d", pid, err, os.Getpid())
+	}
+	if !NewFileLock(dir).IsLocked() {
+		t.Fatal("live lock reported as free")
+	}
+}

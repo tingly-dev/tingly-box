@@ -1,6 +1,16 @@
 # MCP Gateway Testing Guide
 
-The MCP navigation has three secondary pages:
+## Current navigation
+
+Open **Gateway → MCP** on desktop or in the [phone page switcher](./user-manual.md#gateway-navigation). Open **MCP Tools** (`/mcp/tools`) to check source discovery. Select a profile (`/mcp/profile/:profileId`) or **New profile** (`/mcp/profile/new`) to review client access. Check discovery through that profile, not just the source catalog. Server Tools is not a navigation item.
+
+See [current pages and redirects](../.design/mcp.md#5-pages) and [profile authentication](../.design/mcp.md#7-auth-and-access). Browser routes are not management API paths. For current requests use the [registered API routes](../internal/server/module/mcp/routes.go) and [profile schema](../internal/typ/mcp.go).
+
+## Historical validation baseline
+
+> The following three-page design, Advisor settings, grant model, commands and test counts predate the current profile UI. They document what was tested, **not instructions to run against current versions**. See the [decision history](../.design/mcp.md#9-history-decisions-that-were-reversed) for the original validation records.
+
+The previous MCP navigation had three secondary pages:
 
 - `/mcp`: shared connections overview, source health, actual destinations and the
   optional effective route graph. Add or repair built-in/external connections here.
@@ -24,7 +34,7 @@ current secondary page. Old section/tab links select their corresponding page.
 stdio, Streamable HTTP and SSE. Configuration remains available when MCP execution
 is disabled; runtime calls and downstream transport require the MCP scenario flag.
 
-## Route graph and actual client diagnostics
+### Route graph and actual client diagnostics
 
 `GET /api/v1/mcp/routing` derives its client and server branches from the same
 source allow lists, tool policies and explicit client grants used at execution.
@@ -55,7 +65,7 @@ shared connection panel. Client grants and installation commands share one panel
 inside Tool. “Choose tools” adds one usage while preserving the
 other. Execution-disabled routes remain configurable but cannot be probed.
 
-## Configure a source without replacing existing sources
+### Configure a source without replacing existing sources
 
 Use the existing user token for management and downstream MCP access:
 
@@ -84,7 +94,7 @@ Environment references resolve from the source's `env` map; to inherit a
 process variable, explicitly set `env: {"TOKEN":"${TOKEN}"}` and reference
 `${TOKEN}` in the header. Referenced variables must exist for enabled sources.
 
-## Discover, check and reconnect
+### Discover, check and reconnect
 
 ```bash
 curl -s "$BASE/mcp/catalog" -H "Authorization: Bearer $TOKEN"
@@ -106,7 +116,7 @@ Per-tool policy is keyed by upstream tool name:
 The source's enabled flag and `tools` allow list remain the outer limit.
 An empty source allow list retains the legacy meaning of all tools.
 
-## Configure downstream profiles
+### Configure downstream profiles
 
 ```bash
 curl -s -X PUT "$BASE/mcp/client-profiles/reader" \
@@ -134,7 +144,7 @@ export TINGLY_MCP_TOKEN="$TOKEN"
 codex mcp add tb --url "$BASE/mcp/reader" --bearer-token-env-var TINGLY_MCP_TOKEN
 ```
 
-## Test structured results
+### Test structured results
 
 ```bash
 curl -s -X POST "$BASE/mcp/tools/call" \
@@ -148,7 +158,7 @@ separate. The MCP downstream bridge preserves the supported content blocks;
 model continuations receive structured content as JSON text and native image
 blocks where supported. APIs without matching content types receive JSON text.
 
-## Automated regression checks
+### Automated regression checks
 
 ```bash
 go test ./internal/config ./internal/mcp/... ./internal/server/module/mcp

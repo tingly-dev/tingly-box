@@ -129,6 +129,7 @@ func (s *Service) SaveDefaults(p *db.Project) error {
 // ResetDefaults forgets the user's project defaults: new projects start
 // from the built-in values again.
 func (s *Service) ResetDefaults() error {
+	defer s.lockProject(defaultsLock)()
 	return s.Store.DeleteSetting(defaultsKey)
 }
 
@@ -154,6 +155,9 @@ func (s *Service) fromDefaults() *db.Project {
 	}
 	p := &db.Project{}
 	copyFields(p, d, FieldSetting, FieldGrant)
+	// The defaults carry the notification switches, not the one grant in the
+	// config (project_files, reading a project's directories from the web).
+	p.ConfigJSON = db.ConfigWithoutGrants(p.ConfigJSON)
 	if s.Threads != nil {
 		for _, profile := range []*string{&p.CoordinatorProfile, &p.ThreadProfile} {
 			if !s.Threads.Launchable(*profile) {

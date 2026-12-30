@@ -61,12 +61,12 @@
 ## 4. 架构
 
 ```
-Browser ──REST──▶ HTTP modules (project / thread / settings)
+Browser ──REST──▶ HTTP modules (project / thread / channel；独立版另有 settings / conversation)
    ▲                        │
    └──SSE /projects/:id/events ◀── Hub（项目内事件广播）
                             │
                  ┌──────────┴───────────┐
-           Coordinator（每项目串行队列）   Thread Manager
+           Coordinator（项目主线程）       Threads（共用回合循环，worker-loop.md）
            Claude Code 会话 + Projects MCP   agentboot/engine → claude CLI
                  │                         git worktree / prompter / 汇报
                  └────── Store (SQLite) + 项目目录（memory/、library/、worktrees/）
@@ -86,11 +86,12 @@ threads/<thread-id>.settings.json  线程的 Claude Code 设置（additionalDire
 - `projects`: id, name, type(project|folder), path(folder 的规范化路径), main_thread_id, goal, instructions, repos(JSON `[{path, base_branch}]`), coordinator_model, thread_model, thread_permission_mode, paused, starred, archived_at, timestamps。
 - 项目对话 = 主线程（`agent=llm`）的 `thread_events`：kind(user|assistant|thread_started|suggestions|thread_update|error)，没有 role，由 kind 推出。旧的 `project_messages` 表迁移后只读保留一个版本。
 - 线程回报（`thread_update`）照常传给协调者；对话里按发生的先后各占一条很淡的折叠行（状态、线程名、结果，点开看回报正文），线程卡片只负责实时状态；对话下方有前端开关可隐藏这些行（仅存本机 localStorage）。
-- `threads`: id, project_id(必填), parent_id, seq(项目内序号，主线程为 0), agent(llm|claude-code), title, task, status, wait_reason, repo_path, base_branch, branch, cwd, session_id, model, last_report, commits_ahead, files_changed, input/output tokens, origin(coordinator|suggestion|user), timestamps, resolved_at。
+- `threads`: id, project_id(必填), parent_id, seq(项目内序号，主线程为 0), agent(llm|claude-code), title, task, status, wait_reason, repo_path, base_branch, branch, cwd, session_id, model, last_report, commits_ahead, files_changed, input/output tokens, origin(coordinator|suggestion|user), pinned_at(置顶时间，按它排“最新置顶在前”；只由 `SetThreadPinned` 写，不改 `updated_at`), timestamps, resolved_at。
 - **线程自己的启动设置**（`profile_override` / `model_override` / `effort_override` / `permission_mode`）：线程创建时（`Threads.Start`）从项目当前的 `thread_profile` / `thread_model` / `thread_effort` / `thread_permission_mode` **复制**到线程行上，之后每一轮、`--resume`、终端接管（Handoff）都只读线程自己的值，不再回看项目。所以改项目的“线程默认设置”只影响之后新建的线程；单个线程在自己面板里的修改也只改它自己。空的模型/effort 表示该 profile（或连接）的默认值，不再表示“跟随项目”；“项目默认”选项（`SetWorkerProfile inherit`、`SetPermissionMode("")`）是**一次性重新复制**项目当前的值，不是链接。字段名保留 `*_override` 只是为了接口兼容。
+  - 项目设置 → 模型配置 → **重置所有线程的模型选择**是显式例外。先保存模型，再预览受影响数和目标，确认时事务复核默认值和数量；只把该项目工作线程的 `profile_override` 和 `model_override` 置为 `NULL` 和空串。这个组合表示每轮、`--resume` 和 Handoff 都读项目当前的 profile 和模型，直到线程重新独立选择。非空指针指向空串仍是固定使用连接。无需解析失效的旧引用；不动协调者、历史、effort、权限或正在执行的轮次。普通 `SaveThread` 不写这两列，防止旧快照撤销重置。
   - 起因：#2274 起这些字段为空即“继承项目”，于是项目默认一改，所有没单独设置过的老线程（含已运行的）下一轮都跟着变，会话中途换模型还会让 prompt cache 失效。
   - 迁移（`db.pinThreadSettings`，只跑一次，标记 `migrations.thread_settings_pinned`）：以前“跟随”的线程拿到**迁移时**项目的当前值（创建时的值从未存过，这是能得到的最接近的值）；线程自己已设的 profile / 模型 / 权限模式保留；协调者主线程不动。空的 effort 与“跟随”无法区分，同样取项目值。folder 线程只补权限模式（它们的模型和 profile 本来就存在线程上）。
-  - 模型 / profile 变更与 prompt cache：线程自己改模型仍走 `set_model`，缓存失效是用户显式换模型的代价；现在不会再被项目设置的改动连带触发。
+  - 模型 / profile 变更与 prompt cache：线程自己改模型仍走 `set_model`，缓存失效是用户显式换模型的代价；只有明确重置为跟随项目的线程才会随项目改动。
 - `thread_events`: 线程过程。kind(user|assistant|tool_use|tool_result|approval|ask|system|error|report|thread_started|suggestions|thread_update), content, payload, source(空=网页|im|thread|system), source_ref, source_platform, source_chat_id, created_at。
 - 新线程的目录是 `threads/<thread-id>/`（旧线程保留 `cwd` 里记的 `worktrees/...`）。
 - 新增配置项放在文件、`projects` 列还是独立表，按 [config-storage.md](config-storage.md) 的判据决定；不要把每张设置卡片做成一张表。
@@ -112,7 +113,7 @@ threads/<thread-id>.settings.json  线程的 Claude Code 设置（additionalDire
 
 ### 4.4 线程运行
 - 线程用 `agentboot/engine` 跑，和原来 Tingly Box 的 Desk 是同一个会话引擎（Desk 现已并入 Projects，成为工作目录）（`claude` CLI，stream-json，`--resume` 续会话，`PermissionPromptTool: stdio`）。引擎负责进程、转换和后台任务；本仓库只做线程这一层：排队、项目并发上限、线程内审批、每轮汇报。引擎按 Claude 会话 id 认线程（`Thread.SessionID`）。
-- **常驻进程**：每个线程保留一个常驻 `claude` 进程（池上限 10，默认空闲 65 分钟回收，可用 `--thread-idle-timeout` 或 `projects.Options.Sessions` 配置，之后的轮次带 `--resume` 重开；协调者的常驻进程另有一个池和更长的空闲时间，见 `coordinator-session.md` 的“进程生命周期”）。后台任务（后台命令、子代理）因此能活过发起它的那一轮；任务结束后 Claude 自己接着跑的那一轮，照常定状态、汇报协调者。Stop 只中断当前轮，不杀进程；Resolve 才关掉进程。**改设置不重启进程**：模型和权限模式用 `set_model` / `set_permission_mode` 控制请求即时切换；线程设置文件里的权限规则（`permissions`、`autoMode`）在下一轮开始前用 `apply_flag_settings` 控制请求推送给存活的进程（`agentboot/engine` 的 `applyLive`），启动签名不再包含它们。进程拒绝推送（太旧的 CLI）时不重启，规则等进程下次自然启动（空闲回收后）再生效，下一轮会再试一次。只有环境变量、网关、profile 的其余设置、MCP 配置这类启动时才读的内容变了才重启。详见 `message-channel.md` 的“设置怎么应用”。
+- **常驻进程**：每个线程保留一个常驻 `claude` 进程（池上限 10，默认空闲 30 分钟回收，可用 `--thread-idle-timeout` 或 `projects.Options.Sessions` 配置，之后的轮次带 `--resume` 重开；协调者的常驻进程另有一个池和更长的空闲时间，见 `coordinator-session.md` 的“进程生命周期”）。后台任务（后台命令、子代理）因此能活过发起它的那一轮；任务结束后 Claude 自己接着跑的那一轮，照常定状态、汇报协调者。Stop 只中断当前轮，不杀进程，页面上的 Stop 等这一轮结束（最多 15 秒）再返回；Resolve 才关掉进程。**改设置不重启进程**：模型和权限模式用 `set_model` / `set_permission_mode` 控制请求即时切换；线程设置文件里的权限规则（`permissions`、`autoMode`）在下一轮开始前用 `apply_flag_settings` 控制请求推送给存活的进程（`agentboot/engine` 的 `applyLive`），启动签名不再包含它们。进程拒绝推送（太旧的 CLI）时不重启，规则等进程下次自然启动（空闲回收后）再生效，下一轮会再试一次。只有环境变量、网关、profile 的其余设置、MCP 配置这类启动时才读的内容变了才重启。**配置变更跟随**：Apply 页、保存的配置/规则/profile、线程自己的模型/模式/profile 改了以后，Projects 立刻重算一次启动参数交给 `Engine.RefreshConfig`，不等下一轮（`.design/agent-config-ssot.md` §5.1）；在线控制先发，只有新进程能读的变化在空闲无任务时关掉进程、下一轮续接，有回合或后台任务时留给下一轮。详见 `message-channel.md` 的“设置怎么应用”。
 - **事件**：引擎的对话记录条目转成线程事件（`transcript.go`）：主对话的文字、工具调用和结果照旧；子代理内部步骤带上所属的 Agent 调用（`parent`）一起存下，主对话分页不含它们，打开子代理时再读；思考不显示；后台任务结束时留一行系统事件。
 - 测试用 `agentboot/engine/enginetest` 的脚本替身，另有一个用 agentboot fixture 跑真实 Claude 驱动的用例。
 - **工作区**：项目目录可混合 Git 与普通目录，每项独立选择工作区模式；主目录是新线程默认目录，普通目录只能 shared。无目录时使用 scratch。兼容及详细语义见 [workspace.md](workspace.md)「项目目录与逐目录模式」。
@@ -140,7 +141,7 @@ threads/<thread-id>.settings.json  线程的 Claude Code 设置（additionalDire
 - **连接**：全局连接为 Anthropic 风格时，线程继承它（`ANTHROPIC_BASE_URL` / `ANTHROPIC_AUTH_TOKEN`），即默认走 Tingly Box；否则用本机 `claude` 自己的登录。
 - **权限模式**：默认 `auto`（Projects 的产品特性：所有新建线程与文件夹会话都从 auto 开始，不读上游配置；已有线程和已有项目的默认模式不变，只有新项目、新项目里的线程与会话从 auto 开始）；项目设置或线程的权限选择器可手动改为 `acceptEdits` / `default` / `bypassPermissions`。
 - **审批**：prompter 把请求记为线程事件、线程进入 `waiting`、阻塞等待用户在线程里回答（权限审批不超时）；"本线程同类都允许"按工具名记住。
-- **自动回答问题**（AskUserQuestion）：每个线程一个设置 `auto_answer`：`off` / `delay` / `delay:<分钟>` / `now`，空为按种类的默认值（项目线程 `delay`，用户多半不在；工作目录会话 `off`，用户多半在看）。只有每个子问题都有标了 “(Recommended)” 的选项、且都不是多选时才会自动回答，其余照旧等人。`delay` 在提问 5 分钟后按推荐项回答，选择器末尾的“自定义…”可改成 1–60 分钟（存成 `delay:<分钟>`，同一个字符串字段，不加列；键入 5 仍存 `delay`；服务端 `parseAutoAnswer` 校验，非法值 400）。等待要早于常驻进程的空闲回收（默认 65 分钟），免得回答时进程已被收掉，所以自定义上限取 60 分钟；`now` 立即回答；待回答事件带 `auto_at`，卡片写明“几点前没回答就按 X 继续”，自动回答后事件带 `auto: true`，记录里标“已按推荐答案自动回答”。改设置时正在等的问题按新设置重新计时，但**从关到开只对之后的新问题生效**：`SetAutoAnswer` 在有效模式从 off 变成 delay/now 时把时刻记在线程的 `auto_answer_since`，提问早于它的问题不给 `auto_at`、仍等人；开着时改延迟（delay→now、改分钟）不算重新开启，时刻不变。项目线程默认就开着，`auto_answer_since` 为空，表示从线程开始就生效。官方的决策卡也是“推荐一项、没人回答就按它继续”，这里只是把等待时长做成可选。未定：协调者是否要在汇报里提到这次猜测。
+- **自动回答问题**（AskUserQuestion）：每个线程一个设置 `auto_answer`：`off` / `delay` / `delay:<分钟>` / `now`，空为按种类的默认值（项目线程 `delay`，用户多半不在；工作目录会话 `off`，用户多半在看）。只有每个子问题都有标了 “(Recommended)” 的选项、且都不是多选时才会自动回答，其余照旧等人。`delay` 在提问 5 分钟后按推荐项回答，选择器末尾的“自定义…”可改成 1–60 分钟（存成 `delay:<分钟>`，同一个字符串字段，不加列；键入 5 仍存 `delay`；服务端 `parseAutoAnswer` 校验，非法值 400）。等待中的提问让进程一直处于"回合中"，空闲回收不会把它收掉，所以自定义上限 60 分钟只是产品上限；`now` 立即回答；待回答事件带 `auto_at`，卡片写明“几点前没回答就按 X 继续”，自动回答后事件带 `auto: true`，记录里标“已按推荐答案自动回答”。改设置时正在等的问题按新设置重新计时，但**从关到开只对之后的新问题生效**：`SetAutoAnswer` 在有效模式从 off 变成 delay/now 时把时刻记在线程的 `auto_answer_since`，提问早于它的问题不给 `auto_at`、仍等人；开着时改延迟（delay→now、改分钟）不算重新开启，时刻不变。项目线程默认就开着，`auto_answer_since` 为空，表示从线程开始就生效。官方的决策卡也是“推荐一项、没人回答就按它继续”，这里只是把等待时长做成可选。未定：协调者是否要在汇报里提到这次猜测。
 - **协调者自动回答**（决定卡）：项目级设置 `coordinator_auto_answer`，取值与线程的 `auto_answer` 相同（`off` / `delay` / `delay:<分钟>` / `now`，同一套 `parseAutoAnswer` 与上限），但空为 **off**：与工作线程不同，协调者不会在用户开启前替用户决定。开启后，`request_decision` 发出的决定卡到期时按推荐选项自动回答，走与用户点击相同的 `answerDecision` 路径（`coordinator_auto_answer.go` 只负责计时）。回答作为系统消息交给协调者：`source=system`、payload `auto: true`、信封 `trust="system"`，不是用户的话，所以之后不能被 `cite` 当成用户批准；提示词也写明它只对这张卡有效。工具审批（`coordinatorPrompter`）不受影响，不可逆动作仍要过线程自己的审批卡。改设置、暂停/归档/取消归档时，仍在等待的卡按新设置重新计时；进程重启后从卡的创建时间重新计时。**开启只对之后的新卡生效**：设置从 off/空 变成 delay/now 时（`SetCoordinatorAutoAnswer`，设置 PATCH 走它）把时刻存进 `coordinator_auto_answer_since`；关了再开取最近一次开启的时刻，开着时改延迟不动它。创建时间早于该时刻的卡不排计时、到点也不答（`autoAnswerDeadline` 判断，`fireAutoAnswer` 用卡的创建时间重判），一直等人；关着时发出的卡之后开启也照旧等人。时刻和设置一起存库，所以重启后 `ReconcileAutoAnswers` 同样跳过开启前的积压。升级时已开着但没有时刻的项目，迁移把时刻补成升级那一刻（宁可少答）；fork 出的项目若开着，以 fork 时刻为准。选择器菜单顶部写明“开启后只对之后的新问题生效”。火灾时刻会重读设置与卡片，已答、已关闭、无推荐项或设置非法都按 fail-closed 留下卡片等人。用户在网页或 IM 里自由发言会取消本项目的待自动回答计时器（点选只结算自己那张卡；调度、线程汇报和系统消息不算用户回复）：推荐项写在用户的话之前，可能已与新指示冲突。自动回答在界面上标为 “Auto-answered”（卡片和对话中系统写的引导行），IM 里说 “Answered with its suggestion: …” 而不是用户 “on the web” 回答，协调者重放历史时选项标 “auto-answered” 而不是 “chosen”。改设置或启动时的重算只读 decision 事件，不读整个 transcript。自定义延迟的弹窗说明按 surface 写：线程说仅对此线程生效，协调者说对本项目的决定卡生效。状态栏的待答列表不只来自已加载的 transcript：前端用 `GET /threads/{id}/decisions?pending=true` 读出全部待答卡（服务端 `ListDecisionEvents` + `PendingDecision` 过滤，只读 decision 行），与 transcript 里的副本按 id 合并去重，页面加载、SSE 重连以及收到 decision 或回答事件时刷新，所以滚出加载窗口的卡仍然在顶栏列出。
 - **消息排队**：线程忙时收到的消息（用户或协调者）排队，当前轮结束后依次执行。
 - **一轮结束后**：读取 git 状态（领先提交数、改动文件数）→ 定状态 → 记一条 `report` 事件 → 通知协调者。
@@ -164,7 +165,7 @@ threads/<thread-id>.settings.json  线程的 Claude Code 设置（additionalDire
 
 ### 4.7 Review 与合并（本地版 PR）
 - 看改动按 PR：`GET /threads/:id/prs/:number/diff`（及 `/diff/file`），每个 PR 看自己的 head 相对 base，只读本地 refs（本地没有分支时如实说明并给 GitHub 链接；读 GitHub 文件列表的路径已实现但默认关闭）；只给打开着的 PR。取舍见 `github-tools.md` 的 “A PR's diff”。线程本身不再有“当前分支相对 base”的 diff。
-- "Merge…"：`POST /threads/:id/merge`，必填 `method`，只有两种（其他值 400）。**两种都在 GitHub 上完成，本地工作区一律不动**；实现是线程的 `merge` MCP 工具（见 `github-tools.md`）背后的同一个 `Links.Merge`，HTTP 只是它的独立调用入口（用户点击即授权）：
+- "Merge…"：`POST /threads/:id/merge`，必填 `method`，只有两种（其他值 400）。**两种都在 GitHub 上完成，本地工作区一律不动**；实现是线程的 `merge` MCP 工具（见 `github-tools.md`）背后的同一个 `links.Service.Merge`，HTTP 只是它的独立调用入口（用户点击即授权）：
   - 都先推送线程分支（不强推）、找到或开出它的 PR（与 `create_pr` 同一套，已有打开的 PR 就重推并关联，不重复开），并记入线程的 Issue/PR 链接。
   - `squash`：随后用 GitHub 的 `PUT pulls/N/merge`（`merge_method: squash`，带刚推送的 head `sha`，head 变了 GitHub 会拒绝）合并该 PR；`message`（首行为标题）缺省时与 `gh pr merge --squash` 一致：PR 的标题加 `(#编号)`，正文用 PR 的描述。GitHub 拒绝（冲突、必需的检查、保护规则、草稿…）时如实报错，PR 保持打开并保留关联，线程不变。成功后 PR 记为 merged，线程记 `merged_at` 并按歇着规则回到 idle，**不关闭**（是否做完由用户决定，见 [thread-lifecycle.md](thread-lifecycle.md)），分支保留（不删除）。若线程的 PR 已被 `merge` 工具合并且分支之后没有新提交，只记 `merged_at`，不再请求 GitHub；合并后的新提交会再开 PR 合并。
   - `merge_request`：只开 PR，不合并；**线程不会 resolved**（分支要等 PR 合并才算合并）。
@@ -176,8 +177,8 @@ threads/<thread-id>.settings.json  线程的 Claude Code 设置（additionalDire
 
 - **项目页**：左侧项目对话（消息、线程卡片、提议卡片、输入框）；右侧 **Overview**（Threads 按状态分组 / Library / Memory 入口），点线程卡片或行 → 右侧切到线程详情（过程、审批、PR 与其改动、操作、线程输入框）。头部：名称、收藏、Overview 开关（等你处理时有小红点）、设置。
 - **输入框上方的信息面板**：线程和工作目录会话的输入框正上方一块面板，回答“在哪跑、哪个分支、会不会等我”，一条信息占一行（图标、名称、值、行尾操作）：文件夹（完整路径，长了保留结尾；复制 `cd`）、当前分支（项目线程是 worktree 分支，会话读文件夹当前分支，每轮结束刷新；复制分支名）、自动回答（点值切换）。面板可折叠（默认折叠，按浏览器记住）；折叠时只露当下最相关的一条，其余记成 “+N”：先是不需要用户也会发生的事（等待中的问题几点自动回答，将来 CI 失败），再是会变的状态（当前分支，将来 PR / CI），文件夹路径只在没有别的可露时才露。这样宽屏窄栏都只占一行，加信息也不会把这一行越撑越长。路径和分支只在这里出现，不再在线程头部重复；以后的 PR / CI 等信息再加一行即可。
-- **项目设置**：General（名称、Goal、协调者模型、线程模型、权限模式、Pause / Archive / Delete）、Memory（Instructions + 记忆文件）、Environment（仓库）、Usage。
-- **新建项目**：名称必填，Goal、仓库（本地路径，即时校验是否 git 仓库并显示当前分支）可选。
+- **项目设置**：默认打开「基本」。页签依次为基本、提示词、记忆、技能、计划、GitHub、用量、沙箱。「自动化」在「基本」的「线程默认」下方，两张卡一起保存。提示词与记忆一起管理上下文，用量与沙箱限额相邻。归档和删除仍在「基本」底部的危险区。
+- **新建项目**：名称必填，Goal、仓库（本地路径，可由目录选择器浏览挑选，即时校验是否 git 仓库并显示当前分支）可选。目录选择器见 [directory-picker.md](./directory-picker.md)。
 - 空项目首屏：教育内容内嵌（UX 原则 8）——说明"把任务丢进来、它会开线程、回来看等你处理"，并给 3 个可点的示例任务。
 
 ## 6. 与旧实现的关系
@@ -189,7 +190,7 @@ threads/<thread-id>.settings.json  线程的 Claude Code 设置（additionalDire
 - 前端：typecheck / lint / vitest；无头浏览器走一遍主流程截图。
 - 真机：本机 `claude` CLI 指向 fake Anthropic 服务跑通一个真实线程（P1 末）。
 
-## 8. 状态（2026-10-11）
+## 8. MVP 状态（2026-10-11 记录，之后的变化见各专题文档）
 
 MVP 已实现（§2 中标 ✅ 的部分）。验证：
 - 后端单测与 HTTP 端到端测试（含真实 Anthropic SDK 的 tool_use 流），`go test -race` 通过。
@@ -214,14 +215,15 @@ MVP 已实现（§2 中标 ✅ 的部分）。验证：
 
 ### 9.2 后端边界
 
-依赖只朝一个方向：Tingly Box 根模块 → `projects` → `tingly-box/agentboot`、`tingly-box/swagger`。本模块绝不 import Tingly Box 根模块（`task projects:boundary` 用 `go list -deps` 按 module 检查，CI 的 `test-projects` 也跑）。同在一个 go.work 里时，根模块的包是解析得到的，所以这条检查比以前更要紧。对外只有一个公开包：门面 `projects`，其余都在 `internal/` 下（`internal/llm` 只给独立版的 Chats 和连接测试用）。
+依赖只朝一个方向：Tingly Box 根模块 → `projects` → `tingly-box/agentboot`、`tingly-box/swagger`，以及 `tingly-box/remote` 的端口和词汇（`remote/agent`、`remote/interaction`）。本模块绝不 import Tingly Box 根模块（`task projects:boundary` 用 `go list -deps` 按 module 检查，CI 的 `test-projects` 也跑）。同在一个 go.work 里时，根模块的包是解析得到的，所以这条检查比以前更要紧。对外只有一个公开包：门面 `projects`，其余都在 `internal/` 下（`internal/llm` 只给独立版的 Chats 和连接测试用）。
 
-- **门面**：`New(Options{DataDir, Host, Agents})`、`Register(api *swagger.RouteGroup)`（只挂路由，不启动任何东西）、`Start(ctx)`（恢复线程、跑后台任务；幂等，开关打开时再调用即可）、`Close()`。`DataDir` 为空时用内存库，供宿主生成 OpenAPI。`Agents` 为空时用 Claude Code CLI，测试传入脚本替身。
-- **Host**：宿主提供可选模型（`Models`）和协调者、线程里 Claude Code 的环境和默认模型（`ThreadEnv`）。协调者和线程都是 Claude Code 会话（见 [coordinator-session.md](coordinator-session.md)），Projects 本身不直接调用模型。独立版由设置模块实现；Tingly Box 用网关实现（`ThreadEnv` 复用它的 `tbclient.GetClaudeCodeEnv`）。
+- **门面**：`New(Options{DataDir, ProtectedDirs, Host, Agents, Sessions})`、`Register(api *swagger.RouteGroup)`（只挂路由，不启动任何东西）、`Start(ctx)`（恢复线程、跑后台任务；幂等，开关打开时再调用即可）、`Close()`。`DataDir` 为空时用内存库，供宿主生成 OpenAPI。`Agents` 为空时用 Claude Code CLI，测试传入脚本替身。
+- **Host**：宿主提供可选模型（`Models`）和协调者、线程里 Claude Code 的环境和默认模型（`ThreadEnv`）。协调者和线程都是 Claude Code 会话（见 [coordinator-session.md](coordinator-session.md)），Projects 本身不直接调用模型。独立版由设置模块实现；Tingly Box 用网关实现（`ThreadEnv` 走 `agent.ResolveAgentConfig` 的默认预设）。
 
 ### 9.3 路由、鉴权、存储
 
-- **路由**：全部在 `/api/v1/projects` 下，嵌入和独立两种模式路径一致。线程是 `/projects/:id/threads/:tid/*`，只能经由所属项目访问；另有 `/projects/models`、`/projects/runtime`、`/projects/repos/inspect`。设置、Chats、health 只在独立版注册（`server.build`）。
+- **路由**：全部在 `/api/v1/projects` 下，嵌入和独立两种模式路径一致。项目的线程列表和新建是 `/projects/:id/threads`；按线程 id 寻址的一切是 `/projects/threads/:tid/*`（跨项目的线程列表是 `GET /projects/threads`）；另有 `/projects/models`、`/projects/runtime`、`/projects/repos/inspect`。设置、Chats、health 只在独立版注册（`server.build`）。
+- **一个前缀（2026-12-16）**：线程接口曾在 `/api/v1/threads/…`，现在搬到 `/api/v1/projects/threads/…`，Projects 的每个接口都在同一个受控前缀下。这样宿主只要看一个前缀就能统一鉴权、开关、转发（例如把带主机标识的请求转给远程 tingly-box），不会漏掉一组路径。旧路径保留一个版本：`thread` 模块的 `threadRoutes` 在新路径注册进 spec，同时把旧路径挂在同一组的 gin 路由上（不进 spec），之后删除。
 - **鉴权**：嵌入时挂在宿主的 V1 组下，受宿主的 Bearer token 保护。独立版无鉴权、只听本机。
 - **存储**：嵌入时 `DataDir` 是 `<tingly-box 数据目录>/projects`，数据库和项目目录（memory、library、worktree）都在这里，不和宿主主库合表：各自迁移、互不阻塞，删掉这个功能就是删一个目录。
 - **启停**：宿主的开关关闭时不调用 `Start`，不恢复线程，也不拉起 `claude` 进程。
@@ -230,6 +232,7 @@ MVP 已实现（§2 中标 ✅ 的部分）。验证：
 ### 9.4 前端
 
 - **入口**：`src/embed.ts` 导出 `ProjectsHostProvider`、`ProjectsPage`、`ProjectPage`。宿主通过 `ProjectsHost` 注入带鉴权的 `fetch`（事件流和 Library 下载也走它）、路由位置（`paths.list`、`paths.project(id)`）和 `onProjectsChanged`。事件流用 fetch 读取，不用 `EventSource`，因为后者带不了鉴权头。页面不带自己的 `ThemeProvider`，用宿主的。
+- **其他机器的项目**：页面只有一个后端。宿主（Tingly Box 的远程主机）把另一台机器的实体以 `<host>~<id>` 列进同一个列表（带 `origin`），页面照常按 id 读写，服务端按 id 分发。不指名实体的少数调用（模型列表、权限模式、默认值、新建项目或目录、目录浏览）用 `onHost(host)` 带 `?host=`，机器取自页面项目的 id（`hostOf`）、`MachineProvider` 或新建流程 URL 的 `host`；文件夹页按路径定位，远程的加 `?host=`。见根仓库 `.design/remote-hosts.md` D14。
 - **外观**：独立版和 Tingly Box 共用 `@tingly/ui`（主题、图标、页面原语：`PageHeader`、`EmptyState`、`ConfirmDialog` 等），即同一 pnpm workspace 里的 `frontend/packages/ui`。
 - **挂载方式**：宿主把本仓库前端加进自己的 pnpm workspace，用 `lazy()` 挂页面。不用 iframe，也不在子路径下另挂一个 SPA，否则会出现两套侧栏、两套主题和两套登录状态。
 - **共享依赖**：react、react-dom、@mui/material、react-router-dom、i18next、react-i18next 作为 peerDependencies，只打包一份；i18n 用独立命名空间 `projects`。
@@ -253,6 +256,6 @@ Tingly Box 原来的 Desk 也驱动 Claude Code，回答的是另一个问题：
 | 事项 | 风险 / 问题 | 建议 |
 |---|---|---|
 | worktree 路径 | git 记录的是绝对路径，直接搬数据目录会断链 | 导入时跑 `git worktree repair`；失败就保留旧目录继续用 |
-| agentboot 版本 | 搬进来以后 `replace ../agentboot`，永远用同一份 | 已解决 |
+| agentboot 版本 | agentboot 是独立仓库（github.com/tingly-dev/agentboot），各模块 go.mod 固定同一个版本 | 已解决 |
 | 并发 | 项目线程和工作目录会话都拉起 `claude` 进程 | 共用同一个引擎（`agentboot/engine`）和同一个 `pool` |
 | 独立二进制 | 是否继续维护 | 保留：开发调试和离线演示都靠它 |

@@ -1,0 +1,1209 @@
+### config before any file
+GET /api/v1/guardrails/config
+status: 200
+body: {
+  "path": "$CONFIG_DIR/guardrails/guardrails.yaml",
+  "exists": false,
+  "content": "",
+  "config": {},
+  "supported_scenarios": [
+    "anthropic",
+    "openai"
+  ]
+}
+
+### reload without a config
+POST /api/v1/guardrails/reload
+status: 404
+body: {
+  "error": "no guardrails config in $CONFIG_DIR/guardrails",
+  "success": false
+}
+
+### export without a config
+POST /api/v1/guardrails/fragment/export
+request: {"paths":["x"]}
+status: 404
+body: {
+  "error": "no guardrails config in $CONFIG_DIR/guardrails",
+  "success": false
+}
+
+### history with no runtime
+GET /api/v1/guardrails/history
+status: 200
+body: {
+  "data": [],
+  "success": true
+}
+
+### clear history with no runtime
+DELETE /api/v1/guardrails/history
+status: 200
+body: {
+  "success": true
+}
+
+### create policy on empty dir
+POST /api/v1/guardrails/policy
+request: {"enabled":true,"id":"custom-a","kind":"content","match":{"patterns":["danger"]},"name":"Custom A","scope":{"scenarios":["anthropic","bogus"]},"verdict":"block"}
+status: 200
+body: {
+  "success": true,
+  "path": "$CONFIG_DIR/guardrails/custom/policies.yaml",
+  "policy_id": "custom-a"
+}
+runtime swaps: guardrails policy create
+file created: custom/policies.yaml
+    policies:
+        - id: custom-a
+          name: Custom A
+          kind: content
+          enabled: true
+          scope:
+            scenarios:
+                - anthropic
+          match:
+            patterns:
+                - danger
+          verdict: block
+file created: guardrails.yaml
+    imports:
+        - custom/policies.yaml
+
+### create duplicate policy
+POST /api/v1/guardrails/policy
+request: {"id":"custom-a","kind":"content","match":{"patterns":["danger"]},"verdict":"block"}
+status: 409
+body: {
+  "error": "policy already exists",
+  "success": false
+}
+
+### create policy with unknown group
+POST /api/v1/guardrails/policy
+request: {"groups":["nope"],"id":"custom-b","kind":"content","match":{"patterns":["danger"]},"verdict":"block"}
+status: 400
+body: {
+  "error": "one or more policy groups do not exist",
+  "success": false
+}
+
+### create policy missing kind
+POST /api/v1/guardrails/policy
+request: {"id":"custom-c"}
+status: 400
+body: {
+  "error": "Key: 'guardrailsPolicyCreateRequest.Kind' Error:Field validation for 'Kind' failed on the 'required' tag",
+  "success": false
+}
+
+### create policy with blank id
+POST /api/v1/guardrails/policy
+request: {"id":"  ","kind":"content","match":{"patterns":["danger"]},"verdict":"block"}
+status: 400
+body: {
+  "error": "id and kind are required",
+  "success": false
+}
+
+### create policy with builtin id
+POST /api/v1/guardrails/policy
+request: {"id":"block-destructive-rm","kind":"content","match":{"patterns":["danger"]},"verdict":"block"}
+status: 200
+body: {
+  "success": true,
+  "path": "$CONFIG_DIR/guardrails/builtin/block-destructive-rm.yaml",
+  "policy_id": "block-destructive-rm"
+}
+runtime swaps: guardrails policy create
+file created: builtin/block-destructive-rm.yaml
+    policies:
+        - id: block-destructive-rm
+          kind: content
+          enabled: false
+          match:
+            patterns:
+                - danger
+          verdict: block
+file changed: guardrails.yaml
+    imports:
+        - custom/policies.yaml
+        - builtin/block-destructive-rm.yaml
+
+### create invalid policy
+POST /api/v1/guardrails/policy
+request: {"id":"bad-kind","kind":"nonsense"}
+status: 500
+body: {
+  "error": "policy bad-kind: unsupported kind \"nonsense\"",
+  "success": false
+}
+
+### create group
+POST /api/v1/guardrails/group
+request: {"enabled":true,"id":"team","name":"Team","severity":"low"}
+status: 200
+body: {
+  "success": true,
+  "path": "$CONFIG_DIR/guardrails/guardrails.yaml",
+  "group_id": "team"
+}
+runtime swaps: guardrails group create
+file changed: guardrails.yaml
+    imports:
+        - custom/policies.yaml
+        - builtin/block-destructive-rm.yaml
+    groups:
+        - id: team
+          name: Team
+          enabled: true
+          severity: low
+        - id: default
+          name: Default
+          enabled: true
+
+### create duplicate group
+POST /api/v1/guardrails/group
+request: {"id":"team"}
+status: 409
+body: {
+  "error": "group already exists",
+  "success": false
+}
+
+### create group blank id
+POST /api/v1/guardrails/group
+request: {"id":" "}
+status: 400
+body: {
+  "error": "id is required",
+  "success": false
+}
+
+### create second group
+POST /api/v1/guardrails/group
+request: {"id":"spare"}
+status: 200
+body: {
+  "success": true,
+  "path": "$CONFIG_DIR/guardrails/guardrails.yaml",
+  "group_id": "spare"
+}
+runtime swaps: guardrails group create
+file changed: guardrails.yaml
+    imports:
+        - custom/policies.yaml
+        - builtin/block-destructive-rm.yaml
+    groups:
+        - id: team
+          name: Team
+          enabled: true
+          severity: low
+        - id: default
+          name: Default
+          enabled: true
+        - id: spare
+          enabled: false
+
+### update policy fields
+PUT /api/v1/guardrails/policy/custom-a
+request: {"enabled":false,"groups":["team"," team ",""],"name":"A","reason":"why","scope":{"scenarios":["openai","x"]},"verdict":"review"}
+status: 200
+body: {
+  "success": true,
+  "path": "$CONFIG_DIR/guardrails/custom/policies.yaml",
+  "policy_id": "custom-a"
+}
+runtime swaps: guardrails policy update
+file changed: custom/policies.yaml
+    policies:
+        - id: custom-a
+          name: A
+          groups:
+            - team
+          kind: content
+          enabled: false
+          scope:
+            scenarios:
+                - openai
+          match:
+            patterns:
+                - danger
+          verdict: review
+          reason: why
+
+### update policy to existing id
+PUT /api/v1/guardrails/policy/custom-a
+request: {"id":"block-destructive-rm"}
+status: 409
+body: {
+  "error": "policy already exists",
+  "success": false
+}
+
+### update policy unknown group
+PUT /api/v1/guardrails/policy/custom-a
+request: {"groups":["ghost"]}
+status: 400
+body: {
+  "error": "one or more policy groups do not exist",
+  "success": false
+}
+
+### update missing policy
+PUT /api/v1/guardrails/policy/missing
+request: {"name":"x"}
+status: 404
+body: {
+  "error": "policy not found",
+  "success": false
+}
+
+### update policy rename
+PUT /api/v1/guardrails/policy/custom-a
+request: {"id":"custom-renamed","kind":"content"}
+status: 200
+body: {
+  "success": true,
+  "path": "$CONFIG_DIR/guardrails/custom/policies.yaml",
+  "policy_id": "custom-renamed"
+}
+runtime swaps: guardrails policy update
+file changed: custom/policies.yaml
+    policies:
+        - id: custom-renamed
+          name: A
+          groups:
+            - team
+          kind: content
+          enabled: false
+          scope:
+            scenarios:
+                - openai
+          match:
+            patterns:
+                - danger
+          verdict: review
+          reason: why
+
+### rename group updates policy refs
+PUT /api/v1/guardrails/group/team
+request: {"enabled":false,"id":"team2","name":"Team 2","severity":"high"}
+status: 200
+body: {
+  "success": true,
+  "path": "$CONFIG_DIR/guardrails/guardrails.yaml",
+  "group_id": "team2"
+}
+runtime swaps: guardrails group update
+file changed: custom/policies.yaml
+    policies:
+        - id: custom-renamed
+          name: A
+          groups:
+            - team2
+          kind: content
+          enabled: false
+          scope:
+            scenarios:
+                - openai
+          match:
+            patterns:
+                - danger
+          verdict: review
+          reason: why
+file changed: guardrails.yaml
+    imports:
+        - custom/policies.yaml
+        - builtin/block-destructive-rm.yaml
+    groups:
+        - id: team2
+          name: Team 2
+          enabled: false
+          severity: high
+        - id: default
+          name: Default
+          enabled: true
+        - id: spare
+          enabled: false
+
+### rename group to existing id
+PUT /api/v1/guardrails/group/team2
+request: {"id":"spare"}
+status: 409
+body: {
+  "error": "group already exists",
+  "success": false
+}
+
+### update missing group
+PUT /api/v1/guardrails/group/ghost
+request: {"name":"x"}
+status: 404
+body: {
+  "error": "group not found",
+  "success": false
+}
+
+### delete referenced group
+DELETE /api/v1/guardrails/group/team2
+status: 400
+body: {
+  "error": "group is still referenced by one or more policies",
+  "success": false
+}
+
+### delete default group
+DELETE /api/v1/guardrails/group/default
+status: 400
+body: {
+  "error": "default group cannot be deleted",
+  "success": false
+}
+
+### delete missing group
+DELETE /api/v1/guardrails/group/ghost
+status: 404
+body: {
+  "error": "group not found",
+  "success": false
+}
+
+### import fragment adds default group
+POST /api/v1/guardrails/fragment/import
+request: {"content":"policies:\n  - id: frag-1\n    groups: [default]\n    kind: content\n    match:\n      patterns: [\"f\"]\n  - id: frag-2\n    kind: content\n    match:\n      patterns: [\"g\"]\n"}
+status: 200
+body: {
+  "success": true,
+  "path": "$CONFIG_DIR/guardrails/custom/import.yaml",
+  "policy_ids": [
+    "frag-1",
+    "frag-2"
+  ]
+}
+runtime swaps: guardrails fragment import
+file created: custom/import.yaml
+    policies:
+        - id: frag-1
+          groups:
+            - default
+          kind: content
+          enabled: false
+          match:
+            patterns:
+                - f
+        - id: frag-2
+          kind: content
+          enabled: false
+          match:
+            patterns:
+                - g
+file changed: guardrails.yaml
+    imports:
+        - custom/policies.yaml
+        - builtin/block-destructive-rm.yaml
+        - custom/import.yaml
+    groups:
+        - id: team2
+          name: Team 2
+          enabled: false
+          severity: high
+        - id: default
+          name: Default
+          enabled: true
+        - id: spare
+          enabled: false
+
+### import fragment duplicate id
+POST /api/v1/guardrails/fragment/import
+request: {"content":"policies:\n  - id: frag-1\n    kind: content\n    match:\n      patterns: [\"f\"]\n"}
+status: 409
+body: {
+  "error": "policy \"frag-1\" already exists",
+  "success": false
+}
+
+### import fragment blank id
+POST /api/v1/guardrails/fragment/import
+request: {"content":"policies:\n  - kind: content\n    match:\n      patterns: [\"f\"]\n"}
+status: 409
+body: {
+  "error": "imported policy id is required",
+  "success": false
+}
+
+### import fragment declaring groups
+POST /api/v1/guardrails/fragment/import
+request: {"content":"groups:\n  - id: x\npolicies:\n  - id: frag-3\n    kind: content\n"}
+status: 400
+body: {
+  "error": "must not declare groups",
+  "success": false
+}
+
+### import fragment without policies
+POST /api/v1/guardrails/fragment/import
+request: {"content":"policies: []\n"}
+status: 400
+body: {
+  "error": "imported fragment does not contain any policies",
+  "success": false
+}
+
+### import fragment unknown group
+POST /api/v1/guardrails/fragment/import
+request: {"content":"policies:\n  - id: frag-4\n    groups: [ghost]\n    kind: content\n    match:\n      patterns: [\"f\"]\n"}
+status: 400
+body: {
+  "error": "imported fragment references unknown policy groups",
+  "success": false
+}
+
+### import fragment as json
+POST /api/v1/guardrails/fragment/import
+request: {"content":"{\"policies\":[{\"id\":\"frag-json\",\"kind\":\"content\",\"match\":{\"patterns\":[\"j\"]}}]}"}
+status: 200
+body: {
+  "success": true,
+  "path": "$CONFIG_DIR/guardrails/custom/import.yaml",
+  "policy_ids": [
+    "frag-json"
+  ]
+}
+runtime swaps: guardrails fragment import
+file changed: custom/import.yaml
+    policies:
+        - id: frag-1
+          groups:
+            - default
+          kind: content
+          enabled: false
+          match:
+            patterns:
+                - f
+        - id: frag-2
+          kind: content
+          enabled: false
+          match:
+            patterns:
+                - g
+        - id: frag-json
+          kind: content
+          enabled: false
+          match:
+            patterns:
+                - j
+
+### import fragment not decodable
+POST /api/v1/guardrails/fragment/import
+request: {"content":"[[["}
+status: 400
+body: {
+  "error": "invalid guardrails config: failed to decode yaml or json",
+  "success": false
+}
+
+### import fragment empty content
+POST /api/v1/guardrails/fragment/import
+request: {"content":"   "}
+status: 400
+body: {
+  "error": "content is empty",
+  "success": false
+}
+
+### export fragments
+POST /api/v1/guardrails/fragment/export
+request: {"paths":["custom/import.yaml"," custom/import.yaml ","","custom/policies.yaml"]}
+status: 200
+body: {
+  "success": true,
+  "files": [
+    {
+      "path": "custom/import.yaml",
+      "name": "import.yaml",
+      "content": "policies:\n    - id: frag-1\n      groups:\n        - default\n      kind: content\n      enabled: false\n      match:\n        patterns:\n            - f\n    - id: frag-2\n      kind: content\n      enabled: false\n      match:\n        patterns:\n            - g\n    - id: frag-json\n      kind: content\n      enabled: false\n      match:\n        patterns:\n            - j\n",
+      "policy_ids": [
+        "frag-1",
+        "frag-2",
+        "frag-json"
+      ]
+    },
+    {
+      "path": "custom/policies.yaml",
+      "name": "policies.yaml",
+      "content": "policies:\n    - id: custom-renamed\n      name: A\n      groups:\n        - team2\n      kind: content\n      enabled: false\n      scope:\n        scenarios:\n            - openai\n      match:\n        patterns:\n            - danger\n      verdict: review\n      reason: why\n",
+      "policy_ids": [
+        "custom-renamed"
+      ]
+    }
+  ]
+}
+
+### export unknown import
+POST /api/v1/guardrails/fragment/export
+request: {"paths":["custom/none.yaml"]}
+status: 404
+body: {
+  "error": "import \"custom/none.yaml\" not found",
+  "success": false
+}
+
+### export blank paths only
+POST /api/v1/guardrails/fragment/export
+request: {"paths":[" "]}
+status: 400
+body: {
+  "error": "no imports selected",
+  "success": false
+}
+
+### export empty list
+POST /api/v1/guardrails/fragment/export
+request: {"paths":[]}
+status: 400
+body: {
+  "error": "at least one import path is required",
+  "success": false
+}
+
+### list registry from cache
+GET /api/v1/guardrails/registry
+status: 200
+body: {
+  "url": "https://raw.githubusercontent.com/tingly-dev/tingly-guardrails-registry/main/index.yaml",
+  "policies": [
+    {
+      "id": "remote-one",
+      "name": "Name remote-one",
+      "reason": "Reason remote-one",
+      "path": "$REGISTRY/policies/remote-one.yaml"
+    },
+    {
+      "id": "multi-b",
+      "name": "Name multi-b",
+      "reason": "Reason multi-b",
+      "path": "$REGISTRY/policies/multi.yaml"
+    },
+    {
+      "id": "mismatch",
+      "name": "Name mismatch",
+      "reason": "Reason mismatch",
+      "path": "$REGISTRY/policies/mismatch.yaml"
+    },
+    {
+      "id": "with-groups",
+      "name": "Name with-groups",
+      "reason": "Reason with-groups",
+      "path": "$REGISTRY/policies/with-groups.yaml"
+    },
+    {
+      "id": "broken",
+      "name": "Name broken",
+      "reason": "Reason broken",
+      "path": "$REGISTRY/policies/missing.yaml"
+    },
+    {
+      "id": "no-path",
+      "path": ""
+    }
+  ]
+}
+
+### install registry policy
+POST /api/v1/guardrails/registry/install
+request: {"id":"remote-one"}
+status: 200
+body: {
+  "success": true,
+  "registry_url": "https://raw.githubusercontent.com/tingly-dev/tingly-guardrails-registry/main/index.yaml",
+  "path": "$CONFIG_DIR/guardrails/remote/remote-one.yaml",
+  "policy_id": "remote-one"
+}
+runtime swaps: guardrails registry install
+file changed: guardrails.yaml
+    imports:
+        - custom/policies.yaml
+        - builtin/block-destructive-rm.yaml
+        - custom/import.yaml
+        - remote/remote-one.yaml
+    groups:
+        - id: team2
+          name: Team 2
+          enabled: false
+          severity: high
+        - id: default
+          name: Default
+          enabled: true
+        - id: spare
+          enabled: false
+file created: remote/remote-one.yaml
+    policies:
+        - id: remote-one
+          name: Remote one
+          groups:
+            - default
+          kind: content
+          enabled: false
+          match:
+            patterns:
+                - secret-token
+          verdict: block
+
+### install installed policy
+POST /api/v1/guardrails/registry/install
+request: {"id":"remote-one"}
+status: 409
+body: {
+  "error": "policy already exists",
+  "success": false
+}
+
+### install unknown policy
+POST /api/v1/guardrails/registry/install
+request: {"id":"not-there"}
+status: 404
+body: {
+  "error": "policy not found in registry",
+  "success": false
+}
+
+### install with blank id
+POST /api/v1/guardrails/registry/install
+request: {"id":"  "}
+status: 400
+body: {
+  "error": "id is required",
+  "success": false
+}
+
+### install entry without path
+POST /api/v1/guardrails/registry/install
+request: {"id":"no-path"}
+status: 400
+body: {
+  "error": "registry policy is missing path",
+  "success": false
+}
+
+### install unreachable fragment
+POST /api/v1/guardrails/registry/install
+request: {"id":"broken"}
+status: 502
+body: {
+  "error": "fetch $REGISTRY/policies/missing.yaml: status 404: no such fragment",
+  "success": false
+}
+
+### install fragment lacking the id
+POST /api/v1/guardrails/registry/install
+request: {"id":"mismatch"}
+status: 400
+body: {
+  "error": "registry fragment does not contain policy \"mismatch\"",
+  "success": false
+}
+
+### install fragment declaring groups
+POST /api/v1/guardrails/registry/install
+request: {"id":"with-groups"}
+status: 502
+body: {
+  "error": "must not declare groups",
+  "success": false
+}
+
+### install one policy of a multi fragment
+POST /api/v1/guardrails/registry/install
+request: {"id":"multi-b"}
+status: 200
+body: {
+  "success": true,
+  "registry_url": "https://raw.githubusercontent.com/tingly-dev/tingly-guardrails-registry/main/index.yaml",
+  "path": "$CONFIG_DIR/guardrails/remote/multi-b.yaml",
+  "policy_id": "multi-b"
+}
+runtime swaps: guardrails registry install
+file changed: guardrails.yaml
+    imports:
+        - custom/policies.yaml
+        - builtin/block-destructive-rm.yaml
+        - custom/import.yaml
+        - remote/remote-one.yaml
+        - remote/multi-b.yaml
+    groups:
+        - id: team2
+          name: Team 2
+          enabled: false
+          severity: high
+        - id: default
+          name: Default
+          enabled: true
+        - id: spare
+          enabled: false
+file created: remote/multi-b.yaml
+    policies:
+        - id: multi-b
+          kind: content
+          enabled: false
+          match:
+            patterns:
+                - b
+          verdict: review
+
+### config with imports
+GET /api/v1/guardrails/config
+status: 200
+body: {
+  "path": "$CONFIG_DIR/guardrails/guardrails.yaml",
+  "exists": true,
+  "content": "imports:\n    - custom/policies.yaml\n    - builtin/block-destructive-rm.yaml\n    - custom/import.yaml\n    - remote/remote-one.yaml\n    - remote/multi-b.yaml\ngroups:\n    - id: team2\n      name: Team 2\n      enabled: false\n      severity: high\n    - id: default\n      name: Default\n      enabled: true\n    - id: spare\n      enabled: false\n",
+  "config": {
+    "imports": [
+      "custom/policies.yaml",
+      "builtin/block-destructive-rm.yaml",
+      "custom/import.yaml",
+      "remote/remote-one.yaml",
+      "remote/multi-b.yaml"
+    ],
+    "groups": [
+      {
+        "id": "team2",
+        "name": "Team 2",
+        "enabled": false,
+        "severity": "high"
+      },
+      {
+        "id": "default",
+        "name": "Default",
+        "enabled": true
+      },
+      {
+        "id": "spare",
+        "enabled": false
+      }
+    ],
+    "policies": [
+      {
+        "id": "custom-renamed",
+        "name": "A",
+        "groups": [
+          "team2"
+        ],
+        "kind": "content",
+        "enabled": false,
+        "scope": {
+          "scenarios": [
+            "openai"
+          ]
+        },
+        "match": {
+          "patterns": [
+            "danger"
+          ]
+        },
+        "verdict": "review",
+        "reason": "why"
+      },
+      {
+        "id": "block-destructive-rm",
+        "kind": "content",
+        "enabled": false,
+        "scope": {},
+        "match": {
+          "patterns": [
+            "danger"
+          ]
+        },
+        "verdict": "block"
+      },
+      {
+        "id": "frag-1",
+        "groups": [
+          "default"
+        ],
+        "kind": "content",
+        "enabled": false,
+        "scope": {},
+        "match": {
+          "patterns": [
+            "f"
+          ]
+        }
+      },
+      {
+        "id": "frag-2",
+        "kind": "content",
+        "enabled": false,
+        "scope": {},
+        "match": {
+          "patterns": [
+            "g"
+          ]
+        }
+      },
+      {
+        "id": "frag-json",
+        "kind": "content",
+        "enabled": false,
+        "scope": {},
+        "match": {
+          "patterns": [
+            "j"
+          ]
+        }
+      },
+      {
+        "id": "remote-one",
+        "name": "Remote one",
+        "groups": [
+          "default"
+        ],
+        "kind": "content",
+        "enabled": false,
+        "scope": {},
+        "match": {
+          "patterns": [
+            "secret-token"
+          ]
+        },
+        "verdict": "block"
+      },
+      {
+        "id": "multi-b",
+        "kind": "content",
+        "enabled": false,
+        "scope": {},
+        "match": {
+          "patterns": [
+            "b"
+          ]
+        },
+        "verdict": "review"
+      }
+    ]
+  },
+  "imports": [
+    {
+      "path": "custom/policies.yaml",
+      "name": "policies.yaml",
+      "policy_ids": [
+        "custom-renamed"
+      ],
+      "policy_count": 1
+    },
+    {
+      "path": "builtin/block-destructive-rm.yaml",
+      "name": "block-destructive-rm.yaml",
+      "policy_ids": [
+        "block-destructive-rm"
+      ],
+      "policy_count": 1
+    },
+    {
+      "path": "custom/import.yaml",
+      "name": "import.yaml",
+      "policy_ids": [
+        "frag-1",
+        "frag-2",
+        "frag-json"
+      ],
+      "policy_count": 3
+    },
+    {
+      "path": "remote/remote-one.yaml",
+      "name": "remote-one.yaml",
+      "policy_ids": [
+        "remote-one"
+      ],
+      "policy_count": 1
+    },
+    {
+      "path": "remote/multi-b.yaml",
+      "name": "multi-b.yaml",
+      "policy_ids": [
+        "multi-b"
+      ],
+      "policy_count": 1
+    }
+  ],
+  "supported_scenarios": [
+    "anthropic",
+    "openai"
+  ]
+}
+
+### delete imported policy
+DELETE /api/v1/guardrails/policy/frag-1
+status: 200
+body: {
+  "success": true,
+  "path": "$CONFIG_DIR/guardrails/custom/import.yaml",
+  "policy_id": "frag-1"
+}
+runtime swaps: guardrails policy delete
+file changed: custom/import.yaml
+    policies:
+        - id: frag-2
+          kind: content
+          enabled: false
+          match:
+            patterns:
+                - g
+        - id: frag-json
+          kind: content
+          enabled: false
+          match:
+            patterns:
+                - j
+
+### delete custom policy
+DELETE /api/v1/guardrails/policy/custom-renamed
+status: 200
+body: {
+  "success": true,
+  "path": "$CONFIG_DIR/guardrails/custom/policies.yaml",
+  "policy_id": "custom-renamed"
+}
+runtime swaps: guardrails policy delete
+file changed: custom/policies.yaml
+    {}
+
+### delete missing policy
+DELETE /api/v1/guardrails/policy/custom-renamed
+status: 404
+body: {
+  "error": "policy not found",
+  "success": false
+}
+
+### delete unreferenced group
+DELETE /api/v1/guardrails/group/team2
+status: 200
+body: {
+  "success": true,
+  "path": "$CONFIG_DIR/guardrails/guardrails.yaml",
+  "group_id": "team2"
+}
+runtime swaps: guardrails group delete
+file changed: guardrails.yaml
+    imports:
+        - custom/policies.yaml
+        - builtin/block-destructive-rm.yaml
+        - custom/import.yaml
+        - remote/remote-one.yaml
+        - remote/multi-b.yaml
+    groups:
+        - id: default
+          name: Default
+          enabled: true
+        - id: spare
+          enabled: false
+
+### reload from disk
+POST /api/v1/guardrails/reload
+status: 200
+body: {
+  "success": true,
+  "path": "$CONFIG_DIR/guardrails/guardrails.yaml",
+  "rule_count": 5
+}
+runtime swaps: guardrails config reload
+
+### replace config without imports
+PUT /api/v1/guardrails/config
+request: {"content":"groups:\n  - id: default\n    enabled: true\npolicies:\n  - id: root-only\n    groups: [default]\n    kind: content\n    match:\n      patterns: [\"r\"]\n"}
+status: 200
+body: {
+  "success": true,
+  "path": "$CONFIG_DIR/guardrails/guardrails.yaml",
+  "rule_count": 1
+}
+runtime swaps: guardrails config update
+file changed: guardrails.yaml
+    groups:
+      - id: default
+        enabled: true
+    policies:
+      - id: root-only
+        groups: [default]
+        kind: content
+        match:
+          patterns: ["r"]
+
+### replace config with imports
+PUT /api/v1/guardrails/config
+request: {"content":"imports:\n  - custom/import.yaml\ngroups:\n  - id: default\n    enabled: true\npolicies:\n  - id: root-two\n    kind: content\n    match:\n      patterns: [\"r\"]\n"}
+status: 200
+body: {
+  "success": true,
+  "path": "$CONFIG_DIR/guardrails/guardrails.yaml",
+  "rule_count": 1
+}
+runtime swaps: guardrails config update
+file changed: guardrails.yaml
+    imports:
+      - custom/import.yaml
+    groups:
+      - id: default
+        enabled: true
+    policies:
+      - id: root-two
+        kind: content
+        match:
+          patterns: ["r"]
+
+### replace config with missing import
+PUT /api/v1/guardrails/config
+request: {"content":"imports:\n  - custom/nowhere.yaml\n"}
+status: 400
+body: {
+  "error": "guardrails config must define groups or policies",
+  "success": false
+}
+
+### replace config invalid policy
+PUT /api/v1/guardrails/config
+request: {"content":"policies:\n  - id: x\n    kind: nonsense\n"}
+status: 400
+body: {
+  "error": "policy x: unsupported kind \"nonsense\"",
+  "success": false
+}
+
+### replace config undecodable
+PUT /api/v1/guardrails/config
+request: {"content":"[[["}
+status: 400
+body: {
+  "error": "invalid guardrails config: failed to decode yaml or json",
+  "success": false
+}
+
+### replace config blank
+PUT /api/v1/guardrails/config
+request: {"content":"  "}
+status: 400
+body: {
+  "error": "content is empty",
+  "success": false
+}
+
+### replace config bad json body
+PUT /api/v1/guardrails/config
+request: {
+status: 400
+body: {
+  "error": "unexpected EOF",
+  "success": false
+}
+
+### config after replace
+GET /api/v1/guardrails/config
+status: 200
+body: {
+  "path": "$CONFIG_DIR/guardrails/guardrails.yaml",
+  "exists": true,
+  "content": "imports:\n  - custom/import.yaml\ngroups:\n  - id: default\n    enabled: true\npolicies:\n  - id: root-two\n    kind: content\n    match:\n      patterns: [\"r\"]\n",
+  "config": {
+    "imports": [
+      "custom/import.yaml"
+    ],
+    "groups": [
+      {
+        "id": "default",
+        "enabled": true
+      }
+    ],
+    "policies": [
+      {
+        "id": "root-two",
+        "kind": "content",
+        "enabled": false,
+        "scope": {},
+        "match": {
+          "patterns": [
+            "r"
+          ]
+        }
+      },
+      {
+        "id": "frag-2",
+        "kind": "content",
+        "enabled": false,
+        "scope": {},
+        "match": {
+          "patterns": [
+            "g"
+          ]
+        }
+      },
+      {
+        "id": "frag-json",
+        "kind": "content",
+        "enabled": false,
+        "scope": {},
+        "match": {
+          "patterns": [
+            "j"
+          ]
+        }
+      }
+    ]
+  },
+  "imports": [
+    {
+      "path": "custom/import.yaml",
+      "name": "import.yaml",
+      "policy_ids": [
+        "frag-2",
+        "frag-json"
+      ],
+      "policy_count": 2
+    }
+  ],
+  "supported_scenarios": [
+    "anthropic",
+    "openai"
+  ]
+}
+
+### builtins
+GET /api/v1/guardrails/builtins
+status: 200
+body: (not recorded)
+
+### history with entries
+GET /api/v1/guardrails/history
+status: 200
+body: {
+  "data": [
+    {
+      "time": "2026-01-02T03:04:05Z",
+      "scenario": "anthropic",
+      "model": "m",
+      "provider": "",
+      "direction": "",
+      "phase": "",
+      "verdict": "block"
+    }
+  ],
+  "success": true
+}
+
+### clear history
+DELETE /api/v1/guardrails/history
+status: 200
+body: {
+  "success": true
+}
+
+### history after clear
+GET /api/v1/guardrails/history
+status: 200
+body: {
+  "data": [],
+  "success": true
+}
+

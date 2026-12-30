@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProjectsHostProvider, type ProjectsHost } from '../host/ProjectsHost';
 import { ProjectsSidebar, type ProjectsSidebarSection } from './ProjectsSidebar';
@@ -34,9 +34,16 @@ const host = (projects: unknown[]): ProjectsHost => {
     return { paths: { list: '/p', project: (id) => `/p/${id}`, folder: (path) => (path ? `/f?path=${encodeURIComponent(path)}` : '/f') } };
 };
 
+/** Where the router is: the sidebar's buttons navigate. */
+function Where() {
+    const l = useLocation();
+    return <output data-testid="where">{l.pathname + l.search}</output>;
+}
+
 const show = (h: ProjectsHost, path: string, props: Parameters<typeof ProjectsSidebar>[0] = {}) => render(
     <MemoryRouter initialEntries={[path]}>
         <ProjectsHostProvider host={h}><ProjectsSidebar {...props} /></ProjectsHostProvider>
+        <Where />
     </MemoryRouter>,
 );
 
@@ -49,6 +56,53 @@ const projectNames = (region: HTMLElement) => within(region).getAllByRole('link'
 const pinOf = (row: HTMLElement) => row.parentElement!.querySelector<HTMLElement>('.row-pin')!;
 
 describe('ProjectsSidebar', () => {
+    it('opens bookmarks from the Projects heading, scoped to the current project, then switches to all', async () => {
+        const projects = [summary('a', 'Alpha', 0), summary('b', 'Beta', 0)];
+        const h = host(projects);
+        list.mockImplementation((url: string) => Promise.resolve({ data: url.endsWith('/bookmarks') ? { bookmarks: [] } : { projects }, response: new Response() }));
+        show(h, '/p/b');
+        await screen.findByText('Beta');
+        expect(screen.queryByRole('link', { name: 'bookmarks.title' })).toBeNull();
+        const group = screen.getByRole('region', { name: 'nav.projects' });
+        fireEvent.click(within(group).getByRole('button', { name: 'bookmarks.title' }));
+        const dialog = await screen.findByRole('dialog');
+        const filter = within(dialog).getByRole('combobox', { name: 'bookmarks.project' });
+        expect(filter).toHaveTextContent('Beta');
+        const reads = () => list.mock.calls.filter(([url]) => url.endsWith('/bookmarks')).map(([, options]) => options.params.query.project);
+        await waitFor(() => expect(reads()).toEqual(['b']));
+        fireEvent.mouseDown(filter);
+        fireEvent.click(await screen.findByRole('option', { name: 'bookmarks.all' }));
+        await waitFor(() => expect(reads()).toEqual(['b', undefined]));
+    });
+
+    it('opens Workdir bookmarks on the active folder without offering other kinds', async () => {
+        const projects = [summary('a', 'Alpha', 0), ...folders];
+        const h = host(projects);
+        list.mockImplementation((url: string) => Promise.resolve({ data: url.endsWith('/bookmarks') ? { bookmarks: [] } : { projects }, response: new Response() }));
+        show(h, '/f?path=/home/me/notes', { showWorkdirs: true });
+        await screen.findByText('Alpha');
+        const group = screen.getByRole('region', { name: 'workdir.title' });
+        fireEvent.click(within(group).getByRole('button', { name: 'bookmarks.title' }));
+        const filter = await screen.findByRole('combobox', { name: 'bookmarks.project' });
+        expect(filter).toHaveTextContent('notes');
+        fireEvent.mouseDown(filter);
+        expect(screen.getAllByRole('option')).toHaveLength(3);
+        expect(screen.queryByRole('option', { name: 'Alpha' })).toBeNull();
+    });
+
+    it('keeps host status first and only the fold control after the management link', () => {
+        show(host([]), '/p/a', { sections: [{ key: 'remote', title: 'Remote', rows: [], groups: [{
+            key: 'dev', title: 'Dev', to: '/hosts/dev', rows: [], foldAtEnd: true, start: <span data-testid="state" />,
+        }] }] });
+        const group = within(screen.getByRole('region', { name: 'Remote' }));
+        const title = group.getByRole('link', { name: 'Dev' });
+        expect(group.getByTestId('state').compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const fold = group.getByRole('button');
+        expect(title.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        fireEvent.click(title);
+        expect(screen.getByTestId('where')).toHaveTextContent('/hosts/dev');
+    });
+
     it('lists projects in server order, marks the open one and dots what waits', async () => {
         show(host([summary('a', 'Alpha', 0), summary('b', 'Beta', 2), ...folders]), '/p/a');
         const projects = await screen.findByRole('region', { name: 'nav.projects' });
@@ -68,8 +122,64 @@ describe('ProjectsSidebar', () => {
         expect(dot.compareDocumentPosition(slot.querySelector('svg')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(getComputedStyle(dot).flexShrink).toBe('0');
         const waitingDot = within(projects).getByRole('link', { name: /Beta/ }).querySelector('.row-status-dot')!;
-        expect(getComputedStyle(dot).width).toBe('6px');
-        expect(getComputedStyle(waitingDot).width).toBe('6px');
+        // Two 6px dots and their gap, shown or not.
+        expect(getComputedStyle(dot).width).toBe('14px');
+        expect(getComputedStyle(waitingDot).width).toBe('14px');
+    });
+
+    it('shows the running dot beside the waiting one, each in its own column, and says so', async () => {
+        const sections: ProjectsSidebarSection[] = [{
+            key: 'host', title: 'Host',
+            rows: [
+                { key: 'run', label: 'Run', to: '/host/run', running: true },
+                { key: 'wait', label: 'Wait', to: '/host/wait', attention: true },
+                { key: 'both', label: 'Both', to: '/host/both', running: true, attention: true },
+                { key: 'none', label: 'None', to: '/host/none' },
+            ],
+        }];
+        show(host([]), '/p', { showProjects: false, sections });
+        const region = await screen.findByRole('region', { name: 'Host' });
+        const row = (name: string) => within(region).getByRole('link', { name });
+        const shown = (name: string) => {
+            const slot = row(name).querySelector('.row-status-dot')!;
+            return {
+                state: slot.getAttribute('data-state'),
+                running: getComputedStyle(slot.querySelector('.status-dot-running')!).opacity,
+                attention: getComputedStyle(slot.querySelector('.status-dot-attention')!).opacity,
+                width: getComputedStyle(slot).width,
+            };
+        };
+        expect(shown('Run')).toEqual({ state: 'running', running: '1', attention: '0', width: '14px' });
+        expect(shown('Wait')).toEqual({ state: 'attention', running: '0', attention: '1', width: '14px' });
+        expect(shown('Both')).toEqual({ state: 'both', running: '1', attention: '1', width: '14px' });
+        expect(shown('None')).toEqual({ state: 'idle', running: '0', attention: '0', width: '14px' });
+        // Running is the outer column, waiting the inner one next to the icon.
+        const both = row('Both').querySelector('.row-status-dot')!;
+        expect(both.firstElementChild).toHaveClass('status-dot-running');
+        expect(both.lastElementChild).toHaveClass('status-dot-attention');
+        // The dots in words: the link keeps its name and gets a description.
+        expect(row('Both')).toHaveAccessibleDescription('sidebar.statusRunning · sidebar.statusAttention');
+        expect(row('Run')).toHaveAccessibleDescription('sidebar.statusRunning');
+        expect(row('Wait')).toHaveAccessibleDescription('sidebar.statusAttention');
+        expect(row('None')).not.toHaveAttribute('aria-describedby');
+        expect(both).toHaveAttribute('title', 'sidebar.statusRunning · sidebar.statusAttention');
+        // The icon slot is the same in every row, so icon and name never move.
+        const icons = ['Run', 'Wait', 'Both', 'None'].map((n) => getComputedStyle(row(n).querySelector('.MuiListItemIcon-root')!).minWidth);
+        expect(new Set(icons).size).toBe(1);
+    });
+
+    it('dots a project that runs and one that both runs and waits', async () => {
+        const p = (id: string, name: string, threads: Partial<{ waiting: number; working: number; failed: number }>) => ({
+            id, name, starred: false, paused: false, type: 'project', threads: { waiting: 0, ready: 0, working: 0, failed: 0, ...threads },
+        });
+        show(host([p('a', 'Alpha', { working: 1 }), p('b', 'Beta', { working: 2, waiting: 1 }), p('c', 'Gamma', { failed: 1 }), p('d', 'Delta', {})]), '/p');
+        const projects = await screen.findByRole('region', { name: 'nav.projects' });
+        await waitFor(() => expect(within(projects).getAllByRole('link')).toHaveLength(5));
+        const state = (name: string) => within(projects).getByRole('link', { name }).querySelector('.row-status-dot')!.getAttribute('data-state');
+        expect(state('Alpha')).toBe('running');
+        expect(state('Beta')).toBe('both');
+        expect(state('Gamma')).toBe('attention');
+        expect(state('Delta')).toBe('idle');
     });
 
     it('centres the status mark with the icon in short rows and rows with a subtitle', async () => {
@@ -86,7 +196,7 @@ describe('ProjectsSidebar', () => {
         for (const name of [/Alpha/, /Beta/]) {
             const dot = within(region).getByRole('link', { name }).querySelector('.row-status-dot')!;
             expect(getComputedStyle(dot.parentElement!).alignItems).toBe('center');
-            expect(getComputedStyle(dot).width).toBe('6px');
+            expect(getComputedStyle(dot).width).toBe('14px');
             // The pin sits in the same full-height, row-box-relative slot on a
             // sub-titled row as on a short one.
             const pin = pinOf(within(region).getByRole('link', { name }));
@@ -175,6 +285,32 @@ describe('ProjectsSidebar', () => {
         expect(list).not.toHaveBeenCalled();
     });
 
+    // Two workdir groups on one folder (.design/workdir-groups.md) are two
+    // rows, told apart by their names; the URL's group is the open one.
+    it('lists two groups of one folder by name and opens the one the URL names', async () => {
+        const a = { ...folder('f-a', '/home/me/app', 0), created_at: '2026-01-01T00:00:00Z' };
+        const b = { ...folder('f-b', '/home/me/app', 0), name: 'app (2)', created_at: '2026-02-01T00:00:00Z' };
+        show(host([a, b]), '/f?path=%2Fhome%2Fme%2Fapp&group=f-b', { showWorkdirs: true });
+        const region = await screen.findByRole('region', { name: 'workdir.title' });
+        const first = await within(region).findByRole('link', { name: 'app' });
+        const second = within(region).getByRole('link', { name: 'app (2)' });
+        expect(first).toHaveAttribute('href', '/f?path=%2Fhome%2Fme%2Fapp&group=f-a');
+        expect(second).toHaveAttribute('href', '/f?path=%2Fhome%2Fme%2Fapp&group=f-b');
+        expect(second).toHaveAttribute('title', 'app (2) · /home/me/app');
+        expect(second).toHaveAttribute('aria-current', 'page');
+        expect(first).not.toHaveAttribute('aria-current', 'page');
+    });
+
+    // A link with only the path (from before groups) opens the folder's first group.
+    it('opens the first group of a folder for a link with only its path', async () => {
+        const a = { ...folder('f-a', '/home/me/app', 0), created_at: '2026-01-01T00:00:00Z' };
+        const b = { ...folder('f-b', '/home/me/app', 0), name: 'app (2)', created_at: '2026-02-01T00:00:00Z' };
+        show(host([b, a]), '/f?path=%2Fhome%2Fme%2Fapp', { showWorkdirs: true });
+        const region = await screen.findByRole('region', { name: 'workdir.title' });
+        expect(await within(region).findByRole('link', { name: 'app' })).toHaveAttribute('aria-current', 'page');
+        expect(within(region).getByRole('link', { name: 'app (2)' })).not.toHaveAttribute('aria-current', 'page');
+    });
+
     it('keeps projects flat and expands folders to show sessions', async () => {
         const h = host([summary('a', 'Alpha', 0), folder('f-app', '/home/me/app', 1, 0), folder('f-notes', '/home/me/notes', 0, 1)]);
         list.mockImplementation((path: string) => Promise.resolve({
@@ -189,7 +325,7 @@ describe('ProjectsSidebar', () => {
         show(h, '/f?path=%2Fhome%2Fme%2Fapp&session=t-run', { showWorkdirs: true });
         const region = await screen.findByRole('region', { name: 'workdir.title' });
         const session = await within(region).findByRole('link', { name: /Running one/ });
-        expect(session).toHaveAttribute('href', '/f?path=%2Fhome%2Fme%2Fapp&session=t-run');
+        expect(session).toHaveAttribute('href', '/f?path=%2Fhome%2Fme%2Fapp&group=f-app&session=t-run');
         expect(session).toHaveAttribute('aria-current', 'page');
         expect(within(region).getAllByRole('link').map((link) => link.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('Waiting one'), expect.stringContaining('Running one')]));
         expect(within(region).getByText('Waiting one').closest('a')!.compareDocumentPosition(session) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -201,6 +337,26 @@ describe('ProjectsSidebar', () => {
         const projects = screen.getByRole('region', { name: 'nav.projects' });
         expect(within(projects).queryByRole('button', { name: /sidebar\.(fold|unfold)/ })).not.toBeInTheDocument();
     });
+    it('draws a working folder like a project row: its dots and icon on the left, the same slot', async () => {
+        const folders = [folder('f-both', '/home/me/both', 1, 2), folder('f-run', '/home/me/run', 0, 1), folder('f-idle', '/home/me/idle', 0, 0)];
+        show(host([summary('a', 'Alpha', 1), ...folders]), '/p', { showWorkdirs: true });
+        const region = await screen.findByRole('region', { name: 'workdir.title' });
+        const link = async (name: string) => within(region).findByRole('link', { name });
+        const both = await link('both');
+        expect(both.querySelector('.row-status-dot')).toHaveAttribute('data-state', 'both');
+        expect((await link('run')).querySelector('.row-status-dot')).toHaveAttribute('data-state', 'running');
+        expect((await link('idle')).querySelector('.row-status-dot')).toHaveAttribute('data-state', 'idle');
+        expect(both).toHaveAccessibleDescription('sidebar.statusRunning · sidebar.statusAttention');
+        expect(await link('idle')).not.toHaveAttribute('aria-describedby');
+        // The dots come before the folder icon, in a slot as wide as a project row's,
+        // and no dot is left at the row's end.
+        const slot = both.querySelector('.row-status-dot')!.parentElement!;
+        expect(slot.querySelector('svg')).not.toBeNull();
+        const projectSlot = screen.getByRole('region', { name: 'nav.projects' }).querySelector('a[href="/p/a"] .MuiListItemIcon-root')!;
+        expect(getComputedStyle(slot).minWidth).toBe(getComputedStyle(projectSlot).minWidth);
+        expect(region.querySelector('[data-testid="rollup"]')).toBeNull();
+    });
+
     it('limits older sessions while keeping urgent and selected sessions visible', async () => {
         const h = host([folder('f-app', '/home/me/app', 1)]);
         const threads = Array.from({ length: 7 }, (_, i) => ({ id: `t-${i}`, title: `Session ${i}`, status: i === 6 ? 'waiting' : 'idle', updated_at: `2026-10-${String(20 - i).padStart(2, '0')}T00:00:00Z` }));
@@ -254,8 +410,9 @@ describe('ProjectsSidebar', () => {
         const alpha = within(projects).getByRole('link', { name: /Alpha/ });
         const gamma = within(projects).getByRole('link', { name: /Gamma/ });
         // The paused row reads quieter; the active row does not.
-        expect(gamma).toHaveStyle({ opacity: '0.45' });
-        expect(alpha).not.toHaveStyle({ opacity: '0.45' });
+        // Its ink drops to text.disabled (no opacity).
+        expect(getComputedStyle(gamma).color).not.toBe(getComputedStyle(alpha).color);
+        expect(gamma).not.toHaveStyle({ opacity: '0.45' });
         // Paused wins over the dots: Gamma waits too, yet shows nothing,
         // while the active Alpha keeps its waiting dot.
         expect(gamma.querySelector('.row-status-dot')).toHaveAttribute('data-state', 'idle');
@@ -280,5 +437,102 @@ describe('ProjectsSidebar', () => {
         expect(await within(region).findByRole('link', { name: /One/ })).toBeInTheDocument();
         expect(within(region).queryByRole('group')).not.toBeInTheDocument();
         expect(within(region).queryByRole('button', { name: /kanban|view/i })).not.toBeInTheDocument();
+    });
+
+    it('puts a project defaults gear before the "+" in the Projects header, and none in Workdirs', async () => {
+        show(host([summary('a', 'Alpha', 0), ...folders]), '/p/a', { showWorkdirs: true });
+        const projects = await screen.findByRole('region', { name: 'nav.projects' });
+        const buttons = within(projects).getAllByRole('button').filter((b) => !b.classList.contains('row-pin'));
+        expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['bookmarks.title', 'projectDefaults.open', 'projects.new']);
+        fireEvent.click(buttons[1]);
+        expect(screen.getByTestId('where')).toHaveTextContent('/p?defaults=1');
+        const workdirs = screen.getByRole('region', { name: 'workdir.title' });
+        expect(within(workdirs).queryByRole('button', { name: 'projectDefaults.open' })).toBeNull();
+    });
+
+    it('expands a section group to its rows, remembers the fold and links its header', async () => {
+        const add = vi.fn();
+        const sections: ProjectsSidebarSection[] = [{
+            key: 'remote', title: 'remoteHosts.section',
+            rows: [],
+            groups: [{
+                key: 'dev-box', title: 'Remote · dev-box', hint: 'alice@dev-box.lan:22', to: '/remote-hosts/dev-box',
+                foldKey: 'dev-box',
+                end: <span>2 remoteHosts.projectsCount</span>,
+                action: { label: 'remoteHosts.chooseProjects', onClick: add },
+                rows: [
+                    { key: 'p1', label: 'payments-api', to: '/projects/dev-box~p1' },
+                    { key: 'p2', label: 'docs', to: '/projects/dev-box~p2' },
+                ],
+            }],
+        }];
+        show(host([summary('a', 'Alpha', 0)]), '/remote-hosts/dev-box', { showProjects: false, sections });
+        const region = screen.getByRole('region', { name: 'remoteHosts.section' });
+        // The header is the same line as the Projects header, with its count
+        // and its own "+" beside it.
+        const header = within(region).getByRole('link', { name: 'Remote · dev-box' });
+        expect(header).toHaveAttribute('href', '/remote-hosts/dev-box');
+        expect(within(region).getByText('2 remoteHosts.projectsCount')).toBeInTheDocument();
+        fireEvent.click(within(region).getByRole('button', { name: 'remoteHosts.chooseProjects' }));
+        expect(add).toHaveBeenCalledTimes(1);
+        // Open by default (the host is the open page); folding remembers it.
+        expect(within(region).getByRole('link', { name: 'payments-api' })).toHaveAttribute('href', '/projects/dev-box~p1');
+        fireEvent.click(within(region).getByRole('button', { name: /sidebar\.fold/ }));
+        expect(localStorage.getItem('tingly-project.nav.group.dev-box')).toBe('folded');
+        expect(within(region).queryByText('payments-api')).not.toBeInTheDocument();
+        fireEvent.click(within(region).getByRole('button', { name: /sidebar\.unfold/ }));
+        expect(await within(region).findByText('payments-api')).toBeInTheDocument();
+    });
+
+    it('keeps a remote host\'s projects out of Projects and lists them, live, under its group', async () => {
+        // The server's merged list (D14): this box's project, and a remote
+        // host's project and folder as `<host>~<id>` with their origin.
+        const origin = { host_id: 'dev', host_name: 'dev-box', state: 'online' };
+        const remote = { ...summary('dev~p1', 'payments-api', 1), origin };
+        const remoteFolder = { ...folder('dev~f1', '/srv/app', 0, 1), origin };
+        const sections: ProjectsSidebarSection[] = [{
+            key: 'remote', title: 'remoteHosts.section', rows: [],
+            groups: [{
+                key: 'dev', title: 'dev-box', foldKey: 'dev',
+                rows: [{ key: 'dev~p1', label: 'payments-api', to: '/p/dev~p1' }],
+                live: {
+                    chosen: [{ id: 'dev~p1', name: 'payments-api', type: 'project' }, { id: 'dev~f1', name: 'app', type: 'folder', path: '/srv/app' }],
+                    projectTo: (id) => `/p/${id}`,
+                    folderTo: (path) => `/f?path=${encodeURIComponent(path)}&host=dev`,
+                    selectedProject: 'dev~p1',
+                },
+            }],
+        }];
+        show(host([summary('a', 'Alpha', 0), remote, remoteFolder]), '/p/dev~p1', { showWorkdirs: true, sections });
+        const projects = await screen.findByRole('region', { name: 'nav.projects' });
+        await waitFor(() => expect(projectNames(projects)).toEqual(['Alpha']));
+        const region = screen.getByRole('region', { name: 'remoteHosts.section' });
+        const row = await within(region).findByRole('link', { name: /payments-api/ });
+        // The ordinary project page, by the remote id; its dots from the list.
+        expect(row).toHaveAttribute('href', '/p/dev~p1');
+        expect(row).toHaveAttribute('aria-current', 'page');
+        expect(row.querySelector('.row-status-dot')).toHaveAttribute('data-state', 'attention');
+        // A remote folder is a working-folder node on that host's folder page.
+        expect(within(region).getByRole('link', { name: /app/ })).toHaveAttribute('href', '/f?path=%2Fsrv%2Fapp&host=dev');
+        // Workdirs are this box's only.
+        expect(within(screen.getByRole('region', { name: 'workdir.title' })).queryByText('app')).not.toBeInTheDocument();
+    });
+
+    it('offers a row to add projects when a group has none', async () => {
+        const choose = vi.fn();
+        const sections: ProjectsSidebarSection[] = [{
+            key: 'remote', title: 'remoteHosts.section', rows: [],
+            groups: [{
+                key: 'gpu', title: 'Remote · gpu-rig', foldKey: 'gpu',
+                emptyAction: { label: 'remoteHosts.addProjects', onClick: choose },
+                rows: [],
+            }],
+        }];
+        show(host([summary('a', 'Alpha', 0)]), '/p', { showProjects: false, sections });
+        const region = screen.getByRole('region', { name: 'remoteHosts.section' });
+        const addRow = within(region).getByRole('button', { name: 'remoteHosts.addProjects' });
+        fireEvent.click(addRow);
+        expect(choose).toHaveBeenCalledTimes(1);
+        expect(within(region).queryByRole('link', { name: /projects\// })).not.toBeInTheDocument();
     });
 });

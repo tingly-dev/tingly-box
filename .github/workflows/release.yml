@@ -33,6 +33,10 @@ on:
         required: false
         type: boolean
         default: true
+      cli_cgo:
+        description: 'Use the legacy cgo SQLite driver for CLI binaries'
+        type: boolean
+        default: false
       build_gui:
         description: 'Release the desktop GUI (release-gui.yml)'
         required: false
@@ -62,10 +66,13 @@ jobs:
     needs: [frontend, harness]
     if: github.event_name == 'push' || inputs.build_cli
     uses: ./.github/workflows/release-cli.yml
+    # The optional APPLE_* signing secrets (.design/macos-signing.md).
+    secrets: inherit
     permissions:
       contents: write
     with:
       release_tag: ${{ inputs.release_tag || github.ref_name }}
+      cli_cgo: ${{ inputs.cli_cgo || false }}
       orchestrated: true
 
   gui:
@@ -73,6 +80,8 @@ jobs:
     needs: [frontend, harness]
     if: github.event_name == 'push' || inputs.build_gui
     uses: ./.github/workflows/release-gui.yml
+    # The optional APPLE_* signing secrets (.design/macos-signing.md).
+    secrets: inherit
     permissions:
       contents: write
     with:

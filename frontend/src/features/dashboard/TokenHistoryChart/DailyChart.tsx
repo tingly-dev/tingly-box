@@ -1,0 +1,234 @@
+// Daily Token History Chart (Bar Chart) - for multi-day view
+
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Box } from '@mui/material';
+import {
+    BarChart,
+    Bar,
+    XAxis,
+    YAxis,
+    CartesianGrid,
+    Tooltip,
+    ResponsiveContainer,
+    Cell,
+    LabelList,
+} from 'recharts';
+import { useTheme } from '@mui/material/styles';
+
+import { ChartWrapper, LegendItem, CustomTooltip, LowCacheSummaryChip, LowCacheMark } from './components';
+import {
+    formatChartData,
+    calculateLabelInterval,
+    formatYAxis,
+} from './utils';
+import { lowCacheTone } from './lowCache';
+import type { TimeSeriesData, SeriesVisibility, SeriesKey } from './types';
+import { getChartColors, chartHeight, chartMargin, chartAxis, chartLine, chartTick } from '@tingly/ui/theme/chart';
+
+interface DailyTokenHistoryChartProps {
+    data: TimeSeriesData[];
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function DailyTokenHistoryChart({ data }: DailyTokenHistoryChartProps) {
+    const theme = useTheme();
+    const { t } = useTranslation();
+    const colors = getChartColors(theme);
+
+    const chartData = formatChartData(data, true, DAY_MS);
+    const labelInterval = calculateLabelInterval(chartData.length);
+
+    const [visibleSeries, setVisibleSeries] = useState<SeriesVisibility>({
+        cache: true,
+        input: true,
+        output: true,
+    });
+
+    // The bar that sits at the top of the stack decides where the low-cache
+    // marker is anchored: a label on the topmost *visible* series always lands
+    // on the stack's top edge, so hiding output/input moves the marker with it.
+    const topVisibleSeries: SeriesKey | undefined = (['output', 'input', 'cache'] as SeriesKey[])
+        .find((key) => visibleSeries[key]);
+
+    // Calculate adaptive bar configuration based on data length
+    const getBarConfig = (dataLength: number) => {
+        if (dataLength <= 7) {
+            return { barGap: 10, barCategoryGap: '15%' };
+        }
+        if (dataLength <= 14) {
+            return { barGap: 8, barCategoryGap: '12%' };
+        }
+        if (dataLength <= 30) {
+            return { barGap: 5, barCategoryGap: '8%' };
+        }
+        return { barGap: 3, barCategoryGap: '5%' };
+    };
+
+    const barConfig = getBarConfig(chartData.length);
+
+    const toggleSeries = (key: SeriesKey) => {
+        setVisibleSeries(prev => ({ ...prev, [key]: !prev[key] }));
+    };
+
+    const hasData = chartData.length > 0;
+
+    // Warning dot above a low-cache bar. Drawn from the topmost visible stack
+    // segment so it always sits on the stack's top edge.
+    const renderLowCacheMark = (props: any) => {
+        const entry = chartData[props?.index];
+        if (!entry?.isLowCache) return null;
+        return (
+            <LowCacheMark
+                cx={(props.x ?? 0) + (props.width ?? 0) / 2}
+                cy={(props.y ?? 0) - 4}
+                tone={lowCacheTone(entry.cacheHitRate)}
+            />
+        );
+    };
+
+    const legend = hasData ? (
+        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+            <LegendItem
+                label={t('dashboard.chart.cacheRead', { defaultValue: 'Cache Read' })}
+                color={colors.series.cache}
+                visible={visibleSeries.cache}
+                onToggle={() => toggleSeries('cache')}
+            />
+            <LegendItem
+                label={t('dashboard.chart.input', { defaultValue: 'Input' })}
+                color={colors.series.input}
+                visible={visibleSeries.input}
+                onToggle={() => toggleSeries('input')}
+            />
+            <LegendItem
+                label={t('dashboard.chart.output', { defaultValue: 'Output' })}
+                color={colors.series.output}
+                visible={visibleSeries.output}
+                onToggle={() => toggleSeries('output')}
+            />
+        </Box>
+    ) : undefined;
+
+    return (
+        <ChartWrapper title={t('dashboard.chart.dailyTitle', { defaultValue: 'Token Usage Over Time (Daily)' })} hasData={hasData} actions={legend}>
+            {hasData ? (
+                <>
+                    <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1, '&:empty': { display: 'none' } }}>
+                        <LowCacheSummaryChip points={chartData} />
+                    </Box>
+                    <ResponsiveContainer width="100%" height={chartHeight.standard}>
+                        <BarChart
+                            key={chartData.length ? `${chartData.length}-${chartData[0].timestamp}` : 'empty'}
+                            data={chartData}
+                            barGap={barConfig.barGap}
+                            barCategoryGap={barConfig.barCategoryGap}
+                            margin={chartMargin.standard}
+                        >
+                            <defs>
+                                <linearGradient id="colorInput" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="5%" stopColor={colors.series.input} stopOpacity={0.95} />
+                                    <stop offset="95%" stopColor={colors.series.input} stopOpacity={0.75} />
+                                </linearGradient>
+                                <linearGradient id="colorOutput" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="5%" stopColor={colors.series.output} stopOpacity={0.95} />
+                                    <stop offset="95%" stopColor={colors.series.output} stopOpacity={0.75} />
+                                </linearGradient>
+                                <linearGradient id="colorCache" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="5%" stopColor={colors.series.cache} stopOpacity={0.95} />
+                                    <stop offset="95%" stopColor={colors.series.cache} stopOpacity={0.75} />
+                                </linearGradient>
+                            </defs>
+                            <CartesianGrid
+                                strokeDasharray={chartLine.gridDash}
+                                stroke={colors.grid}
+                                strokeOpacity={chartLine.gridOpacity}
+                                vertical={false}
+                            />
+                            <XAxis
+                                dataKey="time"
+                                tick={chartTick(theme)}
+                                tickLine={false}
+                                axisLine={{ stroke: colors.axis, strokeWidth: chartLine.axisWidth }}
+                                interval={labelInterval}
+                                padding={{left: 8, right: 44}}
+                                height={chartAxis.standard.xHeight}
+                            />
+                            <YAxis
+                                tickFormatter={formatYAxis}
+                                tick={chartTick(theme)}
+                                tickLine={false}
+                                axisLine={{ stroke: colors.axis, strokeWidth: chartLine.axisWidth }}
+                                width={chartAxis.standard.yWidth}
+                            />
+                            <Tooltip
+                                content={<CustomTooltip />}
+                                cursor={{ fill: colors.cursorFill }}
+                            />
+                            <Bar
+                                dataKey="cacheTokens"
+                                name={t('dashboard.chart.cacheRead', { defaultValue: 'Cache Read' })}
+                                stackId="tokens"
+                                hide={!visibleSeries.cache}
+                                stroke={colors.series.cache}
+                                strokeWidth={chartLine.barEdge}
+                                strokeOpacity={0.8}
+                                isAnimationActive={true}
+                                animationBegin={0}
+                                animationDuration={800}
+                                animationEasing="ease-out"
+                            >
+                                {chartData.map((entry, index) => (
+                                    <Cell
+                                        key={`cache-${index}`}
+                                        fill={entry.cacheTokens > 0 ? 'url(#colorCache)' : 'transparent'}
+                                        stroke={entry.cacheTokens > 0 ? colors.series.cache : 'transparent'}
+                                        strokeWidth={chartLine.barEdge}
+                                    />
+                                ))}
+                                {topVisibleSeries === 'cache' && (
+                                    <LabelList dataKey="cacheTokens" position="top" content={renderLowCacheMark} />
+                                )}
+                            </Bar>
+                            <Bar
+                                dataKey="inputTokens"
+                                name={t('dashboard.chart.inputTokens', { defaultValue: 'Input Tokens' })}
+                                fill="url(#colorInput)"
+                                stroke={colors.series.input}
+                                strokeWidth={chartLine.barEdge}
+                                strokeOpacity={0.8}
+                                stackId="tokens"
+                                isAnimationActive={true}
+                                animationBegin={100}
+                                animationDuration={800}
+                                animationEasing="ease-out"
+                            >
+                                {topVisibleSeries === 'input' && (
+                                    <LabelList dataKey="inputTokens" position="top" content={renderLowCacheMark} />
+                                )}
+                            </Bar>
+                            <Bar
+                                dataKey="outputTokens"
+                                name={t('dashboard.chart.outputTokens', { defaultValue: 'Output Tokens' })}
+                                fill="url(#colorOutput)"
+                                stroke={colors.series.output}
+                                strokeWidth={chartLine.barEdge}
+                                strokeOpacity={0.8}
+                                stackId="tokens"
+                                isAnimationActive={true}
+                                animationBegin={200}
+                                animationDuration={800}
+                                animationEasing="ease-out"
+                            >
+                                {topVisibleSeries === 'output' && (
+                                    <LabelList dataKey="outputTokens" position="top" content={renderLowCacheMark} />
+                                )}
+                            </Bar>
+                        </BarChart>
+                    </ResponsiveContainer>
+                </>
+            ) : null}
+        </ChartWrapper>
+    );
+}

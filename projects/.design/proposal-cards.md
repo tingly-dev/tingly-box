@@ -2,7 +2,7 @@
 
 > Status: **built**. A proposal card is the `suggestions` event of a project's
 > conversation (`projects/internal/project/coordinator.go`), drawn by
-> `SuggestionsCard` in `frontend/packages/projects/src/components/project/ConversationPane.tsx`.
+> `SuggestionsCard` in `frontend/packages/projects/src/components/project/conversation/ConversationPane.tsx`.
 > Related: [thread-coordinator-channel.md](./thread-coordinator-channel.md) (`propose_threads`,
 > the card as the confirmation), [mcp-tools.md](./mcp-tools.md).
 

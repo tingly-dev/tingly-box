@@ -26,6 +26,24 @@ three things a unit test doesn't give you:
    (gateway, and upstream-ish serving surfaces). "The process grew" is not a
    diagnosis; *which role leaked* is.
 
+### Content consistency (shared with trio)
+
+Functional stream/nonstream checks and every memory/burst streaming request
+compare reconstructed text exactly with a cached direct-upstream baseline in the
+route's native protocol. Whitespace, Unicode, order, repeated text and missing
+suffixes are significant. The baseline is fetched before measurement (during
+warmup for memory-only runs), and a fetch failure fails the run. Stream shape,
+completion and usage checks still apply. Wrong but nonempty output now fails.
+All nonstream text blocks and stream block-start text participate in comparison.
+SSE validation rejects error events and invalid block/message termination, while
+accepting multi-line data and large frames without the former 64 KiB cutoff.
+
+The Web Tool streaming contract includes the explanation before the owned tool
+call followed by the continuation's final text. Nonstream exposes only the final
+text. Independent upstream replies provide the baseline for each composition;
+the existing backend-call and owned-tool suppression checks remain in place.
+See [harness-trio.md](./harness-trio.md#shared-duotrio-content-contract) for scope.
+
 ## 2. Topology
 
 ```

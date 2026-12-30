@@ -9,8 +9,11 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
+
+	"github.com/tingly-dev/agentboot/claude/session"
 )
 
 // api talks JSON to a server.
@@ -63,6 +66,8 @@ type project struct {
 type thread struct {
 	ID           string `json:"id"`
 	Title        string `json:"title"`
+	SessionID    string `json:"session_id"`
+	Cwd          string `json:"cwd"`
 	Status       string `json:"status"`
 	Branch       string `json:"branch"`
 	CommitsAhead int    `json:"commits_ahead"`
@@ -85,6 +90,11 @@ type projectDetail struct {
 type projects struct {
 	*api
 	project project
+	// claudeDir is the Claude Code config directory the threads run with.
+	claudeDir string
+	// forked holds each forked thread's session file as it was when forked:
+	// a fork must leave its source session byte for byte.
+	forked map[string][]byte
 }
 
 func (p *projects) detail(ctx context.Context) (projectDetail, error) {
@@ -105,7 +115,7 @@ func (p *projects) events(ctx context.Context, threadID string) ([]event, error)
 	var out struct {
 		Events []event `json:"events"`
 	}
-	_, err := p.do(ctx, http.MethodGet, "/api/v1/threads/"+threadID+"/events", nil, &out)
+	_, err := p.do(ctx, http.MethodGet, "/api/v1/projects/threads/"+threadID+"/events", nil, &out)
 	return out.Events, err
 }
 
@@ -165,7 +175,7 @@ func (p *projects) waitStatus(ctx context.Context, title, status string) error {
 		var d struct {
 			Thread thread `json:"thread"`
 		}
-		if _, err := p.do(ctx, http.MethodGet, "/api/v1/threads/"+t.ID, nil, &d); err != nil {
+		if _, err := p.do(ctx, http.MethodGet, "/api/v1/projects/threads/"+t.ID, nil, &d); err != nil {
 			return false, "", err
 		}
 		return d.Thread.Status == status, "status " + d.Thread.Status, nil
@@ -184,7 +194,7 @@ func (p *projects) respond(ctx context.Context, title, kind string, body map[str
 		var out struct {
 			Requests []event `json:"requests"`
 		}
-		if _, err := p.do(ctx, http.MethodGet, "/api/v1/threads/"+t.ID+"/requests", nil, &out); err != nil {
+		if _, err := p.do(ctx, http.MethodGet, "/api/v1/projects/threads/"+t.ID+"/requests", nil, &out); err != nil {
 			return false, "", err
 		}
 		var kinds []string
@@ -207,7 +217,7 @@ func (p *projects) respond(ctx context.Context, title, kind string, body map[str
 		return "", fmt.Errorf("%s card without request_id: %s", kind, card.Payload)
 	}
 	body["request_id"] = payload.RequestID
-	_, err = p.do(ctx, http.MethodPost, "/api/v1/threads/"+t.ID+"/respond", body, nil)
+	_, err = p.do(ctx, http.MethodPost, "/api/v1/projects/threads/"+t.ID+"/respond", body, nil)
 	return card.Content, err
 }
 
@@ -251,7 +261,7 @@ func (p *projects) startSuggestions(ctx context.Context, indexes []int) (string,
 	if err != nil {
 		return "", err
 	}
-	_, err = p.do(ctx, http.MethodPost, "/api/v1/threads/"+p.project.MainThreadID+"/events/"+card.ID+"/start", map[string]any{"indexes": indexes}, nil)
+	_, err = p.do(ctx, http.MethodPost, "/api/v1/projects/threads/"+p.project.MainThreadID+"/events/"+card.ID+"/start", map[string]any{"indexes": indexes}, nil)
 	return "", err
 }
 
@@ -272,7 +282,7 @@ func (p *projects) choose(ctx context.Context, c ChooseAction) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	_, err = p.do(ctx, http.MethodPost, "/api/v1/threads/"+p.project.MainThreadID+"/events/"+card.ID+"/choose", map[string]any{"index": c.Option, "custom": c.Custom}, nil)
+	_, err = p.do(ctx, http.MethodPost, "/api/v1/projects/threads/"+p.project.MainThreadID+"/events/"+card.ID+"/choose", map[string]any{"index": c.Option, "custom": c.Custom}, nil)
 	return question, err
 }
 
@@ -394,8 +404,28 @@ func (p *projects) threadAction(ctx context.Context, title, action string) error
 	if err != nil {
 		return err
 	}
-	_, err = p.do(ctx, http.MethodPost, "/api/v1/threads/"+t.ID+"/"+action, nil, nil)
+	_, err = p.do(ctx, http.MethodPost, "/api/v1/projects/threads/"+t.ID+"/"+action, nil, nil)
 	return err
+}
+
+// setThread changes what a thread launches with, as the page's model and
+// permission-mode pickers do, by its title.
+func (p *projects) setThread(ctx context.Context, set SetAction) error {
+	t, err := p.thread(ctx, set.Thread)
+	if err != nil {
+		return err
+	}
+	if set.Model != "" {
+		if _, err := p.do(ctx, http.MethodPut, "/api/v1/projects/threads/"+t.ID+"/model", map[string]string{"model": set.Model}, nil); err != nil {
+			return err
+		}
+	}
+	if set.PermissionMode != "" {
+		if _, err := p.do(ctx, http.MethodPut, "/api/v1/projects/threads/"+t.ID+"/permission-mode", map[string]string{"permission_mode": set.PermissionMode}, nil); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // filesShown checks that a Files list (a thread's or the project's) names
@@ -417,6 +447,45 @@ func (p *projects) filesShown(ctx context.Context, path, where string, want []st
 	for _, name := range want {
 		if !have[name] {
 			fails = append(fails, fmt.Sprintf("%s lists no sent file %s (has %d)", where, name, len(out.Files)))
+		}
+	}
+	return fails
+}
+
+// fork forks the thread titled title (the thread menu's Fork), after
+// keeping its session file to check later that the fork left it alone.
+func (p *projects) fork(ctx context.Context, title string) (string, error) {
+	t, err := p.thread(ctx, title)
+	if err != nil {
+		return "", err
+	}
+	path := session.FindFile(p.claudeDir, t.Cwd, t.SessionID)
+	if path == "" {
+		return "", fmt.Errorf("no session file for %s under %s", t.SessionID, p.claudeDir)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	var fork thread
+	if _, err := p.do(ctx, http.MethodPost, "/api/v1/projects/threads/"+t.ID+"/fork", nil, &fork); err != nil {
+		return "", err
+	}
+	if p.forked == nil {
+		p.forked = map[string][]byte{}
+	}
+	p.forked[path] = before
+	return "forked as " + quote(fork.Title), nil
+}
+
+// forkedSessionsUnchanged says which forked sources' session files changed
+// since they were forked.
+func (p *projects) forkedSessionsUnchanged() []string {
+	var fails []string
+	for path, before := range p.forked {
+		now, err := os.ReadFile(path)
+		if err != nil || !bytes.Equal(now, before) {
+			fails = append(fails, fmt.Sprintf("the forked session %s changed (%v)", path, err))
 		}
 	}
 	return fails

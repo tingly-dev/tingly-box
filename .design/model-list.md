@@ -133,3 +133,25 @@ Step 4  内嵌模板兜底（live，不落库）                  非空 → 返
 - **显示具体值而非别名**：响应带 `source`（`db`/`api`/`vmodel`/`template`）+ `expiresAt` + `lastUpdated`，前端可如实告诉用户"这份列表从哪来、何时过期"，而不是一个不透明的黑盒。
 - **诊断走真实路径**：读路径的兜底链就是真实取数链；`UpdateProviderModelsByUUID` 手动刷新走的也是同一套 `FetchAndSaveProviderModels`，不存在"诊断用假路径"。
 - **smart default 而非 toggle**：无需用户在"用缓存/用实时/用兜底"之间选模式，四级兜底自动决策。
+
+## 对外模型列表的上游能力
+
+OpenAI 和 Anthropic 格式的 `GET /v1/models`（含场景路由）按规则返回公开模型名。每项保留原有顶层字段，新增可选的 `meta`。例如某个别名指向仅声明 Responses 的模型时，返回片段如下。
+
+```json
+{
+  "id": "assistant",
+  "meta": {
+    "supported_endpoints": ["responses"],
+    "prefer_endpoint": "responses",
+    "max_output_tokens": 128000,
+    "context_window": 1050000
+  }
+}
+```
+
+- 取规则中首个能解析到提供商的活跃服务。多服务负载均衡时，其余服务的能力可能不同。找不到服务时省略 `meta`。
+- `supported_endpoints` 表示配置和目录声明的上游接口，不含网关转换出的入口。OpenAI 优先采用模型声明，再看提供商设置，未声明时沿用路由默认值 `chat/completions`。也可返回 `responses` 或两者。Anthropic 使用 `messages`，双协议配置可同时列出。Google 使用 `generateContent` 和 `streamGenerateContent`。规则强制选路不改变能力列表。
+- `prefer_endpoint` 反映规则指定的单个端点，列表为空时省略。上游支持 Messages 时，`anthropic_endpoint_override=anthropic` 优先。上游可用 OpenAI 协议时，`openai_endpoint_override=chat|responses` 覆盖模型和提供商声明。此时推荐端点可能不在 `supported_endpoints` 内，表示网关会尝试该端点，上游仍可能拒绝。未指定时，Anthropic 主协议优先 `messages`，OpenAI 优先 `responses`，Google 优先 `generateContent`，否则取列表首项。推荐值不改变请求选路。
+- `thinking_levels` 是该规则接受的 thinking 档位（阶梯顺序），规则 `thinking_levels` flag 优先，其次目录（`providers.json` 的模型 `thinking_levels`，再其次 `claude.models.json`）；未知时省略。见 `thinking-levels.md`。
+- `max_output_tokens` 优先取规则中大于零的同名配置，其次取目录值，顶层输出限额字段同步更新。`context_window` 为上下文窗口，单位均为 token。按提供商和实际目标模型查询目录，仅当目标为空时使用公开模型名。未知字段省略。列表请求不探测上游，也不返回提供商名称、地址或凭据。

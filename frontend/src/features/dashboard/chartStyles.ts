@@ -1,0 +1,65 @@
+import type { Theme } from '@mui/material/styles';
+import { lightPalette } from '@tingly/ui/theme/palettes/light';
+
+// Token color palette with semantic meaning
+// These colors should be used with theme palette in components
+// This file is kept for backward compatibility and constants
+
+export const TOKEN_COLORS = lightPalette.dashboard.token;
+
+// Fallback when the active theme has no dashboard tokens: the light palette's own.
+const LIGHT_DASHBOARD_COLORS = lightPalette.dashboard;
+
+// Get theme-aware chart styles
+export const getThemeChartStyles = (theme: Theme) => {
+    const palette = theme.palette as any;
+    const dashboardColors = palette?.dashboard || LIGHT_DASHBOARD_COLORS;
+
+    return {
+        token: dashboardColors.token || TOKEN_COLORS,
+        chart: dashboardColors.chart || LIGHT_DASHBOARD_COLORS.chart,
+        statCard: dashboardColors.statCard || LIGHT_DASHBOARD_COLORS.statCard,
+    };
+};
+
+// The backend's total_tokens field is deliberately input+output only (cache
+// is billed separately — see .design/usage-tracking.md), so any
+// surface displaying a true grand total must derive it from the three raw
+// fields instead of trusting total_tokens.
+export const getTotalTokens = (stat: {
+    total_input_tokens?: number;
+    total_output_tokens?: number;
+    cache_read_tokens?: number;
+}): number => (stat.total_input_tokens || 0) + (stat.total_output_tokens || 0) + (stat.cache_read_tokens || 0);
+
+// Cache / (cache + input), as a percentage.
+export const getCacheHitRate = (cacheTokens: number, inputTokens: number): number =>
+    (cacheTokens + inputTokens) > 0 ? (cacheTokens / (cacheTokens + inputTokens)) * 100 : 0;
+
+// Formats the read/write breakdown shown under a cache stat. Cache writes are
+// only reported by gpt-5.6+ and Anthropic; on every other channel the count is
+// permanently zero, so the write half is omitted rather than shown as noise.
+export const formatCacheBreakdown = (
+    cacheReadTokens: number,
+    cacheWriteTokens: number,
+    format: (n: number) => string,
+    labels: { read: string; written: string } = { read: 'read', written: 'written' },
+): string =>
+    cacheWriteTokens > 0
+        ? `${format(cacheReadTokens)} ${labels.read} \u00b7 ${format(cacheWriteTokens)} ${labels.written}`
+        : `${format(cacheReadTokens)} ${labels.read}`;
+
+// Whether any row carries a cache write, i.e. whether the write dimension is
+// worth showing at all. Owns the "omit when there is nothing to attribute"
+// policy for the tables, the same way formatCacheBreakdown owns it for the
+// stat cards — keep both readings of that policy in this one file.
+export const hasCacheWrites = (rows: { cache_write_tokens?: number }[]): boolean =>
+    rows.some((r) => (r.cache_write_tokens ?? 0) > 0);
+
+// Health-gauge color for a Cache Hit Rate stat card (higher is better).
+export const getCacheHitRateColor = (percent: number): 'success' | 'warning' | 'error' =>
+    percent >= 50 ? 'success' : percent >= 20 ? 'warning' : 'error';
+
+// Health-gauge color for an Error Rate stat card (lower is better; percent is 0-100 scale).
+export const getErrorRateColor = (percent: number): 'success' | 'warning' | 'error' =>
+    percent > 5 ? 'error' : percent > 1 ? 'warning' : 'success';

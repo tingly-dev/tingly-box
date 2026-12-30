@@ -10,10 +10,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tingly-dev/tingly-box/agentboot"
-	"github.com/tingly-dev/tingly-box/agentboot/claude/session"
-	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
-	"github.com/tingly-dev/tingly-box/agentboot/process"
+	"github.com/tingly-dev/agentboot"
+	"github.com/tingly-dev/agentboot/claude/session"
+	"github.com/tingly-dev/agentboot/engine/enginetest"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 	"github.com/tingly-dev/tingly-box/sandbox"
 )
 
@@ -37,7 +37,15 @@ func TestToolchainDirsKeepToolsNotHomes(t *testing.T) {
 	}, got)
 }
 
-func mountOf(s *process.Sandbox, path string) (sandbox.Mount, bool) {
+// optsSandbox is the sandbox a launch asks for in its LaunchExtra, or nil.
+func optsSandbox(t *testing.T, opts agentboot.ExecutionOptions) *threadSandbox {
+	t.Helper()
+	s, err := launchSandbox(opts.LaunchExtra)
+	require.NoError(t, err)
+	return s
+}
+
+func mountOf(s *threadSandbox, path string) (sandbox.Mount, bool) {
 	for _, m := range s.Policy.Storage.Mounts {
 		if m.Path == path {
 			return m, true
@@ -59,13 +67,13 @@ func TestSandboxedThreadGetsItsWorkAndNothingElseWritable(t *testing.T) {
 
 	_, opts, err := f.threads.turnLaunch(context.Background(), th.ID, th, f.project, false)
 	require.NoError(t, err)
-	assert.Nil(t, opts.Sandbox, "a project runs threads on the host unless it says otherwise")
+	assert.Nil(t, optsSandbox(t, opts), "a project runs threads on the host unless it says otherwise")
 
 	f.project.ThreadSandbox = "bwrap"
 	require.NoError(t, f.store.SaveProject(f.project))
 	_, opts, err = f.threads.turnLaunch(context.Background(), th.ID, th, f.project, false)
 	require.NoError(t, err)
-	s := opts.Sandbox
+	s := optsSandbox(t, opts)
 	require.NotNil(t, s)
 	assert.Equal(t, "bwrap", s.Runtime, "the runtime is named, never known")
 	assert.Equal(t, ThreadPolicyLevels("bwrap"), s.Policy.Levels(), "the levels the settings show are the ones launched")
@@ -139,9 +147,9 @@ func TestHostGitDoesNotRunAThreadsFsmonitor(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	repo := newRepo(t)
 	marker := filepath.Join(t.TempDir(), "ran")
-	_, err := git(context.Background(), repo, "config", "core.fsmonitor", "touch "+marker+"; false")
+	_, err := gitcli.Run(context.Background(), repo, "config", "core.fsmonitor", "touch "+marker+"; false")
 	require.NoError(t, err)
-	_, _ = git(context.Background(), repo, "status", "--porcelain")
+	_, _ = gitcli.Run(context.Background(), repo, "status", "--porcelain")
 	_, err = os.Stat(marker)
 	assert.True(t, os.IsNotExist(err), "the host ran a command a sandboxed thread could have planted")
 }
@@ -185,10 +193,10 @@ func TestARuntimeWithItsOwnSystemRunsTheToolsOfItsImage(t *testing.T) {
 	require.NoError(t, f.store.SaveProject(f.project))
 	_, opts, err := f.threads.turnLaunch(context.Background(), th.ID, th, f.project, false)
 	require.NoError(t, err)
-	require.NotNil(t, opts.Sandbox)
+	require.NotNil(t, optsSandbox(t, opts))
 	assert.Equal(t, imagePath, envValue(opts.Env, "PATH"), "the image's tools, not the host's")
-	_, ok := mountOf(opts.Sandbox, filepath.Join(home, ".local", "bin"))
+	_, ok := mountOf(optsSandbox(t, opts), filepath.Join(home, ".local", "bin"))
 	assert.False(t, ok, "the host's executables do not run in the guest")
-	_, ok = mountOf(opts.Sandbox, th.Cwd)
+	_, ok = mountOf(optsSandbox(t, opts), th.Cwd)
 	assert.True(t, ok, "the thread's work is still its own")
 }

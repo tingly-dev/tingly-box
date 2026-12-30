@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import catalog from '../../../internal/catalog/providers.json';
 import { providerIconId } from '@/utils/providerIcon';
 import ProviderIcon from './ProviderIcon';
-import { FALLBACK_OAUTH_PROVIDERS } from './oauth/fallbackProviders';
+import { FALLBACK_OAUTH_PROVIDERS } from '@/features/provider/oauth/fallbackProviders';
 
 describe('provider icon coverage', () => {
     it('renders a brand image for every catalog entry', () => {

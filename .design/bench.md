@@ -1,9 +1,9 @@
 # Bench — 高度可定制的端到端测试台
 
 > 适用对象：tingly-box 前端 / 后端贡献者。
-> 状态：**已实现**——页面 `frontend/src/pages/bench/`，后端字段见 §11。线框图见 [`bench.pencil.md`](./bench.pencil.md)。
+> 状态：**已实现**——页面 `frontend/src/features/bench/`，后端字段见 §11。线框图见 [`bench.pencil.md`](./bench.pencil.md)。
 > 前置阅读：[`probe.md`](./probe.md)、[`rule-flags.md`](./rule-flags.md)、[`ux-principles.md`](./ux-principles.md)。
-> 本文档记录当前实现与设计结论，不逐版本记流水账——演进过程见 git log（`.design/bench.md`、`pages/bench/` 的提交历史）。
+> 本文档记录当前实现与设计结论，不逐版本记流水账——演进过程见 git log（`.design/bench.md`、`features/bench/` 的提交历史）。
 
 ---
 
@@ -16,7 +16,7 @@ TB 已有两类端到端验证能力：
 | Probe（E2E dialog） | 目标附着的弹窗诊断 | "这个 provider/rule 现在通吗、怎么走的、回了什么" | 固定 fixture、单条 message、只能测 rule **已落库**的 flags、次要轴折叠在 Advanced 里 |
 | Rule-flag harness（`protocoltest`） | 后端测试套件 | "这个 flag 的行为契约还成立吗" | 开发者工具，用户不可达；fixture 固定 |
 
-**Bench 是第三个**：一个一级页的测试工作台——"放大的 probe，高度可定制"。
+**Bench 是第三个**：一个独立的测试工作台——"放大的 probe，高度可定制"。
 它把 probe 的所有旋钮全部摊开常驻，加上三个 probe 没有的自由度：
 
 1. **原始请求**——直接写一份 Anthropic Messages / OpenAI Chat / OpenAI Responses 形态的
@@ -209,7 +209,7 @@ Target 只有一种：`provider`(+model)（`E2ETargetProvider`）。默认走 lo
 | `rule` | `ModelSelectDialog`（下面的卡片选择器）天然只表达 Provider→Model 两级，硬塞 Rule 意味着要么在同一个对话框里发明第二种选择模式（违反 ux-principles #2：消解模式选择），要么让旧的 Autocomplete 专门留给 Rule、两套选择器并存。Rule 目标还会牵出 routing 轴、深链协议、Journey 的 rule-mismatch 提示、Plugins 面板的 rule/scenario flag 基线一整套耦合，价值不足以为此让选择器分裂。未来若要连接 Rule，设想是把 scenario 端点作为一种"模型"列进 `ModelSelectDialog` 的右栏列表，而不是引入第二种 target kind（见 §15） |
 | `provider_config` | 服务于"未保存配置的连通性"（Connect AI 场景），Bench 面向已保存对象；纳入只会引入第三种 target 心智 |
 
-**target picker**：卡片式选择器 `ModelSelectDialog`（`frontend/src/components/ModelSelectDialog.tsx`，
+**target picker**：卡片式选择器 `ModelSelectDialog`（`frontend/src/features/model-select/ModelSelectDialog.tsx`，
 左栏 Provider 列表 + 右栏 Model 卡片网格，点卡片即选中即关闭）——和路由图上点服务节点
 弹出的是完全同一套代码，不是照着视觉仿了一遍。Compose 面板里的 Target 行是一个显示
 "Provider · model"的按钮，点开即弹出该组件。这个形态取代了可搜索的 Autocomplete 下拉：
@@ -231,7 +231,7 @@ Target 只有一种：`provider`(+model)（`E2ETargetProvider`）。默认走 lo
 | Protocol | `protocolAvailability`（per-target 归约/锁定） | 无 |
 
 实现上把 `probeConfig.ts` 的归约函数与 `ProbeControls` 的原语提炼为
-`components/probe/` 内的共享模块，dialog 与 bench 各自组装布局——**一份轴逻辑，
+`features/probe/` 内的共享模块，dialog 与 bench 各自组装布局——**一份轴逻辑，
 两种排布**，避免 fork。
 
 ---
@@ -402,7 +402,7 @@ body 由谁写：
   Anthropic 独有的 Mid-conversation system（`claude_code_compat` 的测试形态）——选中
   任意一个，body 整份替换成这份协议原生 JSON，进入手写状态。
 
-选项按 **Protocol 收窄**（`pages/bench/contentOptions.ts` 的 `templatesForProtocol`）——
+选项按 **Protocol 收窄**（`features/bench/contentOptions.ts` 的 `templatesForProtocol`）——
 Tool round-trip / Mid-conversation system 这些模板的字段形状是协议私有的，不能跨协议
 复用。这也是为什么 Protocol 下拉在两种作者下读写不同的字段：Message 时读写
 `axes.protocol`（沿用 Probe 的归约逻辑：rule target 任意协议、scenario 只给默认值，provider
@@ -470,7 +470,7 @@ Scope / Routing 也始终挂载，它们是传输配置，和 body 怎么拼出�
 ## 8. Result 与 Run history
 
 - 结果区复用 probe dialog 的四件套：StatusBar → Journey → Response → Raw JSON。
-  从 `ProbeDialog.tsx` 提炼为共享组件（`components/probe/ResultSections.tsx`），
+  从 `ProbeDialog.tsx` 提炼为共享组件（`features/probe/ResultSections.tsx`），
   dialog 与 bench 共用——避免两处维护 journey 字段映射。
 - Bench 差异：Journey **默认展开**；Flags 行在 overlay 生效时并列展示
   `AppliedFlags`（权威）与 overlay 请求值，不一致处即为教育点（§5.4）。
@@ -483,7 +483,9 @@ Scope / Routing 也始终挂载，它们是传输配置，和 body 怎么拼出�
 
 ## 9. 导航与路由
 
-- 一级 activity rail 项：`key: 'bench'`，`path: '/bench'`，icon 走
+- **现行**：测试台标注「实验性 / Experimental」，始终可用。桌面在[智能网关 → Tools / 工具](./ui-redesign.md#智能网关导航)（MCP 下方的分隔线之后）、手机切页面板在 Power-ups 组里打开 `/bench`。仍是独立页面，不是 probe 弹窗的高级模式。进入页面不执行请求；用户主动运行才发送。
+- **已取代**：原 `_global.bench` 开关及设置页门禁已退役。旧值不控制访问，不清理存量配置，旧启用链接直接进入测试台。请求级 flags overlay 不受影响。
+- **历史布局（#3162 已取代）**：一级 activity rail 项：`key: 'bench'`，`path: '/bench'`，icon 走
   `@/components/icons`（tabler `IconTestPipe` 经 `tablerMui()` 适配；`IconFlask` 已被
   VModel 用掉，避免视觉撞车）。位置放在各 power-up（Remote/Prompt/Tools/Guardrails）之后、
   Credentials 之前——Dashboard 已移到 rail 顶部，Bench 作为可选实验工具不应紧跟其后把 Agent 挤下去。
@@ -493,7 +495,7 @@ Scope / Routing 也始终挂载，它们是传输配置，和 body 怎么拼出�
 - i18n：`locales/{en,zh}/bench.ts`（`bench.*` 命名空间）；复用 `probe.*` 已有的轴文案
   （同一概念同一词）。
 - **无深链入口**：`/bench` 不接受任何查询参数，也没有别的页面能跳转过来
-  预填 target——Bench 完全独立，只能通过自己的一级导航进入，然后在页面内用
+  预填 target——Bench 完全独立，进入页面后用
   target picker 选（§3）。
 
 ---
@@ -534,15 +536,15 @@ Scope / Routing 也始终挂载，它们是传输配置，和 body 怎么拼出�
 
 | # | 位置 | 作用 |
 |---|------|------|
-| 1 | `pages/bench/BenchPage.tsx` | 页面（lazy），三栏布局编排、run history、⌘/Ctrl+Enter、localStorage 持久化 |
-| 2 | `pages/bench/benchState.ts` | 状态模型（`target`/`axes`/`raw: {protocol, body}`/`flags`/`headers`）、`parseRawBody`、`buildProbeRequest`（Run 与 payload 面板共用的唯一请求构造）、run 标签 |
-| 3 | `pages/bench/contentOptions.ts` | Content 菜单的协议作用域目录：`templatesForProtocol`（Blank + 该协议的 Templates）、`matchTemplateId`（body 反查属于哪个模板，驱动 Content 按钮文案与协议切换时的"同类内容延续"，见 §6.3） |
-| 4 | `components/probe/AxisPrimitives.tsx` / `ResultSections.tsx` | 从 ProbeControls / ProbeDialog 提炼的共享原语（Axis、`AxisGroup`、ExclusiveToggle、ThinkingSlider；StatusBar、Journey、CollapsibleSection、CopyBlock）。`ProbeControls` 与 `BenchAxes` 都用 `AxisGroup` 按"四种归类"（§1）分组 |
-| 5 | `pages/bench/` 内部组件 | `TargetPicker`（`ModelSelectDialog` 卡片选择器）、`BenchAxes`（Content 菜单 + 全展开的 Parameters/Presets，见 §6.3）、Plugins 直接用 `components/rule-card/RulePluginsCard` + `FlagCatalogDialog`、`RequestEditor`（Message 视图 + JSON 视图，JSON 视图头部只有一个"Copy the preset request"按钮）、`PayloadPanel`（只读 body + Edit→切到 JSON 视图、header 覆盖）、`RunHistory` |
-| 6 | `App.tsx` / `layout/useActivityItems.tsx` / `components/icons` | lazy route、rail 项（power-ups 之后、Credentials 之前）、`TestPipe` 图标 |
+| 1 | `features/bench/BenchPage.tsx` | 页面（lazy），三栏布局编排、run history、⌘/Ctrl+Enter、localStorage 持久化 |
+| 2 | `features/bench/benchState.ts` | 状态模型（`target`/`axes`/`raw: {protocol, body}`/`flags`/`headers`）、`parseRawBody`、`buildProbeRequest`（Run 与 payload 面板共用的唯一请求构造）、run 标签 |
+| 3 | `features/bench/contentOptions.ts` | Content 菜单的协议作用域目录：`templatesForProtocol`（Blank + 该协议的 Templates）、`matchTemplateId`（body 反查属于哪个模板，驱动 Content 按钮文案与协议切换时的"同类内容延续"，见 §6.3） |
+| 4 | `features/probe/AxisPrimitives.tsx` / `ResultSections.tsx` | 从 ProbeControls / ProbeDialog 提炼的共享原语（Axis、`AxisGroup`、ExclusiveToggle、ThinkingSlider；StatusBar、Journey、CollapsibleSection、CopyBlock）。`ProbeControls` 与 `BenchAxes` 都用 `AxisGroup` 按"四种归类"（§1）分组 |
+| 5 | `features/bench/` 内部组件 | `TargetPicker`（`ModelSelectDialog` 卡片选择器）、`BenchAxes`（Content 菜单 + 全展开的 Parameters/Presets，见 §6.3）、Plugins 直接用 `features/routing/rule-card/RulePluginsCard` + `FlagCatalogDialog`、`RequestEditor`（Message 视图 + JSON 视图，JSON 视图头部只有一个"Copy the preset request"按钮）、`PayloadPanel`（只读 body + Edit→切到 JSON 视图、header 覆盖）、`RunHistory` |
+| 6 | `App.tsx` / `layout/useActivityItems.tsx` / `components/icons` | lazy route、原 rail 项（现见 §9）、`TestPipe` 图标 |
 | 7 | `services/api.ts` | `useTargetCatalog` 只拉 providers |
 | 8 | i18n | `bench.*` en/zh；`layout.bench` |
-| 9 | 测试 | `pages/bench/bench.test.ts`（请求构造 + raw 请求解析与互斥） |
+| 9 | 测试 | `features/bench/bench.test.ts`（请求构造 + raw 请求解析与互斥） |
 
 ## 13. 交付历史
 
@@ -556,7 +558,7 @@ Scope / Routing 也始终挂载，它们是传输配置，和 body 怎么拼出�
 
 | 选项 | 已采纳 | 备择 | 取舍理由 |
 |------|--------|------|----------|
-| 独立一级页 vs 扩展 probe dialog | 一级页 | dialog 加 tab / "expert mode" | dialog 的价值是就地、轻、快；塞入 flags+raw request 会毁掉它的诊断心智，也放不下三栏。两者共享后端与结果组件，成本可控 |
+| 独立页 vs 扩展 probe dialog | 独立页（原为一级入口） | dialog 加 tab / "expert mode" | dialog 的价值是就地、轻、快；塞入 flags+raw request 会毁掉它的诊断心智，也放不下三栏。两者共享后端与结果组件，成本可控 |
 | flags 传输 | 请求体 `flags` → probe header 中继 | loopback 请求体内嵌带外字段 | 与 `X-Tingly-Probe-Service/Rule` 同族同路径；请求体必须保持纯净的协议形态（它就是被测对象） |
 | overlay（出现即覆盖） vs 全量替换 | overlay | UI 算好效果集整体替换 | 替换要求前端复刻 scenario 继承（or/override）与自动项逻辑——双实现必然漂移。overlay 让后端解析仍是唯一权威，前端只声明"我动了哪几个" |
 | overlay 应用位置 | scenario 继承后、自动项/抑制前 | 最末尾（全覆盖） | 自动项与 OAuth 抑制是物理/计费约束，实验覆盖它们产出的是不可能存在于生产的假结果；差异经 AppliedFlags 回显，本身就是教育 |

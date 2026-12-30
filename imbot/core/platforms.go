@@ -214,7 +214,7 @@ var platformDescriptors = []PlatformDescriptor{
 		Capabilities: &PlatformCapabilities{
 			ChatTypes:      []ChatType{ChatTypeDirect, ChatTypeGroup, ChatTypeChannel, ChatTypeThread},
 			MediaTypes:     []string{"image", "video", "audio", "document"},
-			Features:       []string{"reactions", "delete", "threads", "nativeCommands", "mentions", "interactiveCards"},
+			Features:       []string{"reactions", "threads", "mentions", "interactiveCards"},
 			TextLimit:      40000, // ~150KB request body limit, practical character limit
 			RateLimit:      50,
 			ThinkingRender: ThinkingRenderDimmed,
@@ -230,7 +230,7 @@ var platformDescriptors = []PlatformDescriptor{
 		Capabilities: &PlatformCapabilities{
 			ChatTypes:      []ChatType{ChatTypeDirect, ChatTypeGroup, ChatTypeChannel, ChatTypeThread},
 			MediaTypes:     []string{"image", "video", "audio", "document"},
-			Features:       []string{"reactions", "delete", "threads", "nativeCommands", "mentions", "interactiveCards"},
+			Features:       []string{"reactions", "threads", "mentions", "interactiveCards"},
 			TextLimit:      40000,
 			RateLimit:      50,
 			ThinkingRender: ThinkingRenderDimmed,

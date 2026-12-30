@@ -47,7 +47,7 @@ type ServerFlagsKong struct {
 // Resolve merges these flags into rest (the caller's own flags, e.g. daemon
 // or log file) and resolves the result against the config: an explicit
 // --debug wins over the config's debug setting, a zero --port falls back to
-// the config and a non-zero one is persisted to it.
+// the config and a non-zero one overrides it for this run.
 func (f ServerFlagsKong) Resolve(appConfig *appconfig.AppConfig, rest options.StartFlags) options.StartServerOptions {
 	rest.Port = f.Port
 	rest.Host = f.Host
@@ -247,13 +247,19 @@ func (v *VersionCmdKong) Run() error {
 }
 
 // SwaggerCmdKong generates OpenAPI schema
+//
+// It is a pure generator: it never asks appManager for the config, so it
+// reads no ~/.tingly-box, opens no database, runs no migrations and starts
+// no bots or listeners (see server.GenerateOpenAPI). The only file it writes
+// is the output.
 type SwaggerCmdKong struct {
 	Output string `kong:"flag,name='output',short='o',help='Output file path'"`
 	Stdout bool   `kong:"flag,name='stdout',help='Write to stdout'"`
+	DryRun bool   `kong:"flag,name='dry-run',help='Generate the schema and report what would be written, without writing it'"`
 }
 
-func (s *SwaggerCmdKong) Run(appManager *app.AppManager) error {
-	return runSwagger(appManager, s.Output, s.Stdout)
+func (s *SwaggerCmdKong) Run() error {
+	return runSwagger(s.Output, s.Stdout, s.DryRun, os.Stdout, os.Stderr)
 }
 
 // Build information set by cli/tingly-box/main_kong.go at startup.
@@ -341,30 +347,35 @@ func runStatusCmd(appManager *app.AppManager) error {
 	return nil
 }
 
-// runSwagger extracts swagger logic from SwaggerCommand
-func runSwagger(appManager *app.AppManager, output string, stdout bool) error {
-	cfg := appManager.GetGlobalConfig()
-	if cfg == nil {
-		return fmt.Errorf("config not available")
-	}
-
-	json, err := server.GenerateOpenAPI(cfg)
+// runSwagger generates the OpenAPI schema and writes it to stdout or output
+// (default openapi.json). With dryRun it only reports what it would write.
+func runSwagger(output string, stdout, dryRun bool, out, errOut io.Writer) error {
+	spec, err := server.GenerateOpenAPI()
 	if err != nil {
+		logrus.WithError(err).Error("swagger: failed to generate OpenAPI schema")
 		return fmt.Errorf("failed to generate OpenAPI schema: %w", err)
 	}
 
 	if stdout {
-		fmt.Println(json)
-	} else {
-		if output == "" {
-			output = "openapi.json"
+		if dryRun {
+			fmt.Fprintf(errOut, "Dry run: would write %d bytes of OpenAPI schema to stdout\n", len(spec))
+			return nil
 		}
-		if err := os.WriteFile(output, []byte(json), 0644); err != nil {
-			return fmt.Errorf("failed to write to file %s: %w", output, err)
-		}
-		fmt.Fprintf(os.Stderr, "OpenAPI schema written to: %s\n", output)
+		fmt.Fprintln(out, spec)
+		return nil
 	}
-
+	if output == "" {
+		output = "openapi.json"
+	}
+	if dryRun {
+		fmt.Fprintf(errOut, "Dry run: would write %d bytes of OpenAPI schema to %s\n", len(spec), output)
+		return nil
+	}
+	if err := os.WriteFile(output, []byte(spec), 0644); err != nil {
+		logrus.WithError(err).WithField("output", output).Error("swagger: failed to write OpenAPI schema")
+		return fmt.Errorf("failed to write to file %s: %w", output, err)
+	}
+	fmt.Fprintf(errOut, "OpenAPI schema written to: %s\n", output)
 	return nil
 }
 
@@ -541,6 +552,17 @@ func doStopServer(appManager *app.AppManager) error {
 	return nil
 }
 
+func waitForStartPort(port int) error {
+	if network.IsPortAvailable(port) {
+		return nil
+	}
+	fmt.Printf("Port %d is busy, waiting up to 3s for it to be released...\n", port)
+	if err := network.WaitForPortAvailable(port, 3*time.Second); err != nil {
+		return fmt.Errorf("cannot start on port %d: it is already in use by another process (stop it, or choose another port with --port): %w", port, err)
+	}
+	return nil
+}
+
 // startServer handles the server starting logic
 func startServer(appManager *app.AppManager, opts options.StartServerOptions, source LaunchSource) error {
 	return startServerWithHook(appManager, opts, source)
@@ -606,10 +628,12 @@ func startServerWithHook(appManager *app.AppManager, opts options.StartServerOpt
 		}()
 	}
 
-	var port int = opts.Port
+	// ResolveStartOptions already applied the port. Avoid saving the entire
+	// config again when the resolved value is already in effect.
+	port := opts.Port
 	if port == 0 {
 		port = appConfig.GetServerPort()
-	} else {
+	} else if port != appConfig.GetServerPort() {
 		appConfig.SetServerPort(port)
 	}
 
@@ -663,14 +687,13 @@ func startServerWithHook(appManager *app.AppManager, opts options.StartServerOpt
 		instanceToken = readiness.NewInstanceToken()
 	}
 
-	// Check if port is available (AFTER checking if our server is already running).
-	// A short bounded wait (rather than a single instant check) tolerates the
-	// moment right after a just-stopped previous server's process exits, when
-	// the OS may not have released the socket yet — this matters for
-	// `restart`, which stops the old server and immediately reuses its port.
-	if err := network.WaitForPortAvailable(port, 3*time.Second); err != nil {
-		return fmt.Errorf("cannot start on port %d: it is already in use by another process (stop it, or choose another port with --port): %w", port, err)
+	// Even with the lock free, the previous listener may still be closing.
+	// finishStop cannot wait for it if the runtime port file was missing.
+	probeStart := time.Now()
+	if err := waitForStartPort(port); err != nil {
+		return err
 	}
+	logrus.Debugf("Port %d probe took %s", port, time.Since(probeStart))
 
 	// Background launch: this process only spawns the detached server and
 	// waits for it. It deliberately holds no lock — the child takes the
@@ -681,9 +704,11 @@ func startServerWithHook(appManager *app.AppManager, opts options.StartServerOpt
 	}
 
 	// Acquire lock before starting server
+	lockStart := time.Now()
 	if err := fileLock.TryLock(); err != nil {
 		return fmt.Errorf("failed to acquire lock: %w", err)
 	}
+	logrus.Debugf("Server lock acquisition took %s", time.Since(lockStart))
 	fmt.Printf("Lock acquired: %s\n", fileLock.GetLockFilePath())
 
 	// Record the actual listening port next to the PID lock so other CLI

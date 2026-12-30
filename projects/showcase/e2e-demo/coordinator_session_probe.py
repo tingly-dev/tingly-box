@@ -75,9 +75,9 @@ def main():
                 project = request(base + "/projects", "POST", {"name": "Probe"})
                 thread = project["main_thread_id"]
                 for prompt, expected in [("first probe", "First turn completed."), ("second probe", "Second turn remembers first.")]:
-                    request(base + f"/threads/{thread}/messages", "POST", {"content": prompt})
+                    request(base + f"/projects/threads/{thread}/messages", "POST", {"content": prompt})
                     for _ in range(300):
-                        events = request(base + f"/threads/{thread}/events?limit=200")["events"]
+                        events = request(base + f"/projects/threads/{thread}/events?limit=200")["events"]
                         if any(expected in event.get("content", "") for event in events):
                             break
                         errors = [e.get("content") for e in events if e.get("kind") == "error"]

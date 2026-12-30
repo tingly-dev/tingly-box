@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -17,10 +18,14 @@ func init() {
 	gin.SetMode(gin.TestMode)
 }
 
-func setupTestMiddleware() (*MemoryLog, *obs.MultiLogger) {
+// newTestMultiLogger keeps the log files in t.TempDir: an empty path does not
+// disable a lumberjack log, it writes <binary>-lumberjack.log into os.TempDir.
+func newTestMultiLogger(t *testing.T) *obs.MultiLogger {
+	t.Helper()
+	dir := t.TempDir()
 	config := &obs.MultiLoggerConfig{
-		TextLogPath: "", // Disable text logging for tests
-		JSONLogPath: "", // Disable JSON logging for tests
+		TextLogPath: filepath.Join(dir, "test.log"),
+		JSONLogPath: filepath.Join(dir, "test.jsonl"),
 		MemorySinkConfig: map[obs.LogSource]obs.MemorySinkConfig{
 			obs.LogSourceHTTP: {
 				MaxEntries: 100,
@@ -29,14 +34,20 @@ func setupTestMiddleware() (*MemoryLog, *obs.MultiLogger) {
 	}
 	multiLogger, err := obs.NewMultiLogger(config)
 	if err != nil {
-		panic(err)
+		t.Fatalf("Failed to create multiLogger: %v", err)
 	}
+	t.Cleanup(func() { _ = multiLogger.Close() })
+	return multiLogger
+}
+
+func setupTestMiddleware(t *testing.T) (*MemoryLog, *obs.MultiLogger) {
+	multiLogger := newTestMultiLogger(t)
 	middleware := NewMemoryLogMiddleware(multiLogger)
 	return middleware, multiLogger
 }
 
 func TestNewMemoryLogMiddleware(t *testing.T) {
-	middleware, multiLogger := setupTestMiddleware()
+	middleware, multiLogger := setupTestMiddleware(t)
 
 	assert.NotNil(t, middleware)
 	assert.NotNil(t, middleware.multiLogger)
@@ -45,7 +56,7 @@ func TestNewMemoryLogMiddleware(t *testing.T) {
 }
 
 func TestMiddleware_LogsHTTPRequests(t *testing.T) {
-	middleware, _ := setupTestMiddleware()
+	middleware, _ := setupTestMiddleware(t)
 
 	// Create a test gin engine with the middleware
 	engine := gin.New()
@@ -89,7 +100,7 @@ func TestMiddleware_LogLevelByStatusCode(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			middleware, _ := setupTestMiddleware()
+			middleware, _ := setupTestMiddleware(t)
 
 			engine := gin.New()
 			engine.Use(middleware.Middleware())
@@ -109,7 +120,7 @@ func TestMiddleware_LogLevelByStatusCode(t *testing.T) {
 }
 
 func TestMiddleware_LogsWithQueryParams(t *testing.T) {
-	middleware, _ := setupTestMiddleware()
+	middleware, _ := setupTestMiddleware(t)
 
 	engine := gin.New()
 	engine.Use(middleware.Middleware())
@@ -127,7 +138,7 @@ func TestMiddleware_LogsWithQueryParams(t *testing.T) {
 }
 
 func TestGetMemoryEntries(t *testing.T) {
-	middleware, _ := setupTestMiddleware()
+	middleware, _ := setupTestMiddleware(t)
 
 	engine := gin.New()
 	engine.Use(middleware.Middleware())
@@ -143,7 +154,7 @@ func TestGetMemoryEntries(t *testing.T) {
 }
 
 func TestGetMemoryLatest(t *testing.T) {
-	middleware, _ := setupTestMiddleware()
+	middleware, _ := setupTestMiddleware(t)
 
 	engine := gin.New()
 	engine.Use(middleware.Middleware())
@@ -162,7 +173,7 @@ func TestGetMemoryLatest(t *testing.T) {
 }
 
 func TestGetMemoryEntriesSince(t *testing.T) {
-	middleware, _ := setupTestMiddleware()
+	middleware, _ := setupTestMiddleware(t)
 
 	engine := gin.New()
 	engine.Use(middleware.Middleware())
@@ -180,7 +191,7 @@ func TestGetMemoryEntriesSince(t *testing.T) {
 }
 
 func TestGetMemoryEntriesByLevel(t *testing.T) {
-	middleware, _ := setupTestMiddleware()
+	middleware, _ := setupTestMiddleware(t)
 
 	engine := gin.New()
 	engine.Use(middleware.Middleware())
@@ -207,7 +218,7 @@ func TestGetMemoryEntriesByLevel(t *testing.T) {
 }
 
 func TestClearMemory(t *testing.T) {
-	middleware, _ := setupTestMiddleware()
+	middleware, _ := setupTestMiddleware(t)
 
 	engine := gin.New()
 	engine.Use(middleware.Middleware())
@@ -233,7 +244,7 @@ func TestClearMemory(t *testing.T) {
 }
 
 func TestMemorySize(t *testing.T) {
-	middleware, _ := setupTestMiddleware()
+	middleware, _ := setupTestMiddleware(t)
 
 	engine := gin.New()
 	engine.Use(middleware.Middleware())
@@ -255,7 +266,7 @@ func TestMemorySize(t *testing.T) {
 }
 
 func TestCompatibilityAliases(t *testing.T) {
-	middleware, _ := setupTestMiddleware()
+	middleware, _ := setupTestMiddleware(t)
 
 	engine := gin.New()
 	engine.Use(middleware.Middleware())
@@ -284,24 +295,14 @@ func TestCompatibilityAliases(t *testing.T) {
 func TestMiddleware_WithNilMultiLogger(t *testing.T) {
 	// This test verifies the middleware handles edge cases gracefully
 	// In production, multiLogger should never be nil after NewMemoryLogMiddleware
-	config := &obs.MultiLoggerConfig{
-		TextLogPath: "",
-		JSONLogPath: "",
-		MemorySinkConfig: map[obs.LogSource]obs.MemorySinkConfig{
-			obs.LogSourceHTTP: {MaxEntries: 100},
-		},
-	}
-	multiLogger, err := obs.NewMultiLogger(config)
-	if err != nil {
-		t.Fatalf("Failed to create multiLogger: %v", err)
-	}
+	multiLogger := newTestMultiLogger(t)
 	middleware := NewMemoryLogMiddleware(multiLogger)
 
 	assert.NotNil(t, middleware, "Middleware should be created successfully")
 }
 
 func TestMiddleware_ConcurrentRequests(t *testing.T) {
-	middleware, _ := setupTestMiddleware()
+	middleware, _ := setupTestMiddleware(t)
 
 	engine := gin.New()
 	engine.Use(middleware.Middleware())
@@ -329,7 +330,7 @@ func TestMiddleware_ConcurrentRequests(t *testing.T) {
 }
 
 func TestMiddleware_UserAgentLogging(t *testing.T) {
-	middleware, _ := setupTestMiddleware()
+	middleware, _ := setupTestMiddleware(t)
 
 	engine := gin.New()
 	engine.Use(middleware.Middleware())

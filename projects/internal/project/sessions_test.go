@@ -13,9 +13,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tingly-dev/tingly-box/agentboot/engine"
-	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
+	"github.com/tingly-dev/agentboot/engine"
+	"github.com/tingly-dev/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 func TestFolderThreadRunsInItsFolder(t *testing.T) {
@@ -175,7 +176,7 @@ func TestRestartSessionExpiresApprovalAndResumesConversation(t *testing.T) {
 	waitStatus(t, f.store, s.ID, db.ThreadWaiting)
 	f.threads.addEvent(s, &db.ThreadEvent{
 		Kind:    db.EvAsk,
-		Payload: jsonString(requestPayload{RequestID: "stale", State: "pending"}),
+		Payload: utils.JSONString(requestPayload{RequestID: "stale", State: "pending"}),
 	})
 	_, err = f.threads.SendWith(ctx, s.ID, "queued", nil, Source{}, SendNextTurn)
 	require.NoError(t, err)
@@ -556,7 +557,7 @@ func TestSessionWithBackgroundTasksIsNotDone(t *testing.T) {
 	sid := f.threads.sessionOf(s.ID)
 	// The engine updates its live set before the event reaches the store; stand in for it.
 	var running atomic.Int64
-	f.threads.backgroundCount = func(string) int { return int(running.Load()) }
+	f.threads.backgroundList = func(string) []engine.TaskBrief { return make([]engine.TaskBrief, running.Load()) }
 
 	running.Store(1)
 	store.Append(sid, changed(map[string]string{"task_id": "b1", "task_type": "local_bash", "description": "dev server"}))

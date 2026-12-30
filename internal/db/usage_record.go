@@ -15,7 +15,7 @@ import (
 
 // UsageRecord is the GORM model for persisting individual usage records.
 //
-// Indexes: every aggregate read is a timestamp range (idx_timestamp) narrowed
+// Indexes: every aggregate read is a timestamp range (idx_timestamp_utc) narrowed
 // by filters that withPinnedRangeFilters keeps off the index, so scenario,
 // status and total_tokens carry none, and timestamp has no composite twin:
 // each extra index is paid on every proxied request's INSERT (see
@@ -28,9 +28,9 @@ type UsageRecord struct {
 	Scenario     string    `gorm:"column:scenario;not null"`
 	RuleUUID     string    `gorm:"column:rule_uuid;index:idx_rule"`
 	UserID       string    `gorm:"column:user_id;index:idx_user;not null;default:''"`
-	TeamID       string    `gorm:"column:team_id;index:idx_team;not null;default:''"`
+	TeamID       string    `gorm:"column:team_id;not null;default:''"`
 	RequestModel string    `gorm:"column:request_model"`
-	Timestamp    time.Time `gorm:"column:timestamp;index:idx_timestamp;not null"`
+	Timestamp    time.Time `gorm:"column:timestamp;not null"`
 	InputTokens  int       `gorm:"column:input_tokens;not null"`
 	OutputTokens int       `gorm:"column:output_tokens;not null"`
 	TotalTokens  int       `gorm:"column:total_tokens;not null"`
@@ -188,6 +188,17 @@ type UsageStore struct {
 	perfCacheTTL time.Duration
 	// Bound concurrent full-range percentile scans and sorts.
 	performanceQuery chan struct{}
+	// clock tells the rollup planner what time it is; nil means time.Now.
+	// Tests pin it so plans do not depend on the time of day.
+	clock func() time.Time
+}
+
+// now is the store's current time: the injected clock, or time.Now.
+func (us *UsageStore) now() time.Time {
+	if us.clock != nil {
+		return us.clock()
+	}
+	return time.Now()
 }
 
 // PerformanceMetricSummary describes the typical and tail values for one
@@ -223,8 +234,10 @@ func NewUsageStore(baseDir string) (*UsageStore, error) {
 // newUsageStore finishes setting up a UsageStore (migrate) over an
 // already-open connection.
 func newUsageStore(conn storeConn) (*UsageStore, error) {
-	if err := migrateUsageTables(conn.db); err != nil {
-		return nil, err
+	if !conn.schemaCurrent {
+		if err := migrateUsageTables(conn.db); err != nil {
+			return nil, err
+		}
 	}
 	return &UsageStore{storeConn: conn, perfCacheTTL: defaultPerfCacheTTL, performanceQuery: make(chan struct{}, 1)}, nil
 }
@@ -243,7 +256,7 @@ func migrateUsageTables(db *gorm.DB) error {
 	if err := db.AutoMigrate(&UsageRecord{}, &UsageHourlyRecord{}, &UsageHourlyScenarioRecord{}, &UsageDailyRecord{}, &UsageDailyScenarioRecord{}); err != nil {
 		return fmt.Errorf("failed to migrate usage database: %w", err)
 	}
-	return nil
+	return migrateUsageTime(db)
 }
 
 // droppedUsageIndexes are usage_records indexes that earlier versions created
@@ -251,9 +264,7 @@ func migrateUsageTables(db *gorm.DB) error {
 // from UsageRecord leaves the index on existing databases unless it is dropped
 // here.
 //
-//   - idx_timestamp_scenario: a composite whose leading column is already
-//     idx_timestamp's; the scenario half was never usable for the equality
-//     filter that follows a range scan.
+//   - idx_timestamp_scenario: a composite on the old wall-clock timestamp.
 //   - idx_scenario, idx_usage_records_status: single low-cardinality columns
 //     that the planner (no sqlite_stat1) wrongly preferred over the timestamp
 //     range -- see withPinnedRangeFilters.
@@ -325,6 +336,7 @@ func prepareUsageRecord(record *UsageRecord) {
 	if record.Timestamp.IsZero() {
 		record.Timestamp = time.Now()
 	}
+	record.Timestamp = record.Timestamp.UTC()
 	// Total tokens is the sum of all token types
 	record.TotalTokens = record.InputTokens + record.OutputTokens
 	if record.Status == "" {
@@ -346,7 +358,7 @@ func (us *UsageStore) RenameRuleUUID(oldUUID, newUUID string) error {
 
 // GetAggregatedStats returns aggregated usage statistics based on query parameters
 type UsageStatsQuery struct {
-	GroupBy   string // model, provider, scenario, rule, user, daily, hourly
+	GroupBy   string // model, provider, scenario, rule, user, team_user, daily, hourly
 	StartTime time.Time
 	EndTime   time.Time
 	Provider  string
@@ -357,6 +369,7 @@ type UsageStatsQuery struct {
 	TeamID    string
 	Status    string
 	Limit     int
+	Offset    int    // team_user pages only
 	SortBy    string // total_tokens, request_count, avg_latency
 	SortOrder string // asc, desc
 }
@@ -397,10 +410,10 @@ type AggregatedStat struct {
 func withinTimeRange(start, end time.Time) func(*gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		if !start.IsZero() {
-			db = db.Where("timestamp >= ?", start)
+			db = db.Where(usageTimeSQL+" >= ?", usageTimeKey(start))
 		}
 		if !end.IsZero() {
-			db = db.Where("timestamp <= ?", end)
+			db = db.Where(usageTimeSQL+" <= ?", usageTimeKey(end))
 		}
 		return db
 	}
@@ -467,12 +480,14 @@ func withPinnedRangeFilters(filters map[string]string) func(*gorm.DB) *gorm.DB {
 }
 
 func columnFilters(filters map[string]string, pinned bool) func(*gorm.DB) *gorm.DB {
-	prefix := ""
-	if pinned {
-		prefix = "+"
-	}
 	return func(db *gorm.DB) *gorm.DB {
 		for _, key := range slices.Sorted(maps.Keys(filters)) {
+			// The team index also bounds the timestamp range. Other equality
+			// indexes would walk the entire history of the filtered value.
+			prefix := ""
+			if pinned && key != "team_id" {
+				prefix = "+"
+			}
 			db = db.Where(prefix+key+" = ?", filters[key])
 		}
 		return db
@@ -520,6 +535,10 @@ func (us *UsageStore) GetAggregatedStats(query UsageStatsQuery) ([]AggregatedSta
 	}
 	stats := make([]AggregatedStat, len(buckets))
 	for i, b := range buckets {
+		if query.GroupBy == "team_user" {
+			// SQLite returns arbitrary values for dimensions outside the group.
+			b.ProviderUUID, b.ProviderName, b.Model, b.Scenario = "", "", "", ""
+		}
 		stats[i] = b.toAggregatedStat()
 	}
 	return stats, nil
@@ -595,6 +614,10 @@ func (us *UsageStore) rawAggBuckets(query UsageStatsQuery, applyLimit bool) ([]a
 	case "rule":
 		groupBy = "rule_uuid"
 		keyField = "rule_uuid"
+	case "team_user":
+		// Team ownership is historical: the same key can move between teams.
+		groupBy = "team_id, user_id"
+		keyField = "team_id"
 	case "user":
 		groupBy = "user_id"
 		keyField = "user_id"
@@ -633,6 +656,14 @@ func (us *UsageStore) rawAggBuckets(query UsageStatsQuery, applyLimit bool) ([]a
 	db = db.Select(selectClause).Group(groupBy)
 	if applyLimit {
 		db = db.Order(buildOrderBy(query.SortBy, query.SortOrder)).Limit(query.Limit)
+		if query.GroupBy == "team_user" {
+			// Stable tie-breakers keep equal totals on separate pages.
+			db = db.Order("team_id, user_id").Offset(query.Offset)
+		} else {
+			// Same tie-breakers as sortAggBuckets, so the raw and rollup
+			// paths keep the same buckets when equal totals straddle the limit.
+			db = db.Order(`"key", provider_uuid`)
+		}
 	}
 	if err := db.Scan(&results).Error; err != nil {
 		return nil, err
@@ -682,18 +713,29 @@ func (us *UsageStore) rawTimeSeries(interval string, startTime, endTime time.Tim
 // rawSeriesBuckets groups usage_records into time buckets keyed by the Unix
 // seconds of the bucket start.
 func (us *UsageStore) rawSeriesBuckets(interval string, startTime, endTime time.Time, filters map[string]string) ([]aggBucket, error) {
-	var timeFormat string
-	switch interval {
-	case "minute":
-		timeFormat = "%Y-%m-%d %H:%M:00"
-	case "hour":
-		timeFormat = "%Y-%m-%d %H:00:00"
-	case "day":
-		timeFormat = "%Y-%m-%d"
-	case "week":
-		timeFormat = "%Y-%W"
-	default:
-		timeFormat = "%Y-%m-%d %H:00:00" // default to hour
+	var keyExpr, groupExpr string
+	if interval == "5m" {
+		// Five-minute buckets: what the dashboard's "today"/"yesterday" chart
+		// draws. It used to fetch every minute and fold them client-side, five
+		// times the points for a chart that keeps one in five.
+		groupExpr = "CAST(strftime('%s', timestamp) AS INTEGER) / 300"
+		keyExpr = "CAST(strftime('%s', timestamp) AS INTEGER) / 300 * 300"
+	} else {
+		var timeFormat string
+		switch interval {
+		case "minute":
+			timeFormat = "%Y-%m-%d %H:%M:00"
+		case "hour":
+			timeFormat = "%Y-%m-%d %H:00:00"
+		case "day":
+			timeFormat = "%Y-%m-%d"
+		case "week":
+			timeFormat = "%Y-%W"
+		default:
+			timeFormat = "%Y-%m-%d %H:00:00" // default to hour
+		}
+		groupExpr = fmt.Sprintf("strftime('%s', timestamp)", timeFormat)
+		keyExpr = fmt.Sprintf("strftime('%%s', %s)", groupExpr)
 	}
 
 	if err := validateFilterColumns(filters); err != nil {
@@ -707,7 +749,7 @@ func (us *UsageStore) rawSeriesBuckets(interval string, startTime, endTime time.
 	// The key is the Unix timestamp of the time bucket (the grouped time), not
 	// the original timestamp.
 	selectClause := fmt.Sprintf(`
-		strftime('%%s', strftime('%s', timestamp)) as key,
+		%s as key,
 		COUNT(*) as request_count,
 		COALESCE(SUM(total_tokens), 0) as total_tokens,
 		COALESCE(SUM(input_tokens), 0) as input_tokens,
@@ -718,12 +760,12 @@ func (us *UsageStore) rawSeriesBuckets(interval string, startTime, endTime time.
 		COALESCE(SUM(system_tokens), 0) as system_tokens,
 		COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END), 0) as error_count,
 		COALESCE(SUM(latency_ms), 0) as latency_sum
-	`, timeFormat)
+	`, keyExpr)
 
 	var buckets []aggBucket
 	if err := db.
 		Select(selectClause).
-		Group(fmt.Sprintf("strftime('%s', timestamp)", timeFormat)).
+		Group(groupExpr).
 		Scan(&buckets).Error; err != nil {
 		return nil, err
 	}
@@ -748,7 +790,7 @@ func (us *UsageStore) GetRecords(startTime, endTime time.Time, filters map[strin
 	// Get records with pagination
 	var records []UsageRecord
 	if err := base().
-		Order("timestamp DESC").
+		Order(usageTimeSQL + " DESC, id DESC").
 		Limit(limit).
 		Offset(offset).
 		Find(&records).Error; err != nil {
@@ -922,7 +964,7 @@ func (us *UsageStore) DeleteOlderThan(cutoffDate time.Time) (int64, error) {
 	// One transaction: every rollup table must lose the same buckets, or the
 	// one that kept them would never rebuild them.
 	err := us.db.Transaction(func(tx *gorm.DB) error {
-		res := tx.Where("timestamp < ?", cutoffDate).Delete(&UsageRecord{})
+		res := tx.Where(usageTimeSQL+" < ?", usageTimeKey(cutoffDate)).Delete(&UsageRecord{})
 		if res.Error != nil {
 			return res.Error
 		}
@@ -1073,4 +1115,49 @@ func minuteBucket(minute string, requests, tokens int64) (UsageMinute, bool) {
 		return UsageMinute{}, false
 	}
 	return UsageMinute{At: at.UTC().Add(30 * time.Second), Requests: requests, Tokens: tokens}, true
+}
+
+// TeamActivity counts requests in the selected range, but keeps the last
+// request visible even on a quiet day.
+type TeamActivity struct {
+	LastRequestAt *time.Time `json:"last_request_at,omitempty"`
+	RequestCount  int64      `json:"request_count"`
+	ErrorCount    int64      `json:"error_count"`
+}
+
+func (us *UsageStore) GetTeamActivity(teamID string, start, end time.Time) (TeamActivity, error) {
+	us.mu.RLock()
+	defer us.mu.RUnlock()
+
+	// Both reads use (team_id, timestamp). The scalar subquery seeks to
+	// the newest row without counting or materializing historical records.
+	latest := us.db.Model(&UsageRecord{}).Select("timestamp").
+		Where("team_id = ?", teamID).Scopes(withinTimeRange(time.Time{}, end)).Order(usageTimeSQL + " DESC, id DESC").Limit(1)
+	var activity TeamActivity
+	err := us.db.Model(&UsageRecord{}).
+		Select("(?) AS last_request_at, COUNT(*) AS request_count, COUNT(CASE WHEN status = 'error' THEN 1 END) AS error_count", latest).
+		Where("team_id = ?", teamID).Scopes(withinTimeRange(start, end)).Scan(&activity).Error
+	return activity, err
+}
+
+// TeamsByTrace resolves old HTTP logs that predate the team_id field.
+// A trace shared by more than one team cannot identify a request's owner.
+func (us *UsageStore) TeamsByTrace(ids []string) (map[string]string, error) {
+	us.mu.RLock()
+	defer us.mu.RUnlock()
+	owners := make(map[string]string)
+	for batch := range slices.Chunk(ids, 500) {
+		var rows []struct{ TraceID, TeamID string }
+		err := us.db.Model(&UsageRecord{}).
+			Select("trace_id, MIN(team_id) AS team_id").
+			Where("trace_id IN ? AND trace_id <> ''", batch).
+			Group("trace_id").Having("MIN(team_id) = MAX(team_id)").Scan(&rows).Error
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			owners[r.TraceID] = r.TeamID
+		}
+	}
+	return owners, nil
 }

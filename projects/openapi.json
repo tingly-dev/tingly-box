@@ -371,8 +371,8 @@
         "tags": [
           "projects"
         ],
-        "summary": "Create a project, or open a folder (type folder with its path; the folder's existing project is returned when there is one)",
-        "description": "Create a project, or open a folder (type folder with its path; the folder's existing project is returned when there is one)",
+        "summary": "Create a project, or open a folder (type folder with its path; the folder's existing group is returned when there is one, unless new_group asks for another)",
+        "description": "Create a project, or open a folder (type folder with its path; the folder's existing group is returned when there is one, unless new_group asks for another)",
         "operationId": "apiV1ProjectsPost",
         "requestBody": {
           "description": "Request body",
@@ -392,6 +392,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/bookmarks": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Shared bookmarks of readable sessions, newest saved first",
+        "description": "Shared bookmarks of readable sessions, newest saved first",
+        "operationId": "apiV1ProjectsBookmarksGet",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "description": "Restrict access to this source project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "thread",
+            "in": "query",
+            "description": "Restrict to this thread and include its saved side messages",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookmarksResponse"
                 }
               }
             }
@@ -711,8 +753,8 @@
         "tags": [
           "projects"
         ],
-        "summary": "Browse non-hidden directories under the server user home",
-        "description": "Browse non-hidden directories under the server user home",
+        "summary": "Browse directories under the server user home or a directory the app already works in; hidden folders only when asked. The answer names the allowed root the directory was found under.",
+        "description": "Browse directories under the server user home or a directory the app already works in; hidden folders only when asked. The answer names the allowed root the directory was found under.",
         "operationId": "apiV1ProjectsDirectoriesPost",
         "requestBody": {
           "description": "Request body",
@@ -732,6 +774,49 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BrowseDirectoriesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/directories/create": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Create one folder inside a directory the browser may list (same allowed roots); 409 when the name is taken",
+        "description": "Create one folder inside a directory the browser may list (same allowed roots); 409 when the name is taken",
+        "operationId": "apiV1ProjectsDirectoriesCreatePost",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDirectoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateDirectoryResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "a folder with that name already exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
                 }
               }
             }
@@ -777,8 +862,8 @@
         "tags": [
           "projects"
         ],
-        "summary": "Server-sent events for every project, for the sidebar and lists: project, thread and coordinator frames only. Transcript entries (thread_event) and streamed coordinator text are not sent here; subscribe to /projects/{id}/events for those",
-        "description": "Server-sent events for every project, for the sidebar and lists: project, thread and coordinator frames only. Transcript entries (thread_event) and streamed coordinator text are not sent here; subscribe to /projects/{id}/events for those",
+        "summary": "WebSocket for workspace and project events. Send {project, watch} to subscribe or unsubscribe. An empty project selects workspace notifications.",
+        "description": "WebSocket for workspace and project events. Send {project, watch} to subscribe or unsubscribe. An empty project selects workspace notifications.",
         "operationId": "apiV1ProjectsEventsGet",
         "responses": {
           "200": {
@@ -786,7 +871,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Event"
+                  "type": "object"
                 }
               }
             }
@@ -809,6 +894,132 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProjectModelsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/profiles": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The launch profiles a coordinator, thread or folder session can run with; empty when the host has none",
+        "description": "The launch profiles a coordinator, thread or folder session can run with; empty when the host has none",
+        "operationId": "apiV1ProjectsProfilesGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchProfilesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/profiles/models": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The model tiers a session can ask for under the host's default routing or a profile, each with where it is routed",
+        "description": "The model tiers a session can ask for under the host's default routing or a profile, each with where it is routed",
+        "operationId": "apiV1ProjectsProfilesModelsGet",
+        "parameters": [
+          {
+            "name": "profile",
+            "in": "query",
+            "description": "Launch profile id; empty is the host's default routing",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchModels"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "profile not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/profiles/route": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Where a session's next request goes under a profile and tier, and the quota it draws on",
+        "description": "Where a session's next request goes under a profile and tier, and the quota it draws on",
+        "operationId": "apiV1ProjectsProfilesRouteGet",
+        "parameters": [
+          {
+            "name": "profile",
+            "in": "query",
+            "description": "Launch profile id; empty is the host's default routing",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tier",
+            "in": "query",
+            "description": "Model tier alias the session asks for; empty is the default tier",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Model the latest turn asked for, used when the tier cannot be read",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchRoute"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "profile not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
                 }
               }
             }
@@ -864,6 +1075,2225 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProjectRuntimeResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first",
+        "description": "The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first",
+        "operationId": "apiV1ProjectsThreadsGet",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Comma-separated thread statuses, e.g. waiting,failed (required)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "brief",
+            "in": "query",
+            "description": "Leave out each thread's task and last report (empty), for a list that shows only rows",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/permission-modes": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The Claude Code permission modes a thread can run in",
+        "description": "The Claude Code permission modes a thread can run in",
+        "operationId": "apiV1ProjectsThreadsPermission-modesGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionModesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "A thread: its state, whether a turn is running and its background tasks",
+        "description": "A thread: its state, whether a turn is running and its background tasks",
+        "operationId": "apiV1ProjectsThreadsIdGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadDetailResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Delete an archived thread for good: the branch (only with a merged PR, or force with confirm_branch; its commits stay under refs/tingly/trash/\u003cbranch\u003e), scratch and settings files, and its rows. The project's library is kept",
+        "description": "Delete an archived thread for good: the branch (only with a merged PR, or force with confirm_branch; its commits stay under refs/tingly/trash/\u003cbranch\u003e), scratch and settings files, and its rows. The project's library is kept",
+        "operationId": "apiV1ProjectsThreadsIdDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteThreadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OKResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/archive": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Archive the thread: stop it, free its worktree (its scratch too) and hide it, keeping the branch, the record and the transcript. Restore rebuilds the worktree. Refused with 409 and the blockers when the turn is running or the worktree is dirty",
+        "description": "Archive the thread: stop it, free its worktree (its scratch too) and hide it, keeping the branch, the record and the transcript. Restore rebuilds the worktree. Refused with 409 and the blockers when the turn is running or the worktree is dirty",
+        "operationId": "apiV1ProjectsThreadsIdArchivePost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/attachments": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Upload files for a message to the thread (multipart field \"files\")",
+        "description": "Upload files for a message to the thread (multipart field \"files\")",
+        "operationId": "apiV1ProjectsThreadsIdAttachmentsPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/attachments/file": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Download an attachment of the thread",
+        "description": "Download an attachment of the thread",
+        "operationId": "apiV1ProjectsThreadsIdAttachmentsFileGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Path returned by the upload",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/auto-answer": {
+      "put": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Set when the thread answers a question with its suggested option by itself",
+        "description": "Set when the thread answers a question with its suggested option by itself",
+        "operationId": "apiV1ProjectsThreadsIdAuto-answerPut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutoAnswerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/bookmarks/{target}": {
+      "put": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Bookmark an existing message or side event by ID",
+        "description": "Bookmark an existing message or side event by ID",
+        "operationId": "apiV1ProjectsThreadsIdBookmarksTargetPut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target",
+            "in": "path",
+            "description": "Path parameter 'target'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "description": "Restrict access to this source project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OKResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Clear the shared star without deleting the event",
+        "description": "Clear the shared star without deleting the event",
+        "operationId": "apiV1ProjectsThreadsIdBookmarksTargetDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target",
+            "in": "path",
+            "description": "Path parameter 'target'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "description": "Restrict access to this source project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OKResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/btw": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Ask a side question beside the conversation: one model call with the thread's context and prompt cache, stored as two side events outside the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question",
+        "description": "Ask a side question beside the conversation: one model call with the thread's context and prompt cache, stored as two side events outside the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question",
+        "operationId": "apiV1ProjectsThreadsIdBtwPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BtwRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BtwResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/cleanup": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "What archiving (or deleting, once archived) would free right now: sizes, blockers, warnings and what is kept",
+        "description": "What archiving (or deleting, once archived) would free right now: sizes, blockers, warnings and what is kept",
+        "operationId": "apiV1ProjectsThreadsIdCleanupGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CleanupResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/commands": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The composer commands (Agent Skills) for this thread: the project's .agents/skills, then its .claude/skills and .claude/commands for compatibility, with config.json commands as the lowest fallback. Built-ins are not included; a command's prompt is included for the picker's hover preview and the editor",
+        "description": "The composer commands (Agent Skills) for this thread: the project's .agents/skills, then its .claude/skills and .claude/commands for compatibility, with config.json commands as the lowest fallback. Built-ins are not included; a command's prompt is included for the picker's hover preview and the editor",
+        "operationId": "apiV1ProjectsThreadsIdCommandsGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandsResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Replace the project's own composer skills, writing its .agents/skills/\u003cname\u003e/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name",
+        "description": "Replace the project's own composer skills, writing its .agents/skills/\u003cname\u003e/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name",
+        "operationId": "apiV1ProjectsThreadsIdCommandsPut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCommandsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/decisions": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "A thread's decision cards, newest first: on a main thread the cards its coordinator asked; on a worker thread the cards its coordinator asked about it (answer and dismiss them on the main thread). With pending=true only those still waiting for an answer, without reading the transcript",
+        "description": "A thread's decision cards, newest first: on a main thread the cards its coordinator asked; on a worker thread the cards its coordinator asked about it (answer and dismiss them on the main thread). With pending=true only those still waiting for an answer, without reading the transcript",
+        "operationId": "apiV1ProjectsThreadsIdDecisionsGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pending",
+            "in": "query",
+            "description": "Only cards still waiting for an answer (neither answered nor closed)",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/decisions/dismiss": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Close decision cards of a main thread without answering them: marked handled (the user answered in the chat or did it elsewhere) or dismissed. The cards stay in the conversation with that state; the coordinator is not woken, and reads the state in its history. Returns the cards it closed",
+        "description": "Close decision cards of a main thread without answering them: marked handled (the user answered in the chat or did it elsewhere) or dismissed. The cards stay in the conversation with that state; the coordinator is not woken, and reads the state in its history. Returns the cards it closed",
+        "operationId": "apiV1ProjectsThreadsIdDecisionsDismissPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissDecisionsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/effort": {
+      "put": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Set the thread's next-turn effort; empty restores its default",
+        "description": "Set the thread's next-turn effort; empty restores its default",
+        "operationId": "apiV1ProjectsThreadsIdEffortPut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EffortRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/events": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "A thread's events, oldest first; for a main thread, the project conversation",
+        "description": "A thread's events, oldest first; for a main thread, the project conversation",
+        "operationId": "apiV1ProjectsThreadsIdEventsGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "parent",
+            "in": "query",
+            "description": "An Agent call's request id: page through that subagent's steps instead of the thread's own conversation",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Latest N events (of those before `before`); on the conversation, every older usage event comes too",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "An event id: only events older than it",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "An event id: every event from it on (up to `before`), to extend a loaded page back to it in one read; limit does not apply",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "call",
+            "in": "query",
+            "description": "A tool call's request id: that call's own events (the call, its result, its task events), on the conversation or among a subagent's steps, never clipped; nothing else applies",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "RFC 3339 time: every event added or changed at or after it (its updated_at), subagent steps included; parent, limit, before and from do not apply",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tools",
+            "in": "query",
+            "description": "Comma-separated tool names: every call of those tools on the conversation and its result; nothing else applies",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "clip",
+            "in": "query",
+            "description": "Cut tool output to its first 256 bytes and, in a tool input over 512 bytes, the path, command and other summary fields to 512 bytes and every other string to 64, marking the event clipped; `call` returns one whole. Calls a page reads unopened (Agent, the checklist tools) are never cut",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/events/{eid}/action": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Run an action a proposal card offers: start or dismiss its proposals (empty indexes applies to all), or a custom action its service handles. The card keeps the result, so a dismissed proposal stays dismissed",
+        "description": "Run an action a proposal card offers: start or dismiss its proposals (empty indexes applies to all), or a custom action its service handles. The card keeps the result, so a dismissed proposal stays dismissed",
+        "operationId": "apiV1ProjectsThreadsIdEventsEidActionPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "eid",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadEvent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/events/{eid}/choose": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Answer a decision card the coordinator asked in a main thread, by an option or (custom) in the user's own words; the answer reaches the coordinator as the user's message",
+        "description": "Answer a decision card the coordinator asked in a main thread, by an option or (custom) in the user's own words; the answer reaches the coordinator as the user's message",
+        "operationId": "apiV1ProjectsThreadsIdEventsEidChoosePost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "eid",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChooseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadEvent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/events/{eid}/start": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Start threads the coordinator proposed in a suggestions event of a main thread",
+        "description": "Start threads the coordinator proposed in a suggestions event of a main thread",
+        "operationId": "apiV1ProjectsThreadsIdEventsEidStartPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "eid",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartSuggestionsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadEvent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/files": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The files the thread sent with send_file, newest first (at most 1000); missing marks one no longer in the library. Download one through the thread's attachments/file",
+        "description": "The files the thread sent with send_file, newest first (at most 1000); missing marks one no longer in the library. Download one through the thread's attachments/file",
+        "operationId": "apiV1ProjectsThreadsIdFilesGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedFilesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/fork": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Fork the thread into a new one in the same project whose Claude Code session is a fork of this one's, made by its first message (a new session id, cut at this session's last message; this session is only read). The fork's workspace follows the directory's configured mode: worktree gives it a new branch from this thread's branch, shared (and a folder) the same directory. Refused while a turn or background task runs",
+        "description": "Fork the thread into a new one in the same project whose Claude Code session is a fork of this one's, made by its first message (a new session id, cut at this session's last message; this session is only read). The fork's workspace follows the directory's configured mode: worktree gives it a new branch from this thread's branch, shared (and a folder) the same directory. Refused while a turn or background task runs",
+        "operationId": "apiV1ProjectsThreadsIdForkPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/handoff": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Release the thread to a terminal: closes its process and returns the command that resumes it",
+        "description": "Release the thread to a terminal: closes its process and returns the command that resumes it",
+        "operationId": "apiV1ProjectsThreadsIdHandoffPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoffResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/links/refresh": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Read the thread's issues and PRs from GitHub again now (the one named in the body, or all). Finished ones are read too. An item read under 30 seconds ago, or being read, answers recent without asking GitHub; while GitHub's request budget is nearly used up nothing is asked and the answer is limited. The readings arrive on the thread's event, as the background refresh's do; the answer only says what happened to each item. 404 when the thread has no such link.",
+        "description": "Read the thread's issues and PRs from GitHub again now (the one named in the body, or all). Finished ones are read too. An item read under 30 seconds ago, or being read, answers recent without asking GitHub; while GitHub's request budget is nearly used up nothing is asked and the answer is limited. The readings arrive on the thread's event, as the background refresh's do; the answer only says what happened to each item. 404 when the thread has no such link.",
+        "operationId": "apiV1ProjectsThreadsIdLinksRefreshPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshLinksRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshLinksResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/merge": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Merge the thread's branch on GitHub: push it and open its PR (or find the open one), then squash-merge that PR, or leave it open as a merge request. The PR is recorded among the thread's links. Nothing changes in the local checkout.",
+        "description": "Merge the thread's branch on GitHub: push it and open its PR (or find the open one), then squash-merge that PR, or leave it open as a merge request. The PR is recorded among the thread's links. Nothing changes in the local checkout.",
+        "operationId": "apiV1ProjectsThreadsIdMergePost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/merge/draft": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The title and description a merge starts from: the open PR's own, or the branch's commits as `gh pr create --fill` takes them",
+        "description": "The title and description a merge starts from: the open PR's own, or the branch's commits as `gh pr create --fill` takes them",
+        "operationId": "apiV1ProjectsThreadsIdMergeDraftGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeDraft"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/messages": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Send a message to the thread; while a turn runs, mode says whether it is inserted into the turn or waits for the next one. To a main thread it goes to the coordinator, whose reply arrives on the event stream",
+        "description": "Send a message to the thread; while a turn runs, mode says whether it is inserted into the turn or waits for the next one. To a main thread it goes to the coordinator, whose reply arrives on the event stream",
+        "operationId": "apiV1ProjectsThreadsIdMessagesPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/model": {
+      "put": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Set the model of the thread's next turn; empty restores its project or host profile default",
+        "description": "Set the model of the thread's next turn; empty restores its project or host profile default",
+        "operationId": "apiV1ProjectsThreadsIdModelPut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/permission-mode": {
+      "put": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Set the permission mode of the thread's next turn",
+        "description": "Set the permission mode of the thread's next turn",
+        "operationId": "apiV1ProjectsThreadsIdPermission-modePut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PermissionModeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/pin": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Pin the thread to the top of its Overview (newest pin first), stored on the backend so it follows the user across browsers; a metadata edit, so the thread keeps its place in recently updated. Idempotent",
+        "description": "Pin the thread to the top of its Overview (newest pin first), stored on the backend so it follows the user across browsers; a metadata edit, so the thread keeps its place in recently updated. Idempotent",
+        "operationId": "apiV1ProjectsThreadsIdPinPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/profile": {
+      "put": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Set the launch profile of a folder thread's next turn (hosts with profiles only)",
+        "description": "Set the launch profile of a folder thread's next turn (hosts with profiles only)",
+        "operationId": "apiV1ProjectsThreadsIdProfilePut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/prs/{number}/diff": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The changes of one of the thread's open PRs, head against its base: read from this checkout's refs, or from GitHub when they are not here (`source` says which)",
+        "description": "The changes of one of the thread's open PRs, head against its base: read from this checkout's refs, or from GitHub when they are not here (`source` says which)",
+        "operationId": "apiV1ProjectsThreadsIdPrsNumberDiffGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "description": "Numeric count",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "query",
+            "description": "The PR's repository, owner/name; needed when the thread has that number in more than one repository",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Diff"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/prs/{number}/diff/file": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "One file of a PR's changes: its patch, left out when it is binary or too large",
+        "description": "One file of a PR's changes: its patch, left out when it is binary or too large",
+        "operationId": "apiV1ProjectsThreadsIdPrsNumberDiffFileGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "description": "Numeric count",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "File path as listed by the diff",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "old_path",
+            "in": "query",
+            "description": "Where a renamed file came from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "query",
+            "description": "The PR's repository, owner/name; needed when the thread has that number in more than one repository",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileDiff"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/prs/{number}/resolve-conflicts": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The user's Resolve on a PR's conflict mark: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force. Nothing else is recorded: the mark stays while GitHub says the PR conflicts, and the readings after the thread's turn and GitHub calls take it away. 404 when the thread has no such link; 409 when it is not the thread's own open PR that GitHub last said conflicts, or the thread cannot take a message",
+        "description": "The user's Resolve on a PR's conflict mark: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force. Nothing else is recorded: the mark stays while GitHub says the PR conflicts, and the readings after the thread's turn and GitHub calls take it away. 404 when the thread has no such link; 409 when it is not the thread's own open PR that GitHub last said conflicts, or the thread cannot take a message",
+        "operationId": "apiV1ProjectsThreadsIdPrsNumberResolve-conflictsPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "description": "Numeric count",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveConflictsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "no conflict to resolve now, or the thread cannot take a message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/queue": {
+      "delete": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Take back every message of the user's waiting behind the running turn, a thread's or the coordinator's (a project's main thread), and return their text, oldest first, for the message box. Stop leaves them waiting; this is how they are dropped. Thread reports waiting for the coordinator are not taken back",
+        "description": "Take back every message of the user's waiting behind the running turn, a thread's or the coordinator's (a project's main thread), and return their text, oldest first, for the message box. Stop leaves them waiting; this is how they are dropped. Thread reports waiting for the coordinator are not taken back",
+        "operationId": "apiV1ProjectsThreadsIdQueueDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClearQueueResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/queue/{qid}": {
+      "delete": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Take back a message held for after the running turn",
+        "description": "Take back a message held for after the running turn",
+        "operationId": "apiV1ProjectsThreadsIdQueueQidDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "qid",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/queue/{qid}/insert": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Add a message held for after the running turn to that turn now: the model reads it at its next step, without stopping the turn. 409 when the turn cannot take it (an agent that reads only between turns), is not running, or the message was already sent or taken back",
+        "description": "Add a message held for after the running turn to that turn now: the model reads it at its next step, without stopping the turn. 409 when the turn cannot take it (an agent that reads only between turns), is not running, or the message was already sent or taken back",
+        "operationId": "apiV1ProjectsThreadsIdQueueQidInsertPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "qid",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the message is no longer waiting, or the running turn cannot take it now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/queue/{qid}/interrupt": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Stop the running turn and answer a message held for after it in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting",
+        "description": "Stop the running turn and answer a message held for after it in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting",
+        "operationId": "apiV1ProjectsThreadsIdQueueQidInterruptPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "qid",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the message is no longer waiting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/reopen": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Reopen a resolved thread",
+        "description": "Reopen a resolved thread",
+        "operationId": "apiV1ProjectsThreadsIdReopenPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/requests": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The approvals and questions the thread is waiting on right now, oldest first (empty once answered, expired or the turn ended): what to show to answer without opening the thread. Answer one with /projects/threads/{id}/respond",
+        "description": "The approvals and questions the thread is waiting on right now, oldest first (empty once answered, expired or the turn ended): what to show to answer without opening the thread. Answer one with /projects/threads/{id}/respond",
+        "operationId": "apiV1ProjectsThreadsIdRequestsGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/resolve": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Resolve the thread; it stays readable and can be reopened",
+        "description": "Resolve the thread; it stays readable and can be reopened",
+        "operationId": "apiV1ProjectsThreadsIdResolvePost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/respond": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Answer a permission request or question the thread is waiting on",
+        "description": "Answer a permission request or question the thread is waiting on",
+        "operationId": "apiV1ProjectsThreadsIdRespondPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThreadRespondRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/restart": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Stop the agent process and its work; the next message resumes the same session in a fresh process",
+        "description": "Stop the agent process and its work; the next message resumes the same session in a fresh process",
+        "operationId": "apiV1ProjectsThreadsIdRestartPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/restore": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Restore an archived thread: it returns to the list and its worktree is rebuilt from the branch at the same path",
+        "description": "Restore an archived thread: it returns to the list and its worktree is rebuilt from the branch at the same path",
+        "operationId": "apiV1ProjectsThreadsIdRestorePost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/retry": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Re-run the failed turn: a crashed turn resumes from the agent's own transcript (the message is not re-sent), a turn that never reached the agent is sent again",
+        "description": "Re-run the failed turn: a crashed turn resumes from the agent's own transcript (the message is not re-sent), a turn that never reached the agent is sent again",
+        "operationId": "apiV1ProjectsThreadsIdRetryPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "no failed turn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/stop": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Interrupt the running turn; the process and its background tasks survive",
+        "description": "Interrupt the running turn; the process and its background tasks survive",
+        "operationId": "apiV1ProjectsThreadsIdStopPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/subagents": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "A thread's subagents (its Agent calls), oldest first: to find one in a long transcript without reading it",
+        "description": "A thread's subagents (its Agent calls), oldest first: to find one in a long transcript without reading it",
+        "operationId": "apiV1ProjectsThreadsIdSubagentsGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubagentsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/tasks/{task_id}/output": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The end of a background task's output",
+        "description": "The end of a background task's output",
+        "operationId": "apiV1ProjectsThreadsIdTasksTask_idOutputGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "task_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tail",
+            "in": "query",
+            "description": "Bytes from the end (default 8192)",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskOutputResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/tasks/{task_id}/stop": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Stop one background task",
+        "description": "Stop one background task",
+        "operationId": "apiV1ProjectsThreadsIdTasksTask_idStopPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "task_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/title": {
+      "put": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Rename the thread",
+        "description": "Rename the thread",
+        "operationId": "apiV1ProjectsThreadsIdTitlePut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TitleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/unpin": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Unpin the thread; idempotent",
+        "description": "Unpin the thread; idempotent",
+        "operationId": "apiV1ProjectsThreadsIdUnpinPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
                 }
               }
             }
@@ -1353,14 +3783,14 @@
         }
       }
     },
-    "/api/v1/projects/{id}/events": {
+    "/api/v1/projects/{id}/dirs/file": {
       "get": {
         "tags": [
           "projects"
         ],
-        "summary": "Server-sent events for one project: message_delta (streamed coordinator text), thread, thread_event (a main thread's are the project conversation), project, coordinator",
-        "description": "Server-sent events for one project: message_delta (streamed coordinator text), thread, thread_event (a main thread's are the project conversation), project, coordinator",
-        "operationId": "apiV1ProjectsIdEventsGet",
+        "summary": "Download a file from the directories the project covers, as an attachment (nosniff). A blocked file is 403, and so is every file while config.project_files is off (the default)",
+        "description": "Download a file from the directories the project covers, as an attachment (nosniff). A blocked file is 403, and so is every file while config.project_files is off (the default)",
+        "operationId": "apiV1ProjectsIdDirsFileGet",
         "parameters": [
           {
             "name": "id",
@@ -1372,12 +3802,12 @@
             }
           },
           {
-            "name": "clip",
+            "name": "path",
             "in": "query",
-            "description": "Send transcript entries the way GET /threads/{id}/events?clip=true reads them: long tool output and input cut and marked clipped",
+            "description": "\"\u003cindex\u003e/\u003crelative path\u003e\" from /projects/{id}/dirs/tree",
             "required": false,
             "schema": {
-              "type": "boolean"
+              "type": "string"
             }
           }
         ],
@@ -1387,7 +3817,49 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Event"
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/dirs/tree": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "List one level of the directories the project covers (a folder's path, a project's repositories and directories). An empty path lists those directories (path \"\u003cindex\u003e\", dir their absolute path); \"\u003cindex\u003e/\u003crelative path\u003e\" lists a folder inside one. Symlinks are listed, never followed; nothing outside the directories is reachable. Tingly Box's data folders and names that usually hold secrets (.env, keys, .git, …) are listed with blocked set and are not opened (403). The whole route is 403 while the project's config.project_files is off (the default)",
+        "description": "List one level of the directories the project covers (a folder's path, a project's repositories and directories). An empty path lists those directories (path \"\u003cindex\u003e\", dir their absolute path); \"\u003cindex\u003e/\u003crelative path\u003e\" lists a folder inside one. Symlinks are listed, never followed; nothing outside the directories is reachable. Tingly Box's data folders and names that usually hold secrets (.env, keys, .git, …) are listed with blocked set and are not opened (403). The whole route is 403 while the project's config.project_files is off (the default)",
+        "operationId": "apiV1ProjectsIdDirsTreeGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "\"\u003cindex\u003e/\u003crelative path\u003e\"; empty lists the covered directories",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryTreeResponse"
                 }
               }
             }
@@ -1429,12 +3901,43 @@
       }
     },
     "/api/v1/projects/{id}/fork": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "What forking the project could copy: the library's files and size, the memory files and the schedules",
+        "description": "What forking the project could copy: the library's files and size, the memory files and the schedules",
+        "operationId": "apiV1ProjectsIdForkGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForkPreview"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "projects"
         ],
-        "summary": "Fork a project into a new one: its settings, library files and memory are copied; its conversation, threads and usage are not (the fork starts like a new project). A folder cannot be forked",
-        "description": "Fork a project into a new one: its settings, library files and memory are copied; its conversation, threads and usage are not (the fork starts like a new project). A folder cannot be forked",
+        "summary": "Fork a project into a new one. Its settings and composer skills are always copied, its grants (GitHub approvals, auto-start) and IM chats never; the library, memory and schedules as the request says. Its conversation, threads and usage are not (the fork starts like a new project). The library is copied in the background: follow it at GET /projects/{id}/library/copy. A folder cannot be forked",
+        "description": "Fork a project into a new one. Its settings and composer skills are always copied, its grants (GitHub approvals, auto-start) and IM chats never; the library, memory and schedules as the request says. Its conversation, threads and usage are not (the fork starts like a new project). The library is copied in the background: follow it at GET /projects/{id}/library/copy. A folder cannot be forked",
         "operationId": "apiV1ProjectsIdForkPost",
         "parameters": [
           {
@@ -1464,7 +3967,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Project"
+                  "$ref": "#/components/schemas/ForkProjectResponse"
                 }
               }
             }
@@ -1611,6 +4114,39 @@
         }
       }
     },
+    "/api/v1/projects/{id}/library/copy": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "How far a fork's library copy is; an empty state when no copy runs or ran since the server started",
+        "description": "How far a fork's library copy is; an empty state when no copy runs or ran since the server started",
+        "operationId": "apiV1ProjectsIdLibraryCopyGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryCopyStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/library/file": {
       "get": {
         "tags": [
@@ -1679,6 +4215,99 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OKResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/library/folder": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Count what a library folder holds — files (symlinks and special files included, never followed), folders and the regular files' total size — so a delete can say what it removes. Same checks as DELETE: the library root and the scratch root (.tmp) are 400, as is any path through a symlink; truncated says the count stopped early and is a lower bound",
+        "description": "Count what a library folder holds — files (symlinks and special files included, never followed), folders and the regular files' total size — so a delete can say what it removes. Same checks as DELETE: the library root and the scratch root (.tmp) are 400, as is any path through a symlink; truncated says the count stopped early and is a lower bound",
+        "operationId": "apiV1ProjectsIdLibraryFolderGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Library-relative folder",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryFolderSummary"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Delete a library folder and everything in it; it cannot be undone. confirm_name must be the folder's own name (its last path segment). The path is resolved inside the project's library: \"..\", a path through a symlink, the library root and the scratch root (.tmp) are 400; a missing folder (deleted by another request, say) is 404. Symlinks inside are removed themselves, never followed",
+        "description": "Delete a library folder and everything in it; it cannot be undone. confirm_name must be the folder's own name (its last path segment). The path is resolved inside the project's library: \"..\", a path through a symlink, the library root and the scratch root (.tmp) are 400; a missing folder (deleted by another request, say) is 404. Symlinks inside are removed themselves, never followed",
+        "operationId": "apiV1ProjectsIdLibraryFolderDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Library-relative folder",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteLibraryFolderRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful response",
@@ -1842,8 +4471,8 @@
         "tags": [
           "threads"
         ],
-        "summary": "List Claude Code sessions in a folder",
-        "description": "List Claude Code sessions in a folder",
+        "summary": "List the Claude Code sessions of a folder, or of one of a project's shared directories (?dir=, default its primary): each with whether it looks open in Claude Code and the thread it was imported as. Imports' copies are not listed. A worktree directory is refused with 400",
+        "description": "List the Claude Code sessions of a folder, or of one of a project's shared directories (?dir=, default its primary): each with whether it looks open in Claude Code and the thread it was imported as. Imports' copies are not listed. A worktree directory is refused with 400",
         "operationId": "apiV1ProjectsIdLocal-sessionsGet",
         "parameters": [
           {
@@ -1851,6 +4480,15 @@
             "in": "path",
             "description": "Resource ID",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dir",
+            "in": "query",
+            "description": "One of the project's directories (default its primary); ignored for a folder",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -1873,8 +4511,8 @@
         "tags": [
           "threads"
         ],
-        "summary": "Load a Claude Code session in a folder",
-        "description": "Load a Claude Code session in a folder",
+        "summary": "Import a copy of a Claude Code session of the folder or of a shared project directory as a thread that resumes the copy in that directory (the session itself is left as it was), or return the thread this project already imported it as. Refused with 409 when it looks open in Claude Code (unless force), and with 400 for a worktree directory",
+        "description": "Import a copy of a Claude Code session of the folder or of a shared project directory as a thread that resumes the copy in that directory (the session itself is left as it was), or return the thread this project already imported it as. Refused with 409 when it looks open in Claude Code (unless force), and with 400 for a worktree directory",
         "operationId": "apiV1ProjectsIdLocal-sessionsPost",
         "parameters": [
           {
@@ -2146,6 +4784,39 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OutputStyleResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/requests": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The approvals and questions any of the project's threads is waiting on right now, oldest first, each naming its thread (thread_id): one read for a page that lists the threads, instead of /projects/threads/{id}/requests per thread. Answer one with /projects/threads/{id}/respond",
+        "description": "The approvals and questions any of the project's threads is waiting on right now, oldest first, each naming its thread (thread_id): one read for a page that lists the threads, instead of /projects/threads/{id}/requests per thread. Answer one with /projects/threads/{id}/respond",
+        "operationId": "apiV1ProjectsIdRequestsGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestsResponse"
                 }
               }
             }
@@ -2473,6 +5144,81 @@
         }
       }
     },
+    "/api/v1/projects/{id}/thread-model-reset": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Preview resetting worker profiles and models to follow this project.",
+        "description": "Preview resetting worker profiles and models to follow this project.",
+        "operationId": "apiV1ProjectsIdThread-model-resetGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadModelReset"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Confirm the preview and reset this project's workers without interrupting turns.",
+        "description": "Confirm the preview and reset this project's workers without interrupting turns.",
+        "operationId": "apiV1ProjectsIdThread-model-resetPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThreadModelReset"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadModelReset"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/threads": {
       "get": {
         "tags": [
@@ -2699,1999 +5445,6 @@
           }
         }
       }
-    },
-    "/api/v1/threads": {
-      "get": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first",
-        "description": "The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first",
-        "operationId": "apiV1ThreadsGet",
-        "parameters": [
-          {
-            "name": "status",
-            "in": "query",
-            "description": "Comma-separated thread statuses, e.g. waiting,failed (required)",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThreadsResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/permission-modes": {
-      "get": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "The Claude Code permission modes a thread can run in",
-        "description": "The Claude Code permission modes a thread can run in",
-        "operationId": "apiV1ThreadsPermission-modesGet",
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PermissionModesResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}": {
-      "get": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "A thread: its state, whether a turn is running and its background tasks",
-        "description": "A thread: its state, whether a turn is running and its background tasks",
-        "operationId": "apiV1ThreadsIdGet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThreadDetailResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Delete an archived thread for good: the branch (only with a merged PR, or force with confirm_branch; its commits stay under refs/tingly/trash/\u003cbranch\u003e), scratch and settings files, and its rows. The project's library is kept",
-        "description": "Delete an archived thread for good: the branch (only with a merged PR, or force with confirm_branch; its commits stay under refs/tingly/trash/\u003cbranch\u003e), scratch and settings files, and its rows. The project's library is kept",
-        "operationId": "apiV1ThreadsIdDelete",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DeleteThreadRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OKResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/archive": {
-      "post": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Archive the thread: stop it, free its worktree (its scratch too) and hide it, keeping the branch, the record and the transcript. Restore rebuilds the worktree. Refused with 409 and the blockers when the turn is running or the worktree is dirty",
-        "description": "Archive the thread: stop it, free its worktree (its scratch too) and hide it, keeping the branch, the record and the transcript. Restore rebuilds the worktree. Refused with 409 and the blockers when the turn is running or the worktree is dirty",
-        "operationId": "apiV1ThreadsIdArchivePost",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Thread"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/attachments": {
-      "post": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Upload files for a message to the thread (multipart field \"files\")",
-        "description": "Upload files for a message to the thread (multipart field \"files\")",
-        "operationId": "apiV1ThreadsIdAttachmentsPost",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AttachmentsResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/attachments/file": {
-      "get": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Download an attachment of the thread",
-        "description": "Download an attachment of the thread",
-        "operationId": "apiV1ThreadsIdAttachmentsFileGet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "path",
-            "in": "query",
-            "description": "Path returned by the upload",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/auto-answer": {
-      "put": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Set when the thread answers a question with its suggested option by itself",
-        "description": "Set when the thread answers a question with its suggested option by itself",
-        "operationId": "apiV1ThreadsIdAuto-answerPut",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AutoAnswerRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Thread"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/btw": {
-      "post": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question",
-        "description": "Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question",
-        "operationId": "apiV1ThreadsIdBtwPost",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BtwRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BtwResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/cleanup": {
-      "get": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "What archiving (or deleting, once archived) would free right now: sizes, blockers, warnings and what is kept",
-        "description": "What archiving (or deleting, once archived) would free right now: sizes, blockers, warnings and what is kept",
-        "operationId": "apiV1ThreadsIdCleanupGet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CleanupResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/commands": {
-      "get": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "The composer commands (Agent Skills) for this thread: the project's .agents/skills, then its .claude/skills and .claude/commands for compatibility, with config.json commands as the lowest fallback. Built-ins are not included; a command's prompt is included for the picker's hover preview and the editor",
-        "description": "The composer commands (Agent Skills) for this thread: the project's .agents/skills, then its .claude/skills and .claude/commands for compatibility, with config.json commands as the lowest fallback. Built-ins are not included; a command's prompt is included for the picker's hover preview and the editor",
-        "operationId": "apiV1ThreadsIdCommandsGet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommandsResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Replace the project's own composer skills, writing its .agents/skills/\u003cname\u003e/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name",
-        "description": "Replace the project's own composer skills, writing its .agents/skills/\u003cname\u003e/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name",
-        "operationId": "apiV1ThreadsIdCommandsPut",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetCommandsRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommandsResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/decisions": {
-      "get": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "A thread's decision cards, newest first: on a main thread the cards its coordinator asked; on a worker thread the cards its coordinator asked about it (answer and dismiss them on the main thread). With pending=true only those still waiting for an answer, without reading the transcript",
-        "description": "A thread's decision cards, newest first: on a main thread the cards its coordinator asked; on a worker thread the cards its coordinator asked about it (answer and dismiss them on the main thread). With pending=true only those still waiting for an answer, without reading the transcript",
-        "operationId": "apiV1ThreadsIdDecisionsGet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "pending",
-            "in": "query",
-            "description": "Only cards still waiting for an answer (neither answered nor closed)",
-            "required": false,
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DecisionsResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/decisions/dismiss": {
-      "post": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Close decision cards of a main thread without answering them: marked handled (the user answered in the chat or did it elsewhere) or dismissed. The cards stay in the conversation with that state; the coordinator is not woken, and reads the state in its history. Returns the cards it closed",
-        "description": "Close decision cards of a main thread without answering them: marked handled (the user answered in the chat or did it elsewhere) or dismissed. The cards stay in the conversation with that state; the coordinator is not woken, and reads the state in its history. Returns the cards it closed",
-        "operationId": "apiV1ThreadsIdDecisionsDismissPost",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DismissDecisionsRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DecisionsResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/effort": {
-      "put": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Set the thread's next-turn effort; empty restores its default",
-        "description": "Set the thread's next-turn effort; empty restores its default",
-        "operationId": "apiV1ThreadsIdEffortPut",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EffortRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Thread"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/events": {
-      "get": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "A thread's events, oldest first; for a main thread, the project conversation",
-        "description": "A thread's events, oldest first; for a main thread, the project conversation",
-        "operationId": "apiV1ThreadsIdEventsGet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "parent",
-            "in": "query",
-            "description": "An Agent call's request id: page through that subagent's steps instead of the thread's own conversation",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "description": "Latest N events (of those before `before`); on the conversation, every older usage event comes too",
-            "required": false,
-            "schema": {
-              "type": "integer"
-            }
-          },
-          {
-            "name": "before",
-            "in": "query",
-            "description": "An event id: only events older than it",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "from",
-            "in": "query",
-            "description": "An event id: every event from it on (up to `before`), to extend a loaded page back to it in one read; limit does not apply",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "call",
-            "in": "query",
-            "description": "A tool call's request id: that call's own events (the call, its result, its task events), on the conversation or among a subagent's steps, never clipped; nothing else applies",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "since",
-            "in": "query",
-            "description": "RFC 3339 time: every event added or changed at or after it (its updated_at), subagent steps included; parent, limit, before and from do not apply",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "tools",
-            "in": "query",
-            "description": "Comma-separated tool names: every call of those tools on the conversation and its result; nothing else applies",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "clip",
-            "in": "query",
-            "description": "Cut tool output to its first 256 bytes and, in a tool input over 512 bytes, the path, command and other summary fields to 512 bytes and every other string to 64, marking the event clipped; `call` returns one whole. Calls a page reads unopened (Agent, the checklist tools) are never cut",
-            "required": false,
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EventsResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/events/{eid}/action": {
-      "post": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Run an action a proposal card offers: start or dismiss its proposals (empty indexes applies to all), or a custom action its service handles. The card keeps the result, so a dismissed proposal stays dismissed",
-        "description": "Run an action a proposal card offers: start or dismiss its proposals (empty indexes applies to all), or a custom action its service handles. The card keeps the result, so a dismissed proposal stays dismissed",
-        "operationId": "apiV1ThreadsIdEventsEidActionPost",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "eid",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CardActionRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThreadEvent"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/events/{eid}/choose": {
-      "post": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Answer a decision card the coordinator asked in a main thread, by an option or (custom) in the user's own words; the answer reaches the coordinator as the user's message",
-        "description": "Answer a decision card the coordinator asked in a main thread, by an option or (custom) in the user's own words; the answer reaches the coordinator as the user's message",
-        "operationId": "apiV1ThreadsIdEventsEidChoosePost",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "eid",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChooseRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThreadEvent"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/events/{eid}/start": {
-      "post": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Start threads the coordinator proposed in a suggestions event of a main thread",
-        "description": "Start threads the coordinator proposed in a suggestions event of a main thread",
-        "operationId": "apiV1ThreadsIdEventsEidStartPost",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "eid",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StartSuggestionsRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThreadEvent"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/files": {
-      "get": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "The files the thread sent with send_file, newest first (at most 1000); missing marks one no longer in the library. Download one through the thread's attachments/file",
-        "description": "The files the thread sent with send_file, newest first (at most 1000); missing marks one no longer in the library. Download one through the thread's attachments/file",
-        "operationId": "apiV1ThreadsIdFilesGet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublishedFilesResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/handoff": {
-      "post": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Release the thread to a terminal: closes its process and returns the command that resumes it",
-        "description": "Release the thread to a terminal: closes its process and returns the command that resumes it",
-        "operationId": "apiV1ThreadsIdHandoffPost",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HandoffResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/links/refresh": {
-      "post": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Read the thread's issues and PRs from GitHub again now (the one named in the body, or all). Finished ones are read too. An item read under 30 seconds ago, or being read, answers recent without asking GitHub; while GitHub's request budget is nearly used up nothing is asked and the answer is limited. The readings arrive on the thread's event, as the background refresh's do; the answer only says what happened to each item. 404 when the thread has no such link.",
-        "description": "Read the thread's issues and PRs from GitHub again now (the one named in the body, or all). Finished ones are read too. An item read under 30 seconds ago, or being read, answers recent without asking GitHub; while GitHub's request budget is nearly used up nothing is asked and the answer is limited. The readings arrive on the thread's event, as the background refresh's do; the answer only says what happened to each item. 404 when the thread has no such link.",
-        "operationId": "apiV1ThreadsIdLinksRefreshPost",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RefreshLinksRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RefreshLinksResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/merge": {
-      "post": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Merge the thread's branch on GitHub: push it and open its PR (or find the open one), then squash-merge that PR, or leave it open as a merge request. The PR is recorded among the thread's links. Nothing changes in the local checkout.",
-        "description": "Merge the thread's branch on GitHub: push it and open its PR (or find the open one), then squash-merge that PR, or leave it open as a merge request. The PR is recorded among the thread's links. Nothing changes in the local checkout.",
-        "operationId": "apiV1ThreadsIdMergePost",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MergeRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Thread"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/merge/draft": {
-      "get": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "The title and description a merge starts from: the open PR's own, or the branch's commits as `gh pr create --fill` takes them",
-        "description": "The title and description a merge starts from: the open PR's own, or the branch's commits as `gh pr create --fill` takes them",
-        "operationId": "apiV1ThreadsIdMergeDraftGet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MergeDraft"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/messages": {
-      "post": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Send a message to the thread; while a turn runs, mode says whether it is inserted into the turn or waits for the next one. To a main thread it goes to the coordinator, whose reply arrives on the event stream",
-        "description": "Send a message to the thread; while a turn runs, mode says whether it is inserted into the turn or waits for the next one. To a main thread it goes to the coordinator, whose reply arrives on the event stream",
-        "operationId": "apiV1ThreadsIdMessagesPost",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SendRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Thread"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/model": {
-      "put": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Set the model of the thread's next turn; empty restores its project or host profile default",
-        "description": "Set the model of the thread's next turn; empty restores its project or host profile default",
-        "operationId": "apiV1ThreadsIdModelPut",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ModelRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Thread"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/permission-mode": {
-      "put": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Set the permission mode of the thread's next turn",
-        "description": "Set the permission mode of the thread's next turn",
-        "operationId": "apiV1ThreadsIdPermission-modePut",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PermissionModeRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Thread"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/profile": {
-      "put": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Set the launch profile of a folder thread's next turn (hosts with profiles only)",
-        "description": "Set the launch profile of a folder thread's next turn (hosts with profiles only)",
-        "operationId": "apiV1ThreadsIdProfilePut",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProfileRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Thread"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/prs/{number}/diff": {
-      "get": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "The changes of one of the thread's open PRs, head against its base: read from this checkout's refs, or from GitHub when they are not here (`source` says which)",
-        "description": "The changes of one of the thread's open PRs, head against its base: read from this checkout's refs, or from GitHub when they are not here (`source` says which)",
-        "operationId": "apiV1ThreadsIdPrsNumberDiffGet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "number",
-            "in": "path",
-            "description": "Numeric count",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Diff"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/prs/{number}/diff/file": {
-      "get": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "One file of a PR's changes: its patch, left out when it is binary or too large",
-        "description": "One file of a PR's changes: its patch, left out when it is binary or too large",
-        "operationId": "apiV1ThreadsIdPrsNumberDiffFileGet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "number",
-            "in": "path",
-            "description": "Numeric count",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "name": "path",
-            "in": "query",
-            "description": "File path as listed by the diff",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "old_path",
-            "in": "query",
-            "description": "Where a renamed file came from",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FileDiff"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/prs/{number}/resolve-conflicts": {
-      "post": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "The user's Resolve on a PR's conflict mark: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force. Nothing else is recorded: the mark stays while GitHub says the PR conflicts, and the readings after the thread's turn and GitHub calls take it away. 404 when the thread has no such link; 409 when it is not the thread's own open PR that GitHub last said conflicts, or the thread cannot take a message",
-        "description": "The user's Resolve on a PR's conflict mark: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force. Nothing else is recorded: the mark stays while GitHub says the PR conflicts, and the readings after the thread's turn and GitHub calls take it away. 404 when the thread has no such link; 409 when it is not the thread's own open PR that GitHub last said conflicts, or the thread cannot take a message",
-        "operationId": "apiV1ThreadsIdPrsNumberResolve-conflictsPost",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "number",
-            "in": "path",
-            "description": "Numeric count",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ResolveConflictsRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Thread"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "no conflict to resolve now, or the thread cannot take a message",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/queue": {
-      "delete": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Take back every message of the user's waiting behind the running turn, a thread's or the coordinator's (a project's main thread), and return their text, oldest first, for the message box. Stop leaves them waiting; this is how they are dropped. Thread reports waiting for the coordinator are not taken back",
-        "description": "Take back every message of the user's waiting behind the running turn, a thread's or the coordinator's (a project's main thread), and return their text, oldest first, for the message box. Stop leaves them waiting; this is how they are dropped. Thread reports waiting for the coordinator are not taken back",
-        "operationId": "apiV1ThreadsIdQueueDelete",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ClearQueueResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/queue/{qid}": {
-      "delete": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Take back a message held for after the running turn",
-        "description": "Take back a message held for after the running turn",
-        "operationId": "apiV1ThreadsIdQueueQidDelete",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "qid",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Thread"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/queue/{qid}/insert": {
-      "post": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Add a message held for after the running turn to that turn now: the model reads it at its next step, without stopping the turn. 409 when the turn cannot take it (an agent that reads only between turns), is not running, or the message was already sent or taken back",
-        "description": "Add a message held for after the running turn to that turn now: the model reads it at its next step, without stopping the turn. 409 when the turn cannot take it (an agent that reads only between turns), is not running, or the message was already sent or taken back",
-        "operationId": "apiV1ThreadsIdQueueQidInsertPost",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "qid",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Thread"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "the message is no longer waiting, or the running turn cannot take it now",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/queue/{qid}/interrupt": {
-      "post": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Stop the running turn and answer a message held for after it in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting",
-        "description": "Stop the running turn and answer a message held for after it in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting",
-        "operationId": "apiV1ThreadsIdQueueQidInterruptPost",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "qid",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Thread"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "the message is no longer waiting",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/reopen": {
-      "post": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Reopen a resolved thread",
-        "description": "Reopen a resolved thread",
-        "operationId": "apiV1ThreadsIdReopenPost",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Thread"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/requests": {
-      "get": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "The approvals and questions the thread is waiting on right now, oldest first (empty once answered, expired or the turn ended): what to show to answer without opening the thread. Answer one with /threads/{id}/respond",
-        "description": "The approvals and questions the thread is waiting on right now, oldest first (empty once answered, expired or the turn ended): what to show to answer without opening the thread. Answer one with /threads/{id}/respond",
-        "operationId": "apiV1ThreadsIdRequestsGet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestsResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/resolve": {
-      "post": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Resolve the thread; it stays readable and can be reopened",
-        "description": "Resolve the thread; it stays readable and can be reopened",
-        "operationId": "apiV1ThreadsIdResolvePost",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Thread"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/respond": {
-      "post": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Answer a permission request or question the thread is waiting on",
-        "description": "Answer a permission request or question the thread is waiting on",
-        "operationId": "apiV1ThreadsIdRespondPost",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ThreadRespondRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Thread"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/restart": {
-      "post": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Stop the agent process and its work; the next message resumes the same session in a fresh process",
-        "description": "Stop the agent process and its work; the next message resumes the same session in a fresh process",
-        "operationId": "apiV1ThreadsIdRestartPost",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Thread"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/restore": {
-      "post": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Restore an archived thread: it returns to the list and its worktree is rebuilt from the branch at the same path",
-        "description": "Restore an archived thread: it returns to the list and its worktree is rebuilt from the branch at the same path",
-        "operationId": "apiV1ThreadsIdRestorePost",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Thread"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/retry": {
-      "post": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Re-run the failed turn: a crashed turn resumes from the agent's own transcript (the message is not re-sent), a turn that never reached the agent is sent again",
-        "description": "Re-run the failed turn: a crashed turn resumes from the agent's own transcript (the message is not re-sent), a turn that never reached the agent is sent again",
-        "operationId": "apiV1ThreadsIdRetryPost",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "no failed turn",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/stop": {
-      "post": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Interrupt the running turn; the process and its background tasks survive",
-        "description": "Interrupt the running turn; the process and its background tasks survive",
-        "operationId": "apiV1ThreadsIdStopPost",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Thread"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/subagents": {
-      "get": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "A thread's subagents (its Agent calls), oldest first: to find one in a long transcript without reading it",
-        "description": "A thread's subagents (its Agent calls), oldest first: to find one in a long transcript without reading it",
-        "operationId": "apiV1ThreadsIdSubagentsGet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubagentsResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/tasks/{task_id}/output": {
-      "get": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "The end of a background task's output",
-        "description": "The end of a background task's output",
-        "operationId": "apiV1ThreadsIdTasksTask_idOutputGet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "task_id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "tail",
-            "in": "query",
-            "description": "Bytes from the end (default 8192)",
-            "required": false,
-            "schema": {
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TaskOutputResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/tasks/{task_id}/stop": {
-      "post": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Stop one background task",
-        "description": "Stop one background task",
-        "operationId": "apiV1ThreadsIdTasksTask_idStopPost",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "task_id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/threads/{id}/title": {
-      "put": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "Rename the thread",
-        "description": "Rename the thread",
-        "operationId": "apiV1ThreadsIdTitlePut",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TitleRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Thread"
-                }
-              }
-            }
-          }
-        }
-      }
     }
   },
   "components": {
@@ -4821,9 +5574,119 @@
           "bindings"
         ]
       },
+      "Bookmark": {
+        "type": "object",
+        "properties": {
+          "copy_id": {
+            "type": "string",
+            "description": "Field copy_id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field created_at"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "Field excerpt"
+          },
+          "files": {
+            "type": "array",
+            "description": "Field files",
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            }
+          },
+          "folder": {
+            "type": "boolean",
+            "description": "Field folder"
+          },
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "main": {
+            "type": "boolean",
+            "description": "Field main"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "project_id": {
+            "type": "string",
+            "description": "Field project_id"
+          },
+          "project_name": {
+            "type": "string",
+            "description": "Field project_name"
+          },
+          "role": {
+            "type": "string",
+            "description": "Field role",
+            "enum": [
+              "user",
+              "assistant"
+            ]
+          },
+          "side": {
+            "type": "string",
+            "description": "Field side",
+            "enum": [
+              "question",
+              "answer"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "description": "Field text"
+          },
+          "thread_id": {
+            "type": "string",
+            "description": "Field thread_id"
+          },
+          "thread_title": {
+            "type": "string",
+            "description": "Field thread_title"
+          }
+        },
+        "required": [
+          "id",
+          "thread_id",
+          "project_id",
+          "project_name",
+          "thread_title",
+          "main",
+          "folder",
+          "path",
+          "role",
+          "excerpt",
+          "files",
+          "created_at"
+        ]
+      },
+      "BookmarksResponse": {
+        "type": "object",
+        "properties": {
+          "bookmarks": {
+            "type": "array",
+            "description": "Field bookmarks",
+            "items": {
+              "$ref": "#/components/schemas/Bookmark"
+            }
+          }
+        },
+        "required": [
+          "bookmarks"
+        ]
+      },
       "BrowseDirectoriesRequest": {
         "type": "object",
         "properties": {
+          "hidden": {
+            "type": "boolean",
+            "description": "Field hidden"
+          },
           "path": {
             "type": "string",
             "description": "Field path"
@@ -4836,6 +5699,10 @@
       "BrowseDirectoriesResponse": {
         "type": "object",
         "properties": {
+          "absolute": {
+            "type": "string",
+            "description": "Field absolute"
+          },
           "directories": {
             "type": "array",
             "description": "Field directories",
@@ -4850,11 +5717,17 @@
           "path": {
             "type": "string",
             "description": "Field path"
+          },
+          "root": {
+            "type": "string",
+            "description": "Field root"
           }
         },
         "required": [
           "home",
+          "root",
           "path",
+          "absolute",
           "directories"
         ]
       },
@@ -4877,12 +5750,22 @@
             "type": "string",
             "description": "Field answer"
           },
+          "answer_id": {
+            "type": "string",
+            "description": "Field answer_id"
+          },
+          "question_id": {
+            "type": "string",
+            "description": "Field question_id"
+          },
           "synthetic": {
             "type": "boolean",
             "description": "Field synthetic"
           }
         },
         "required": [
+          "question_id",
+          "answer_id",
           "answer"
         ]
       },
@@ -4996,6 +5879,36 @@
           "project_id",
           "created_at",
           "updated_at"
+        ]
+      },
+      "ChannelPatch": {
+        "type": "object",
+        "properties": {
+          "browser": {
+            "type": "boolean",
+            "description": "Field browser"
+          },
+          "im": {
+            "type": "boolean",
+            "description": "Field im"
+          }
+        }
+      },
+      "ChannelSwitches": {
+        "type": "object",
+        "properties": {
+          "browser": {
+            "type": "boolean",
+            "description": "Field browser"
+          },
+          "im": {
+            "type": "boolean",
+            "description": "Field im"
+          }
+        },
+        "required": [
+          "browser",
+          "im"
         ]
       },
       "ChooseRequest": {
@@ -5116,6 +6029,18 @@
           "commands",
           "editable"
         ]
+      },
+      "ConfigPatch": {
+        "type": "object",
+        "properties": {
+          "notifications": {
+            "$ref": "#/components/schemas/NotificationPatch"
+          },
+          "project_files": {
+            "type": "boolean",
+            "description": "Field project_files"
+          }
+        }
       },
       "ConnectionDraft": {
         "type": "object",
@@ -5269,6 +6194,35 @@
           }
         }
       },
+      "CreateDirectoryRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          }
+        },
+        "required": [
+          "path",
+          "name"
+        ]
+      },
+      "CreateDirectoryResponse": {
+        "type": "object",
+        "properties": {
+          "absolute": {
+            "type": "string",
+            "description": "Field absolute"
+          }
+        },
+        "required": [
+          "absolute"
+        ]
+      },
       "CreateProjectRequest": {
         "type": "object",
         "properties": {
@@ -5290,6 +6244,10 @@
           "name": {
             "type": "string",
             "description": "Field name"
+          },
+          "new_group": {
+            "type": "boolean",
+            "description": "Field new_group"
           },
           "path": {
             "type": "string",
@@ -5463,6 +6421,18 @@
         },
         "required": [
           "decisions"
+        ]
+      },
+      "DeleteLibraryFolderRequest": {
+        "type": "object",
+        "properties": {
+          "confirm_name": {
+            "type": "string",
+            "description": "Field confirm_name"
+          }
+        },
+        "required": [
+          "confirm_name"
         ]
       },
       "DeleteProjectRequest": {
@@ -5672,30 +6642,6 @@
           "effort"
         ]
       },
-      "Event": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "Field data"
-          },
-          "project_id": {
-            "type": "string",
-            "description": "Field project_id"
-          },
-          "threads": {
-            "$ref": "#/components/schemas/ThreadCounts"
-          },
-          "type": {
-            "type": "string",
-            "description": "Field type"
-          }
-        },
-        "required": [
-          "type",
-          "project_id",
-          "data"
-        ]
-      },
       "EventsResponse": {
         "type": "object",
         "properties": {
@@ -5746,14 +6692,72 @@
           "patch"
         ]
       },
+      "ForkPreview": {
+        "type": "object",
+        "properties": {
+          "library_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field library_bytes"
+          },
+          "library_files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field library_files"
+          },
+          "memory_files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field memory_files"
+          },
+          "schedules": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field schedules"
+          }
+        },
+        "required": [
+          "library_files",
+          "library_bytes",
+          "memory_files",
+          "schedules"
+        ]
+      },
       "ForkProjectRequest": {
         "type": "object",
         "properties": {
+          "library": {
+            "type": "boolean",
+            "description": "Field library"
+          },
+          "memory": {
+            "type": "boolean",
+            "description": "Field memory"
+          },
           "name": {
             "type": "string",
             "description": "Field name"
+          },
+          "schedules": {
+            "type": "boolean",
+            "description": "Field schedules"
           }
         }
+      },
+      "ForkProjectResponse": {
+        "type": "object",
+        "properties": {
+          "library_copy": {
+            "$ref": "#/components/schemas/LibraryCopyStatus"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Project"
+          }
+        },
+        "required": [
+          "project",
+          "library_copy"
+        ]
       },
       "HandoffResponse": {
         "type": "object",
@@ -5884,9 +6888,216 @@
           "ok"
         ]
       },
+      "LaunchModelTier": {
+        "type": "object",
+        "properties": {
+          "alias": {
+            "type": "string",
+            "description": "Field alias"
+          },
+          "model": {
+            "type": "string",
+            "description": "Field model"
+          },
+          "provider_model": {
+            "type": "string",
+            "description": "Field provider_model"
+          },
+          "provider_name": {
+            "type": "string",
+            "description": "Field provider_name"
+          }
+        },
+        "required": [
+          "alias",
+          "model"
+        ]
+      },
+      "LaunchModels": {
+        "type": "object",
+        "properties": {
+          "tiers": {
+            "type": "array",
+            "description": "Field tiers",
+            "items": {
+              "$ref": "#/components/schemas/LaunchModelTier"
+            }
+          }
+        },
+        "required": [
+          "tiers"
+        ]
+      },
+      "LaunchProfile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "LaunchProfilesResponse": {
+        "type": "object",
+        "properties": {
+          "profiles": {
+            "type": "array",
+            "description": "Field profiles",
+            "items": {
+              "$ref": "#/components/schemas/LaunchProfile"
+            }
+          }
+        },
+        "required": [
+          "profiles"
+        ]
+      },
+      "LaunchQuota": {
+        "type": "object",
+        "properties": {
+          "balance": {
+            "type": "boolean",
+            "description": "Field balance"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field fetched_at"
+          },
+          "freshness": {
+            "type": "string",
+            "description": "Field freshness",
+            "example": "fresh"
+          },
+          "limit_reached": {
+            "type": "boolean",
+            "description": "Field limit_reached"
+          },
+          "resets_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field resets_at"
+          },
+          "text": {
+            "type": "string",
+            "description": "Field text"
+          },
+          "type": {
+            "type": "string",
+            "description": "Field type"
+          },
+          "used_percent": {
+            "type": "number",
+            "format": "double",
+            "description": "Field used_percent"
+          }
+        },
+        "required": [
+          "type",
+          "balance",
+          "text",
+          "used_percent",
+          "limit_reached"
+        ]
+      },
+      "LaunchRoute": {
+        "type": "object",
+        "properties": {
+          "provider_model": {
+            "type": "string",
+            "description": "Field provider_model"
+          },
+          "provider_name": {
+            "type": "string",
+            "description": "Field provider_name"
+          },
+          "quota": {
+            "type": "array",
+            "description": "Field quota",
+            "items": {
+              "$ref": "#/components/schemas/LaunchQuota"
+            }
+          },
+          "requested_model": {
+            "type": "string",
+            "description": "Field requested_model"
+          },
+          "scenario": {
+            "type": "string",
+            "description": "Field scenario"
+          }
+        },
+        "required": [
+          "quota"
+        ]
+      },
+      "LibraryCopyStatus": {
+        "type": "object",
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field bytes"
+          },
+          "bytes_total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field bytes_total"
+          },
+          "error": {
+            "type": "string",
+            "description": "Field error"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field files"
+          },
+          "files_total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field files_total"
+          },
+          "source_project_id": {
+            "type": "string",
+            "description": "Field source_project_id"
+          },
+          "state": {
+            "type": "string",
+            "description": "Field state"
+          }
+        },
+        "required": [
+          "state",
+          "files",
+          "files_total",
+          "bytes",
+          "bytes_total"
+        ]
+      },
       "LibraryEntry": {
         "type": "object",
         "properties": {
+          "blocked": {
+            "type": "string",
+            "description": "Field blocked",
+            "enum": [
+              "app-data",
+              "sensitive"
+            ]
+          },
+          "dir": {
+            "type": "string",
+            "description": "Field dir"
+          },
           "kind": {
             "type": "string",
             "description": "Field kind"
@@ -5954,6 +7165,41 @@
           "size",
           "updated_at",
           "origin"
+        ]
+      },
+      "LibraryFolderSummary": {
+        "type": "object",
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field bytes"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field files"
+          },
+          "folders": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field folders"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "Field truncated"
+          }
+        },
+        "required": [
+          "path",
+          "files",
+          "folders",
+          "bytes",
+          "truncated"
         ]
       },
       "LibraryResponse": {
@@ -6088,9 +7334,39 @@
           "pending"
         ]
       },
+      "LiveTask": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "Field description"
+          },
+          "task_id": {
+            "type": "string",
+            "description": "Field task_id"
+          },
+          "task_type": {
+            "type": "string",
+            "description": "Field task_type"
+          }
+        },
+        "required": [
+          "task_id",
+          "task_type",
+          "description"
+        ]
+      },
       "LoadLocalSessionRequest": {
         "type": "object",
         "properties": {
+          "dir": {
+            "type": "string",
+            "description": "Field dir"
+          },
+          "force": {
+            "type": "boolean",
+            "description": "Field force"
+          },
           "session_id": {
             "type": "string",
             "description": "Field session_id"
@@ -6100,18 +7376,69 @@
           "session_id"
         ]
       },
+      "LocalSession": {
+        "type": "object",
+        "properties": {
+          "live": {
+            "type": "boolean",
+            "description": "Field live"
+          },
+          "pid": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field pid"
+          },
+          "session_id": {
+            "type": "string",
+            "description": "Field session_id"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field started_at"
+          },
+          "thread_id": {
+            "type": "string",
+            "description": "Field thread_id"
+          },
+          "thread_project_id": {
+            "type": "string",
+            "description": "Field thread_project_id"
+          },
+          "title": {
+            "type": "string",
+            "description": "Field title"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field updated_at"
+          }
+        },
+        "required": [
+          "session_id",
+          "title",
+          "started_at",
+          "updated_at"
+        ]
+      },
       "LocalSessionsResponse": {
         "type": "object",
         "properties": {
+          "dir": {
+            "type": "string",
+            "description": "Field dir"
+          },
           "sessions": {
             "type": "array",
             "description": "Field sessions",
             "items": {
-              "$ref": "#/components/schemas/SessionMetadata"
+              "$ref": "#/components/schemas/LocalSession"
             }
           }
         },
         "required": [
+          "dir",
           "sessions"
         ]
       },
@@ -6373,6 +7700,53 @@
           "models"
         ]
       },
+      "NotificationPatch": {
+        "type": "object",
+        "properties": {
+          "coordinator": {
+            "$ref": "#/components/schemas/ChannelPatch"
+          },
+          "failures": {
+            "$ref": "#/components/schemas/ChannelPatch"
+          },
+          "needs_you": {
+            "$ref": "#/components/schemas/ChannelPatch"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/ChannelPatch"
+          },
+          "threads": {
+            "$ref": "#/components/schemas/ChannelPatch"
+          }
+        }
+      },
+      "Notifications": {
+        "type": "object",
+        "properties": {
+          "coordinator": {
+            "$ref": "#/components/schemas/ChannelSwitches"
+          },
+          "failures": {
+            "$ref": "#/components/schemas/ChannelSwitches"
+          },
+          "needs_you": {
+            "$ref": "#/components/schemas/ChannelSwitches"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/ChannelSwitches"
+          },
+          "threads": {
+            "$ref": "#/components/schemas/ChannelSwitches"
+          }
+        },
+        "required": [
+          "coordinator",
+          "threads",
+          "needs_you",
+          "permissions",
+          "failures"
+        ]
+      },
       "OKResponse": {
         "type": "object",
         "properties": {
@@ -6576,6 +7950,9 @@
           "auto_start_requests": {
             "type": "boolean",
             "description": "Field auto_start_requests"
+          },
+          "config": {
+            "$ref": "#/components/schemas/ProjectConfig"
           },
           "coordinator_auto_answer": {
             "type": "string",
@@ -6784,6 +8161,22 @@
           "starred",
           "created_at",
           "updated_at"
+        ]
+      },
+      "ProjectConfig": {
+        "type": "object",
+        "properties": {
+          "notifications": {
+            "$ref": "#/components/schemas/Notifications"
+          },
+          "project_files": {
+            "type": "boolean",
+            "description": "Field project_files"
+          }
+        },
+        "required": [
+          "notifications",
+          "project_files"
         ]
       },
       "ProjectDefaultsResponse": {
@@ -7026,6 +8419,9 @@
           "auto_start_requests": {
             "type": "boolean",
             "description": "Field auto_start_requests"
+          },
+          "config": {
+            "$ref": "#/components/schemas/ProjectConfig"
           },
           "coordinator_auto_answer": {
             "type": "string",
@@ -7668,89 +9064,6 @@
           "content"
         ]
       },
-      "SessionMetadata": {
-        "type": "object",
-        "properties": {
-          "cache_read_tokens": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Field cache_read_tokens"
-          },
-          "duration_ms": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Field duration_ms"
-          },
-          "end_time": {
-            "type": "string",
-            "format": "date-time",
-            "description": "Field end_time"
-          },
-          "error": {
-            "type": "string",
-            "description": "Field error"
-          },
-          "first_message": {
-            "type": "string",
-            "description": "Field first_message"
-          },
-          "input_tokens": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Field input_tokens"
-          },
-          "last_assistant_message": {
-            "type": "string",
-            "description": "Field last_assistant_message"
-          },
-          "last_result": {
-            "type": "string",
-            "description": "Field last_result"
-          },
-          "last_user_message": {
-            "type": "string",
-            "description": "Field last_user_message"
-          },
-          "num_turns": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Field num_turns"
-          },
-          "output_tokens": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Field output_tokens"
-          },
-          "project_path": {
-            "type": "string",
-            "description": "Field project_path"
-          },
-          "session_id": {
-            "type": "string",
-            "description": "Field session_id"
-          },
-          "start_time": {
-            "type": "string",
-            "format": "date-time",
-            "description": "Field start_time"
-          },
-          "status": {
-            "type": "string",
-            "description": "Field status"
-          },
-          "total_cost_usd": {
-            "type": "number",
-            "format": "double",
-            "description": "Field total_cost_usd"
-          }
-        },
-        "required": [
-          "session_id",
-          "project_path",
-          "status",
-          "start_time"
-        ]
-      },
       "SetCommandsRequest": {
         "type": "object",
         "properties": {
@@ -8089,6 +9402,13 @@
             "format": "date-time",
             "description": "Field auto_answer_since"
           },
+          "background_tasks": {
+            "type": "array",
+            "description": "Field background_tasks",
+            "items": {
+              "$ref": "#/components/schemas/LiveTask"
+            }
+          },
           "base_branch": {
             "type": "string",
             "description": "Field base_branch"
@@ -8155,6 +9475,10 @@
             "type": "string",
             "description": "Field id"
           },
+          "imported_from": {
+            "type": "string",
+            "description": "Field imported_from"
+          },
           "input_tokens": {
             "type": "integer",
             "format": "int64",
@@ -8214,6 +9538,11 @@
           "permission_mode": {
             "type": "string",
             "description": "Field permission_mode"
+          },
+          "pinned_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field pinned_at"
           },
           "profile": {
             "type": "string",
@@ -8286,6 +9615,10 @@
             "type": "string",
             "format": "date-time",
             "description": "Field updated_at"
+          },
+          "wait_kind": {
+            "type": "string",
+            "description": "Field wait_kind"
           },
           "wait_reason": {
             "type": "string",
@@ -8614,6 +9947,29 @@
           "created_at"
         ]
       },
+      "ThreadModelReset": {
+        "type": "object",
+        "properties": {
+          "affected": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field affected"
+          },
+          "model": {
+            "type": "string",
+            "description": "Field model"
+          },
+          "profile": {
+            "type": "string",
+            "description": "Field profile"
+          }
+        },
+        "required": [
+          "affected",
+          "profile",
+          "model"
+        ]
+      },
       "ThreadQueue": {
         "type": "object",
         "properties": {
@@ -8796,6 +10152,9 @@
           "auto_start_requests": {
             "type": "boolean",
             "description": "Field auto_start_requests"
+          },
+          "config": {
+            "$ref": "#/components/schemas/ConfigPatch"
           },
           "coordinator_auto_answer": {
             "type": "string",

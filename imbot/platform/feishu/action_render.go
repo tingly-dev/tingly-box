@@ -71,9 +71,8 @@ func buildActionCard(text string, set *core.ActionSet, chat string) *larkcard.Me
 			Actions(buttons))
 	}
 
-	wideScreen := true
 	return larkcard.NewMessageCard().
-		Config(larkcard.NewMessageCardConfig().WideScreenMode(wideScreen)).
+		Config(cardConfig()).
 		Elements(elements).
 		Build()
 }

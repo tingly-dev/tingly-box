@@ -174,7 +174,11 @@ per-session 的追加文件没有任何一条这样的毛病。所以分界线�
 其余原则：
 
 1. **单库单连接。** 需要进库的部分并入已有的 `internal/data/db.StoreManager`
-   （单 `*gorm.DB` + WAL + busy_timeout + AutoMigrate）。
+   （单 `*gorm.DB` + WAL + busy_timeout + `_txlock=immediate` + AutoMigrate）。
+   `_txlock=immediate` 让事务一开始就拿写锁：先读后写的 deferred 事务在别的
+   连接提交写入后无法升级，SQLite 直接报 "database is locked"，不走
+   busy_timeout。tingly.db 每个代理请求都写 usage，IM 的 gate / chat 变更都是
+   先读后写，所以这曾是常态（`internal/db/busy_test.go`）。
 2. **一份状态一个家。** 同一个事实不要有两处表示。
 3. **SQLite 支持 JSON，不必强行展平。** 真正开放或只整体读写的字段
    （binding options、chat 的 project history）用 JSON 列就好 ——

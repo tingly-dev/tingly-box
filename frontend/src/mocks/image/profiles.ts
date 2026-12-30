@@ -1,4 +1,4 @@
-import type { ReferenceImage } from '@/pages/image/components/ImageGenReferenceImages';
+import type { ReferenceImage } from '@/features/image/components/ImageGenReferenceImages';
 import type { ImageProfile } from '@/features/image/imageProfileTypes';
 import { populatedOnly } from '../mockConfig';
 

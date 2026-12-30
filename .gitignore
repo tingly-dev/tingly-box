@@ -3,9 +3,11 @@ docs
 script
 !vmodel/script/
 # script/ stays local except the shared CI checks (script/ci, see .design/ci.md)
+# and the manual maintenance lints (script/lint, not wired into CI)
 !/script/
 /script/*
 !/script/ci/
+!/script/lint/
 .worktrees
 
 # claude code - externally installed skills (via install-sdlc.sh etc.)
@@ -38,6 +40,7 @@ bindings
 
 # Logs
 logs
+!frontend/src/features/logs/
 *.log
 npm-debug.log*
 yarn-debug.log*

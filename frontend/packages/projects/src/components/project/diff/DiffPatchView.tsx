@@ -1,7 +1,7 @@
 import { memo } from 'react';
+import { textRole } from '@tingly/ui/theme/text';
 import { Box } from '@mui/material';
 import { alpha, type Theme } from '@mui/material/styles';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { RowKind, type ParsedPatch } from './diffModel';
 import { useVirtualWindow } from './useVirtualWindow';
 
@@ -13,7 +13,7 @@ const MAX_WIDTH_CH = 400;
 // Rows are plain elements styled by the scroller's one `sx`: scrolling mounts
 // dozens of rows a frame, and a styled component per cell made that the cost.
 const patchSx = (t: Theme) => ({
-    flex: 1, minHeight: 0, overflow: 'auto', fontFamily: fontMono, fontSize: fontSizes.sm,
+    flex: 1, minHeight: 0, overflow: 'auto', ...textRole.monoSmall,
     '& .r': { display: 'flex', height: ROW, lineHeight: `${ROW}px`, whiteSpace: 'pre' },
     '& .r.add': { backgroundColor: alpha(t.palette.success.main, 0.14) },
     '& .r.del': { backgroundColor: alpha(t.palette.error.main, 0.14) },

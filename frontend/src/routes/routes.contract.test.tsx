@@ -7,11 +7,11 @@
 //   - every <Navigate to=...> inside the route table itself, so a legacy
 //     redirect can't point at a path that no longer exists.
 import { isValidElement, type ReactNode } from 'react';
-import { createRoutesFromElements, matchRoutes, Navigate, type RouteObject } from 'react-router-dom';
+import { matchRoutes, Navigate, type RouteObject } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
-import { appRoutes } from './appRoutes';
+import { appRoutes as routes } from './appRoutes';
 import { SHELL_ROUTES } from './shellRoutes';
-import ExperimentalFeatureGate from '@/components/ExperimentalFeatureGate';
+import ExperimentalFeatureGate from './ExperimentalFeatureGate';
 // Read through Vite (?raw) rather than node:fs so the suite needs no
 // @types/node, same as i18n/locales/tKeyCoverage.test.ts.
 import appMenuGo from '../../../gui/wails3/appmenu.go?raw';
@@ -19,8 +19,6 @@ import routesGo from '../../../gui/wails3/routes.go?raw';
 import runGo from '../../../gui/wails3/run.go?raw';
 import systrayGo from '../../../gui/wails3/systray.go?raw';
 import windowGo from '../../../gui/wails3/window.go?raw';
-
-const routes = createRoutesFromElements(appRoutes);
 
 function resolvesToPage(path: string): boolean {
     const pathname = path.split(/[?#]/)[0];
@@ -46,6 +44,18 @@ function allNavigateTargets(rs: RouteObject[]): string[] {
 }
 
 describe('route contract', () => {
+    it('lets the frontend restore the page when opening the default desktop window', () => {
+        expect(routesGo.match(/RouteHome\s*=\s*"([^"]+)"/)?.[1]).toBe('/');
+        expect(windowGo).toMatch(/if target == ""\s*\{\s*target = RouteHome\b/);
+    });
+
+    it('opens Logs directly under Dashboard from native menus and the tray hub, with no System alias', () => {
+        expect(SHELL_ROUTES.logs).toBe('/dashboard/logs');
+        expect(routesGo.match(/RouteLogs\s*=\s*"([^"]+)"/)?.[1]).toBe(SHELL_ROUTES.logs);
+        expect(matchRoutes(routes, SHELL_ROUTES.logs)!.at(-1)!.route.path).toBe(SHELL_ROUTES.logs);
+        expect(resolvesToPage('/system/logs')).toBe(false);
+    });
+
     it('resolves the paths the Wails tray navigates to', () => {
         const paths = [...routesGo.matchAll(/^\s*Route\w+\s*=\s*"([^"]+)"/gm)].map((m) => m[1]);
         expect(paths.length).toBeGreaterThan(0);
@@ -72,11 +82,35 @@ describe('route contract', () => {
         expect(targets.filter((t) => !resolvesToPage(t))).toEqual([]);
     });
 
-    it('has a Workspace home next to the Projects and Workdir pages', () => {
+    it('has a Projects home next to the Projects and Workdir pages', () => {
         expect(['/workspace', '/projects', '/projects/folder', '/projects/some-id'].filter((p) => !resolvesToPage(p))).toEqual([]);
         const home = matchRoutes(routes, '/workspace')!.at(-1)!.route;
         const list = matchRoutes(routes, '/projects')!.at(-1)!.route;
         expect(home).not.toBe(list);
+    });
+
+    it('mounts Team links directly under the same layout as other gateway pages', () => {
+        const parent = (path: string) => matchRoutes(routes, path)!.at(-2)!.route;
+        for (const path of ['/agent/team', '/agent/team/keys', '/agent/team/t1']) {
+            expect(resolvesToPage(path)).toBe(true);
+            expect(parent(path)).toBe(parent('/agent/codex'));
+        }
+    });
+
+    it('serves Bench and drawing routes without a feature gate', () => {
+        for (const path of ['/bench', '/image/playground', '/image/library', '/image/api']) {
+            const element = matchRoutes(routes, path)!.at(-1)!.route.element;
+            expect(resolvesToPage(path)).toBe(true);
+            expect(isValidElement(element) && element.type).not.toBe(ExperimentalFeatureGate);
+        }
+    });
+
+    it('keeps legacy Image and Team links pointed at the right gateway pages', () => {
+        const target = (path: string) => navigateTargets(matchRoutes(routes, path)!.at(-1)!.route.element);
+        expect(target('/agent/image')).toEqual(['/image/api']);
+        expect(target('/agent/imagegen')).toEqual(['/image/api']);
+        expect(target('/agent/playground')).toEqual(['/image/playground']);
+        expect(target('/tingly-box-token')).toEqual(['/agent/team/keys']);
     });
 
     it('sends legacy MCP links to the tools or profiles page', () => {
@@ -86,7 +120,8 @@ describe('route contract', () => {
             )
         ).toEqual([]);
         const target = (path: string) => navigateTargets(matchRoutes(routes, path)!.at(-1)!.route.element);
-        expect(target('/tools/servertool')).toEqual(['/mcp/server-tools']);
+        expect(target('/tools/servertool')).toEqual(['/mcp/tools']);
+        expect(target('/mcp/server-tools')).toEqual(['/mcp/tools']);
         expect(target('/mcp/clients')).toEqual(['/mcp/profile/default']);
         expect(target('/mcp')).toEqual(['/mcp/profile/default']);
     });
@@ -106,4 +141,8 @@ describe('route contract', () => {
         expect(isValidElement<{ feature: string }>(skills) && skills.type).toBe(ExperimentalFeatureGate);
         expect(isValidElement<{ feature: string }>(skills) && skills.props.feature).toBe('skill_ide');
     });
+});
+
+it('reserves separate creation and trash views without shadowing project names', () => {
+    for (const path of ['/design', '/design/new/blank', '/design/trash/list', '/design/trash', '/design/new']) expect(resolvesToPage(path)).toBe(true);
 });

@@ -57,7 +57,7 @@ func TestThreadEventsAreClippedCompressedAndRevalidated(t *testing.T) {
 		return r.Events
 	}
 
-	resp, b := get("/threads/" + th.ID + "/events?limit=50&clip=true")
+	resp, b := get("/projects/threads/" + th.ID + "/events?limit=50&clip=true")
 	assert.Equal(t, "gzip", resp.Header.Get("Content-Encoding"))
 	page := events(b)
 	require.Len(t, page, 3)
@@ -66,7 +66,7 @@ func TestThreadEventsAreClippedCompressedAndRevalidated(t *testing.T) {
 	assert.True(t, strings.HasPrefix(output, page[1].Content))
 
 	// Opening the call reads it whole.
-	_, b = get("/threads/" + th.ID + "/events?call=r&clip=true")
+	_, b = get("/projects/threads/" + th.ID + "/events?call=r&clip=true")
 	call := events(b)
 	require.Len(t, call, 2)
 	assert.False(t, call[1].Clipped)
@@ -75,7 +75,7 @@ func TestThreadEventsAreClippedCompressedAndRevalidated(t *testing.T) {
 	// Unchanged: 304 and no body.
 	etag := resp.Header.Get("ETag")
 	require.NotEmpty(t, etag)
-	again, body := get("/threads/"+th.ID+"/events?limit=50&clip=true", "If-None-Match", etag)
+	again, body := get("/projects/threads/"+th.ID+"/events?limit=50&clip=true", "If-None-Match", etag)
 	assert.Equal(t, http.StatusNotModified, again.StatusCode)
 	assert.Empty(t, body)
 }

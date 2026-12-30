@@ -3,7 +3,6 @@ package quota
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -128,11 +127,7 @@ func (f *scriptedFetcher) count() int {
 
 func newBackoffTestManager(t *testing.T) (*Manager, *scriptedFetcher, *time.Time) {
 	t.Helper()
-	store, err := NewGormStore(filepath.Join(t.TempDir(), "test.db"), logrus.New())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
+	store := NewMemoryStore()
 
 	provider := &typ.Provider{UUID: "p1", Name: "Provider", APIBase: "https://api.anthropic.com/v1", Enabled: true}
 	m := NewManager(DefaultConfig(), store, managerTestProviderManager{[]*typ.Provider{provider}}, logrus.New())

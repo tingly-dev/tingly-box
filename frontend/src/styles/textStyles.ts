@@ -1,6 +1,7 @@
 import { type SxProps, type Theme } from '@mui/material/styles';
 import { fontMono } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { transition } from '@tingly/ui/theme/motion';
 
 // Shared style for clickable monospace text (URLs, tokens, commands).
 export const copyableTextStyle: SxProps<Theme> = {
@@ -19,5 +20,5 @@ export const copyableTextStyle: SxProps<Theme> = {
     },
     py: 1,
     borderRadius: radius.row,
-    transition: 'all 0.2s ease-in-out',
+    transition: transition('all'),
 };

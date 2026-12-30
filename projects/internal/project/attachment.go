@@ -17,6 +17,8 @@ import (
 	"strings"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
+	"github.com/tingly-dev/tingly-box/remote/agent"
 )
 
 // UploadsDir is where everything a person attaches lives, inside the
@@ -99,8 +101,9 @@ func DownloadName(rel string) string {
 // maxNameBytes keeps id and name within a file name limit.
 const maxNameBytes = 200
 
-// MaxAttachments caps the files on one message.
-const MaxAttachments = 20
+// MaxAttachments caps the files on one message; IM chats gather at most as
+// many (remote/agent.MaxFiles).
+const MaxAttachments = agent.MaxFiles
 
 // MaxUploadBytes caps one uploaded file (200 MiB). It is the single source of
 // the per-file limit: the upload routes enforce it and answer a larger file
@@ -185,7 +188,7 @@ func AttachmentsPayload(atts []Attachment) string {
 	if len(atts) == 0 {
 		return ""
 	}
-	return jsonString(map[string]any{"attachments": atts})
+	return utils.JSONString(map[string]any{"attachments": atts})
 }
 
 // ParseAttachments reads attachments back from a message payload.
@@ -326,9 +329,4 @@ func (l Layout) SaveUploads(owner string, files []*multipart.FileHeader, limit i
 		out = append(out, a)
 	}
 	return out, nil
-}
-
-func dirExists(p string) bool {
-	st, err := os.Stat(p)
-	return err == nil && st.IsDir()
 }

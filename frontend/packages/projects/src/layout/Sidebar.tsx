@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type DragEvent, type ReactNode } from 'react';
 import { Badge, Box, Button, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Menu, MenuItem, Tooltip, Typography, useTheme } from '@mui/material';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Add, Check, Folder, FolderOpen, Forum, MoreHoriz, Settings, SidebarCollapse } from '../components/icons';
+import { BookmarksMenu } from '../components/BookmarksMenu';
 import { useAppData } from '../contexts/AppDataContext';
 import { useProjectList } from '../hooks/useProjectList';
 import { folderName } from '../utils/format';
@@ -11,14 +12,20 @@ import { ChatActionsMenu } from '../components/ChatActionsMenu';
 import type { Conversation } from '../client';
 import { THEME_MODE_VALUES, ThemeModeIcon } from '../theme/modes';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-import { radius } from '@tingly/ui/theme/radius';
+import { NAV_ROW_ICON_SX as navRowIconSx, SIDEBAR_WIDTH_WIDE, navCompactRowSx, navRowTextSlotProps } from '@tingly/ui/theme/nav';
+import { endProjectDrag, startProjectDrag } from '../components/project/projectDrag';
+import { splitIds } from '../utils/splitView';
 
-export const SIDEBAR_WIDTH = 272;
+// The wide variant: this app's sidebar carries the whole app (no rail beside it).
+export const SIDEBAR_WIDTH = SIDEBAR_WIDTH_WIDE;
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, children, end }: { title: string; children: ReactNode; end?: ReactNode }) {
     return (
         <Box sx={{ mt: 2 }}>
-            <Typography variant="caption" sx={{ px: 2, color: 'text.secondary', fontWeight: 600 }}>{title}</Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', px: 2 }}>
+                <Typography variant="caption" sx={{ flex: 1, color: 'text.secondary', fontWeight: 600 }}>{title}</Typography>
+                {end}
+            </Box>
             <List dense disablePadding sx={{ mt: 0.5 }}>{children}</List>
         </Box>
     );
@@ -31,14 +38,13 @@ function ChatRow({ chat, selected }: { chat: Conversation; selected: boolean }) 
     return (
         <>
             <ListItemButton
-                selected={selected}
                 component={NavLink}
                 to={`/chat/${chat.id}`}
-                sx={{ mx: 1, borderRadius: radius.card, py: 0.5, pr: 0.5, '& .row-menu': { opacity: anchor ? 1 : 0 }, '&:hover .row-menu': { opacity: 1 } }}
+                sx={{ ...navCompactRowSx(selected), pr: 0.5, '& .row-menu': { opacity: anchor ? 1 : 0, color: 'inherit' }, '&:hover .row-menu, &:focus-within .row-menu': { opacity: 1 } }}
             >
                 <ListItemText
                     primary={chat.title || t('chat.untitled')}
-                    slotProps={{ primary: { noWrap: true, sx: { fontSize: fontSizes.base, color: 'text.primary' } } }}
+                    slotProps={navRowTextSlotProps(false)}
                 />
                 <IconButton
                     className="row-menu"
@@ -78,13 +84,15 @@ export function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () => void; o
     const starredIds = new Set(starredChats.map((c) => c.id));
 
     const nav = [
-        { to: '/', label: t('nav.projects'), icon: <Folder fontSize="small" /> },
-        { to: '/folder', label: t('workdir.title'), icon: <FolderOpen fontSize="small" /> },
-        { to: '/chats', label: t('nav.chats'), icon: <Forum fontSize="small" /> },
+        { to: '/', label: t('nav.projects'), icon: <Folder /> },
+        { to: '/folder', label: t('workdir.title'), icon: <FolderOpen /> },
+        { to: '/chats', label: t('nav.chats'), icon: <Forum /> },
     ];
     // Starred first; waiting counts make the projects and folders that need the user stand out.
     const sideProjects = (projects ?? []).slice(0, 12);
     const sideFolders = (folders ?? []).slice(0, 12);
+    // The other panes of a split are open too.
+    const projectSelected = (id: string) => location.pathname === `/project/${id}` || (location.pathname.startsWith('/project/') && splitIds(new URLSearchParams(location.search)).includes(id));
     const folderScope = location.pathname === '/folder' ? new URLSearchParams(location.search).get('path') ?? '' : undefined;
 
     return (
@@ -123,38 +131,43 @@ export function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () => void; o
             </Box>
             <List dense disablePadding sx={{ mt: 0.5 }}>
                 {nav.map((n) => (
-                    <ListItemButton key={n.to} component={NavLink} to={n.to} selected={location.pathname === n.to} sx={{ mx: 1, borderRadius: radius.card }}>
-                        <ListItemIcon sx={{ minWidth: 32 }}>{n.icon}</ListItemIcon>
-                        <ListItemText primary={n.label} slotProps={{ primary: { sx: { fontSize: fontSizes.base, color: 'text.primary' } } }} />
+                    <ListItemButton key={n.to} component={NavLink} to={n.to} sx={navCompactRowSx(location.pathname === n.to)}>
+                        <ListItemIcon sx={navRowIconSx}>{n.icon}</ListItemIcon>
+                        <ListItemText primary={n.label} slotProps={navRowTextSlotProps(false)} />
                     </ListItemButton>
                 ))}
             </List>
 
             <Box sx={{ flex: 1, overflowY: 'auto', pb: 2 }}>
-                {sideProjects.length > 0 && (
-                    <Section title={t('nav.projects')}>
+                {(sideProjects.length > 0 || sideFolders.length > 0) && (
+                    <Section title={t('nav.projects')} end={<BookmarksMenu />}>
                         {sideProjects.map((p) => (
-                            <ListItemButton key={p.id} component={NavLink} to={`/project/${p.id}`} selected={location.pathname === `/project/${p.id}`} sx={{ mx: 1, borderRadius: radius.card, py: 0.5 }}>
-                                <ListItemIcon sx={{ minWidth: 28 }}>
-                                    <Badge color="warning" variant="dot" invisible={p.threads.waiting + p.threads.failed === 0}><Folder sx={{ fontSize: 16 }} /></Badge>
+                            <ListItemButton key={p.id} component={NavLink} to={`/project/${p.id}`}
+                                // The other panes of a split are open too.
+                                aria-current={projectSelected(p.id) ? 'page' : undefined}
+                                // Dragged onto a project page, it opens beside it, one above the other.
+                                onDragStart={(e: DragEvent) => startProjectDrag(e, { id: p.id, name: p.name })} onDragEnd={endProjectDrag}
+                                sx={navCompactRowSx(projectSelected(p.id))}>
+                                <ListItemIcon sx={navRowIconSx}>
+                                    <Badge color="warning" variant="dot" invisible={p.threads.waiting + p.threads.failed === 0}><Folder /></Badge>
                                 </ListItemIcon>
-                                <ListItemText primary={p.name} slotProps={{ primary: { noWrap: true, sx: { fontSize: fontSizes.base, color: 'text.primary' } } }} />
-                                {p.threads.waiting + p.threads.failed > 0 && <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>{p.threads.waiting + p.threads.failed}</Typography>}
+                                <ListItemText primary={p.name} slotProps={navRowTextSlotProps(false)} />
+                                {p.threads.waiting + p.threads.failed > 0 && <Typography variant="caption" sx={{ fontWeight: 600, color: 'inherit' }}>{p.threads.waiting + p.threads.failed}</Typography>}
                             </ListItemButton>
                         ))}
                     </Section>
                 )}
                 {sideFolders.length > 0 && (
-                    <Section title={t('workdir.title')}>
+                    <Section title={t('workdir.title')} end={<BookmarksMenu workdirs />}>
                         {sideFolders.map((f) => {
                             const path = f.path ?? '';
                             return (
-                                <ListItemButton key={f.id} component={NavLink} to={`/folder?path=${encodeURIComponent(path)}`} title={path} selected={folderScope === path} sx={{ mx: 1, borderRadius: radius.card, py: 0.5 }}>
-                                    <ListItemIcon sx={{ minWidth: 28 }}>
-                                        <Badge color="warning" variant="dot" invisible={f.threads.waiting + f.threads.failed === 0}><FolderOpen sx={{ fontSize: 16 }} /></Badge>
+                                <ListItemButton key={f.id} component={NavLink} to={`/folder?path=${encodeURIComponent(path)}`} title={path} aria-current={folderScope === path ? 'page' : undefined} sx={navCompactRowSx(folderScope === path)}>
+                                    <ListItemIcon sx={navRowIconSx}>
+                                        <Badge color="warning" variant="dot" invisible={f.threads.waiting + f.threads.failed === 0}><FolderOpen /></Badge>
                                     </ListItemIcon>
-                                    <ListItemText primary={folderName(path)} slotProps={{ primary: { noWrap: true, sx: { fontSize: fontSizes.base, color: 'text.primary' } } }} />
-                                    {f.threads.waiting + f.threads.failed > 0 && <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>{f.threads.waiting + f.threads.failed}</Typography>}
+                                    <ListItemText primary={folderName(path)} slotProps={navRowTextSlotProps(false)} />
+                                    {f.threads.waiting + f.threads.failed > 0 && <Typography variant="caption" sx={{ fontWeight: 600, color: 'inherit' }}>{f.threads.waiting + f.threads.failed}</Typography>}
                                 </ListItemButton>
                             );
                         })}
@@ -171,9 +184,9 @@ export function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () => void; o
             </Box>
 
             <Box sx={{ display: 'flex', alignItems: 'center', px: 1, py: 1, borderTop: 1, borderColor: 'divider', gap: 0.5 }}>
-                <ListItemButton component={NavLink} to="/settings" selected={location.pathname === '/settings'} sx={{ borderRadius: radius.card, flex: 1 }}>
-                    <ListItemIcon sx={{ minWidth: 32 }}><Settings fontSize="small" /></ListItemIcon>
-                    <ListItemText primary={t('nav.settings')} slotProps={{ primary: { sx: { fontSize: fontSizes.base, color: 'text.primary' } } }} />
+                <ListItemButton component={NavLink} to="/settings" sx={{ ...navCompactRowSx(location.pathname === '/settings'), mx: 0, flex: 1 }}>
+                    <ListItemIcon sx={navRowIconSx}><Settings /></ListItemIcon>
+                    <ListItemText primary={t('nav.settings')} slotProps={navRowTextSlotProps(false)} />
                 </ListItemButton>
                 <Tooltip title={`${t('settings.theme')}: ${t(`theme.${mode}`)}`}>
                     <IconButton size="small" onClick={(e) => setThemeAnchor(e.currentTarget)} aria-label={t('settings.theme')} sx={{ color: theme.palette.text.secondary }}>

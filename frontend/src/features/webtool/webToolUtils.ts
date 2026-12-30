@@ -12,15 +12,15 @@ export const WEB_TOOLS = ['mcp_web_search', 'mcp_web_fetch'] as const;
 /** The rule flag that selects web tools for a rule. */
 export const WEB_TOOL_FLAG = 'web_tool';
 
-export const BACKEND_LABELS: Record<string, string> = { deepseek: 'DeepSeek', serper: 'Serper', keenable: 'Keenable', duckduckgo: 'DuckDuckGo', jina: 'Jina Reader' };
+export const BACKEND_LABELS: Record<string, string> = { deepseek: 'DeepSeek', serper: 'Serper', keenable: 'Keenable', duckduckgo: 'DuckDuckGo', jina: 'Jina Reader', firecrawl: 'Firecrawl' };
 export const TOOL_LABELS: Record<string, string> = { mcp_web_search: 'Web Search', mcp_web_fetch: 'Web Fetch' };
 
 // The key each backend takes (mirrors webtools.KeyEnv); '' = none.
-const BACKEND_KEY: Record<string, string> = { deepseek: 'DEEPSEEK_API_KEY', serper: 'SERPER_API_KEY', keenable: 'KEENABLE_API_KEY', jina: 'JINA_API_KEY' };
+const BACKEND_KEY: Record<string, string> = { deepseek: 'DEEPSEEK_API_KEY', serper: 'SERPER_API_KEY', keenable: 'KEENABLE_API_KEY', jina: 'JINA_API_KEY', firecrawl: 'FIRECRAWL_API_KEY' };
 export const keyEnvFor = (backend: string) => BACKEND_KEY[backend] ?? '';
 
 // Backends that work without their key (mirrors webtools.KeyOptional).
-const OPTIONAL_KEY = new Set(['jina']);
+const OPTIONAL_KEY = new Set(['jina', 'firecrawl']);
 export const keyOptional = (backend: string) => OPTIONAL_KEY.has(backend);
 
 /** How a source stands on keys, for the source menu: none, optional, or required (''). */

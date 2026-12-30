@@ -1,7 +1,7 @@
 // Chat streaming. openapi-fetch cannot read a text/event-stream body, so the
 // two streaming endpoints are called with fetch directly; the event shape is
 // still the generated StreamEvent type.
-import { ApiError, apiFetch, type StreamEvent } from './index';
+import { ApiError, apiFetch, type StreamEvent } from '.';
 
 export interface StreamOptions {
     signal?: AbortSignal;

@@ -118,5 +118,5 @@ describe('without safe', () => {
 
 it('keeps a table column\'s alignment', () => {
     const c = view('| a | b | c |\n| - | :-: | -: |\n| 1 | 2 | 3 |');
-    expect([...c.querySelectorAll('td')].map((td) => getComputedStyle(td).textAlign)).toEqual(['', 'center', 'right']);
+    expect([...c.querySelectorAll('td')].map((td) => getComputedStyle(td).textAlign)).toEqual(['start', 'center', 'right']);
 });

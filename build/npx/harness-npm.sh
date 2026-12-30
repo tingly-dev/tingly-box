@@ -106,7 +106,7 @@ with zipfile.ZipFile(out, "w") as z:
 EOF
 }
 
-if (cd "$REPO_ROOT" && CGO_ENABLED=1 go build -tags sqlite_omit_load_extension -trimpath \
+if (cd "$REPO_ROOT" && ./build/cli-go.sh build -tags sqlite_omit_load_extension -trimpath \
 	-ldflags "-s -w -X main.version=$TAG" -o "$WORK/bin/tingly-box$EXE" ./cli/tingly-box) > "$LOG/build-cli.log" 2>&1; then
 	mkzip "$ZIPS/tingly-box-$ZOS-$CPU.zip" "$WORK/bin/tingly-box$EXE" "tingly-box$EXE"
 	pass "built the CLI from source ($(du -h "$WORK/bin/tingly-box$EXE" | cut -f1)), stamped $TAG"

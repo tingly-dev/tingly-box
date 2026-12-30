@@ -62,6 +62,20 @@ describe('coalescedFetch', () => {
         expect(await (await after).json()).toEqual({ fresh: true });
     });
 
+    it('a read-only POST does not drop earlier cached reads', async () => {
+        const fetchMock = vi.fn(async () => Response.json({ ok: true }));
+        vi.stubGlobal('fetch', fetchMock);
+        const { mutationEpoch } = await import('./coalescedFetch');
+        const before = mutationEpoch();
+
+        // The quota batch query: a POST that only reads.
+        await coalescedFetch('https://x.test/api/v1/provider-quota/batch', { method: 'POST', body: '{}' }, { readOnly: true });
+        expect(mutationEpoch()).toBe(before);
+
+        await coalescedFetch('https://x.test/api/v1/providers', { method: 'POST', body: '{}' });
+        expect(mutationEpoch()).not.toBe(before);
+    });
+
     it("one caller's abort rejects only that caller", async () => {
         const d = deferred();
         vi.stubGlobal('fetch', vi.fn(() => d.promise));

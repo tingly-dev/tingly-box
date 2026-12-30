@@ -9,6 +9,9 @@ import { useCopyFeedback } from '@tingly/ui';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { fontWeights } from '@tingly/ui/theme/text';
+import { chatFade, chatLeading, chatRow, chatScroll } from '../transcript/chatTokens';
 
 /** A fenced code block: highlighted, with a copy button. On a phone a long
  * block is height-capped, with its own 展开/收起 row inside the box; the copy
@@ -60,12 +63,12 @@ export default function CodeBlockView({ code, language }: { code: string; langua
             <Highlight code={code} language={language || 'text'} theme={theme.palette.mode === 'dark' ? themes.vsDark : themes.github}>
                 {({ style, tokens, getLineProps, getTokenProps }) => (
                     <Box ref={pre} id={bodyId} component="pre" sx={{
-                        m: 0, p: 1.5, overflowX: 'auto', fontSize: fontSizes.base, lineHeight: 1.55, whiteSpace: 'pre', wordBreak: 'normal',
+                        m: 0, p: 1.5, overflowX: 'auto', fontSize: fontSizes.base, lineHeight: chatLeading.code, whiteSpace: 'pre', wordBreak: 'normal',
                         ...(capping && {
-                            maxHeight: 210,
+                            maxHeight: chatScroll.codePhone,
                             overflowY: 'hidden',
-                            WebkitMaskImage: (t: typeof theme) => `linear-gradient(to bottom, ${t.palette.common.black} calc(100% - 26px), transparent)`,
-                            maskImage: (t: typeof theme) => `linear-gradient(to bottom, ${t.palette.common.black} calc(100% - 26px), transparent)`,
+                            WebkitMaskImage: (t: typeof theme) => `linear-gradient(to bottom, ${t.palette.common.black} calc(100% - ${chatFade.code}px), transparent)`,
+                            maskImage: (t: typeof theme) => `linear-gradient(to bottom, ${t.palette.common.black} calc(100% - ${chatFade.code}px), transparent)`,
                         }),
                     }} style={{ ...style, background: 'transparent', whiteSpace: 'pre', wordBreak: 'normal' }}>
                         {tokens.map((line, i) => (
@@ -77,12 +80,12 @@ export default function CodeBlockView({ code, language }: { code: string; langua
                 )}
             </Highlight>
             {footer && (
-                <Box sx={{ display: 'flex', alignItems: 'center', minHeight: 44, px: 1.5, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
-                    <ButtonBase onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls={bodyId} sx={{ minHeight: 44, gap: 0.75, color: 'primary.main', fontSize: fontSizes.sm, fontWeight: 600 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', minHeight: chatRow.touch, px: 1.5, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
+                    <ButtonBase onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls={bodyId} sx={{ minHeight: chatRow.touch, gap: 0.75, color: 'primary.main', fontSize: fontSizes.sm, fontWeight: fontWeights.semibold }}>
                         {open
                             ? t('phone.collapseCode', { defaultValue: 'Collapse code' })
                             : t('phone.expandCode', { defaultValue: 'Show full code' })}
-                        <ExpandMore sx={{ fontSize: 16, transform: open ? 'rotate(180deg)' : 'none' }} />
+                        <ExpandMore sx={{ fontSize: iconSize.sm, transform: open ? 'rotate(180deg)' : 'none' }} />
                     </ButtonBase>
                     <Box sx={{ flex: 1 }} />
                     {copyButton}

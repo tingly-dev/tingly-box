@@ -3,8 +3,8 @@ import { draftRequest, effectiveTools, emptyDraft, keyFreeSources, keyInvalid, r
 
 const setup = (over: Partial<WebToolSetup> = {}): WebToolSetup => ({
     tools: [
-        { name: 'mcp_web_search', backend: 'deepseek', backends: ['deepseek', 'serper', 'keenable', 'duckduckgo'], state: 'needs_key' },
-        { name: 'mcp_web_fetch', backend: 'jina', backends: ['deepseek', 'jina'], state: 'ready' },
+        { name: 'mcp_web_search', backend: 'deepseek', backends: ['deepseek', 'serper', 'keenable', 'duckduckgo', 'firecrawl'], state: 'needs_key' },
+        { name: 'mcp_web_fetch', backend: 'jina', backends: ['deepseek', 'jina', 'firecrawl'], state: 'ready' },
     ],
     keys: { DEEPSEEK_API_KEY: { set: false }, SERPER_API_KEY: { set: false } },
     ...over,
@@ -34,6 +34,10 @@ describe('rowState', () => {
         expect(rowState(s, emptyDraft(), 'mcp_web_fetch')).toBe('ready');
         expect(rowState(s, { backends: {}, keys: { JINA_API_KEY: '' } }, 'mcp_web_fetch')).toBe('ready');
         expect(rowState(s, { backends: {}, keys: { JINA_API_KEY: 'j' } }, 'mcp_web_fetch')).toBe('ready');
+        // Firecrawl's key is optional for both Search and Fetch.
+        expect(rowState(s, { backends: { mcp_web_search: 'firecrawl' }, keys: {} }, 'mcp_web_search')).toBe('ready');
+        expect(rowState(s, { backends: { mcp_web_fetch: 'firecrawl' }, keys: {} }, 'mcp_web_fetch')).toBe('ready');
+        expect(rowState(s, { backends: { mcp_web_search: 'firecrawl' }, keys: { FIRECRAWL_API_KEY: 'fc-1' } }, 'mcp_web_search')).toBe('ready');
     });
 });
 
@@ -80,8 +84,9 @@ describe('agent switch helpers', () => {
         const s = setup();
         expect(unreadyTools(s, emptyDraft())).toEqual(['mcp_web_search']);
         expect(unreadyTools(s, { backends: { mcp_web_search: 'duckduckgo' }, keys: {} })).toEqual([]);
-        expect(keyFreeSources(s, 'mcp_web_search')).toEqual(['DuckDuckGo']);
-        expect(keyFreeSources(s, 'mcp_web_fetch')).toEqual(['Jina Reader']);
+        expect(unreadyTools(s, { backends: { mcp_web_search: 'firecrawl' }, keys: {} })).toEqual([]);
+        expect(keyFreeSources(s, 'mcp_web_search')).toEqual(['DuckDuckGo', 'Firecrawl']);
+        expect(keyFreeSources(s, 'mcp_web_fetch')).toEqual(['Jina Reader', 'Firecrawl']);
     });
 
     it('names the saved sources for the chip', () => {

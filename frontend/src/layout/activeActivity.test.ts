@@ -4,7 +4,7 @@ import type { ActivityItem } from './types';
 
 const items: ActivityItem[] = [
     { key: 'scenario', icon: null, label: 'Agent', defaultPath: '/agent', children: [{ path: '/agent/claude_code', label: 'Claude Code' }] },
-    { key: 'projects', icon: null, label: 'Workspace', children: [{ path: '/workspace', label: 'Workspace', match: (p) => p === '/workspace' || p.startsWith('/projects/') }] },
+    { key: 'projects', icon: null, label: 'Projects', children: [{ path: '/workspace', label: 'Projects', match: (p) => p === '/workspace' || p.startsWith('/projects/') }] },
     { key: 'credential', icon: null, label: 'Credentials', path: '/credentials' },
 ];
 

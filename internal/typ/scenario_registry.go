@@ -95,9 +95,8 @@ func builtinScenarioDescriptorFor(scenario RuleScenario) ScenarioDescriptor {
 			AllowDirectPathUse: true,
 		}
 	// ScenarioImagePrompt: the chat model of the Image rail's prompt tools,
-	// Image to Prompt and Idea to Prompt (.design/image-to-prompt.md,
-	// .design/idea-to-prompt.md), its own scenario so the rules their
-	// pickers create stay out of openai's.
+	// Image to Prompt and Idea to Prompt (.design/image-prompt-assistant.md).
+	// Keep picker-created rules out of the general OpenAI scenario.
 	case ScenarioCustom, ScenarioClaudeDesktop, ScenarioSmartGuide, ScenarioImagePrompt:
 		return ScenarioDescriptor{
 			ID:                 scenario,
@@ -114,6 +113,15 @@ func builtinScenarioDescriptorFor(scenario RuleScenario) ScenarioDescriptor {
 		return ScenarioDescriptor{
 			ID:                 scenario,
 			SupportedTransport: []ScenarioTransport{TransportOpenAI, TransportAnthropic, TransportImageGen},
+			AllowRuleBinding:   true,
+			AllowDirectPathUse: true,
+		}
+	case ScenarioAmp:
+		// Amp's provider paths speak Anthropic Messages or an OpenAI-style
+		// format, so Amp rules must resolve for either transport.
+		return ScenarioDescriptor{
+			ID:                 scenario,
+			SupportedTransport: []ScenarioTransport{TransportOpenAI, TransportAnthropic},
 			AllowRuleBinding:   true,
 			AllowDirectPathUse: true,
 		}

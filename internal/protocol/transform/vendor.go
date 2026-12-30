@@ -1,7 +1,7 @@
 package transform
 
 import (
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/openai/openai-go/v4"
 	"github.com/openai/openai-go/v4/responses"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
@@ -65,10 +65,8 @@ func (t *VendorTransform) applyResponses(ctx *TransformContext, req *responses.R
 	if req == nil || req.Model == "" {
 		return req
 	}
-	// MENTION: no need to do transform here, the codex client will handle this
-	//if t.providerURL(ctx) == protocol.CodexAPIBase {
-	//	return ops.ApplyCodexResponsesTransform(req, ctx.OriginalRequest)
-	//}
+	// Codex-specific request shaping lives in the Codex client
+	// (internal/client/codex_round_tripper.go), not here.
 	return req
 }
 

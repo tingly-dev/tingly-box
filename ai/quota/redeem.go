@@ -143,10 +143,10 @@ func (m *Manager) AutoRedeem(ctx context.Context, usages []*ProviderUsage) {
 		return
 	}
 	for _, usage := range usages {
-		// A usage carrying an error is the last good reading kept past a failed
-		// refresh: its rewards may already be gone, and today's try is not for
-		// stale data to spend.
-		if usage.LastError != "" {
+		// A reading that is not current (the last good one kept past a failed
+		// refresh, or simply old) may list rewards already gone, and today's
+		// try is not for stale data to spend.
+		if !usage.IsCurrent() { // refresh results come annotated by the Manager
 			continue
 		}
 		for _, bd := range usage.Breakdowns {

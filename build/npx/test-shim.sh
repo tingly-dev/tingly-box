@@ -155,6 +155,12 @@ if [ "$(uname -s)" = "Linux" ] && [ "$(uname -m)" = "x86_64" ]; then
 	mkdir -p "$WORK/zips"
 	curl -sSfL -o "$WORK/zips/tingly-box-linux-amd64.zip" \
 		"https://github.com/tingly-dev/tingly-box/releases/download/$TAG/tingly-box-linux-amd64.zip"
+	# A marker executable checks that musl gets a different binary even
+	# when the glibc zip is installed and its version cache is warm.
+	mkdir -p "$WORK/musl"
+	printf '#!/bin/sh\necho musl-selected\n' > "$WORK/musl/tingly-box"
+	chmod +x "$WORK/musl/tingly-box"
+	(cd "$WORK/musl" && zip -q "$WORK/zips/tingly-box-linux-musl-amd64.zip" tingly-box)
 	"$SCRIPT_DIR/scripts/build-platform-packages.sh" "$VERSION" "$WORK/zips" "$WORK/platform" >/dev/null 2>&1 \
 		&& pass "T6: platform package built from the release zip" \
 		|| fail "T6: build-platform-packages.sh failed"
@@ -173,6 +179,12 @@ if [ "$(uname -s)" = "Linux" ] && [ "$(uname -m)" = "x86_64" ]; then
 	grep -Eq "Version:[[:space:]]+$TAG" "$WORK/pkg.log" \
 		&& pass "T6: binary executed and reported $TAG" \
 		|| fail "T6: version output missing"
+	echo 'process.report.getReport = () => ({ header: {} });' > "$WORK/musl.cjs"
+	if node -r "$WORK/musl.cjs" "$NM/tingly-box/bin.js" version > "$WORK/musl.log" 2>&1 && grep -qx musl-selected "$WORK/musl.log"; then
+		pass "T6: musl selects its packaged binary with a separate cache"
+	else
+		fail "T6: musl did not select its own zip"; tail -5 "$WORK/musl.log"
+	fi
 	[ -x "$XDG_CACHE_HOME/tingly-box/$TAG/bin/tingly-box" ] \
 		&& pass "T6: binary copied into the versioned cache dir" \
 		|| fail "T6: cache copy missing"

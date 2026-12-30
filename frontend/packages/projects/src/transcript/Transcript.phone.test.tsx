@@ -42,15 +42,17 @@ describe('the transcript on a phone', () => {
         expect(screen.getByText('This run')).toBeInTheDocument();
     });
 
-    it('keeps a right-side copy action on each message, with the time in the meta row', () => {
+    it('keeps a copy action and timestamp metadata under each message', () => {
         view(true);
         expect(screen.getAllByRole('button', {name: 'Copy message'})).toHaveLength(2);
-        // The exact time is visible without hover on a phone.
-        expect(screen.getAllByText(/08:00/).length).toBeGreaterThan(0);
+        const timestamps = entries.filter(entry => entry.role === 'user' || entry.role === 'assistant').map(entry => entry.timestamp);
         // Under the message, like on a pointer screen.
-        for (const button of screen.getAllByRole('button', {name: 'Copy message'})) {
+        for (const [index, button] of screen.getAllByRole('button', {name: 'Copy message'}).entries()) {
             const block = button.closest('[data-block]')!;
-            expect(block.lastElementChild).toBe(button.closest('.message-footer'));
+            const footer = button.closest('.message-footer')!;
+            expect(block.lastElementChild).toBe(footer);
+            expect(footer.querySelector('time')).toHaveAttribute('datetime', timestamps[index]);
+            expect(footer.querySelector('time')).not.toBeEmptyDOMElement();
         }
     });
 });

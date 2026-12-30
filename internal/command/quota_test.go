@@ -1,8 +1,11 @@
 package command
 
 import (
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/tingly-dev/tingly-box/ai/quota"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -61,5 +64,22 @@ func TestRunQuotaShowProvider_NoData_NoError(t *testing.T) {
 	})
 	if runErr != nil {
 		t.Fatalf("runQuotaShowProvider with no quota data yet should not error, got: %v", runErr)
+	}
+}
+
+// A reading kept past a refused fetch is printed with a line saying it is not
+// current, so no reader (a person or an agent) takes it for current quota.
+func TestNotCurrentLine(t *testing.T) {
+	windows := []*quota.UsageWindow{{Type: quota.WindowTypeSession, Used: 30, Limit: 100}}
+	failed := time.Now()
+	kept := &quota.ProviderUsage{FetchedAt: failed.Add(-3 * time.Hour), LastError: "unexpected status code: 403", LastErrorAt: &failed, Windows: windows}
+	if line := notCurrentLine(kept); !strings.Contains(line, "not current") || !strings.Contains(line, "unauthorized") {
+		t.Errorf("kept reading: line = %q, want a not-current line naming unauthorized", line)
+	}
+	if line := notCurrentLine(&quota.ProviderUsage{FetchedAt: time.Now(), Windows: windows}); line != "" {
+		t.Errorf("fresh reading: line = %q, want none", line)
+	}
+	if line := notCurrentLine(&quota.ProviderUsage{LastError: "boom", LastErrorAt: &failed}); line != "" {
+		t.Errorf("no figures: line = %q, want none (the error line says it all)", line)
 	}
 }

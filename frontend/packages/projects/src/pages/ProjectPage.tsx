@@ -1,47 +1,47 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useDocumentTitle } from '@tingly/ui';
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel, IconButton, Link, MenuItem, Popover, Radio, RadioGroup, Select, Skeleton, Stack, Tooltip, Typography } from '@mui/material';
-import { Link as RouterLink, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel, IconButton, Link, Popover, Radio, RadioGroup, Skeleton, Tooltip, Typography } from '@mui/material';
+import { Link as RouterLink, Navigate, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { api, isFolder, type BackgroundTask, type components, unwrap, type Project, type PublishedFile, type Thread, type ThreadEvent } from '../client';
-import { ConversationPane, openProposals } from '../components/project/ConversationPane';
-import { OverviewPane, type OverviewTab } from '../components/project/OverviewPane';
+import { api, isFolder, type BackgroundTask, type components, unwrap, type Project, type ProjectDetail, type PublishedFile, type Thread, type ThreadEvent } from '../client';
+import { ConversationPane, openProposals } from '../components/project/conversation/ConversationPane';
+import { OverviewPane, type OverviewOpen } from '../components/project/OverviewPane';
 import { needsYouCount } from '../components/project/NeedsYouView';
 import { ProjectMoreMenu } from '../components/project/ProjectMoreMenu';
-import { ThreadActivityPopover } from '../components/project/ThreadActivityPopover';
-import { StatusThreadsPopover } from '../components/project/StatusThreadsPopover';
-import { ModelPicker } from '../components/ModelPicker';
+import { ThreadActivityPopover } from '../components/project/threads/ThreadActivityPopover';
+import { StatusThreadsPopover } from '../components/project/threads/StatusThreadsPopover';
 import { EffortPicker } from '../components/EffortPicker';
-import { loadPermissionModes, PermissionModeSelect } from '../components/workdir/PermissionModeSelect';
+import { loadPermissionModes } from '../components/workdir/PermissionModeSelect';
 import { ThreadSettingsPickers } from '../components/ThreadSettingsPickers';
 import { mergeThreadSettings, useThreadSettings } from '../hooks/useThreadSettings';
-import { ProjectSettingsDialog, type SettingsTab } from '../components/project/ProjectSettingsDialog';
-import { primaryPath, projectDirectories } from '../components/project/RepoField';
-import { ProjectImTags, useProjectIm } from '../components/im/ProjectImBindings';
+import { ProjectSettingsDialog, type SettingsTab } from '../components/project/settings/ProjectSettingsDialog';
+import { primaryPath, projectDirectories } from '../components/project/settings/RepoField';
+import { useElementWidth } from '../hooks/useElementWidth';
+import { ProjectImTags, useProjectIm, type ProjectIm } from '../components/im/ProjectImBindings';
 import { IM_BINDINGS_CHANGED } from '../components/im/useImBindings';
-import { ThreadPanel } from '../components/project/ThreadPanel';
+import { OpenThreadPanel, type OpenThreadFeed } from '../components/project/threads/OpenThreadPanel';
 import { CoordinatorStatus } from '../components/project/CoordinatorStatus';
-import { WaitNotice } from '../components/project/WaitNotice';
-import { AutoAnswerSelect } from '../components/project/AutoAnswerSelect';
-import { decisionMessages, mergeDecisions, upsertDecisionAbout, type DismissReason } from '../components/project/decision';
-import { FloatingWindow } from '../components/workspace/FloatingWindow';
-import { OverviewBand } from '../components/workspace/OverviewBand';
-import { PlacementMenu } from '../components/workspace/PlacementMenu';
-import { WorkspaceLayout, useWorkspacePane } from '../components/workspace/WorkspaceLayout';
-import { ExpandMore, FloatWindow, Folder, Pause, Settings } from '../components/icons';
-import { ProjectFilesDialog } from '../components/project/PublishedFiles';
+import { WaitNotice } from '../components/project/conversation/WaitNotice';
+import { AutoAnswerSelect } from '../components/project/conversation/AutoAnswerSelect';
+import { decisionMessages, mergeDecisions, upsertDecisionAbout, upsertOpenDecision, type DismissReason } from '../components/project/conversation/decision';
+import { FloatingWindow } from '../components/panes/FloatingWindow';
+import { OverviewBand } from '../components/project/OverviewBand';
+import { PaneLayout, useSidePane } from '../components/panes/PaneLayout';
+import { Close, Pause, Settings } from '../components/icons';
+import { LocalSessionsDialog } from '../components/workdir/LocalSessionsDialog';
+import { SplitView } from '../components/panes/SplitView';
+import { usePaneRoute } from '../components/panes/paneScope';
 import { useNotify } from '../hooks/useNotify';
 import { useProjectEvents, type ProjectEvent } from '../hooks/useProjectEvents';
 import { ThreadRequestsProvider, useThreadRequestsStore } from '../hooks/threadRequests';
 import { useTranscript } from '../hooks/useTranscript';
 import { usePlacement } from '../hooks/usePlacement';
-import { useProjectsHost } from '../host/ProjectsHost';
+import { useHostName, useProjectsHost } from '../host/ProjectsHost';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { readLocal, writeLocal } from '../utils/storage';
-import { needsUser } from '../components/project/threadStatus';
-import { changesLiveTasks } from '../components/workdir/backgroundTasks';
-import { ControlTooltip } from '../components/ControlTooltip';
-import { composerPickerLabelSx, composerPickerMenuProps, composerPickerSx } from '../components/composerPicker';
+import { hostOf } from '../utils/hosts';
+import { MachineProvider, useRemoteResume } from '../host/machine';
+import { byRecentUpdate, needsUser } from '../components/project/threads/threadStatus';
 import { preloadMarkdown } from '../components/Markdown';
 import { useProjectReferences } from '../components/project/useProjectReferences';
 import { ReferenceProvider } from '../transcript/ReferenceLink';
@@ -51,9 +51,6 @@ import { LoadingPill, useShowAfter } from '../components/common/LoadingPill';
 // the page, next to its data, rather than when the first reply renders.
 void preloadMarkdown();
 
-// The permission modes a project can give its threads (the server refuses others).
-type ThreadMode = NonNullable<components['schemas']['UpdateProjectRequest']['thread_permission_mode']>;
-const THREAD_MODES = ['default', 'acceptEdits', 'auto', 'bypassPermissions'];
 // The thinking-effort levels beside each model choice (the server refuses others).
 type EffortLevel = NonNullable<components['schemas']['UpdateProjectRequest']['coordinator_effort']>;
 
@@ -65,14 +62,77 @@ function upsert<T extends { id: string }>(list: T[], item: T): T[] {
     return next;
 }
 
+// Measure the title slot, not the viewport: both the navigation and the
+// resizable Overview take space away from it. Reserve room for the name
+// and the +N / bind buttons before showing individual chats.
+function ProjectTitle({ project, docked, im, onHome }: { project: Project; docked: boolean; im: ProjectIm | null; onHome?: () => void }) {
+    const { paths: routes, embedded } = useProjectsHost();
+    const { t } = useTranslation('projects');
+    // A remote host's project names its machine where the way back is (D14).
+    const hostName = useHostName(hostOf(project.id));
+    const { ref, width } = useElementWidth();
+    const compact = docked && width < 400;
+    const visible = Math.max(0, Math.min(5, Math.floor((width - 300) / 36)));
+    return (
+        <Box ref={docked ? ref : undefined} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.5, minWidth: 0, flex: 1 }}>
+                <Typography variant="h5" noWrap title={project.name} sx={{ flexShrink: { xs: 1, md: 0 }, minWidth: 0, maxWidth: { md: compact ? '100%' : '80%' } }}>
+                    {/* No Projects sidebar in a host: the way back to the list is here. */}
+                    {embedded && (
+                        <>
+                            <Link component={RouterLink} to={routes.list} color="text.secondary" underline="hover">{hostName ?? t('projects.title')}</Link>
+                            <Box component="span" sx={{ color: 'text.disabled', mx: 0.75 }}>/</Box>
+                        </>
+                    )}
+                    {/* The name goes back to the project itself: the bare page, without the open thread
+                        (in a split, without leaving it: the other pane stays). */}
+                    <Link component={RouterLink} to={routes.project(project.id)} color="inherit" underline="hover"
+                        onClick={onHome && ((e: MouseEvent) => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); onHome(); } })}>{project.name}</Link>
+                </Typography>
+                {!compact && project.goal && <Typography variant="body2" color="text.secondary" noWrap title={project.goal} sx={{ minWidth: 0, display: { xs: 'none', md: 'block' } }}>{project.goal}</Typography>}
+            </Box>
+            {docked && im && <ProjectImTags im={im} maxVisible={visible} />}
+        </Box>
+    );
+}
+
+// The route's page: one project, or two one above the other (SplitView).
 export default function ProjectPage() {
-    const { id = '' } = useParams();
+    return <SplitView Pane={MemoProjectPane} />;
+}
+
+// One project's whole page, on the machine its id names (a remote host's
+// project is `<host>~<id>`, .design/remote-hosts.md D14).
+function ProjectPane() {
+    const { id } = usePaneRoute();
+    return <MachineProvider host={hostOf(id)}><ProjectPaneBody /></MachineProvider>;
+}
+
+/** The last read of the projects visited on this page, newest last: going back to one shows it at once. */
+const keptDetails = new Map<string, ProjectDetail>();
+const KEPT_MAX = 10;
+function keepDetail(id: string, d: ProjectDetail) {
+    keptDetails.delete(id);
+    keptDetails.set(id, d);
+    if (keptDetails.size > KEPT_MAX) keptDetails.delete(keptDetails.keys().next().value!);
+}
+/** For tests. */
+export const forgetProjectDetails = () => keptDetails.clear();
+
+/** Working, or waiting on the user mid-turn: the Library may still change under it. */
+const isWorking = (status: string) => status === 'working' || status === 'waiting';
+
+// Its project and URL parameters come from its pane (paneScope): the
+// router's alone or on top, the `split.` keys below.
+function ProjectPaneBody() {
+    const { id, params, setParams, scope } = usePaneRoute();
+    // A split pane keeps its floating windows' places apart from the other pane's.
+    const sp = scope?.storagePrefix ?? '';
     const { t } = useTranslation('projects');
     const navigate = useNavigate();
     const notify = useNotify();
     const { onProjectsChanged: refresh, paths: routes, embedded, session } = useProjectsHost();
     const phone = usePhoneShell();
-    const [params, setParams] = useSearchParams();
     const threadId = params.get('thread') ?? '';
 
     const [project, setProject] = useState<Project | null>(null);
@@ -80,7 +140,7 @@ export default function ProjectPage() {
     // owner/name of each git directory's GitHub repository, by path: what "PR #12" in a message links to.
     const [githubRepos, setGithubRepos] = useState<Record<string, string>>({});
     // What the threads wait on, answered from their cards.
-    const requests = useThreadRequestsStore(threads);
+    const requests = useThreadRequestsStore(id, threads);
     const { observe: observeRequest, refresh: refreshRequests } = requests;
     // The project conversation: the main thread's events.
     const [busy, setBusy] = useState(false);
@@ -89,7 +149,6 @@ export default function ProjectPage() {
     const [nextPrompts, setNextPrompts] = useState<Record<string, string>>({});
     // Whether a message sent now joins the coordinator's running turn.
     const [insertable, setInsertable] = useState(true);
-    const [worktreeMenuOpen, setWorktreeMenuOpen] = useState(false);
     const [liveTasks, setLiveTasks] = useState<BackgroundTask[]>([]);
     const openThreadId = useRef(threadId);
     // The coordinator's own status, for the Overview's Status tab.
@@ -104,7 +163,7 @@ export default function ProjectPage() {
     const [confirmRestart, setConfirmRestart] = useState(false);
     const [restarting, setRestarting] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const pane = useWorkspacePane();
+    const pane = useSidePane();
     // IM chats bound to this project (null when the host has no IM).
     const im = useProjectIm(project?.main_thread_id ? { threadId: project.main_thread_id, projectId: project.id, name: project.name } : null);
     const placement = usePlacement();
@@ -113,6 +172,12 @@ export default function ProjectPage() {
     const [bandOpen, setBandOpen] = useState(() => readLocal('overviewBandOpen') !== '0');
     // With the Overview as a band, the Library and the issues and PRs open in a window of their own.
     const [bandWindow, setBandWindow] = useState<'needs' | 'library' | 'links' | null>(null);
+    // A library file a message named, shown in the Library window (wherever the Overview is).
+    const [libraryFocus, setLibraryFocus] = useState<{ path: string; n: number } | null>(null);
+    const openLibraryFile = useCallback((path: string) => {
+        setLibraryFocus((f) => ({ path, n: (f?.n ?? 0) + 1 }));
+        setBandWindow('library');
+    }, []);
     // A narrow screen has one surface: the drawer. With the Overview on top the thread sits below it.
     const overviewAt = pane.narrow ? 'side' : placement.overview;
     // The thread picked in the side-pane Overview while "float from the Overview" is on. It floats over the
@@ -136,16 +201,30 @@ export default function ProjectPage() {
         reply?.(choice);
     };
     const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
+    const [importing, setImporting] = useState(false);
+    // A project card's gear lands here with ?settings=<tab>: open the settings on it.
+    useEffect(() => {
+        const tab = params.get('settings');
+        if (!tab) return;
+        setSettingsTab(tab as SettingsTab);
+        setParams((p) => {
+            p.delete('settings');
+            return p;
+        }, { replace: true });
+    }, [params, setParams]);
     const [memoryKey, setMemoryKey] = useState(0);
     const [libraryKey, setLibraryKey] = useState(0);
+    // Each thread's last known status, to tell a turn ending from any other change.
+    const lastStatus = useRef(new Map<string, string>());
     const [modes, setModes] = useState<string[]>([]);
     const projectSaving = useRef(false);
     const [savingDefaults, setSavingDefaults] = useState(false);
-    useEffect(() => { loadPermissionModes().then(setModes).catch(() => undefined); }, []);
+    useEffect(() => { loadPermissionModes(hostOf(id)).then(setModes).catch(() => undefined); }, [id]);
 
     const mainThreadId = project?.main_thread_id ?? '';
-    // The conversation (the main thread) and the open thread: their latest
-    // entries, then only what changes (useTranscript).
+    // The conversation (the main thread): its latest entries, then only what
+    // changes (useTranscript). The open thread's transcript lives in its panel
+    // (OpenThreadPanel), so its streamed events don't render this page.
     const conversation = useTranscript(mainThreadId);
     const { apply: applyMain, edit: editMain } = conversation;
     const messages = conversation.events;
@@ -161,15 +240,21 @@ export default function ProjectPage() {
             return m && m.kind === 'user' ? [m] : [];
         });
     }, [messages, queuedIds]);
-    const opened = useTranscript(threadId);
-    const { apply: applyOpened } = opened;
-    const threadEvents = opened.events;
+    // A message waiting behind the running turn shows as a chip above the box
+    // only; it joins the conversation where its own turn starts, after the
+    // replies it waited for (the server moves it there).
+    const shownMessages = useMemo(() => {
+        if (!messages || queuedIds.length === 0) return messages;
+        const waiting = new Set(queuedIds);
+        return messages.filter((m) => !waiting.has(m.id));
+    }, [messages, queuedIds]);
+    const openFeed = useRef<OpenThreadFeed | null>(null);
     // The coordinator's cards still waiting, read whole rather than from the
     // transcript window (a card can scroll past it).
     const [serverDecisions, setServerDecisions] = useState<ThreadEvent[]>([]);
     const refreshDecisions = useCallback(async (tid: string) => {
         try {
-            const d = await unwrap(api.GET('/api/v1/threads/{id}/decisions', { params: { path: { id: tid }, query: { pending: true } } }));
+            const d = await unwrap(api.GET('/api/v1/projects/threads/{id}/decisions', { params: { path: { id: tid }, query: { pending: true } } }));
             setServerDecisions(d.decisions ?? []);
         } catch {
             // The transcript's own cards still show; this list only adds the ones outside the window.
@@ -182,36 +267,47 @@ export default function ProjectPage() {
     const refreshThreadCards = useCallback(async (tid: string) => {
         if (!tid) return;
         try {
-            const d = await unwrap(api.GET('/api/v1/threads/{id}/decisions', { params: { path: { id: tid } } }));
+            const d = await unwrap(api.GET('/api/v1/projects/threads/{id}/decisions', { params: { path: { id: tid } } }));
             if (openThreadId.current === tid) setThreadCards({ threadId: tid, list: d.decisions ?? [] });
         } catch {
             // The cards still show in the coordinator's conversation.
         }
     }, []);
 
-    const load = useCallback(async () => {
+    // Shows a project read (just now, or kept from an earlier visit).
+    const show = useCallback((d: ProjectDetail) => {
+        setProject(d.project);
+        setThreads(d.threads);
+        lastStatus.current = new Map(d.threads.map((th) => [th.id, th.status]));
+        setGithubRepos(d.github_repos ?? {});
+        setBusy(d.coordinator_busy);
+        setInsertable(d.coordinator_insertable ?? true);
+        setCoordinator(d.coordinator);
+        setQueued(d.coordinator_queued ?? 0);
+        setQueuedIds(d.coordinator_queue ?? []);
+        setRecovery(d.coordinator_recovery ?? '');
+        setError(null);
+    }, []);
+
+    // withDecisions: also read the waiting cards whole (first load, reconnect);
+    // otherwise the stream's decision frames keep them current.
+    const load = useCallback(async (withDecisions = true) => {
         try {
             const d = await unwrap(api.GET('/api/v1/projects/{id}', { params: { path: { id } } }));
-            setProject(d.project);
-            setThreads(d.threads);
-            setGithubRepos(d.github_repos ?? {});
-            setBusy(d.coordinator_busy);
-            setInsertable(d.coordinator_insertable ?? true);
-            setCoordinator(d.coordinator);
-            setQueued(d.coordinator_queued ?? 0);
-            setQueuedIds(d.coordinator_queue ?? []);
-            setRecovery(d.coordinator_recovery ?? '');
-            setError(null);
+            keepDetail(id, d);
+            show(d);
             const mid = d.project?.main_thread_id;
-            if (mid) void refreshDecisions(mid);
+            if (mid && withDecisions) void refreshDecisions(mid);
         } catch (e) {
             setError((e as Error).message);
         }
-    }, [id, refreshDecisions]);
+    }, [id, show, refreshDecisions]);
+
+    useRemoteResume(() => void load());
 
     const loadThread = useCallback(async (tid: string) => {
         try {
-            const d = await unwrap(api.GET('/api/v1/threads/{id}', { params: { path: { id: tid } } }));
+            const d = await unwrap(api.GET('/api/v1/projects/threads/{id}', { params: { path: { id: tid } } }));
             setThreads((list) => upsert(list, d.thread));
             // Only the open thread's tasks: a slow answer for a thread the user left must not land on the next one.
             if (openThreadId.current === tid) setLiveTasks(d.background_tasks ?? []);
@@ -221,13 +317,18 @@ export default function ProjectPage() {
     }, [notify]);
 
     useEffect(() => {
-        setProject(null);
-        setThreads([]);
         setServerDecisions([]);
-        setBusy(false);
         setNextPrompts({});
+        // A project seen before shows at once, as it was then; the read below brings it up to date.
+        const kept = keptDetails.get(id);
+        if (kept) show(kept);
+        else {
+            setProject(null);
+            setThreads([]);
+            setBusy(false);
+        }
         void load();
-    }, [load]);
+    }, [id, load, show]);
 
     useEffect(() => {
         openThreadId.current = threadId;
@@ -243,6 +344,14 @@ export default function ProjectPage() {
                 editMain((list) => list.map((m) => (m.id === d.id ? { ...m, content: m.content + d.text } : m)));
                 break;
             }
+            case 'thread_models_reset':
+                // Only the two worker choices changed. Reloading the project also
+                // replaces the directories backing an open settings draft.
+                keptDetails.delete(id);
+                // The API sends null for a nil profile despite the generated string type.
+                setThreads((list) => list.map((th) => th.id === mainThreadId ? th :
+                    { ...th, profile_override: null as string | null, model_override: '' } as Thread));
+                break;
             case 'thread': {
                 const th = ev.data as Thread;
                 // The main thread is the conversation, not a row of the Overview.
@@ -251,7 +360,14 @@ export default function ProjectPage() {
                     break;
                 }
                 setThreads((list) => upsert(list, th));
-                if (th.status !== 'working' && th.status !== 'waiting') setLibraryKey((k) => k + 1);
+                // The open thread's live tasks come with its frame.
+                if (th.id === threadId) setLiveTasks(th.background_tasks ?? []);
+                // A thread that stops working may have left files in the
+                // Library: list it again then, not on every later change of
+                // the thread (a title, a PR's state).
+                const was = lastStatus.current.get(th.id);
+                lastStatus.current.set(th.id, th.status);
+                if (was !== undefined && isWorking(was) && !isWorking(th.status)) setLibraryKey((k) => k + 1);
                 // No refresh(): the shared list's own stream covers thread events.
                 break;
             }
@@ -260,19 +376,15 @@ export default function ProjectPage() {
                 if (e.thread_id !== mainThreadId) observeRequest(e);
                 if (e.thread_id === mainThreadId) {
                     applyMain(e);
-                    // A new card or an answer changes what waits; the list is
-                    // read whole, not from the transcript window.
-                    if (e.kind === 'decision' || (e.kind === 'user' && typeof e.payload === 'string' && e.payload.includes('"answer"'))) {
-                        void refreshDecisions(mainThreadId);
-                    }
+                    // A card asked, chosen or closed comes as its decision
+                    // frame: the waiting list takes it in place.
+                    if (e.kind === 'decision') setServerDecisions((list) => upsertOpenDecision(list, e));
                     // The same card inside the thread it is about.
                     if (e.kind === 'decision' && threadId) {
                         setThreadCards((cur) => cur.threadId === threadId ? { threadId, list: upsertDecisionAbout(cur.list, e, threadId) } : cur);
                     }
                 } else if (e.thread_id === threadId) {
-                    applyOpened(e);
-                    // The live tasks come with the thread, not its transcript.
-                    if (changesLiveTasks(e)) void loadThread(threadId);
+                    if (openFeed.current?.threadId === threadId) openFeed.current.apply(e);
                 }
                 break;
             }
@@ -288,11 +400,17 @@ export default function ProjectPage() {
                 break;
             }
             case 'coordinator': {
-                const state = ev.data as { busy: boolean; insertable?: boolean; queued?: string[] };
+                const state = ev.data as { busy: boolean; insertable?: boolean; queued?: string[]; recovery?: string };
                 setBusy(state.busy);
                 setInsertable(state.insertable ?? true);
-                if (state.queued) setQueuedIds(state.queued);
-                if (!state.busy) void load();
+                if (state.queued) {
+                    setQueuedIds(state.queued);
+                    setQueued(state.queued.length);
+                }
+                // The frame carries the rest of the coordinator's state (its
+                // thread comes as a thread frame); an older server's does not.
+                if (state.recovery !== undefined) setRecovery(state.recovery);
+                else if (!state.busy) void load(false);
                 break;
             }
             case 'project': {
@@ -302,7 +420,7 @@ export default function ProjectPage() {
                 break;
             }
         }
-    }, [threadId, mainThreadId, observeRequest, applyMain, editMain, applyOpened, load, loadThread, refreshDecisions]);
+    }, [id, threadId, mainThreadId, observeRequest, applyMain, editMain, load, loadThread]);
 
     const resolveRecovery = async () => {
         if (!recovery || !recoveryAction) return;
@@ -359,7 +477,7 @@ export default function ProjectPage() {
     // Clear takes back the user's queued messages (Stop leaves them waiting);
     // the pane puts their text back in the box.
     const clearQueued = async (): Promise<string[]> => {
-        const d = await unwrap(api.DELETE('/api/v1/threads/{id}/queue', { params: { path: { id: mainThreadId } } }));
+        const d = await unwrap(api.DELETE('/api/v1/projects/threads/{id}/queue', { params: { path: { id: mainThreadId } } }));
         const returned = d.returned ?? [];
         if (returned.length > 0) notify(t('queue.returned'), 'info');
         return returned;
@@ -382,21 +500,16 @@ export default function ProjectPage() {
         void load();
         refreshRequests();
         conversation.catchUp().catch(() => undefined);
-        if (mainThreadId) void refreshDecisions(mainThreadId);
         if (threadId) {
             void loadThread(threadId);
             void refreshThreadCards(threadId);
-            opened.catchUp().catch(() => undefined);
+            openFeed.current?.catchUp().catch(() => undefined);
         }
     });
 
     const selected = threads.find((th) => th.id === threadId);
-    useDocumentTitle([project?.name]);
+    useDocumentTitle([project?.name], scope?.titlePriority ?? 1);
     const settings = useThreadSettings(selected, false, (saved) => setThreads((list) => list.map((th) => th.id === saved.id ? mergeThreadSettings(th, saved, false) : th)));
-    // A turn is in flight while the thread works or waits on a request it
-    // raised (approvals only exist inside a running turn).
-    const threadRunning = selected?.status === 'working'
-        || (selected?.status === 'waiting' && !!threadEvents?.some((e) => (e.kind === 'approval' || e.kind === 'ask') && e.payload?.includes('"state":"pending"')));
 
     const threadMap = useMemo(() => new Map(threads.map((th) => [th.id, th])), [threads]);
     // The coordinator's cards still waiting for an answer, so the status bar
@@ -414,6 +527,7 @@ export default function ProjectPage() {
     const openThread = (tid: string, drill?: { focus?: string; task?: string }) => {
         // A drill-in names the one subagent (focus) or background task (task) to open with the thread.
         setParams((p) => {
+            p.delete('bookmark');
             p.set('thread', tid);
             if (drill?.focus) p.set('focus', drill.focus); else p.delete('focus');
             if (drill?.task) p.set('task', drill.task); else p.delete('task');
@@ -432,7 +546,7 @@ export default function ProjectPage() {
     const openStatusList = (label: string, list: Thread[], anchor: HTMLElement) => setStatusList({ label, threads: list, anchor });
     const closeStatusList = () => setStatusList(null);
     const openStatusThreads = (status: string, anchor: HTMLElement) =>
-        openStatusList(t(`overview.group.${status}`), threads.filter((th) => th.status === status), anchor);
+        openStatusList(t(`overview.group.${status}`), threads.filter((th) => th.status === status).sort(byRecentUpdate), anchor);
     const clearDrill = () => setParams((p) => {
         p.delete('focus');
         p.delete('task');
@@ -447,6 +561,7 @@ export default function ProjectPage() {
         placement.setThread('main');
     };
     const closeThread = () => setParams((p) => {
+        p.delete('bookmark');
         p.delete('thread');
         return p;
     });
@@ -459,10 +574,9 @@ export default function ProjectPage() {
         if (threadAt === 'main') closeThread();
     };
     const focusDone = useCallback(() => setFocusEvent(null), []);
-    // The project's Files (top bar): every file its threads sent. "Show in
+    // The project's Files (a settings page): every file its threads sent. "Show in
     // conversation" opens the message that carried one: the coordinator's in
     // the conversation, a thread's in that thread.
-    const [filesOpen, setFilesOpen] = useState(false);
     const [mainReveal, setMainReveal] = useState<string | null>(null);
     const [threadReveal, setThreadReveal] = useState<{ threadId: string; path: string } | null>(null);
     const showSentFile = (f: PublishedFile) => {
@@ -480,8 +594,9 @@ export default function ProjectPage() {
     // bar's copy of it both call this.
     const chooseDecision = async (mid: string, index: number, custom?: string) => {
         try {
-            const m = await unwrap(api.POST('/api/v1/threads/{id}/events/{eid}/choose', { params: { path: { id: mainThreadId, eid: mid } }, body: custom ? { index: 0, custom } : { index } }));
+            const m = await unwrap(api.POST('/api/v1/projects/threads/{id}/events/{eid}/choose', { params: { path: { id: mainThreadId, eid: mid } }, body: custom ? { index: 0, custom } : { index } }));
             conversation.apply(m);
+            setServerDecisions((list) => upsertOpenDecision(list, m));
             if (threadId) setThreadCards((cur) => cur.threadId === threadId ? { threadId, list: upsertDecisionAbout(cur.list, m, threadId) } : cur);
             // The pick is the user's next message; the reply streams in after it.
             await conversation.catchUp().catch(() => undefined);
@@ -494,12 +609,12 @@ export default function ProjectPage() {
     const dismissDecisions = async (ids: string[], reason: DismissReason) => {
         if (!mainThreadId || ids.length === 0) return;
         try {
-            const d = await unwrap(api.POST('/api/v1/threads/{id}/decisions/dismiss', { params: { path: { id: mainThreadId } }, body: { ids, reason } }));
+            const d = await unwrap(api.POST('/api/v1/projects/threads/{id}/decisions/dismiss', { params: { path: { id: mainThreadId } }, body: { ids, reason } }));
             for (const m of d.decisions ?? []) {
                 conversation.apply(m);
+                setServerDecisions((list) => upsertOpenDecision(list, m));
                 if (threadId) setThreadCards((cur) => cur.threadId === threadId ? { threadId, list: upsertDecisionAbout(cur.list, m, threadId) } : cur);
             }
-            void refreshDecisions(mainThreadId);
         } catch (e) {
             notify((e as Error).message, 'error');
         }
@@ -526,22 +641,30 @@ export default function ProjectPage() {
     // Threads, issues and PRs a message names are links (transcript/references.ts):
     // in the conversation against the project, in a thread against that thread's repository.
     const threadHref = (tid: string) => `${routes.project(id)}?thread=${encodeURIComponent(tid)}`;
-    const references = useProjectReferences({ threads, repos: githubRepos, openThread: (tid) => openThread(tid), threadHref });
-    const threadReferences = useProjectReferences({ threads, repos: githubRepos, focus: selected, openThread: (tid) => openThread(tid), threadHref });
+    // Library paths link too, by the project's id on disk (a remote host's prefix is not part of it).
+    const library = project ? project.id.replace(/^[A-Za-z0-9_-]{1,64}~/, '') : undefined;
+    const references = useProjectReferences({ threads, repos: githubRepos, openThread: (tid) => openThread(tid), threadHref, library, openFile: openLibraryFile });
+    const threadReferences = useProjectReferences({ threads, repos: githubRepos, focus: selected, openThread: (tid) => openThread(tid), threadHref, library, openFile: openLibraryFile });
 
     const primary = project && projectDirectories(project).find((r) => r.root === primaryPath(project));
     const withPrimaryMode = (p: Project, mode: 'shared' | 'worktree') => ({ primary_directory_mode: { path: primaryPath(p), workspace_mode: mode } });
 
     // A folder is a project too, but its page is the folder page.
     if (project && isFolder(project)) {
-        const to = routes.folder(project.path);
+        // A folder named as the split's bottom pane: that pane closes rather than taking the page over.
+        if (scope?.closeTo && scope.prefix) return <Navigate to={scope.closeTo} replace />;
+        const to = routes.folder(project.path, hostOf(project.id));
         return <Navigate to={threadId ? `${to}${to.includes('?') ? '&' : '?'}session=${encodeURIComponent(threadId)}` : to} replace />;
     }
 
     if (error) {
         return (
             <Box sx={{ maxWidth: 720, mx: 'auto', pt: embedded ? 3 : 8, px: 2 }}>
-                <Alert severity="error" action={<Button color="inherit" component={RouterLink} to={routes.list}>{t('projects.all')}</Button>}>{error}</Alert>
+                <Alert severity="error" action={<>
+                    <Button color="inherit" component={RouterLink} to={routes.list}>{t('projects.all')}</Button>
+                    {/* A pane of a split that cannot load still closes. */}
+                    {scope?.onClose && <Button color="inherit" onClick={scope.onClose}>{t('split.close')}</Button>}
+                </>}>{error}</Alert>
             </Box>
         );
     }
@@ -555,32 +678,29 @@ export default function ProjectPage() {
 
     const canPlace = !pane.narrow;
     // What the open worker launches with: its rail cards and its quota ring read the same route.
-    const workerLaunch = selected && { profile: selected.profile_override ?? project?.thread_profile ?? '', model: selected.model_override || '' };
+    const workerModel = selected?.model_override || (selected?.profile_override === null ? project?.thread_model : '') || '';
+    const workerLaunch = selected && { profile: selected.profile_override ?? project?.thread_profile ?? '', model: workerModel };
     const threadEl = threadId ? (
         <ReferenceProvider value={threadReferences}>
-            <ThreadPanel
+            <OpenThreadPanel
+                bookmark={params.get('bookmark') ?? undefined}
                 // Per thread: its draft and menus start fresh.
                 key={threadId}
+                feed={openFeed}
                 projectId={id}
                 threadId={threadId}
                 nextPrompt={nextPrompts[threadId]}
                 thread={selected}
-                events={threadEvents}
-                more={opened.more}
-                loading={opened.loading}
-                onLoadEarlier={opened.loadEarlier}
-                subagents={opened.subagents}
-                running={threadRunning}
                 liveTasks={liveTasks}
                 disabled={blocked}
                 settingsSaving={settings.saving}
                 canSend={settings.canSend}
                 railExtra={selected && workerLaunch && session?.railCards?.({ thread: selected, launch: workerLaunch })}
-                quotaRing={selected && workerLaunch && threadEvents && session?.quotaRing ? session.quotaRing({ session: { ...selected, ...workerLaunch }, events: threadEvents }) : undefined}
-                configuredModel={selected?.model_override || t('threadSettings.defaultModel')}
+                quotaRing={selected && workerLaunch && session?.quotaRing ? (events) => session.quotaRing!({ session: { ...selected, ...workerLaunch }, events }) : undefined}
+                configuredModel={workerModel || t('threadSettings.defaultModel')}
                 permissionLabel={selected?.permission_mode ? t(`session.mode.${selected.permission_mode}`, { defaultValue: selected.permission_mode }) : `${t('threadSettings.projectDefault')} · ${t(`session.mode.${project?.thread_permission_mode || 'auto'}`)}`}
                 modelControl={selected && (
-                    session?.workerLaunchPickers ? session.workerLaunchPickers({ profileOverride: selected.profile_override ?? null, projectProfile: project?.thread_profile ?? '', model: selected.model_override || '', disabled: blocked || selected.status === 'resolved' || settings.saving, onChange: (profile, model) => void settings.setWorkerLaunch(profile, model) }) : <ThreadSettingsPickers show="model" value={{ profile: '', model: selected.model_override ?? '' }} permissionMode={selected.permission_mode ?? ''}
+                    session?.workerLaunchPickers ? session.workerLaunchPickers({ profileOverride: selected.profile_override ?? null, projectProfile: project?.thread_profile ?? '', model: workerModel, disabled: blocked || selected.status === 'resolved' || settings.saving, onChange: (profile, model) => void settings.setWorkerLaunch(profile, model) }) : <ThreadSettingsPickers show="model" value={{ profile: '', model: workerModel }} permissionMode={selected.permission_mode ?? ''}
                         modes={modes} disabled={blocked || selected.status === 'resolved' || settings.saving}
                         followsProject={false} defaultPermissionMode={project?.thread_permission_mode || 'auto'}
                         onLaunchChange={(next) => void settings.setLaunch(next)} onPermissionChange={(mode) => void settings.setPermission(mode)} />
@@ -598,13 +718,14 @@ export default function ProjectPage() {
                         onChange={(value) => void settings.setEffort(value as components['schemas']['EffortRequest']['effort'])} />
                 )}
                 composerContext={selected && (
-                    <ThreadSettingsPickers show="permission" value={{ profile: '', model: selected.model_override ?? '' }} permissionMode={selected.permission_mode ?? ''}
+                    <ThreadSettingsPickers show="permission" value={{ profile: '', model: workerModel }} permissionMode={selected.permission_mode ?? ''}
                         modes={modes} disabled={blocked || selected.status === 'resolved' || settings.saving}
                         followsProject={false} defaultPermissionMode={project?.thread_permission_mode || 'auto'}
                         onLaunchChange={(next) => void settings.setLaunch(next)} onPermissionChange={(mode) => void settings.setPermission(mode)} />
                 )}
                 onBack={closeThread}
-                backLabel={threadAt === 'side' ? t('project.overview') : t('thread.backCoordinator')}
+                onForked={(fork) => openThread(fork.id)}
+                backLabel={threadAt === 'side' && overviewAt === 'side' ? t('project.overview') : t('thread.backCoordinator')}
                 hideTitle={threadAt === 'float'}
                 initialFocus={params.get('focus') ?? undefined}
                 initialTask={params.get('task') ?? undefined}
@@ -618,32 +739,28 @@ export default function ProjectPage() {
                 decisionAuto={decisionAuto}
                 revealFile={threadReveal?.threadId === threadId ? threadReveal.path : undefined}
                 onFileRevealed={threadRevealDone}
-                actions={canPlace && overviewAt !== 'top' && (
-                    <Tooltip title={t(threadAt === 'float' ? 'window.dock' : 'window.float')}>
-                        <IconButton
-                            size="small"
-                            onClick={() => {
-                                if (threadAt === 'float') dockThread();
-                                else placement.setThread('float');
-                            }}
-                            aria-label={t(threadAt === 'float' ? 'window.dock' : 'window.float')}
-                        ><FloatWindow fontSize="small" /></IconButton>
-                    </Tooltip>
-                )}
+                onPopOut={canPlace && overviewAt !== 'top' && threadAt !== 'float' ? () => placement.setThread('float') : undefined}
             />
         </ReferenceProvider>
     ) : null;
     // A proposal card's Start / Dismiss, from the conversation or the Needs you tab.
     const cardAction = async (mid: string, action: string, indexes: number[]) => {
         try {
-            const m = await unwrap(api.POST('/api/v1/threads/{id}/events/{eid}/action', { params: { path: { id: mainThreadId, eid: mid } }, body: { action, indexes } }));
+            const m = await unwrap(api.POST('/api/v1/projects/threads/{id}/events/{eid}/action', { params: { path: { id: mainThreadId, eid: mid } }, body: { action, indexes } }));
             conversation.apply(m);
         } catch (e) {
             notify((e as Error).message, 'error');
         }
     };
-    const overviewEl = (initialTab?: OverviewTab) => (
-        <OverviewPane key={initialTab} projectId={id} threads={threads} onOpen={openFromOverview} onTasks={openTasksList} libraryKey={libraryKey} selectedId={threadId} initialTab={initialTab}
+    const docked = !pane.narrow && overviewAt === 'side';
+    const overviewEl = (initialTab?: OverviewOpen, libraryFocus?: { path: string; n: number } | null) => (
+        <OverviewPane docked={docked} key={initialTab} projectId={id} threads={threads} coordinator={coordinator} onOpen={openFromOverview} onTasks={openTasksList} libraryKey={libraryKey} libraryFocus={libraryFocus} selectedId={threadId} initialTab={initialTab}
+            onBookmark={() => {
+                setBandWindow(null);
+                if (pane.narrow) pane.setDrawerOpen(false);
+                if (overviewAt === 'window') setWindowOpen(false);
+            }}
+            projectFiles={!!project?.config?.project_files}
             needs={project ? { project, decisions, proposals, threadMap, onCardAction: cardAction, onChooseDecision: chooseDecision, onDismissDecisions: dismissDecisions, onShowDecision: showCoordinatorReply, disabled: blocked || savingDefaults } : undefined} />
     );
     const threadInSide = !!threadEl && threadAt === 'side';
@@ -658,39 +775,30 @@ export default function ProjectPage() {
 
     return (
         <ThreadRequestsProvider value={requests}><ReferenceProvider value={references}>
-            <WorkspaceLayout
+            <PaneLayout
                 pane={pane}
+                mainHeader={docked}
                 hideHeader={phone && !!threadId}
                 headerInsetXs={embedded ? 2 : 6}
                 paneLabel={t('project.overview')}
                 paneAttention={waiting}
                 title={project ? (
-                    // One line: the name, then the goal as long as it fits.
-                    <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.5, minWidth: 0 }}>
-                        <Typography variant="h5" noWrap title={project.name} sx={{ flexShrink: { xs: 1, md: 0 }, minWidth: 0, maxWidth: { md: '80%' } }}>
-                            {/* No Projects sidebar in a host: the way back to the list is here. */}
-                            {embedded && (
-                                <>
-                                    <Link component={RouterLink} to={routes.list} color="text.secondary" underline="hover">{t('projects.title')}</Link>
-                                    <Box component="span" sx={{ color: 'text.disabled', mx: 0.75 }}>/</Box>
-                                </>
-                            )}
-                            {/* The name goes back to the project itself: the bare page, without the open thread. */}
-                            <Link component={RouterLink} to={routes.project(project.id)} color="inherit" underline="hover">{project.name}</Link>
-                        </Typography>
-                        {project.goal && <Typography variant="body2" color="text.secondary" noWrap title={project.goal} sx={{ minWidth: 0, display: { xs: 'none', md: 'block' } }}>{project.goal}</Typography>}
-                    </Box>
+                    <ProjectTitle project={project} docked={docked} im={im} onHome={scope?.onClose && (() => setParams((p) => { p.delete('thread'); p.delete('focus'); p.delete('task'); return p; }))} />
                 ) : <Skeleton width={200} />}
                 actions={project && (
                     <>
                         {/* Wide screens keep the bound chats in the header; narrow ones get their own row below it. */}
-                        {im && <Box sx={{ display: { xs: 'none', md: 'flex' }, minWidth: 0, flexShrink: 1 }}><ProjectImTags im={im} /></Box>}
-                        {canPlace && <PlacementMenu overview={placement.overview} thread={placement.thread} onOverview={placement.setOverview} onThread={placement.setThread} overviewFloat={placement.overviewFloat} onOverviewFloat={placement.setOverviewFloat} />}
-                        <ProjectFilesDialog projectId={project.id} open={filesOpen} onClose={() => setFilesOpen(false)} onJump={showSentFile} />
+                        {!docked && im && <Box sx={{ display: { xs: 'none', md: 'flex' }, minWidth: 0, flexShrink: 1 }}><ProjectImTags im={im} /></Box>}
                         <Tooltip title={t('projectSettings.title')}>
                             <IconButton size="small" onClick={() => setSettingsTab('basic')} aria-label={t('projectSettings.title')}><Settings fontSize="small" /></IconButton>
                         </Tooltip>
-                        <ProjectMoreMenu starred={!!project.starred} onFiles={() => setFilesOpen(true)} onStar={() => void patch({ starred: !project.starred })} onRestart={askRestart} restarting={restarting} />
+                        <ProjectMoreMenu placement={canPlace ? placement : undefined} starred={!!project.starred} paused={!!project.paused} onImport={() => setImporting(true)} onStar={() => void patch({ starred: !project.starred })} onPause={() => void patch({ paused: !project.paused })} onRestart={askRestart} restarting={restarting} />
+                        {/* Two projects show: this one can go, the other stays, alone. */}
+                        {scope?.onClose && (
+                            <Tooltip title={t('split.close')}>
+                                <IconButton size="small" onClick={scope.onClose} aria-label={t('split.close')}><Close fontSize="small" /></IconButton>
+                            </Tooltip>
+                        )}
                     </>
                 )}
                 notice={phone && threadId ? undefined : im && (
@@ -702,11 +810,10 @@ export default function ProjectPage() {
                 sideAlwaysOpen={overviewAt !== 'side'}
                 paneToggle={paneToggle}
                 top={overviewAt === 'top' ? (
-                    <OverviewBand threads={threads} selectedId={threadId} open={bandOpen} onToggle={() => setBand(!bandOpen)} onOpen={openThread} onTasks={openTasksList} onStatusList={openStatusThreads} needsYou={waiting} onNeedsYou={() => setBandWindow('needs')} onLibrary={() => setBandWindow('library')} onLinks={() => setBandWindow('links')} />
+                    <OverviewBand threads={threads} coordinator={coordinator} selectedId={threadId} open={bandOpen} onToggle={() => setBand(!bandOpen)} onOpen={openThread} onTasks={openTasksList} onStatusList={openStatusThreads} needsYou={waiting} onNeedsYou={() => setBandWindow('needs')} onLibrary={() => setBandWindow('library')} onLinks={() => setBandWindow('links')} />
                 ) : undefined}
                 main={<Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                     <Box sx={{ flex: 1, minHeight: 0, display: threadId && threadAt === 'main' ? 'none' : 'flex', flexDirection: 'column' }}>
-                    {project && <CoordinatorStatus project={project} coordinator={coordinator} queued={queued} />}
                     {messages === null ? (
                     <Box sx={{ flex: 1, p: 3, display: 'flex', flexDirection: 'column' }}>
                         <Skeleton variant="rounded" height={80} />
@@ -714,9 +821,11 @@ export default function ProjectPage() {
                     </Box>
                 ) : (
                     <ConversationPane
+                        bookmark={!threadId ? params.get('bookmark') ?? undefined : undefined}
+                        locateMessage={conversation.locateMessage}
                         projectId={id}
                         nextPrompt={nextPrompts[mainThreadId]}
-                        messages={messages}
+                        messages={shownMessages ?? []}
                         more={conversation.more}
                         loading={conversation.loading}
                         onLoadEarlier={conversation.loadEarlier}
@@ -773,48 +882,10 @@ export default function ProjectPage() {
                                 onChange={(m) => void patch({ coordinator_auto_answer: m })}
                             />
                         )}
-                        composerContext={project && (
-                            // Defaults stay project-scoped; the selected worker's overrides are in its own panel.
-                            <>
-                                {primary?.kind === 'git' && <ControlTooltip title={t('repo.primaryModeHelp', { path: primary.root })} suppressed={worktreeMenuOpen}>
-                                    <Select
-                                        size="small" variant="standard" disableUnderline IconComponent={ExpandMore}
-                                        value={primary.workspace_mode}
-                                        inputProps={{ 'aria-label': t('threadSettings.worktreeMode') }}
-                                        disabled={blocked || savingDefaults}
-                                        onChange={(e) => void patch(withPrimaryMode(project, e.target.value as 'shared' | 'worktree'))}
-                                        renderValue={(value) => <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}><Folder /><Typography noWrap sx={composerPickerLabelSx}>{t(`threadSettings.workspace.${value}`)}</Typography></Stack>}
-                                        sx={composerPickerSx}
-                                        MenuProps={composerPickerMenuProps}
-                                        open={worktreeMenuOpen}
-                                        onOpen={() => setWorktreeMenuOpen(true)}
-                                        onClose={() => setWorktreeMenuOpen(false)}
-                                    >
-                                        <MenuItem value="worktree">{t('threadSettings.workspace.worktree')}</MenuItem>
-                                        <MenuItem value="shared">{t('threadSettings.workspace.shared')}</MenuItem>
-                                    </Select>
-                                </ControlTooltip>}
-                                <PermissionModeSelect
-                                    value={project.thread_permission_mode || 'auto'}
-                                    modes={THREAD_MODES}
-                                    allowInherit={false}
-                                    label={t('threadSettings.defaultPermissions')}
-                                    disabled={blocked || savingDefaults}
-                                    onChange={(m) => void patch({ thread_permission_mode: m as ThreadMode })}
-                                />
-                                {session?.launchPickers ? session.launchPickers({ value: { profile: project.thread_profile || '', model: project.thread_model || '' }, disabled: blocked || savingDefaults, onChange: (next) => void patch({ thread_profile: next.profile, thread_model: next.model }) }) : <ModelPicker
-                                    source="projects"
-                                    value={project.thread_model}
-                                    disabled={blocked || savingDefaults}
-                                    onChange={(m) => void patch({ thread_model: m })}
-                                />}
-                                <EffortPicker
-                                    value={project.thread_effort || ''}
-                                    disabled={blocked || savingDefaults}
-                                    onChange={(e) => void patch({ thread_effort: e as EffortLevel })}
-                                />
-                            </>
-                        )}
+                        strip={project ? (trailing) => (
+                            <CoordinatorStatus key={project.id} project={project} coordinator={coordinator} queued={queued} trailing={trailing}
+                                onFiles={() => setSettingsTab('files')} onSchedules={() => setSettingsTab('schedule')} onSettings={() => setSettingsTab('basic')} />
+                        ) : undefined}
                         onOpenThread={openThread}
                         onOpenTasks={openTasksList}
                         onSend={async (text, attachments, mode) => {
@@ -834,7 +905,7 @@ export default function ProjectPage() {
                                     }
                                     writeLocal('worktreeNoticeSeen', '1');
                                 }
-                                await unwrap(api.POST('/api/v1/threads/{id}/messages', { params: { path: { id: mainThreadId } }, body: { content: text, attachments: attachments.map((a) => a.path), mode } }));
+                                await unwrap(api.POST('/api/v1/projects/threads/{id}/messages', { params: { path: { id: mainThreadId } }, body: { content: text, attachments: attachments.map((a) => a.path), mode } }));
                                 // Going on skipped the interrupted message, if one waited.
                                 setRecovery('');
                                 // /clear rotates the session synchronously, without a coordinator turn.
@@ -848,8 +919,8 @@ export default function ProjectPage() {
                             }
                         }}
                         onBtw={async (question, signal) => {
-                            const r = await unwrap(api.POST('/api/v1/threads/{id}/btw', { params: { path: { id: mainThreadId } }, body: { question }, signal }));
-                            return { answer: r.answer, synthetic: r.synthetic };
+                            const r = await unwrap(api.POST('/api/v1/projects/threads/{id}/btw', { params: { path: { id: mainThreadId } }, body: { question }, signal }));
+                            return r;
                         }}
                         onChooseDecision={chooseDecision}
                         onDismissDecision={dismissDecision}
@@ -865,8 +936,8 @@ export default function ProjectPage() {
 
             <FloatingWindow
                 open={overviewAt === 'window' && windowOpen}
-                title={t('project.overview')}
-                storageKey="overview"
+                title={scope?.onClose && project ? `${project.name} · ${t('project.overview')}` : t('project.overview')}
+                storageKey={`${sp}overview`}
                 defaultSize={{ w: 460, h: 520 }}
                 attention={waiting > 0}
                 onClose={() => setWindow(false)}
@@ -875,23 +946,25 @@ export default function ProjectPage() {
                 {overviewEl()}
             </FloatingWindow>
             <FloatingWindow
-                open={overviewAt !== 'side' && bandWindow !== null}
+                // The Library also opens here from a file a message names, with the Overview docked too.
+                open={bandWindow !== null && (overviewAt !== 'side' || (bandWindow === 'library' && libraryFocus !== null))}
                 title={bandWindow === 'links' ? t('links.title') : bandWindow === 'needs' ? t('needsYou.title') : t('overview.library')}
-                storageKey={bandWindow ?? 'library'}
+                storageKey={`${sp}${bandWindow ?? 'library'}`}
                 defaultSize={{ w: 460, h: 480 }}
-                onClose={() => setBandWindow(null)}
+                onClose={() => { setBandWindow(null); setLibraryFocus(null); }}
             >
-                {bandWindow && overviewEl(bandWindow)}
+                {bandWindow && overviewEl(bandWindow, bandWindow === 'library' ? libraryFocus : null)}
             </FloatingWindow>
             <FloatingWindow
                 open={threadAt === 'float' && !!threadEl}
                 title={selected?.title ?? ''}
                 // From the Overview it gets its own spot beside the pane, so the list stays clickable.
-                storageKey={floatedFromOverview ? 'thread-overview' : 'thread'}
+                storageKey={`${sp}${floatedFromOverview ? 'thread-overview' : 'thread'}`}
                 defaultSize={{ w: 520, h: 640 }}
                 clearRight={floatedFromOverview && pane.open ? pane.width : 0}
                 attention={!!selected && needsUser(selected.status)}
                 onClose={closeThread}
+                dockTarget="main"
                 onDock={dockThread}
             >
                 {threadEl}
@@ -932,6 +1005,10 @@ export default function ProjectPage() {
                 )}
             </Popover>
 
+            {project && (
+                <LocalSessionsDialog open={importing} onClose={() => setImporting(false)} projectId={project.id}
+                    dirs={project.repos ?? []} primary={project.primary_repo_path} onOpen={(th) => openThread(th.id)} />
+            )}
             {project && settingsTab && (
                 <ProjectSettingsDialog
                     project={project}
@@ -941,11 +1018,16 @@ export default function ProjectPage() {
                     onClose={() => setSettingsTab(null)}
                     onChanged={(p) => {
                         setProject(p);
-                        if (!p.archived_at && project.archived_at) navigate(routes.project(p.id));
+                        // The bottom pane of a split already shows it; leaving would drop the split.
+                        if (!p.archived_at && project.archived_at && !scope?.prefix) navigate(routes.project(p.id));
                     }}
                     memoryKey={memoryKey}
+                    onShowFile={showSentFile}
                 />
             )}
         </ReferenceProvider></ThreadRequestsProvider>
     );
 }
+
+// The split frame re-renders on a drag or a divider move; a pane only on its own scope.
+const MemoProjectPane = memo(ProjectPane);

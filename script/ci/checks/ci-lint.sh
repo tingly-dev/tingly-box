@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Lint the CI itself: actionlint over .github/workflows/*.yml (with shellcheck on
-# every run: block) and shellcheck over .github/scripts/ and script/ci/.
+# every run: block) and shellcheck over .github/scripts/, build/darwin/ and script/ci/.
 # Warnings and errors fail; shellcheck's info/style notes do not. Uses the
 # pinned versions below, from PATH when they match, else downloaded into
 # CI_CACHE_DIR, so CI and a local run lint with the same tools.
 # CI: verify-ci.yml (PR).
-# paths: .github/workflows/* .github/actions/* .github/scripts/* script/ci/*
+# paths: .github/workflows/* .github/actions/* .github/scripts/* build/darwin/*.sh script/ci/*
 . "$(dirname "$0")/../lib.sh" "$@"
 ACTIONLINT_VERSION=1.7.12
 SHELLCHECK_VERSION=0.10.0
@@ -25,4 +25,4 @@ fi
 
 # Only workflows/*.yml: actionlint reads actions/*/action.yml as workflows and rejects them.
 x actionlint -color=false .github/workflows/*.yml
-x shellcheck .github/scripts/*.sh script/ci/run script/ci/lib.sh script/ci/checks/*.sh script/ci/setup/*.sh
+x shellcheck .github/scripts/*.sh build/darwin/*.sh script/ci/run script/ci/lib.sh script/ci/checks/*.sh script/ci/setup/*.sh

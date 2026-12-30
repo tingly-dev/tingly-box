@@ -155,6 +155,9 @@ func (m *MemoryLog) Middleware() gin.HandlerFunc {
 		if am := c.GetString(constant.CtxKeyModel); am != "" {
 			fields["routed_model"] = am
 		}
+		if teamID := c.GetString(constant.CtxKeyTeamID); teamID != "" {
+			fields["team_id"] = teamID
+		}
 		if sc := c.GetString(constant.CtxKeyScenario); sc != "" {
 			fields["scenario"] = sc
 		} else if sc := c.Param("scenario"); sc != "" && strings.HasPrefix(c.Request.URL.Path, "/tingly/") {

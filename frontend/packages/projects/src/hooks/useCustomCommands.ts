@@ -28,7 +28,7 @@ function publish(threadId: string, state: CommandsState) {
 }
 
 function load(threadId: string): Promise<CommandsState> {
-    return unwrap(api.GET('/api/v1/threads/{id}/commands', { params: { path: { id: threadId } } }))
+    return unwrap(api.GET('/api/v1/projects/threads/{id}/commands', { params: { path: { id: threadId } } }))
         .then((r) => {
             const state = { commands: r.commands ?? [], editable: r.editable };
             publish(threadId, state);
@@ -77,7 +77,7 @@ export function useCustomCommands(threadId?: string): CustomCommandsManager {
 
     const save = useCallback(async (commands: CustomCommand[]) => {
         if (!threadId) return;
-        const r = await unwrap(api.PUT('/api/v1/threads/{id}/commands', {
+        const r = await unwrap(api.PUT('/api/v1/projects/threads/{id}/commands', {
             params: { path: { id: threadId } },
             body: { commands },
         }));

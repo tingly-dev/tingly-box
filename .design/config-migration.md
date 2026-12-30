@@ -84,7 +84,7 @@ single dated migration:
 - An individual entry can only be removed once **both** (a) the dated
   migration that originally performed the one-time rename for that UUID has
   been folded into baseline or deleted, **and** (b) no runtime fallback
-  outside migration code (e.g. `generateCCEnv`, `tbclient` resolvers) still
+  outside migration code (e.g. `generateCCEnv`, `agent.ClaudeCodeSlotModels`) still
   reads the legacy constant for configs loaded without migration.
 - Removing a table wholesale (rather than narrowing per-entry) is only safe
   once `normalizeBuiltinRuleIdentity` itself is considered no longer

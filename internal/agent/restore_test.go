@@ -3,10 +3,12 @@ package agent
 import (
 	"os"
 	"testing"
+
+	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 )
 
 func TestRestoreAgent_InvalidAgentType(t *testing.T) {
-	if _, err := RestoreAgent(AgentType("not-a-real-agent")); err == nil {
+	if _, err := RestoreAgent(aiagent.AgentType("not-a-real-agent")); err == nil {
 		t.Fatal("expected error for invalid agent type")
 	}
 }
@@ -27,7 +29,7 @@ func TestRestoreAgent_PartialFailure(t *testing.T) {
 		t.Fatalf("failed to remove onboarding backup dir: %v", err)
 	}
 
-	result, err := RestoreAgent(AgentTypeClaudeCode)
+	result, err := RestoreAgent(aiagent.AgentTypeClaudeCode)
 	if err != nil {
 		t.Fatalf("RestoreAgent returned error: %v", err)
 	}
@@ -52,7 +54,7 @@ func TestRestoreAgent_UnknownAgentInfo(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	result, err := RestoreAgent(AgentType("codex"))
+	result, err := RestoreAgent(aiagent.AgentType("codex"))
 	if err != nil {
 		t.Fatalf("RestoreAgent returned error: %v", err)
 	}

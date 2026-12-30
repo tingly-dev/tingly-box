@@ -1,6 +1,6 @@
 # Routing limits: account, person, team and model concurrency & usage operators
 
-Status: **implemented** (backend, API, UI, smart-routing positions). Code: `ai/limits.go`, `internal/limits/`, `internal/routing/{limits,limits_actor,stage_limits}.go`, `internal/db/limit_policy_store.go`, `internal/protocolserver/limits.go`, `internal/server/{limits.go,module/limits/}`, frontend `src/components/limits/`. Person / team / model scopes: §10 (implemented). Research: [`.research/routing-concurrency-usage-operators.md`](../.research/routing-concurrency-usage-operators.md).
+Status: **implemented** (backend, API, UI, smart-routing positions). Code: `ai/limits.go`, `internal/limits/`, `internal/routing/{limits,limits_actor,stage_limits}.go`, `internal/db/limit_policy_store.go`, `internal/protocolserver/limits.go`, `internal/server/{limits.go,module/limits/}`, frontend `src/features/routing/limits/`. Person / team / model scopes: §10 (implemented). Research: [`.research/routing-concurrency-usage-operators.md`](../.research/routing-concurrency-usage-operators.md).
 Related: [tier-routing.md](./tier-routing.md) (pipeline, breaker, affinity), [team.md](./team.md) (Team scopes),
 [quota-semantics.md](./quota-semantics.md) (upstream quota), [usage-tracking.md](./usage-tracking.md),
 [rule-storage.md](./rule-storage.md).

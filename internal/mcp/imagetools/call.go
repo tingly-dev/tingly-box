@@ -14,8 +14,11 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/openai/openai-go/v4/packages/param"
+	"github.com/tingly-dev/tingly-box/internal/mcp/inproctools"
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	coretool "github.com/tingly-dev/tingly-box/internal/tool"
+	"github.com/tingly-dev/tingly-box/internal/vision/imagegen"
 )
 
 var sizePattern = regexp.MustCompile(`^(auto|[1-9][0-9]{1,4}x[1-9][0-9]{1,4})$`)
@@ -32,6 +35,22 @@ func (t *Tools) call(ctx context.Context, op Operation, args callArgs) coretool.
 	}
 	if n < 1 || n > maxN {
 		return errorResult("n must be between 1 and %d, got %d", maxN, n)
+	}
+	output := imagegen.OutputOptions{Format: args.OutputFormat, Count: param.NewOpt(int64(n)), Mask: args.Mask != ""}
+	if args.OutputFormat != "" && args.OutputFormat != "gif" && args.OutputFormat != "svg" {
+		return errorResult("output_format must be gif or svg, or omitted for default output")
+	}
+	if args.FrameCount != nil {
+		output.Frames = param.NewOpt(*args.FrameCount)
+	}
+	if args.FrameDuration != nil {
+		output.Duration = param.NewOpt(*args.FrameDuration)
+	}
+	if err := output.Validate(); err != nil {
+		return errorResult("%v", err)
+	}
+	if output.Duration.Value > 2000 {
+		return errorResult("frame_duration_ms must be 20–2000")
 	}
 	if args.Size != "" && !sizePattern.MatchString(args.Size) {
 		return errorResult("size must be WIDTHxHEIGHT (for example 1024x1024) or auto, got %q", args.Size)
@@ -85,6 +104,15 @@ func (t *Tools) call(ctx context.Context, op Operation, args callArgs) coretool.
 	}
 
 	body := map[string]any{"model": model, "prompt": args.Prompt}
+	if args.OutputFormat != "" {
+		body["output_format"] = args.OutputFormat
+	}
+	if args.FrameCount != nil {
+		body["frame_count"] = *args.FrameCount
+	}
+	if args.FrameDuration != nil {
+		body["frame_duration_ms"] = *args.FrameDuration
+	}
 	if args.Size != "" {
 		body["size"] = args.Size
 	}
@@ -113,7 +141,7 @@ func (t *Tools) call(ctx context.Context, op Operation, args callArgs) coretool.
 		return errorResult("image request failed: %v", err)
 	}
 	if status != http.StatusOK {
-		return errorResult("image request for model %q failed (HTTP %d): %s", model, status, upstreamMessage(respBody))
+		return errorResult("image request for model %q failed (HTTP %d): %s", model, status, inproctools.UpstreamMessage(respBody))
 	}
 	return buildResult(model, respBody, saved, args)
 }
@@ -142,7 +170,7 @@ func (t *Tools) resolveModel(op Operation, name string) (string, *coretool.ToolR
 			// A pattern rule is not a model name; sending it would fail upstream.
 			lead = fmt.Sprintf("model is required: the image rule %q is a pattern, so name a model that matches it.", models[0].Name)
 		}
-		r := modelListError(lead, models)
+		r := inproctools.ModelListError(lead, models)
 		return "", &r
 	}
 	for _, m := range models {
@@ -155,49 +183,11 @@ func (t *Tools) resolveModel(op Operation, name string) (string, *coretool.ToolR
 			}
 		}
 	}
-	r := modelListError(fmt.Sprintf("unknown model %q.", name), models)
+	r := inproctools.ModelListError(fmt.Sprintf("unknown model %q.", name), models)
 	return "", &r
 }
 
 func isPattern(name string) bool { return strings.ContainsAny(name, "*?[") }
-
-func modelListError(lead string, models []Model) coretool.ToolResult {
-	var b strings.Builder
-	b.WriteString(lead)
-	b.WriteString(" Call again with one of these models:\n")
-	for _, m := range models {
-		b.WriteString("- ")
-		b.WriteString(m.Name)
-		if len(m.Providers) > 0 {
-			b.WriteString(" (")
-			b.WriteString(strings.Join(m.Providers, ", "))
-			b.WriteString(")")
-		}
-		b.WriteString("\n")
-	}
-	r := coretool.ErrorToolResult(strings.TrimRight(b.String(), "\n"))
-	r.StructuredContent = map[string]any{"models": models}
-	return r
-}
-
-func upstreamMessage(body []byte) string {
-	var e struct {
-		Error struct {
-			Message string `json:"message"`
-		} `json:"error"`
-	}
-	if json.Unmarshal(body, &e) == nil && e.Error.Message != "" {
-		return e.Error.Message
-	}
-	msg := strings.TrimSpace(string(body))
-	if len(msg) > 500 {
-		msg = msg[:500] + "…"
-	}
-	if msg == "" {
-		msg = "no details"
-	}
-	return msg
-}
 
 // checkOutput requires an explicit absolute file path whose folder exists.
 func checkOutput(p string) error {
@@ -222,7 +212,7 @@ func checkOutput(p string) error {
 }
 
 // replaceable allows writing to p only when nothing is there or it is already
-// a PNG, JPEG or WebP image: editing an image in place is the common case, and
+// a recognised image: editing an image in place is the common case, and
 // it keeps a call from replacing a config file or a key with image bytes.
 func replaceable(p string) error {
 	f, err := os.Open(p)
@@ -235,7 +225,7 @@ func replaceable(p string) error {
 	defer f.Close()
 	head := make([]byte, 512)
 	n, _ := io.ReadFull(f, head)
-	if extensionFor(http.DetectContentType(head[:n])) == "" {
+	if imagegen.OutputExtension(imagegen.OutputMIME(head[:n])) == "" {
 		return fmt.Errorf("output %q exists and is not an image; it is not replaced", p)
 	}
 	return nil

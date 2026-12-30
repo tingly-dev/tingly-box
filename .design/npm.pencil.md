@@ -34,7 +34,7 @@
        linux   detached；stderr 写到 <cache>/tingly-box-gui/app.log（不能是管道，见 §5）；
                盯 2 秒：早退 → 报错并贴日志；退出码 0 = 已有实例接管，不算失败
        win32   detached
-       darwin  codesign 校验（必要时重签）→ open -a
+       darwin  codesign 校验（ad-hoc 包必要时重签；已公证包不重签）→ open -a
 ```
 
 ## 3. App 从哪来：`resolveSource`

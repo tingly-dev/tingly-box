@@ -74,13 +74,6 @@ func (ph *ProtocolHandler) mcpChainTransforms(stripEnabled bool) []transform.Tra
 type transformSourceOptions struct {
 	source protocol.APIType
 
-	// defaultScenarioFlags selects how scenario flags are resolved: the
-	// Anthropic entry points go through ScenarioConfig.GetDefaultFlags()
-	// while the OpenAI entry points use the raw ScenarioConfig.Flags pointer.
-	defaultScenarioFlags bool
-
-	hasNativeAdvisor bool
-
 	// extraOpts are appended after the shared options: WithMaxTokens for the
 	// Responses path, and WithContext for the Beta path. The latter is
 	// preserved drift, not design — historically only the Beta entry point
@@ -115,12 +108,7 @@ func transformRequest[T transform.RequestUnionConstraint](ph *ProtocolHandler, c
 
 	var scenarioFlags *typ.ScenarioFlags
 	if scenarioConfig := ph.deps.Config.GetScenarioConfig(scenarioType); scenarioConfig != nil {
-		if src.defaultScenarioFlags {
-			flags := scenarioConfig.GetDefaultFlags()
-			scenarioFlags = &flags
-		} else {
-			scenarioFlags = &scenarioConfig.Flags
-		}
+		scenarioFlags = &scenarioConfig.Flags
 	}
 
 	opts := []transform.TransformOption{
@@ -131,15 +119,7 @@ func transformRequest[T transform.RequestUnionConstraint](ph *ProtocolHandler, c
 	}
 	opts = append(opts, src.extraOpts...)
 
-	// Advisor loopback requests carry X-Tingly-Advisor-Depth >= 1; mark them
-	// so MCP tool injection is skipped. Advisor loopbacks are Anthropic/Chat
-	// shaped, so on the Responses path this is a no-op.
-	if c.GetHeader("X-Tingly-Advisor-Depth") != "" {
-		opts = append(opts, transform.WithIsAdvisorRequest(true))
-	}
-
 	transformCtx := transform.NewTransformContext(req, opts...)
-	transformCtx.HasNativeAdvisor = src.hasNativeAdvisor
 	transformCtx.SourceAPI = src.source
 	transformCtx.TargetAPI = target
 	// Resolved rule flags for rule-aware transforms (e.g. the MCP injection
@@ -170,17 +150,14 @@ func transformRequest[T transform.RequestUnionConstraint](ph *ProtocolHandler, c
 
 func (ph *ProtocolHandler) TransformAnthropicBeta(c *gin.Context, req *protocol.AnthropicBetaMessagesRequest, plan *attemptPlan, isStreaming bool, scenarioType typ.RuleScenario) (*transform.TransformContext, error) {
 	return transformRequest(ph, c, req.BetaMessageNewParams, plan, isStreaming, scenarioType, transformSourceOptions{
-		source:               protocol.TypeAnthropicBeta,
-		defaultScenarioFlags: true,
-		hasNativeAdvisor:     HasNativeAdvisorBeta(req),
-		extraOpts:            []transform.TransformOption{transform.WithContext(c.Request.Context())},
+		source:    protocol.TypeAnthropicBeta,
+		extraOpts: []transform.TransformOption{transform.WithContext(c.Request.Context())},
 	})
 }
 
 func (ph *ProtocolHandler) TransformAnthropicV1(c *gin.Context, req *protocol.AnthropicMessagesRequest, plan *attemptPlan, isStreaming bool, scenarioType typ.RuleScenario) (*transform.TransformContext, error) {
 	return transformRequest(ph, c, req.MessageNewParams, plan, isStreaming, scenarioType, transformSourceOptions{
-		source:               protocol.TypeAnthropicV1,
-		defaultScenarioFlags: true,
+		source: protocol.TypeAnthropicV1,
 	})
 }
 

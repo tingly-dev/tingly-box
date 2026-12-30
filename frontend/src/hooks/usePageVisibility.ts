@@ -1,33 +1,24 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 
-/**
- * Calls `onVisible` when the page becomes visible after being hidden,
- * but only if at least `staleThresholdMs` have elapsed since the tab was last active.
- *
- * This provides a low-cost "re-sync on focus" for multi-tab scenarios without
- * requiring continuous polling.
- */
+/** Refresh on return if the tab was hidden for at least staleThresholdMs. */
 export function usePageVisibility(onVisible: () => void, staleThresholdMs = 30_000) {
-  const hiddenAtRef = useRef<number | null>(null);
-  const onVisibleRef = useRef(onVisible);
-  onVisibleRef.current = onVisible;
-  const thresholdRef = useRef(staleThresholdMs);
-  thresholdRef.current = staleThresholdMs;
+    const onReturn = useEffectEvent((elapsed: number) => {
+        if (elapsed >= staleThresholdMs) onVisible();
+    });
 
-  useEffect(() => {
-    const handleVisibility = () => {
-      if (document.hidden) {
-        hiddenAtRef.current = Date.now();
-      } else {
-        const hiddenAt = hiddenAtRef.current;
-        if (hiddenAt !== null && Date.now() - hiddenAt >= thresholdRef.current) {
-          onVisibleRef.current();
-        }
-        hiddenAtRef.current = null;
-      }
-    };
+    useEffect(() => {
+        let hiddenAt = document.hidden ? Date.now() : null;
+        const handleVisibility = () => {
+            if (document.hidden) {
+                hiddenAt = Date.now();
+            } else if (hiddenAt !== null) {
+                const elapsed = Date.now() - hiddenAt;
+                hiddenAt = null;
+                onReturn(elapsed);
+            }
+        };
 
-    document.addEventListener('visibilitychange', handleVisibility);
-    return () => document.removeEventListener('visibilitychange', handleVisibility);
-  }, []);
+        document.addEventListener('visibilitychange', handleVisibility);
+        return () => document.removeEventListener('visibilitychange', handleVisibility);
+    }, []);
 }

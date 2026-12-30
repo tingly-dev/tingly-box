@@ -1,5 +1,5 @@
 import type { XMarkdownProps } from '@ant-design/x-markdown';
-import { linkify, type ReferenceIndex } from './references';
+import { linkify, withMentions, type ReferenceIndex } from './references';
 
 // The marked side of references.ts: after lexing, every run of plain text
 // (never code, a link's text, an image or raw HTML) is split into text and
@@ -15,6 +15,7 @@ type Config = NonNullable<XMarkdownProps['config']>;
 interface Token {
     type: string;
     raw: string;
+    href?: string;
     text?: string;
     escaped?: boolean;
     tokens?: Token[];
@@ -49,7 +50,9 @@ function walk(tokens: Token[], index: ReferenceIndex): Token[] {
                     } else {
                         const attrs: Record<string, string> = s.ref.type === 'thread'
                             ? { 'data-type': 'thread', 'data-id': s.ref.id, 'data-seq': String(s.ref.seq) }
-                            : { 'data-type': 'github', 'data-href': s.ref.url, 'data-repo': s.ref.repo, 'data-number': String(s.ref.number) };
+                            : s.ref.type === 'file'
+                                ? { 'data-type': 'file', 'data-path': s.ref.path }
+                                : { 'data-type': 'github', 'data-href': s.ref.url, 'data-repo': s.ref.repo, 'data-number': String(s.ref.number) };
                         const ref: RefToken = { type: 'tbref', raw: s.text, text: s.text, attrs };
                         out.push(ref);
                     }
@@ -72,6 +75,20 @@ function descend(token: Token, index: ReferenceIndex) {
     if (token.tokens) token.tokens = walk(token.tokens, index);
 }
 
+// The links of a message (GFM makes a bare URL one too): its own URLs name
+// what its "PR #N" is (references.ts withMentions).
+function hrefsOf(tokens: Token[], out: string[] = []): string[] {
+    for (const token of tokens) {
+        if (token.type === 'link' && token.href) out.push(token.href);
+        if (token.type === 'code' || token.type === 'codespan' || token.type === 'html') continue;
+        for (const cell of token.header ?? []) hrefsOf(cell.tokens, out);
+        for (const row of token.rows ?? []) for (const cell of row) hrefsOf(cell.tokens, out);
+        if (token.items) hrefsOf(token.items, out);
+        if (token.tokens) hrefsOf(token.tokens, out);
+    }
+    return out;
+}
+
 /** marked config (x-markdown): links what the text refers to, resolved against `index`. */
 export function referencesConfig(index: ReferenceIndex): Config {
     return {
@@ -86,7 +103,8 @@ export function referencesConfig(index: ReferenceIndex): Config {
         }],
         hooks: {
             processAllTokens(tokens) {
-                return walk(tokens as unknown as Token[], index) as unknown as typeof tokens;
+                const list = tokens as unknown as Token[];
+                return walk(list, withMentions(index, hrefsOf(list))) as unknown as typeof tokens;
             },
         },
     };

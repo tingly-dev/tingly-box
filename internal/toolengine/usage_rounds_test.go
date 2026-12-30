@@ -50,7 +50,7 @@ func TestStreamInterceptor_OpenAIChatSumsUsageAcrossRounds(t *testing.T) {
 		),
 	}}
 	registry := coretool.NewVirtualToolRegistry()
-	registry.Register(coretool.VirtualTool{Name: "advisor"})
+	registry.Register(coretool.VirtualTool{Name: "echo"})
 	ops := &recordingServerOps{}
 	interceptor := NewGenericStreamInterceptor(
 		c, ops, &typ.Provider{UUID: "p"}, nil, registry, nil,
@@ -119,7 +119,7 @@ func TestLoopProcessor_OpenAIChatSumsUsageAcrossRounds(t *testing.T) {
 		`{"id":"c2","object":"chat.completion","created":2,"model":"m","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"Done."}}],"usage":{"prompt_tokens":150,"completion_tokens":5,"total_tokens":155,"prompt_tokens_details":{"cached_tokens":90},"completion_tokens_details":{"reasoning_tokens":2}}}`,
 	}}
 	registry := coretool.NewVirtualToolRegistry()
-	registry.Register(coretool.VirtualTool{Name: "advisor"})
+	registry.Register(coretool.VirtualTool{Name: "echo"})
 	processor := NewGenericLoopProcessor(
 		context.Background(), noopServerOps{}, &typ.Provider{UUID: "p"}, nil, registry, nil,
 		NewOpenAIChatAdapter(), forwarder, cannedExecutor{text: "tool output"},

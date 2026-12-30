@@ -44,7 +44,7 @@ worktrees or merging.
 | Session lifecycle: create, list, get, messages, send, respond, interrupt, archive | `internal/desk` on `remote/session` | **Projects**: same operations on the thread runtime (`Threads.Start/Send/Respond/Stop/Resolve`) |
 | Turn engine, resident processes, approvals, subagents, background tasks | `agentboot/engine` | already shared; nothing to move |
 | Transcript, composer, approval card, subagent cards | `@tingly/projects/transcript`, `Composer` | already shared |
-| Session list, shell | `WorkspaceLayout`, `StatusGroups` | already shared |
+| Session list, shell | `PaneLayout`, `StatusGroups` | already shared |
 | Working folders: saved shortcuts (browser localStorage) + recent folders API | `useDeskProjects`, `/desk/folders/recent` | **Projects**, server-side `workdirs` (see below) |
 | Folder picker, new-session form | `FolderPicker`, `NewSessionView` | **library** (folder field already a picker in the message box, #2073) |
 | Permission mode per session | `PermissionModeSelect`, `PUT …/permission-mode` | **library** (project already has `ThreadPermissionMode`; a session can override) |
@@ -52,7 +52,7 @@ worktrees or merging.
 | Drafts, queued messages, attention, poll | `useDesk*` hooks | **library** (queue/draft already in `Composer`; attention folds into the waiting signal, #2063 step 2) |
 | Usage per turn (`usage` entries) | converter in the engine | **Projects** keeps them on the session; the status line reads them |
 | Profile (Claude Code settings per session) | `ProfileSelect`, `SetProfile`, `GetClaudeCodeSettingsPathForProfile` | **TB**, as a host capability + picker slot |
-| Model tier (separate vs unified profile) | `ModelSelect`, `/scenario/claude_code/models` | **TB** slot; the generic part is `Thread.Model` |
+| Model tier (separate vs unified profile) | `ModelSelect`, `/scenario/claude_code/models` | **TB** slot (reads Projects' `/projects/profiles/models`, remote-hosts.md D15); the generic part is `Thread.Model` |
 | Status line (routed model, context, tokens, quota) | `StatusLine`, `/desk/sessions/:id/status` | **TB** slot below the box, TB route keyed by session id |
 | Handoff to a terminal | `POST …/handoff` | generic `claude --resume` command in Projects; **TB** overrides with `tingly-box profile default|<id> --resume` through the host |
 | Sessions shared with IM `@cc` (`ChatID="web"`, same store) | `remote/session` | **decision needed**, see below |
@@ -109,12 +109,21 @@ creates a thread in a project with the same session id (TEP #2063 step 5).
 - `ProjectsSidebar` gets a native **Working folders** section (today TB injects
   it through `sections`); the injection point stays for other hosts.
 - New package pages: working-folder page (session list in `StatusGroups` + new
-  session + open session) built on `WorkspaceLayout`; the session view is
+  session + open session) built on `PaneLayout`; the session view is
   `ThreadPanel` with project-only actions hidden.
 - Slots for TB under `ProjectsHost.session`: `launchPickers` (profile and
   model, in the new-session form and the session composer) and `statusLine`
   (under the composer). Handoff is a library action; TB only changes the
   command through `Handoffer`. Library code stays free of TB imports.
+  Every profile/model choice uses the host's one model menu: thread and Workdir
+  sessions, the new-session form, the coordinator composer, the thread defaults
+  above it and the fields in project settings (and project defaults). The
+  settings fields only look like form controls; a pick still waits for Save.
+  Keep current tiers directly selectable; browsing another profile
+  previews its tiers alongside them (one level at a time on narrow screens).
+  Only the final choice submits the profile and tier, including the default
+  tier. Check the effective profile directly, even when supplied by the
+  project. Changing only its tier preserves the profile source.
 - Delete: `pages/desk`, `components/desk`, `services/deskApi`, `deskHandlers`
   mocks, `desk` i18n.
 
@@ -158,7 +167,7 @@ until phase 4.
    - [x] Deleted `internal/desk`, `module/desk`, the Desk pages, components,
      API client, mocks and strings; the profile/model pickers and the status
      line strings moved to `components/claudeCode` and `claudeSession.*`.
-   - [x] `desk.md` marked retired (its §3 engine behaviour still applies),
+   - [x] `desk.md` removed (its engine behaviour is in `agentboot-runtime.md`),
      `projects-panel.md` rewritten to the current panel.
 5. **After.**
    - [x] One waiting signal on the rail (#2063 step 2): the dot reads both the

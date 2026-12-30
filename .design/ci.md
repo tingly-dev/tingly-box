@@ -14,9 +14,10 @@
 | 层 | 何时 | 跑什么 | Workflow |
 |---|---|---|---|
 | PR | 每次 push（只在改到前端时） | 前端 build / lint / `@tingly/projects` 检查 | `verify-frontend.yml` |
+| PR | 改到 `go.mod` / `go.sum` / `go.work(.sum)` / notices / 许可证脚本时 | Go 依赖许可证门禁（另加 CI 自身的 lint） | `verify-ci.yml` |
 | PR | 每次 push（不限路径，秒级） | 只差大小写的路径冲突（`case-collisions`） | `verify-repo.yml` |
-| 每日 | 03:23（UTC+8），`main` 与上次绿色 run 同一提交则跳过；可手动触发 | cli / gui 编译、根模块 / projects / remote / sandbox 测试（sandbox 装上 bubblewrap 跑一致性测试；microVM 的一致性测试 runner 上没有 KVM 环境，跳过，本地跑）、IM 集成测试、catalog check、完整 harness | `daily.yml` |
-| 发版 | tag `v*` 或手动 | 前端构建 → 完整 harness（门禁）→ CLI 与 GUI 全平台构建、发布、发布后校验 | `release.yml` → `release-cli.yml` / `release-gui.yml` / `verify-release-*.yml` |
+| 每日 | 03:23（UTC+8），`main` 与上次绿色 run 同一提交则跳过；可手动触发 | cli / gui 编译、根模块 / projects / remote / sandbox / ai / imbot / swagger 测试与边界检查、所有 Go 模块的 tidy（sandbox 装上 bubblewrap 跑一致性测试；microVM 的一致性测试 runner 上没有 KVM 环境，跳过，本地跑）、IM 集成测试、catalog check、完整 harness | `daily.yml` |
+| 发版 | tag `v*` 或手动 | 前端构建 → 完整 harness（门禁）→ CLI 与 GUI 全平台构建（macOS 在配了 `APPLE_*` secrets 时 Developer ID 签名并公证，否则 ad-hoc，见 `macos-signing.md`）、发布、发布后校验 | `release.yml` → `release-cli.yml` / `release-gui.yml` / `verify-release-*.yml` |
 | 手动 | `workflow_dispatch` | npm 发布、npm 发布演练、源码镜像、harness 子集 | `npm.yml`、`harness-npm.yml`、`docker-source.yml` |
 
 ## Workflow 清单
@@ -33,7 +34,7 @@
 | `harness-npm.yml`、`docker-source.yml` | 仅手动 | 在用 |
 | `verify-repo.yml` | 每个 PR（无 paths 过滤）+ 手动 | 在用：`case-collisions`，仓库级的廉价检查放这里 |
 | `verify-config-apply.yml` | PR：config apply 相关路径（`configapply`、`scenario` 模块、`internal/agent`、`internal/config/apply_config*`、`ai/agent`、Agent 页前端与 `frontend/e2e` 等） | 在用：`harness-config-apply`，经真实路由把 Claude Code / Codex / OpenCode 的 apply 写进隔离 HOME 再校验；`e2e-config-apply`，真实二进制（内嵌 Web UI）+ 隔离 HOME + 转发端口后的 headless Chromium 点 Apply、改名、1M 开关，再与 CLI `agent apply` 比对文件 |
-| `verify-ci.yml` | PR：`.github/` 下的 workflow / action / script，`script/ci/` | 在用（actionlint + shellcheck，0.2 分钟） |
+| `verify-ci.yml` | PR：`.github/` 下的 workflow / action / script，`script/ci/`，`go.mod` / `go.sum` / `go.work(.sum)` / `THIRD_PARTY_NOTICES.md` | 在用（actionlint + shellcheck，0.2 分钟；Go 依赖许可证门禁） |
 | `harness-docker.yml` | PR / push main：`build/docker/**` | 在用（只在 docker 路径变化时，<5 分钟） |
 | `homepage.yml` | PR / push main：`homepage/**` | 在用 |
 | `issue-area.yml` | issue 打开 | 在用 |
@@ -69,7 +70,8 @@
 
 - **新检查放哪**：先问“只在改到它自己那块时才有信号吗？”是 → 做成按路径触发的 PR 检查，并且要便宜
   （经验线：中位数 <3 分钟）；否 / 偏重 / 偏集成 → 放进 `daily.yml`，让发版去兜底。不要再加“每个 PR 都跑一遍
-  Go”的 job。
+  Go”的 job。Go 依赖的许可证门禁（`go-license`）按这条放在 `verify-ci.yml`：只在 go.mod/go.sum、notices
+  或脚本改动时触发，不编译不测试，缓存热时几十秒（详见 [licenses.md](./licenses.md)）。
 - **路径过滤**：workflow 自身的文件、它用到的 composite action 都要在 `paths` 里，否则改了它却不验证。
   `paths` 里的否定模式（`!…`）要放在它所否定的模式之后。
 - **并发**：PR 级 workflow 用 `concurrency: <name>-${{ github.ref }}` 加 `cancel-in-progress: true`；
@@ -117,13 +119,15 @@ script/ci/run frontend-lint go-projects --dry-run
 - **一个检查一个脚本**，名字即检查：`frontend-lint`、`go-projects`、`boundary-remote`…… 第 2 行是一句话说明，
   `# CI:` 写哪个 workflow job 调它，`# paths:` 写 `run changed` 匹配的路径。
 - **本地和 CI 一样跑**：差异只通过环境变量：`CI`（GitHub 自动设置：报错变成 `::error::`，不做本地修补）、
-  `CI_WORKERS`（vitest worker 数，本地默认 4）、`CI_DRY_RUN` / `--dry-run`（只打印命令）、`CI_CACHE_DIR`。
+  `CI_WORKERS`（vitest worker 数；本地默认随空闲核数变化，见下文“并行”）、`CI_SHARD`（vitest `--shard`，CI 拆 job 用）、`CI_DRY_RUN` / `--dry-run`（只打印命令）、`CI_CACHE_DIR`。
 - **CI 专属的留在 YAML**：checkout（含 submodules）、setup-go / setup-node 与缓存、`sudo apt-get`、
   secrets / OIDC、matrix、artifact、`$GITHUB_STEP_SUMMARY`、跳过逻辑（`gate`）。
 - **处理已知的本地坑**：`libs/*` submodule 为空时，Go 检查把锁定的提交浅拉到 `CI_CACHE_DIR/libs`，
-  生成一个外置 go.work 用 `replace` 指过去（不改工作树）；跑 Go 测试、catalog、swagger 时 HOME 指向临时目录
-  （保留 Go 的缓存和 env 文件），不碰真实的 `~/.tingly-box`；vitest 本地限 4 个 worker；`node_modules`
-  是软链时提示 “Denied ID”；本地 Go 版本与 go.work 不同时提示。
+  生成一个外置 go.work 用 `replace` 指过去（不改工作树；仓库 go.work 里指向 `./libs/<name>` 的 replace
+  原地改写成锁定副本，每个模块只留一条，否则 Go 报 “conflicting replacements”；由 `go-workspace` 检查兜底）；跑 Go 测试、catalog、swagger 时 HOME 指向临时目录
+  （保留 Go 的缓存和 env 文件），不碰真实的 `~/.tingly-box`；vitest 本地 worker 数按空闲核数取 2–8；`node_modules`
+  是软链时提示 “Denied ID”；本地 Go 版本与 go.work 不同时提示；本地 `GOCACHE`/`GOMODCACHE` 落在检出目录里时提示
+  （那是每个 worktree 一份的重复缓存，应使用主机共享的缓存）。
 - actionlint / shellcheck 按固定版本下载（本地和 CI 同一版本），PATH 上版本一致时直接用。
 
 ### 清单
@@ -132,17 +136,19 @@ script/ci/run frontend-lint go-projects --dry-run
 
 | Workflow / job | 检查 | 脚本 | 状态 | 依赖 GitHub 的部分（留在 YAML） |
 |---|---|---|---|---|
-| `verify-frontend` compile-frontend | 安装 + `gen:api`、typecheck、build、`@tingly/projects` typecheck/test/build、vitest、lint（oxlint + style-literal + api-array） | `setup/frontend.sh`、`frontend-typecheck` / `-build` / `-projects` / `-test` / `-lint` | 现在 | setup-node、corepack、pnpm store 缓存 |
+| `verify-frontend`（static + tests 矩阵：2 个套件 × 2 分片） | 安装 + `gen:api`；static：typecheck、build、lint（oxlint + 四个 node 脚本）；projects：`@tingly/projects` 的 vitest 分片，typecheck/build 只在分片 1；unit：主前端 vitest 分片 | `setup/frontend.sh`、`frontend-typecheck` / `-build` / `-lint`、`frontend-projects` / `-test`（`CI_SHARD=K/2`） | 现在 | setup-node、corepack、pnpm store 缓存、matrix |
 | `build-frontend`（发版） | typecheck、build | `frontend-typecheck`、`frontend-build` | 现在 | 删 dev 文件、上传 `frontend-dist` |
-| `verify-ci` | actionlint（含 run: 的 shellcheck）、shellcheck `.github/scripts` | `ci-lint`（另外检查 `script/ci`） | 现在 | — |
+| `verify-ci` | actionlint（含 run: 的 shellcheck）、shellcheck `.github/scripts`；runner 与 lib.sh 辅助函数的自测（`ci-lib`）；Go 模块 tidy 与 workspace 覆盖、空 `libs/*` 时生成的 go.work；Go 依赖许可证 allowlist 与 notices 新鲜度 | `ci-lint`、`ci-lib`、`go-deps`、`go-workspace`、`go-license`（另有检查 `script/ci`） | 现在 | — |
 | `verify-repo`（每个 PR，无 paths 过滤） | 同一目录下只差大小写的路径：任意文件/目录同名（`README.md`/`readme.md`、`Docs/`/`docs/`），以及代码文件去掉最后一个扩展名（`.d.ts` 算一个）后的导入名（`Button.tsx`/`button.ts`、`foo.test.ts`/`Foo.test.tsx`）。只看 `git ls-files`，所以 node_modules、未入库的生成 client、`libs/*` submodule 内容天然不在范围内；可传目录限定范围（递归），全仓约 0.15s；`--self-test` 先用临时 git 仓库 fixture 验证规则（CI 带上） | `case-collisions`（`paths: *`，`run changed` 总会跑） | 现在 | — |
 | `daily` compile-cli / compile-gui | `go build` + `go vet` cli / gui | `compile-cli`、`compile-gui` | 现在 | GTK4/WebKitGTK 的 apt 安装 |
 | `daily` test-projects / remote / sandbox | 边界检查、vet、`test -race`；sandbox 还断言 bubblewrap 一致性测试没被跳过 | `boundary-*`、`go-projects` / `go-remote` / `go-sandbox` | 现在 | bubblewrap/passt/nftables 安装、sysctl |
 | `daily` test-projects 的 "Harness coverage (report)" 步骤 | 进程内 harness 的按区域覆盖表，写进 job summary；`continue-on-error`，只报告不卡 | `harness-projects-coverage` | 现在 | step summary |
 | —（CI 里没有，需要 `claude` CLI） | 真实档 Projects 旅程（真实服务器 + 真实 `claude` + vmodel 脚本）全部跑一遍，加按区域覆盖表 | `harness-projects-live`（没有 `claude` 时 skip） | 仅本地；改了 live harness / vmodel/script 或 Claude Code 升级时跑 | CI 装 `claude` 后可进每日 |
-| `daily` test-root | 根模块（Tingly Box 本体，不含 gui/wails3）的 vet、`test -race` | `go-root` | 现在 | — |
+| `daily` test-root | 根模块（Tingly Box 本体，不含 gui/wails3）的 vet、`test -race`；测试在一个新建的空 TMPDIR 里跑，跑完有残留就失败（`no_tmp_leaks`：之前每次约 950 个目录、230M 留在 TMPDIR，多半是 `<config dir>-project` 兄弟目录） | `go-root` | 现在 | — |
 | `daily` test-agentskills | vet、`test -race` | `go-agentskills` | 现在 | — |
-| `daily` test-agentboot | vet、`test -race`（Projects 之下的 Claude Code 运行时：engine、claude 适配、进程池、进程） | `go-agentboot` | 现在 | — |
+| `daily` test-ai | vet、`test -race`（`ai/` 是独立模块，根模块的 `./...` 不进去；2026-12-17 之前没有任何地方测它）；ai 还有边界检查：不 import 仓库内其他模块，公开的 `ai/agent` 只依赖标准库 | `boundary-ai`、`go-ai` | 现在 | — |
+| `daily` test-imbot-module / test-swagger | `imbot/`、`swagger/` 的 vet、`test -race`（独立模块，根模块的 `./...` 不进去，`imbot-harness` 只跑 `TestTingly`；2026-12-26 之前没有任何地方测它们）；imbot 还有边界检查：不 import 仓库内其他模块 | `boundary-imbot`、`go-imbot`、`go-swagger` | 现在 | — |
+| `daily` go-deps | 每个 Go 模块 `GOWORK=off go mod tidy -diff` 与 go.work 覆盖。`verify-ci` 只在 go.mod/go.sum 变动时跑它，而只删 import 的代码改动也会让模块不 tidy（#3395 删 tbclient 后根模块残留 `stretchr/objx`），所以每日再兜一次；本地 `run changed` 改到 `*.go` 也会选它（`libs/*` 为空时 skip） | `go-deps` | 现在 | — |
 | `daily` test-imbot | `TestTingly` 集成测试 | `imbot-harness` | 现在 | — |
 | `daily` catalog-check | `harness catalog check` | `catalog-check` | 现在 | — |
 | `homepage` build | `pnpm install` + build | `homepage-build` | 现在 | Pages 上传与部署 |
@@ -150,6 +156,7 @@ script/ci/run frontend-lint go-projects --dry-run
 | —（CI 里没有） | 重新生成 `openapi.json` 并 diff | `openapi-diff` | 仅本地 | 要进 CI 需先决定放 PR 还是每日 |
 | `harness-template`（每日 + 发版门禁） | 21 条 harness leg（matrix / replay / lb / duo / routing） | — | 以后 | 预编译二进制 artifact、matrix、Python/Node 驱动工具链。本地直接 `go run ./cli/harness <leg 的 cmd>` 已可复现 |
 | `harness-template` 的 duo-functional leg（`duo --skip-memory` 含多跳 usage 阶段） | 多跳 usage（3 个 tb 串联 + mock provider，每跳记录的 usage 含 cache 读写） | `harness-duo-usage`（只跑 usage 阶段） | 本地现在；CI 仍是 leg | — |
+| `harness-template` 的 trio-functional-load leg | client TB → mid TB → upstream TB，18 条功能路径 + 两轮校验响应的并发负载 | `harness-trio` | 本地现在；CI 仍是 leg | 不对共享 runner 的延迟或内存设门槛 |
 | `memory` duo-memory / go-test | duo 内存阶段、三条内存回归 Go 测试 | — | 以后 | artifact、step summary、跟踪 issue（`duo-memory-issue.sh`） |
 | `verify-release-cli` / `-gui` | 校验和、二进制格式、npx shim 测试 | 已在 `.github/scripts/verify-binary.sh`、`build/npx/test-shim.sh` | 不动 | 下载 release 资产 |
 | `release-cli` / `release-gui` / `npm` / `harness-npm` / `docker-source` | 交叉编译、打包、签名、发布 | — | 不动 | secrets、OIDC、`production` 环境、多 OS matrix、artifact |
@@ -202,7 +209,7 @@ note 列写明：
 
 - Go 测试检查加 `-short`：跳过检查 `testing.Short()` 的测试，主要是 Duo 内存回归（go-root 里约 170s，
   `memory.yml` 每天也跑）。`go-root` 的 `internal/protocoltest` 是整个 Go 运行的瓶颈（约 400s），
-  按包定向测试救不了它（改 `internal/` 里被广泛依赖的包时它总在受影响范围内），`-short` 能。
+  按包定向测试救不了它（改 `internal/` 里被广泛依赖的包时它总在受影响范围内），`-short` 能（按包选择见第三步）。
 - vitest 加 `--changed <merge-base>`：只跑 import 了改动文件的测试文件（含未提交、未跟踪文件）。vitest 自己
   在 package.json、vite/vitest 配置或 setup 文件改动时退回全跑；`pnpm-lock.yaml` 改了检查脚本也退回全跑；
   找不到 merge-base 时同样全跑。漏掉的是不经 import 关联的测试（例如只靠 mock 路径字符串关联的），由 `--full`
@@ -220,6 +227,14 @@ note 列写明：
 - 两个 build（主前端 `frontend/dist`、Projects `packages/projects/dist`）写不同目录，且包之间按源码导入
   （exports 指向 `src/`），互不读对方的产物。
 - `--dry-run` 一次一个，按顺序打印每个检查的命令。
+- **最长的先跑**（2026-12-25）：每个检查结束后把耗时记到 `CI_CACHE_DIR/durations/<mode>/<name>`，下一次按
+  上次耗时从长到短启动，短的填空隙；没有记录的（新检查、第一次）排最前，保持原来的字母序。汇总表仍按原顺序。
+  跳过的不记。只影响启动顺序，跑哪些检查、退出码都不变。
+- **vitest worker 随负载**（2026-12-25）：本机常有多个线程同时跑（load 70–120），固定 4 个 worker 在空闲时
+  浪费核（4 → 8 worker，主前端套件 219s → 119s），在满载时又太多（随机超时）。现在默认
+  `clamp((nproc − 1 分钟 load) / (2 × 同时跑的测试检查数), 2, 8)`，测试检查数由 `run` 通过 `CI_WORKER_SHARE`
+  传入（不超过 `-j`）；`CI_WORKERS` 照旧精确覆盖，CI 里仍用 vitest 自己的默认。选中的值写进汇总的 note。
+  `ci-lib` 检查用假负载和 fixture 检查测这些规则、失败/跳过/`--stop` 的退出码和启动顺序。
 
 实测（同一台机器、同样的探针改动，`run changed HEAD`；“之前”= `--full -j 1`，即上一版的行为）：
 
@@ -227,6 +242,37 @@ note 列写明：
 |---|---|---|---|
 | 一个 Go 文件（`internal/loadbalance`） | 7:23（go-root 423s） | 6:57（瓶颈仍是 go-root） | 2:52（go-root `-short` 171s） |
 | 一行 `frontend/src/utils/datetime.ts` | 4:24（frontend-test 172s、typecheck 65s） | 2:46 | 1:07（tsc 首次全量 60s），之后 0:18（vitest 6 个相关文件 17s、tsc 9s） |
+
+### PR 上的前端检查拆成并行 job（2026-12-25）
+
+`verify-frontend` 原来是一个 job 串行五步，7–10 分钟，其中两个 vitest 套件占约 85%（GitHub runner 4 vCPU，
+各 160–290s）。现在拆成 static（typecheck、build、lint）和 tests 矩阵（`frontend-projects` / `frontend-test` × 2 分片）共五个 job 并行，vitest 用
+`CI_SHARD=K/N` → `--shard=K/N` 按文件分片；`frontend-projects` 的 typecheck 和 build 只在分片 1 跑。每个 job
+多一次 checkout + setup-frontend（缓存热时约 15s），公开仓库的 Linux runner 免费，换来墙钟约 3 分钟。`main`
+没有 required checks，job 名变了不影响合并。没选：同一个 job 内并行（4 vCPU 已被 vitest 的 worker 吃满）；
+CI 缓存 tsbuildinfo（CI 恒为完整模式，且不再手写 `actions/cache`）；`isolate: false`、happy-dom、tsgo
+（风险或新依赖，见 `.research/ci-frontend-parallel.md`）。
+
+### 按包选择 Go 测试（第三步，2026-12-17）
+
+之前 Go 检查的粒度停在模块：改 `internal/` 下任意一个文件，`go-root` 就 vet 和 test 整个根模块（129 个测试包），
+改 `sandbox/` 就把 root、projects、remote、agentboot 四个模块整个跑一遍；只改 `_test.go` 也会触发
+compile-cli / compile-gui / openapi-diff。实测根模块的包依赖图：改一个包，受影响的测试包中位数 11/129，
+p75 20/129。所以快速模式下：
+
+- **`go_packages MODULE`**（`lib.sh`）：改动文件映射到包（非 Go 文件归到上方最近的有 Go 文件的目录，
+  embed 的资源、testdata 因此也算），模块里**代码或测试** import 了改动包的包都算受影响，只 vet / test 这些；
+  一个都没有时检查直接通过，note 写 “no package affected by the change”。依赖图来自每个模块一次
+  `go list -test ./...`（热缓存约 1s）。
+- **只改测试**（`_test.go`、`testdata/`）只算本包，不扩散到依赖方；compile-cli、compile-gui、openapi-diff
+  的 paths 排除这两类文件。
+- **退回整模块**：没有 merge-base、改了 go.mod / go.sum / go.work / .gitmodules / `libs/*`、`go list` 失败时。
+- **不变的**：检查的选择仍按 `# paths:`（跨模块的选择由 `go_packages` 在检查内部收窄）；`--full` 和 CI 仍是 `./...`。
+
+实测（探针改动，同一台机器）：只改 `internal/loadbalance/breaker_test.go` 时 go-root 从整模块变为 1/160 个包，10s；
+改 `internal/loadbalance/breaker.go` 是 81/160；改 `sandbox/exec.go`：root 74/160、remote 7/16、projects 12/18、
+agentboot 7/12，ai 不跑；只改 `.design/*.md` 时 Go 检查都不跑。局限：`internal/protocoltest` 是集成测试，
+160 个包里有 132 个改了都会波及它，改核心包时墙钟仍卡在它（`-short` 约 170s）；收益集中在叶子包、只改测试和跨模块的改动。
 
 ## 待办 / 未决
 

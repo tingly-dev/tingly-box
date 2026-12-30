@@ -1,6 +1,6 @@
 // IM channel bindings (TEP #2143, M1): which project an IM chat talks to.
 // A thin layer over the generated client so the IM components import from one place.
-import { api, unwrap, type components } from './index';
+import { api, unwrap, type components } from '.';
 
 /** One IM chat bound to a thread; `project_id` is the project that thread belongs to. */
 export type ChannelBinding = components['schemas']['ChannelBinding'];

@@ -162,6 +162,15 @@ matters if the one above is true.
            unregistered on stop; it has no mount of its own
 ```
 
+Consumers are attached once, when the bot starts, so a mount that changes
+while the bot runs needs a restart. `Manager.Remount` restarts a running bot
+whose mounted set differs from the one it started with; `Sync` calls it for
+every running bot, and the capability switch (`PUT
+/bots/:bot/capabilities/:capability`) calls it at once. Before this, turning
+Remote Control on for a bot already running for Notify left its chats with no
+handler until the server restarted: messages passed the gate and nothing
+answered.
+
 A running bot can also be **paused**: still connected, but holding off its
 platform until a set time. Today only WeChat does this — on errcode -14
 (session expired) it stops polling and sending for `sessionPauseSeconds`
@@ -470,7 +479,7 @@ contact with real content and narrow viewports:
   "Lark" ended up tiny next to "WeCom (企业微信)" — a ragged row that read
   as inconsistent with the rest of the app.
 
-The shipped version, `components/bot/PlatformPicker`, keeps what the earlier
+The shipped version, `features/bots/PlatformPicker`, keeps what the earlier
 cuts got right (per-platform counts, the guide comes back when a specific
 platform is picked on Overview) as a responsive `Grid` of equal-size tiles,
 one per platform — the same pattern as the dashboard's `StatCard` grid
@@ -483,7 +492,7 @@ a platform on Overview also locks `BotConfigDialog`'s platform selector
 (`lockPlatform={true}`) for that add flow; "All" leaves it unlocked.
 
 **Shared add/edit interaction, unchanged.** The bot-resource form is still
-one component (`components/bot/BotConfigDialog`). Overview has no fixed
+one component (`features/bots/BotConfigDialog`). Overview has no fixed
 platform, so it opens the dialog with `lockPlatform={false}` (new prop,
 defaults to `true`) so the platform selector is live; Remote does the same.
 The add-bot platform list is filtered to `BOT_PLATFORM_IDS`: the backend

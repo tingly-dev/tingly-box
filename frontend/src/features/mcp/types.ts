@@ -1,21 +1,9 @@
 import type { components } from '@/client';
 
-// The backend retired the Advisor's stored configuration (migration
-// 20261203-remove-advisor-config). The Server Tools page that edits it is parked
-// for removal in the staged frontend, so keep the legacy field on the type until
-// then; it is never returned by the API and the migration deletes old sources.
-type RetiredAdvisorConfig = {
-    provider_uuid?: string;
-    model?: string;
-    max_uses_per_request?: number;
-    max_tokens?: number;
-    timeout_seconds?: number;
-};
-export type MCPSourceConfig = components['schemas']['MCPSourceConfig'] & { advisor?: RetiredAdvisorConfig };
+export type MCPSourceConfig = components['schemas']['MCPSourceConfig'];
 export type MCPRuntimeConfig = components['schemas']['MCPRuntimeConfig'];
 export type MCPConfigResponse = components['schemas']['MCPRuntimeConfigResponse'];
 export type MCPCatalogTool = components['schemas']['CatalogTool'];
-export type MCPSourceStatus = components['schemas']['SourceStatus'];
 export type MCPProfile = components['schemas']['MCPProfile'];
 export type MCPProfileTool = components['schemas']['MCPProfileTool'];
 export type MCPToolUsage = components['schemas']['MCPToolUsage'];
@@ -29,7 +17,6 @@ export const BUILTIN_WEBTOOLS_ID = 'webtools' as const;
 export const BUILTIN_ADVISOR_ID = 'advisor' as const;
 export const BUILTIN_SERVER_WEBTOOLS_ID = 'server-webtools' as const;
 export const BUILTIN_IDS = [BUILTIN_WEBTOOLS_ID, BUILTIN_ADVISOR_ID, BUILTIN_SERVER_WEBTOOLS_ID] as const;
-export type BuiltinId = (typeof BUILTIN_IDS)[number];
 
 export interface MCPKVPair {
     key: string;
@@ -124,18 +111,12 @@ export const sourceToFormValue = (source?: MCPSourceConfig): MCPSourceFormValue 
             ? source.transport
             : 'stdio';
 
-    // advisor is an in-process backend transport; keep frontend UX on stdio editor.
-    if (source.transport === 'advisor' && !command) {
-        command = 'builtin';
-        args = [];
-    }
-
     return {
         original: source,
         headers: Object.entries(source.headers || {}).map(([key, value]) => ({ key, value })),
         usage: source.usage ?? {
-            client: source.visibility !== 'server' && source.transport !== 'advisor',
-            gateway: source.visibility === 'server' || source.transport === 'advisor',
+            client: source.visibility !== 'server',
+            gateway: source.visibility === 'server',
         },
         preset: source.preset,
         id: source.id || '',

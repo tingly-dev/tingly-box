@@ -33,6 +33,11 @@ func TestBackendNameSelection(t *testing.T) {
 		{"fetch keenable invalid", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "keenable"}, "", true},
 		// A Keenable key alone never changes the default.
 		{"search keenable key only", ToolWebSearch, map[string]string{"KEENABLE_API_KEY": "k"}, BackendDeepSeek, false},
+		{"search firecrawl", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "Firecrawl"}, BackendFirecrawl, false},
+		{"fetch firecrawl", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "firecrawl"}, BackendFirecrawl, false},
+		// A Firecrawl key alone never changes the default.
+		{"search firecrawl key only", ToolWebSearch, map[string]string{"FIRECRAWL_API_KEY": "k"}, BackendDeepSeek, false},
+		{"fetch firecrawl key only", ToolWebFetch, map[string]string{"FIRECRAWL_API_KEY": "k"}, BackendDeepSeek, false},
 		{"fetch jina", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "jina"}, BackendJina, false},
 		{"fetch serper invalid", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "serper"}, "", true},
 		{"search invalid", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "bogus"}, "", true},
@@ -66,6 +71,8 @@ func TestReady(t *testing.T) {
 		{"search keenable with key", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "keenable", "KEENABLE_API_KEY": "k"}, true},
 		{"search duckduckgo needs no key", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "duckduckgo"}, true},
 		{"fetch jina always ready", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "jina"}, true},
+		{"search firecrawl always ready", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "firecrawl"}, true},
+		{"fetch firecrawl always ready", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "firecrawl"}, true},
 		// Explicit DeepSeek without a token is still ready (not gated); it errors
 		// on use rather than disappearing from injection.
 		{"search explicit deepseek no token", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "deepseek"}, true},
@@ -95,6 +102,9 @@ func TestKeyState(t *testing.T) {
 		{"duckduckgo needs nothing", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "duckduckgo"}, StateReady},
 		{"jina key is optional", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "jina"}, StateReady},
 		{"jina with key", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "jina", "JINA_API_KEY": "k"}, StateReady},
+		{"firecrawl search key is optional", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "firecrawl"}, StateReady},
+		{"firecrawl fetch key is optional", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "firecrawl"}, StateReady},
+		{"firecrawl with key", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "firecrawl", "FIRECRAWL_API_KEY": "k"}, StateReady},
 		{"invalid backend", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "serper"}, StateInvalidBackend},
 	}
 	for _, tc := range cases {
@@ -102,11 +112,13 @@ func TestKeyState(t *testing.T) {
 			require.Equal(t, tc.want, KeyState(tc.env, tc.tool))
 		})
 	}
-	require.Equal(t, []string{BackendDeepSeek, BackendSerper, BackendKeenable, BackendDuckDuckGo}, Backends(ToolWebSearch))
+	require.Equal(t, []string{BackendDeepSeek, BackendSerper, BackendKeenable, BackendDuckDuckGo, BackendFirecrawl}, Backends(ToolWebSearch))
 	require.Equal(t, "", KeyEnv(BackendDuckDuckGo))
-	require.Equal(t, []string{BackendDeepSeek, BackendJina}, Backends(ToolWebFetch))
+	require.Equal(t, []string{BackendDeepSeek, BackendJina, BackendFirecrawl}, Backends(ToolWebFetch))
 	require.Equal(t, "JINA_API_KEY", KeyEnv(BackendJina))
 	require.True(t, KeyOptional(BackendJina))
+	require.Equal(t, "FIRECRAWL_API_KEY", KeyEnv(BackendFirecrawl))
+	require.True(t, KeyOptional(BackendFirecrawl))
 	require.False(t, KeyOptional(BackendSerper))
 	require.Equal(t, "KEENABLE_API_KEY", KeyEnv(BackendKeenable))
 }
@@ -121,7 +133,9 @@ func TestResolveReturnsSelectedBackendName(t *testing.T) {
 		{ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "serper"}, BackendSerper},
 		{ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "keenable"}, BackendKeenable},
 		{ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "duckduckgo"}, BackendDuckDuckGo},
+		{ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "firecrawl"}, BackendFirecrawl},
 		{ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "jina"}, BackendJina},
+		{ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "firecrawl"}, BackendFirecrawl},
 	}
 	for _, tc := range cases {
 		backend, err := Resolve(tc.env, tc.tool)

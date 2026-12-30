@@ -68,6 +68,11 @@ const (
 	RuleUUIDBuiltinClaudeDesktopOpus46   = "builtin:claude_desktop:claude-opus-4-6"
 	RuleUUIDBuiltinClaudeDesktopOpus47   = "builtin:claude_desktop:claude-opus-4-7"
 	RuleUUIDBuiltinClaudeDesktopHaiku45  = "builtin:claude_desktop:claude-haiku-4-5"
+
+	// RuleUUIDAmp is the Amp scenario's wildcard rule. Amp's Custom URL
+	// connection sends whatever model ids its mapping picks, which tb cannot
+	// enumerate, so one "*" rule covers every model a thread picks.
+	RuleUUIDAmp = "builtin:amp:*"
 )
 
 // legacyCCRuleUUIDs maps the legacy Claude Code built-in UUIDs to their modern
@@ -120,7 +125,7 @@ func BuiltinRuleUUID(scenario typ.RuleScenario, model string) string {
 }
 
 // ccProfileTiers is the set of request models a system-seeded Claude Code
-// profile rule routes on (unified "cc", or the five separate-mode tiers).
+// profile rule routes on (the main "cc" rule and the named slots).
 // Profile rules with any other request model are user-customized and keep
 // whatever UUID they have.
 var ccProfileTiers = map[string]bool{

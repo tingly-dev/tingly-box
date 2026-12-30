@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // A proposal card is service-driven: the payload carries how it reads and
@@ -94,7 +95,7 @@ func (c *Coordinator) proposeReopenCard(p *db.Project, offer ReopenOffer, altern
 			{ID: ActionDismiss, Style: "default", Scope: "card"},
 		},
 	}
-	m := c.addEvent(p.ID, &db.ThreadEvent{Kind: db.EvSuggestions, Payload: jsonString(card)})
+	m := c.addEvent(p.ID, &db.ThreadEvent{Kind: db.EvSuggestions, Payload: utils.JSONString(card)})
 	c.final(m)
 	return m, nil
 }
@@ -137,7 +138,7 @@ func (c *Coordinator) ReopenFromCard(ctx context.Context, mainThreadID, eventID 
 		}
 	}
 	pl.Reopen.Done = true
-	m.Payload = jsonString(pl)
+	m.Payload = utils.JSONString(pl)
 	if err := c.store.UpdateThreadEvent(m); err != nil {
 		return nil, err
 	}
@@ -161,7 +162,7 @@ func (c *Coordinator) ProposeCard(ctx context.Context, p *db.Project, card Propo
 		return nil, err
 	}
 	c.SupersedeSuggestions(p.MainThreadID, "", Source{})
-	m := c.addEvent(p.ID, &db.ThreadEvent{Kind: db.EvSuggestions, Payload: jsonString(card)})
+	m := c.addEvent(p.ID, &db.ThreadEvent{Kind: db.EvSuggestions, Payload: utils.JSONString(card)})
 	c.final(m)
 	return m, nil
 }
@@ -196,7 +197,7 @@ func (c *Coordinator) DismissSuggestions(mainThreadID, eventID string, indexes [
 	if !changed {
 		return m, nil
 	}
-	m.Payload = jsonString(pl)
+	m.Payload = utils.JSONString(pl)
 	if err := c.store.UpdateThreadEvent(m); err != nil {
 		return nil, err
 	}
@@ -277,7 +278,7 @@ func (c *Coordinator) SupersedeSuggestions(mainThreadID, exceptEventID string, s
 		if !changed {
 			continue
 		}
-		m.Payload = jsonString(pl)
+		m.Payload = utils.JSONString(pl)
 		if c.store.UpdateThreadEvent(m) != nil {
 			continue
 		}

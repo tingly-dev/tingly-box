@@ -104,7 +104,7 @@ func Run(ctx context.Context, j *Journey, o Options) (res *Result, err error) {
 	fmt.Fprintf(out, "journey %s: model %s, projects %s, work dir %s\n", j.Name, modelURL, projectsURL, dir)
 
 	m := &model{api: newAPI(modelURL), id: j.ModelID()}
-	p := &projects{api: newAPI(projectsURL)}
+	p := &projects{api: newAPI(projectsURL), claudeDir: filepath.Join(w.home, ".claude")}
 	if err := p.setup(ctx, j, w.repo, modelURL); err != nil {
 		return nil, err
 	}
@@ -136,6 +136,9 @@ func Run(ctx context.Context, j *Journey, o Options) (res *Result, err error) {
 		}
 		cancel()
 		for _, f := range expectations(ctx, p, j.Expect) {
+			res.fail("expect: %s", f)
+		}
+		for _, f := range p.forkedSessionsUnchanged() {
 			res.fail("expect: %s", f)
 		}
 	}
@@ -170,14 +173,14 @@ func Run(ctx context.Context, j *Journey, o Options) (res *Result, err error) {
 func act(ctx context.Context, p *projects, m *model, a Action, timeout time.Duration) (string, error) {
 	switch {
 	case a.Say != "":
-		_, err := p.do(ctx, http.MethodPost, "/api/v1/threads/"+p.project.MainThreadID+"/messages", map[string]string{"content": a.Say}, nil)
+		_, err := p.do(ctx, http.MethodPost, "/api/v1/projects/threads/"+p.project.MainThreadID+"/messages", map[string]string{"content": a.Say}, nil)
 		return "", err
 	case a.Message != nil:
 		t, err := p.thread(ctx, a.Message.Thread)
 		if err != nil {
 			return "", err
 		}
-		_, err = p.do(ctx, http.MethodPost, "/api/v1/threads/"+t.ID+"/messages", map[string]string{"content": a.Message.Content, "mode": a.Message.Mode}, nil)
+		_, err = p.do(ctx, http.MethodPost, "/api/v1/projects/threads/"+t.ID+"/messages", map[string]string{"content": a.Message.Content, "mode": a.Message.Mode}, nil)
 		return "", err
 	case a.Approve != nil:
 		return p.respond(ctx, a.Approve.Thread, "approval", map[string]any{"allow": true, "scope": scopeOr(a.Approve.Scope)})
@@ -203,6 +206,10 @@ func act(ctx context.Context, p *projects, m *model, a Action, timeout time.Dura
 		return "", p.threadAction(ctx, a.Stop, "stop")
 	case a.Retry != "":
 		return "", p.threadAction(ctx, a.Retry, "retry")
+	case a.Fork != "":
+		return p.fork(ctx, a.Fork)
+	case a.Set != nil:
+		return "", p.setThread(ctx, *a.Set)
 	}
 	return "", m.signal(ctx, a.Signal)
 }
@@ -237,7 +244,7 @@ func expectations(ctx context.Context, p *projects, e Expect) []string {
 			fails = append(fails, fmt.Sprintf("%s is on branch %q, want prefix %q", quote(title), got.Branch, want.BranchPrefix))
 		}
 		if len(want.Files) > 0 {
-			fails = append(fails, p.filesShown(ctx, "/api/v1/threads/"+got.ID+"/files", quote(title), want.Files)...)
+			fails = append(fails, p.filesShown(ctx, "/api/v1/projects/threads/"+got.ID+"/files", quote(title), want.Files)...)
 		}
 		if len(want.Events) > 0 {
 			evs, err := p.events(ctx, got.ID)

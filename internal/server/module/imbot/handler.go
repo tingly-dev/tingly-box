@@ -71,6 +71,17 @@ func NewHandler(ctx context.Context, cfg *config.Config, channelRegistry *channe
 	return h, nil
 }
 
+// NewSchemaHandler returns a Handler for OpenAPI generation only: it
+// registers the same routes as NewHandler but has no store and no bot
+// manager, so it opens nothing and starts no bots. Its handlers must never
+// be invoked.
+func NewSchemaHandler() *Handler {
+	return &Handler{
+		qrLoginHandler:   &WeChatQRLoginHandler{},
+		feishuRegHandler: &FeishuRegHandler{},
+	}
+}
+
 // ListSettings returns all ImBot configurations
 func (h *Handler) ListSettings(c *gin.Context) {
 	if h.store == nil {

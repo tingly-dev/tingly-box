@@ -186,9 +186,8 @@ func (c *Config) CreateProfile(baseScenario typ.RuleScenario, name string) (typ.
 	}
 
 	meta := typ.ProfileMeta{
-		ID:      typ.NextFreeNumberedID("p", existingIDs),
-		Name:    name,
-		Unified: true,
+		ID:   typ.NextFreeNumberedID("p", existingIDs),
+		Name: name,
 	}
 
 	c.Profiles[base] = append(c.Profiles[base], meta)
@@ -205,9 +204,7 @@ func (c *Config) CreateProfile(baseScenario typ.RuleScenario, name string) (typ.
 }
 
 // UpdateProfile updates the name of an existing profile.
-// The unified parameter is accepted for API compatibility but ignored — mode is
-// fixed at creation time. To switch modes, delete and recreate the profile.
-func (c *Config) UpdateProfile(baseScenario typ.RuleScenario, profileID string, name string, unified *bool) error {
+func (c *Config) UpdateProfile(baseScenario typ.RuleScenario, profileID string, name string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -229,7 +226,7 @@ func (c *Config) UpdateProfile(baseScenario typ.RuleScenario, profileID string, 
 	}
 
 	// Apply the URL-friendly constraint only when the name actually changes.
-	// Editing a legacy profile (e.g. changing nothing but the mode) replays its
+	// Editing other settings on a legacy profile replays its
 	// existing name through here; if that name predates the constraint we must
 	// not reject the edit. A genuine rename, on the other hand, is a fresh write
 	// and must not introduce a new non-routable name.
@@ -248,11 +245,6 @@ func (c *Config) UpdateProfile(baseScenario typ.RuleScenario, profileID string, 
 
 	// Update fields
 	profiles[idx].Name = name
-	// Note: unified/separate mode is intentionally not updated here.
-	// Mode is fixed at profile creation time; to switch, delete and recreate.
-	// Accepting a unified flag change here would silently diverge the stored
-	// metadata from the actual rules, which are not rebuilt by this function.
-
 	return c.saveLocked()
 }
 

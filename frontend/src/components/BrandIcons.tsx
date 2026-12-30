@@ -51,6 +51,8 @@ import LMStudioSvg from '@lobehub/icons-static-svg/icons/lmstudio.svg?url';
 import VllmSvg from '@lobehub/icons-static-svg/icons/vllm-color.svg?url';
 import VercelSvg from '@lobehub/icons-static-svg/icons/vercel.svg?url';
 import CloudflareSvg from '@lobehub/icons-static-svg/icons/cloudflare-color.svg?url';
+import HuaweiCloudSvg from '@lobehub/icons-static-svg/icons/huaweicloud-color.svg?url';
+import LongCatSvg from '@lobehub/icons-static-svg/icons/longcat-color.svg?url';
 
 // Single-colour twins of the brand-colour icons, for surfaces that stay
 // black and white (the routing graph).
@@ -88,6 +90,8 @@ import VertexAIMonoSvg from '@lobehub/icons-static-svg/icons/vertexai.svg?url';
 import VllmMonoSvg from '@lobehub/icons-static-svg/icons/vllm.svg?url';
 import ClaudeMonoSvg from '@lobehub/icons-static-svg/icons/claude.svg?url';
 import CloudflareMonoSvg from '@lobehub/icons-static-svg/icons/cloudflare.svg?url';
+import HuaweiCloudMonoSvg from '@lobehub/icons-static-svg/icons/huaweicloud.svg?url';
+import LongCatMonoSvg from '@lobehub/icons-static-svg/icons/longcat.svg?url';
 
 import DingTalkSvg from '@/assets/icons/dingtalk.svg?url';
 import DiscordSvg from '@/assets/icons/discord.svg?url';
@@ -100,6 +104,8 @@ import WeComSvg from '@/assets/icons/wecom.svg?url';
 import WeixinSvg from '@/assets/icons/weixin.svg?url';
 import XcodeSvg from '@/assets/icons/xcode.svg?url';
 import VSCodeSvg from '@/assets/icons/vscode.svg?url';
+import AmpSvg from '@/assets/icons/amp.svg?url';
+import AmpMonoSvg from '@/assets/icons/amp-mono.svg?url';
 // Not in @lobehub/icons yet; taken from @zenmux/icons (MIT, brand artwork
 // belongs to its owners).
 import WorkBuddySvg from '@/assets/icons/workbuddy.svg?url';
@@ -113,9 +119,11 @@ import TypeSafePng from '@/assets/icons/typesafe.png?url';
 import LlamaCppSvg from '@/assets/icons/llamacpp.svg?url';
 import OmlxSvg from '@/assets/icons/omlx.svg?url';
 import OmlxDarkSvg from '@/assets/icons/omlx-dark.svg?url';
+import RapidMlxPng from '@/assets/icons/rapid-mlx.png?url';
 import RuncratePng from '@/assets/icons/runcrate.png?url';
 import CloudGPUSvg from '@/assets/icons/cloudgpu.svg?url';
 import { monoArtwork } from '@/theme/brand';
+import { transition } from '@tingly/ui/theme/motion';
 
 interface BrandIconProps {
     size?: number;
@@ -178,7 +186,7 @@ const createBrandIcon = (src: string, alt: string, defaultGrayscale = false, mon
                         height: '100%',
                         objectFit: 'contain',
                         filter,
-                        transition: 'filter 0.2s',
+                        transition: transition('filter'),
                     }}
                 />
             </Box>
@@ -210,6 +218,7 @@ export const Xcode = createBrandIcon(XcodeSvg, 'Xcode', true);
 export const VSCode = createBrandIcon(VSCodeSvg, 'VS Code', true);
 export const Cursor = createBrandIcon(CursorSvg, 'Cursor', false, true);
 export const Pi = createBrandIcon(PiSvg, 'Pi', false, true);
+export const Amp = createBrandIcon(AmpSvg, 'Amp', false, false, AmpMonoSvg);
 
 // Tingly-Box's own mark (full colour, so no dark-mode inversion). Marks a
 // provider that is itself another Tingly-Box gateway.
@@ -261,11 +270,14 @@ export const Amd = createBrandIcon(AmdSvg, 'AMD', false, true);
 export const Lemonade = createBrandIcon(LemonadeSvg, 'Lemonade');
 export const Vercel = createBrandIcon(VercelSvg, 'Vercel', false, true);
 export const Cloudflare = createBrandIcon(CloudflareSvg, 'Cloudflare', false, false, CloudflareMonoSvg);
+export const HuaweiCloud = createBrandIcon(HuaweiCloudSvg, 'Huawei Cloud', false, false, HuaweiCloudMonoSvg);
+export const LongCat = createBrandIcon(LongCatSvg, 'LongCat', false, false, LongCatMonoSvg);
 export const TypeSafe = createBrandIcon(TypeSafePng, 'TypeSafe AI');
 export const Runcrate = createBrandIcon(RuncratePng, 'Runcrate');
 export const CloudGPU = createBrandIcon(CloudGPUSvg, 'CloudGPU');
 export const LlamaCpp = createBrandIcon(LlamaCppSvg, 'llama.cpp');
 export const Omlx = createBrandIcon(OmlxSvg, 'oMLX', false, false, undefined, OmlxDarkSvg);
+export const RapidMlx = createBrandIcon(RapidMlxPng, 'Rapid-MLX');
 export const Tencent = createBrandIcon(TencentSvg, 'Tencent', false, false, TencentMonoSvg);
 export const IflytekCloud = createBrandIcon(IflytekCloudSvg, 'iFlytek', false, false, IflytekCloudMonoSvg);
 export const Baichuan = createBrandIcon(BaichuanSvg, 'Baichuan', false, false, BaichuanMonoSvg);

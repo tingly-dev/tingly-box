@@ -7,9 +7,12 @@ import { ChatActionsMenu } from '../components/ChatActionsMenu';
 import { Add, ChatBubble, MoreHoriz, Search, Star } from '../components/icons';
 import { useNotify } from '../hooks/useNotify';
 import { timeAgo } from '../utils/format';
-import { EmptyState, PageHeader } from '@tingly/ui';
+import { EmptyState, PageContainer, PageHeader } from '@tingly/ui';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { iconSize } from '@tingly/ui/theme/iconSize';
+import { space } from '@tingly/ui/theme/space';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 function Row({ chat, onChanged }: { chat: Conversation; onChanged: () => void }) {
     const { t, i18n } = useTranslation('projects');
@@ -21,9 +24,9 @@ function Row({ chat, onChanged }: { chat: Conversation; onChanged: () => void })
             sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1.5, textDecoration: 'none', color: 'inherit', borderTop: 1, borderColor: 'divider', '&:hover': { bgcolor: 'action.hover' }, '& .row-menu': { opacity: anchor ? 1 : 0 }, '&:hover .row-menu': { opacity: 1 } }}
         >
             <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography noWrap sx={{ color: 'text.primary', fontWeight: 500, fontSize: fontSizes.base }}>
+                <Typography noWrap sx={{ color: 'text.primary', fontWeight: fontWeights.medium, fontSize: fontSizes.base }}>
                     {chat.title || t('chat.untitled')}
-                    {chat.starred && <Star sx={{ fontSize: 14, ml: 0.75, verticalAlign: '-2px' }} color="primary" />}
+                    {chat.starred && <Star sx={{ fontSize: iconSize.xs, ml: 0.75, verticalAlign: '-2px' }} color="primary" />}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">{t('chats.lastMessage', { time: timeAgo(chat.updated_at, i18n.language) })}</Typography>
             </Box>
@@ -67,11 +70,11 @@ export default function ChatsPage() {
 
     return (
         <Box sx={{ flex: 1, overflowY: 'auto' }}>
-            <Box sx={{ maxWidth: 860, mx: 'auto', px: { xs: 2, md: 4 }, pt: { xs: 7, md: 5 }, pb: 6 }}>
+            <PageContainer width="default" inset="standalone">
                 <PageHeader
                     title={t('chats.title')}
                     actions={<Button variant="contained" startIcon={<Add />} onClick={() => navigate('/chat')}>{t('nav.newChat')}</Button>}
-                    sx={{ mb: 3 }}
+                    sx={{ mb: space.header }}
                 />
                 <TextField
                     fullWidth
@@ -87,7 +90,7 @@ export default function ChatsPage() {
                 ) : chats.length === 0 ? (
                     <EmptyState
                         compact
-                        icon={<ChatBubble sx={{ fontSize: 32 }} />}
+                        icon={<ChatBubble />}
                         title={q ? t('chats.noneFound') : t('nav.noChats')}
                         primaryAction={q ? undefined : { label: t('nav.newChat'), onClick: () => navigate('/chat') }}
                     />
@@ -99,7 +102,7 @@ export default function ChatsPage() {
                         </Box>
                     </>
                 )}
-            </Box>
+            </PageContainer>
         </Box>
     );
 }

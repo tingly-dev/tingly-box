@@ -1,5 +1,5 @@
 import React, { createContext, useContext, type ReactNode } from 'react';
-import { useFunctionPanelData } from '@/features/scenario/useFunctionPanelData';
+import { useFunctionPanelData } from './useFunctionPanelData';
 
 /**
  * Context for sharing modal state across scenario page components.

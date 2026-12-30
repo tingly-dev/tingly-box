@@ -35,3 +35,11 @@ export const quietDangerIconSx = {
     color: 'text.secondary',
     '&:hover': { color: 'error.main' },
 } as const;
+
+/** A small icon button on a data row (reveal, copy): quiet grey, dark on
+ *  hover. Pair with `iconSize.xs`; the 2px padding keeps the hit area 18px+. */
+export const iconActionSx = {
+    p: 0.25,
+    color: 'text.disabled',
+    '&:hover': { color: 'text.primary' },
+} as const;

@@ -294,14 +294,13 @@ func TestRemoteAddSubcommandExists(t *testing.T) {
 	}
 }
 
-// TestAgentApplyAcceptsDeprecatedUnifiedFlag ensures scripts that still pass
-// --unified / --unified=false keep parsing; the flag is ignored.
-func TestAgentApplyAcceptsDeprecatedUnifiedFlag(t *testing.T) {
-	for _, flag := range []string{"--unified", "--unified=false"} {
-		_, parser := newTestParser(t)
-		if _, err := parser.Parse([]string{"agent", "apply", "claude-code", flag}); err != nil {
-			t.Fatalf("agent apply %s should parse: %v", flag, err)
-		}
+func TestAgentApplyPreviewFlags(t *testing.T) {
+	cli, parser := newTestParser(t)
+	if _, err := parser.Parse([]string{"agent", "apply", "claude-code", "--preview", "-y"}); err != nil {
+		t.Fatal(err)
+	}
+	if !cli.Agent.Apply.Preview || !cli.Agent.Apply.Yes {
+		t.Fatal("expected preview and confirmation flags on the CLI command")
 	}
 }
 

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"slices"
 	"time"
 
@@ -556,6 +557,14 @@ func ensureCurrentBuiltinRules(c *Config) bool {
 		logrus.Info("Added Claude Desktop haiku-4-5 built-in rule")
 	}
 
+	// Amp's wildcard rule. Seeded for existing configs too so the amp scenario
+	// always has the "*" rule to point at a provider, like the other scenario
+	// defaults it starts with no services until the user attaches one.
+	if _, ok := c.seedBuiltinRuleIfMissing(RuleUUIDAmp, nil); ok {
+		needsSave = true
+		logrus.Info("Added Amp wildcard built-in rule")
+	}
+
 	if needsSave {
 		logrus.Info("Migration current-builtin-rules completed: ensured current built-in rules")
 	}
@@ -803,6 +812,43 @@ func (c *Config) backfillFableRule() bool {
 	return true
 }
 
+const foldCCSeparateMarker = "20261023"
+
+// legacyCCModes is read only for the one-time slot migrations. The old
+// fields never enter the live scenario/profile API or newly saved files.
+type legacyCCModes struct {
+	separate        bool
+	unifiedProfiles map[string]bool
+}
+
+func (c *Config) readLegacyCCModes(data []byte) error {
+	var old struct {
+		Scenarios []struct {
+			Scenario typ.RuleScenario
+			Flags    struct{ Separate bool }
+		}
+		Profiles map[string][]struct {
+			ID      string
+			Unified bool
+		}
+	}
+	if err := json.Unmarshal(data, &old); err != nil {
+		return err
+	}
+	modes := legacyCCModes{unifiedProfiles: make(map[string]bool)}
+	for _, sc := range old.Scenarios {
+		if sc.Scenario == typ.ScenarioClaudeCode {
+			modes.separate = sc.Flags.Separate
+			break
+		}
+	}
+	for _, p := range old.Profiles[string(typ.ScenarioClaudeCode)] {
+		modes.unifiedProfiles[p.ID] = p.Unified
+	}
+	c.legacyCCModes = modes
+	return nil
+}
+
 // resetUnifiedSlotRulesOnce hands every slot back to the main rule when
 // claude_code is in unified mode. A switched-on slot rule means "this slot has
 // its own rule" from now on (cc_slots.go), but before that agent apply
@@ -813,7 +859,7 @@ func resetUnifiedSlotRulesOnce(c *Config) bool {
 	if c.hasMigrationCompleted(marker) {
 		return false
 	}
-	if sc := c.scenarioConfigLocked(typ.ScenarioClaudeCode); sc == nil || !sc.GetDefaultFlags().Separate {
+	if !c.legacyCCModes.separate {
 		c.setClaudeCodeModeRulesActiveLocked(true, false)
 	}
 	c.markMigrationCompleted(marker)
@@ -826,23 +872,18 @@ func resetUnifiedSlotRulesOnce(c *Config) bool {
 // default slot rule "cc", and the "default" rule goes away (a request for
 // tingly/cc-default keeps routing through the alias in MatchRuleByModelAndScenario).
 func foldClaudeCodeSeparateOnce(c *Config) bool {
-	const marker = "20261023"
+	const marker = foldCCSeparateMarker
 	if c.hasMigrationCompleted(marker) {
 		return false
 	}
-	separate := false
-	if sc := c.scenarioConfigLocked(typ.ScenarioClaudeCode); sc != nil {
-		separate = sc.GetDefaultFlags().Separate
-		sc.Flags.Unified, sc.Flags.Separate = false, false
-	}
-	c.foldCCDefaultRuleLocked(typ.ScenarioClaudeCode, separate)
+	c.foldCCDefaultRuleLocked(typ.ScenarioClaudeCode, c.legacyCCModes.separate)
 
 	profiles := c.Profiles[string(typ.ScenarioClaudeCode)]
 	for i := range profiles {
 		scenario := typ.ProfiledScenarioName(typ.ScenarioClaudeCode, profiles[i].ID)
-		c.foldCCDefaultRuleLocked(scenario, !profiles[i].Unified)
-		profiles[i].Unified = true
+		c.foldCCDefaultRuleLocked(scenario, !c.legacyCCModes.unifiedProfiles[profiles[i].ID])
 	}
+	c.legacyCCModes = legacyCCModes{}
 	c.markMigrationCompleted(marker)
 	return true
 }
@@ -873,7 +914,7 @@ func (c *Config) foldCCDefaultRuleLocked(scenario typ.RuleScenario, wasSeparate 
 // "tingly/cc", "tingly/cc-sonnet", ... to the short names profiles already use
 // ("cc", "sonnet", ...). Only a rule still carrying its seeded name is renamed,
 // and never onto a name another rule of the scenario already answers to. Old
-// settings files keep routing through legacyCCRequestAlias.
+// settings files keep routing through ccFixedRequestNames.
 func shortenClaudeCodeRequestModelsOnce(c *Config) bool {
 	const marker = "20261024"
 	if c.hasMigrationCompleted(marker) {
@@ -905,9 +946,10 @@ func (c *Config) ccNameTakenLocked(name string) bool {
 }
 
 // migrateRemoveAdvisorConfigOnce deletes the old built-in Advisor source and
-// its tool policy. The Advisor has no configuration any more: a rule's advisor
-// flag names the consultation model, and the code carries the default quota
-// and tokens. Nothing from the old source is preserved. One-time (marker).
+// its tool policy. Nothing from the old source is preserved. One-time
+// (marker). Boot then seeds the in-process Advisor MCP source in its place
+// (registerBuiltinAdvisor, .design/advisor-mcp.md), which also repairs a
+// record this migration missed.
 func migrateRemoveAdvisorConfigOnce(c *Config) bool {
 	const marker = "20261203-remove-advisor-config"
 	if c.hasMigrationCompleted(marker) {

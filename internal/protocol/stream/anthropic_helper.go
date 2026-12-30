@@ -2,6 +2,7 @@ package stream
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/protocol/ids"
 
 	"github.com/gin-gonic/gin"
+	"github.com/openai/openai-go/v4"
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 )
@@ -336,4 +338,20 @@ func sendAnthropicV1MessageStop(c *gin.Context, usage *protocol.TokenUsage, flus
 	sendAnthropicStreamEvent(c, eventTypeMessageDelta, deltaEvent, flusher)
 
 	sendAnthropicStreamEvent(c, eventTypeMessageStop, anthropicMessageStopEvent{Type: eventTypeMessageStop}, flusher)
+}
+
+// SendAnthropicPolicyRefusal handles a policy block before the first byte.
+// Claude Code retries a 400 api_error but stops on a permission error.
+func SendAnthropicPolicyRefusal(c *gin.Context, err error) bool {
+	var api *openai.Error
+	if !errors.As(err, &api) || !protocol.IsCodexPolicyCode(api.Code) {
+		return false
+	}
+	protocol.CaptureProbeError(c.Request, err, false)
+	c.Error(protocol.LoggableUpstreamError(err)).SetType(gin.ErrorTypePublic)
+	c.Header("x-should-retry", "false")
+	c.JSON(http.StatusForbidden, gin.H{"type": "error", "error": protocol.ErrorDetail{
+		Type: "permission_error", Message: api.Message, Code: api.Code,
+	}})
+	return true
 }

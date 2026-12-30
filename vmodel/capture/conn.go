@@ -1,12 +1,16 @@
 package capture
 
 import (
+	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -77,17 +81,18 @@ type tapConn struct {
 
 func (t *Tap) newConn(c net.Conn) *tapConn {
 	tc := &tapConn{Conn: c, tap: t, id: t.connSeq.Add(1)}
-	open := func(ext string) *os.File {
-		f, err := os.OpenFile(filepath.Join(t.dir, "raw", fmt.Sprintf("conn-%04d.%s", tc.id, ext)), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	open := func(ext string, flag int) *os.File {
+		f, err := os.OpenFile(filepath.Join(t.dir, "raw", fmt.Sprintf("conn-%04d.%s", tc.id, ext)), os.O_CREATE|os.O_EXCL|flag, 0o600)
 		if err != nil {
 			t.warn("capture: " + err.Error())
 			return nil
 		}
 		return f
 	}
-	tc.in = open("in")
+	// O_RDWR: the raw input is read back to find where a request ends.
+	tc.in = open("in", os.O_RDWR)
 	if t.opts.Out {
-		tc.out = open("out")
+		tc.out = open("out", os.O_WRONLY)
 	}
 	return tc
 }
@@ -131,6 +136,11 @@ type exchange struct {
 	method string
 	target string
 
+	// how the request frames its body, so its end in the raw input can be
+	// found without trusting the connection's read position
+	contentLength int64
+	chunked       bool
+
 	mu     sync.Mutex
 	status int
 
@@ -166,11 +176,27 @@ func (c *tapConn) finish(closing bool) {
 	c.mu.Lock()
 	e := c.cur
 	c.cur = nil
-	inEnd, outEnd := c.inOff, c.outOff
+	inOff, outEnd := c.inOff, c.outOff
 	inStart, outStart := c.inMark, c.outMark
 	if e != nil {
 		inStart, outStart = e.inStart, e.outStart
 	}
+	c.mu.Unlock()
+
+	// Where a request ends is decided by its own framing, not by how far the
+	// connection's reads got. net/http reads ahead on a reused connection —
+	// one byte from the background read it starts while the handler runs (to
+	// see a client hang up), a whole buffer when requests are pipelined — so
+	// at StateIdle the read offset can already include the first bytes of the
+	// next request. Those bytes must not end up in this request's range.
+	inEnd := inOff
+	if e != nil {
+		if end, ok := c.requestEnd(inStart, inOff, e); ok && end > inStart && end <= inOff {
+			inEnd = end
+		}
+	}
+
+	c.mu.Lock()
 	c.inMark, c.outMark = inEnd, outEnd
 	hasOut := c.out != nil
 	c.mu.Unlock()
@@ -191,6 +217,81 @@ func (c *tapConn) finish(closing bool) {
 		c.tap.write(ent)
 	}
 }
+
+// requestEnd returns where the request starting at start ends in the raw
+// input, read back from the bytes themselves: the head up to its empty line,
+// then Content-Length bytes or the chunked framing to its last trailer line.
+// ok is false when the request's end is not (yet) in what the connection read
+// — a client that hung up mid-request, a body net/http refused to drain — and
+// the caller falls back to the read offset.
+func (c *tapConn) requestEnd(start, inOff int64, e *exchange) (int64, bool) {
+	c.mu.Lock()
+	f := c.in
+	c.mu.Unlock()
+	if f == nil || inOff <= start {
+		return 0, false
+	}
+	br := bufio.NewReader(io.NewSectionReader(f, start, inOff-start))
+	n, ok := readHead(br)
+	if !ok {
+		return 0, false
+	}
+	if e.chunked {
+		for {
+			line, err := br.ReadString('\n') // chunk-size [ ";" ext ] CRLF
+			n += int64(len(line))
+			if err != nil {
+				return 0, false
+			}
+			size := strings.TrimSpace(line)
+			if i := strings.IndexByte(size, ';'); i >= 0 {
+				size = strings.TrimSpace(size[:i])
+			}
+			sz, err := strconv.ParseInt(size, 16, 64)
+			if err != nil || sz < 0 || sz > inOff-start-n {
+				return 0, false
+			}
+			if sz == 0 { // last chunk, then trailers ended by an empty line
+				for {
+					line, err := br.ReadString('\n')
+					n += int64(len(line))
+					if err != nil {
+						return 0, false
+					}
+					if isBlankLine(line) {
+						return start + n, true
+					}
+				}
+			}
+			if _, err := io.CopyN(io.Discard, br, sz+2); err != nil { // data + CRLF
+				return 0, false
+			}
+			n += sz + 2
+		}
+	}
+	if e.contentLength > 0 {
+		n += e.contentLength
+	}
+	return start + n, true
+}
+
+// readHead consumes a request line and headers up to and including the blank
+// line that ends them, returning their length.
+func readHead(br *bufio.Reader) (int64, bool) {
+	var n int64
+	for {
+		line, err := br.ReadString('\n')
+		n += int64(len(line))
+		if err != nil {
+			return 0, false
+		}
+		if isBlankLine(line) {
+			return n, true
+		}
+	}
+}
+
+func isBlankLine(line string) bool { return line == "\n" || line == "\r\n" }
 
 func (c *tapConn) closeFiles() {
 	c.mu.Lock()

@@ -8,7 +8,7 @@ what lives outside the scope (profile metadata, the team row).
 
 ```
 POST /api/v1/scenario/{scenario}/profiles/{id}/duplicate  {name?}  → ProfileMeta
-POST /api/v1/teams/{team_id}/duplicate                    {name?}  → TeamInfo
+POST /api/v2/teams/{team_id}/duplicate                    {name?}  → TeamInfo
 ```
 
 `id = default` on the profile endpoint is the main configuration

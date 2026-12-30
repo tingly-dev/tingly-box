@@ -7,8 +7,8 @@ import type { ProjectEvent } from './useProjectEvents';
 
 const m = vi.hoisted(() => ({ get: vi.fn(), open: vi.fn(), close: vi.fn(), emit: undefined as undefined | ((ev: ProjectEvent) => void) }));
 vi.mock('../client', async (actual) => ({ ...(await actual<typeof import('../client')>()), api: { GET: m.get } }));
-vi.mock('./useProjectEvents', () => ({
-    openEventStream: (url: string, onEvent: (ev: ProjectEvent) => void) => {
+vi.mock('../client/sharedEvents', () => ({
+    listenEvents: (url: string, onEvent: (ev: ProjectEvent) => void) => {
         m.open(url);
         m.emit = onEvent;
         return m.close;
@@ -30,7 +30,7 @@ describe('shared project list', () => {
     it('opens one stream and one request for any number of subscribers, and closes with the last', () => {
         const leave = [subscribeProjectList(() => undefined), subscribeProjectList(() => undefined), subscribeProjectList(() => undefined)];
         expect(m.open).toHaveBeenCalledTimes(1);
-        expect(m.open).toHaveBeenCalledWith('/api/v1/projects/events');
+        expect(m.open).toHaveBeenCalledWith('');
         expect(m.get).toHaveBeenCalledTimes(1);
         leave[0]();
         leave[1]();

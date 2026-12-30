@@ -9,10 +9,11 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"github.com/anthropics/anthropic-sdk-go"
-	"github.com/anthropics/anthropic-sdk-go/packages/param"
+	"github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/anthropics/anthropic-sdk-go/v2/packages/param"
 	"github.com/google/uuid"
 	"github.com/tingly-dev/tingly-box/internal/protocol/metaid"
+	"github.com/tingly-dev/tingly-box/internal/protocol/msgparam"
 )
 
 // Native Claude Code identity (claude_code_version flag): rebuilds the
@@ -50,6 +51,14 @@ var billingHeaderPreservedFields = []struct {
 	{"cc_prev_req", regexp.MustCompile(`^req_[A-Za-z0-9_-]{1,36}$`)},
 	{"cc_prompt_id", regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)},
 	{"cc_turn_origin", regexp.MustCompile(`^[a-z][a-z_]{0,31}$`)},
+	// 2.1.328: turn position, and the position/message before a compaction.
+	// cc_gateway / cc_project / cc_dispatch_entrypoint are deliberately not
+	// preserved: they describe the inbound client's own routing, not ours.
+	{"cc_prompt_index", regexp.MustCompile(`^[0-9]{1,7}$`)},
+	{"cc_turn_index", regexp.MustCompile(`^[0-9]{1,7}$`)},
+	{"cc_prev_msg", regexp.MustCompile(`^msg_[A-Za-z0-9_]{1,64}$`)},
+	{"cc_prev_prompt_index", regexp.MustCompile(`^[0-9]{1,7}$`)},
+	{"cc_prev_turn_index", regexp.MustCompile(`^[0-9]{1,7}$`)},
 }
 
 // IsBillingHeaderText reports whether a system block is the billing header.
@@ -155,11 +164,11 @@ func isSystemReminderText(text string) bool {
 // the reminder itself.)
 func extractFirstUserPromptText(messages []anthropic.MessageParam) string {
 	for _, msg := range messages {
-		if msg.Role != "user" {
+		if msgparam.Role(msg) != "user" {
 			continue
 		}
 		reminderOnly := false
-		for _, block := range msg.Content {
+		for _, block := range msgparam.Content(msg) {
 			if block.OfText == nil {
 				continue
 			}
@@ -179,11 +188,11 @@ func extractFirstUserPromptText(messages []anthropic.MessageParam) string {
 // extractFirstBetaUserPromptText is the beta-API twin of extractFirstUserPromptText.
 func extractFirstBetaUserPromptText(messages []anthropic.BetaMessageParam) string {
 	for _, msg := range messages {
-		if msg.Role != "user" {
+		if msgparam.BetaRole(msg) != "user" {
 			continue
 		}
 		reminderOnly := false
-		for _, block := range msg.Content {
+		for _, block := range msgparam.BetaContent(msg) {
 			if block.OfText == nil {
 				continue
 			}
@@ -206,6 +215,7 @@ type nativeMetadataUserID struct {
 	DeviceID        string `json:"device_id"`
 	AccountUUID     string `json:"account_uuid"`
 	SessionID       string `json:"session_id"`
+	CCEntrypoint    string `json:"cc_entrypoint,omitempty"` // 2.1.346+
 	ParentSessionID string `json:"parent_session_id,omitempty"`
 }
 
@@ -232,6 +242,11 @@ func buildNativeMetadataUserID(raw string, extra map[string]any) string {
 	}
 	if m.SessionID == "" {
 		m.SessionID = uuid.New().String()
+	}
+	// The CLI names the entrypoint it is running as; ours is the interactive
+	// terminal, the same one the User-Agent and billing header claim.
+	if m.CCEntrypoint == "" {
+		m.CCEntrypoint = claudeCodeEntrypoint
 	}
 	b, err := json.Marshal(m)
 	if err != nil {

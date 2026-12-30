@@ -1,4 +1,4 @@
-import type { ImageAsset, PromptSnippet } from '@/pages/image/library/assetTypes';
+import type { ImageAsset, PromptSnippet } from '@/features/image/library/assetTypes';
 import { populatedOnly } from '../mockConfig';
 import { cat, mockProfiles, portrait, svgDataUrl, swatch } from './profiles';
 

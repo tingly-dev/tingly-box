@@ -1,5 +1,5 @@
 import { Box, Button, Skeleton, Typography } from '@mui/material';
-import { EmptyState, GuideButton, PageHeader, StepGuide, Surface, useDocumentTitle, useStepGuide } from '@tingly/ui';
+import { EmptyState, GuideButton, PageContainer, PageHeader, StepGuide, Surface, useDocumentTitle, useStepGuide } from '@tingly/ui';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { Link as RouterLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -8,6 +8,8 @@ import { PlatformMark, usePlatformLabel } from '../components/im/PlatformMark';
 import { chatKey } from '../components/im/useImBindings';
 import { ChatBubble } from '../components/icons';
 import { useProjectsHost } from '../host/ProjectsHost';
+import { space } from '@tingly/ui/theme/space';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 /**
  * IM settings (the sidebar's "IM" entry in standalone Projects): each bot with
@@ -33,13 +35,13 @@ function ImSettings({ setupPath }: { setupPath?: string }) {
 
     return (
         <Box sx={{ flex: 1, overflowY: 'auto' }}>
-            <Box sx={{ maxWidth: 1040, mx: 'auto', px: { xs: 2, md: embedded ? 3 : 4 }, pt: embedded ? { xs: 2, md: 3 } : { xs: 7, md: 5 }, pb: 6 }}>
+            <PageContainer width="default" inset={embedded ? 'embedded' : 'standalone'}>
                 <PageHeader
                     title={t('im.settings.title')}
                     subtitle={t('im.settings.intro')}
                     icon={<ChatBubble />}
                     actions={guide.offer && <GuideButton open={guide.asked} onToggle={guide.toggle} label={t('workspace.howItWorks')} hideLabel={t('workspace.hideGuide')} />}
-                    sx={{ mb: 3 }}
+                    sx={{ mb: space.header }}
                 />
 
                 {guide.shown && (
@@ -64,7 +66,7 @@ function ImSettings({ setupPath }: { setupPath?: string }) {
                 {loading ? (
                     <Skeleton variant="rounded" height={180} />
                 ) : bots.length === 0 ? (
-                    <EmptyState icon={<ChatBubble sx={{ fontSize: 40 }} />} title={t('im.settings.emptyTitle')} description={t('im.settings.emptyBody')} />
+                    <EmptyState icon={<ChatBubble />} title={t('im.settings.emptyTitle')} description={t('im.settings.emptyBody')} />
                 ) : (
                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                         {bots.map((bot) => {
@@ -74,7 +76,7 @@ function ImSettings({ setupPath }: { setupPath?: string }) {
                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 2, py: 1.5, borderBottom: rows.length > 0 ? 1 : 0, borderColor: 'divider' }}>
                                         <PlatformMark platform={bot.platform} size={24} colored={rows.some((chat) => !!byChat.get(chatKey(chat.platform, chat.chatId)))} />
                                         <Box sx={{ minWidth: 0, flex: 1, display: 'flex', alignItems: 'baseline', columnGap: 1.5, rowGap: 0.25, flexWrap: 'wrap' }}>
-                                            <Typography noWrap sx={{ fontWeight: 600 }}>{bot.name}</Typography>
+                                            <Typography noWrap sx={{ fontWeight: fontWeights.semibold }}>{bot.name}</Typography>
                                             <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
                                                 <Dot color={bot.online ? 'text.secondary' : 'text.disabled'} />
                                                 {platformLabel(bot.platform)} · {bot.online ? t('im.settings.online') : t('im.settings.offline')}
@@ -90,7 +92,7 @@ function ImSettings({ setupPath }: { setupPath?: string }) {
                         })}
                     </Box>
                 )}
-            </Box>
+            </PageContainer>
 
         </Box>
     );

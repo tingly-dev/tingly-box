@@ -126,6 +126,11 @@ func (ph *ProtocolHandler) HandleOpenAIImageGeneration(c *gin.Context) {
 
 	actualModel := selectedService.Model
 	req.Model = openai.ImageModel(actualModel)
+	// Reject unsupported combinations as a caller error before any billable call.
+	if err := imagegen.GenerationOutput(&req).ValidateRoute(imagegen.DetectVendor(provider), actualModel); err != nil {
+		writeErrorResponse(c, http.StatusBadRequest, ErrorResponse{Error: ErrorDetail{Message: err.Error(), Type: "invalid_request_error"}})
+		return
+	}
 
 	sessionID := resolveSessionID(c, &req)
 	c.Request = c.Request.WithContext(typ.WithSessionID(c.Request.Context(), sessionID))
@@ -137,7 +142,7 @@ func (ph *ProtocolHandler) HandleOpenAIImageGeneration(c *gin.Context) {
 	// The OpenAI client wrapper handles vendor fragmentation internally:
 	// OpenAI-compatible providers go straight through the SDK, DashScope and
 	// MiniMax are dispatched to their native imagegen adapters, and Codex
-	// (ChatGPT OAuth) rides the Responses API. The handler stays uniform.
+	// (ChatGPT OAuth) uses Responses or native Images for GIF. The handler stays uniform.
 	wrapper := ph.deps.ClientPool.GetOpenAIClient(c.Request.Context(), provider, actualModel)
 	resp, cancel, err := forwarding.ForwardOpenAIImageGeneration(fc, wrapper, &req)
 	if cancel != nil {
@@ -167,17 +172,26 @@ func parseImageGenerationRequest(body []byte, req *openai.ImageGenerateParams) e
 		return err
 	}
 	var extension struct {
-		ReasoningEffort string `json:"reasoning_effort"`
+		ReasoningEffort string           `json:"reasoning_effort"`
+		Stream          bool             `json:"stream"`
+		Svg             *json.RawMessage `json:"svg"`
+		PromptRewriter  *json.RawMessage `json:"prompt_rewriter"`
+		FrameCount      *int64           `json:"frame_count"`
+		FrameDuration   *int64           `json:"frame_duration_ms"`
 	}
 	if err := json.Unmarshal(body, &extension); err != nil {
 		return err
 	}
 	imagegen.SetReasoningEffort(req, extension.ReasoningEffort)
-	return nil
+	output := imagegen.GenerationOutput(req)
+	output.Stream = extension.Stream
+	output.HasSVG = extension.Svg != nil
+	output.PromptRewriter = extension.PromptRewriter != nil
+	return output.Validate()
 }
 
 // persistImageGeneration saves generated images and their prompts under the
-// configured image directory (configDir/image/YYYYMMDD/). It is best-effort:
+// configured image directory (configDir/image/YYYY-MM/). It is best-effort:
 // any failure is logged but never blocks the response to the caller.
 //
 // This used to live inside the Codex client and wrote to .tingly-image/ in the
@@ -191,7 +205,7 @@ func (ph *ProtocolHandler) persistImageGeneration(ctx context.Context, req *open
 			Model:   string(req.Model),
 			Size:    string(req.Size),
 			Quality: string(req.Quality),
-			Format:  string(req.ResponseFormat),
+			Format:  string(req.OutputFormat),
 			Style:   string(req.Style),
 		})
 	}
@@ -206,6 +220,7 @@ func (ph *ProtocolHandler) persistImageEdit(ctx context.Context, req *openai.Ima
 		meta = buildImagePersistMeta(imageMetaInfo{
 			Prompt:    req.Prompt,
 			Operation: "edit",
+			Format:    string(req.OutputFormat),
 			Model:     string(req.Model),
 			Size:      string(req.Size),
 			Quality:   string(req.Quality),
@@ -215,7 +230,7 @@ func (ph *ProtocolHandler) persistImageEdit(ctx context.Context, req *openai.Ima
 }
 
 // imageMetaInfo carries the fields persisted alongside a generated or edited
-// image. Generation- and edit-only fields (Format/Style vs Operation) are
+// image. Generation- and edit-only fields (Style vs Operation) are
 // simply left zero by the caller that doesn't have them.
 type imageMetaInfo struct {
 	Prompt    string
@@ -309,7 +324,11 @@ func (ph *ProtocolHandler) persistImages(ctx context.Context, resp *openai.Image
 		// YYYYMMDD-HHMMSS-<hex>: one response's images share the second and
 		// differ by the random part; the create is exclusive, so nothing is
 		// ever overwritten.
-		f, stem, err := imagestore.CreateNew(monthDir, now, ".png")
+		ext := imagegen.OutputExtension(imagegen.OutputMIME(imageData))
+		if ext == "" {
+			ext = ".png" // legacy providers without a recognised signature
+		}
+		f, stem, err := imagestore.CreateNew(monthDir, now, ext)
 		if err != nil {
 			logrus.Errorf("[ImageGen] Failed to create image file: %v", err)
 			sink.Failed(i, err.Error())

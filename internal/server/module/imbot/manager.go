@@ -231,6 +231,19 @@ func (bm *BotManager) RestartBot(ctx context.Context, uuid string) error {
 	return nil
 }
 
+// RemountBot restarts a running bot whose mounted capabilities changed, so a
+// Remote Control or Notify switch applies at once (see bot.Manager.Remount).
+// It is a no-op for a bot that is not running or whose mounts are unchanged.
+func (bm *BotManager) RemountBot(ctx context.Context, uuid string) error {
+	if bm == nil {
+		return fmt.Errorf("bot manager is nil")
+	}
+	bm.mu.Lock()
+	defer bm.mu.Unlock()
+	_, err := bm.manager.Remount(ctx, uuid)
+	return err
+}
+
 // StartAllEnabled starts all bots that have enabled: true in their settings.
 // Logs errors for individual bots but continues starting others.
 func (bm *BotManager) StartAllEnabled(ctx context.Context) error {

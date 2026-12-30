@@ -205,3 +205,13 @@ UA,`none` 依旧 strip 掉——显式 strip 是通用链里最高优先的意�
 ## 7. 相关文档
 
 - `.design/rule-flags.md` §8 — rule flag 视角下的 UA 链层与注入机制。
+
+## Inbound `x-app` / `anthropic-beta` forwarding (generic api_key Anthropic chain)
+
+For Anthropic-protocol inbound requests only, the generic api_key `AnthropicClient`
+chain (`ruleFlagTransport.forwardAnthropicHeaders`) replays the inbound `x-app` and an
+allowlisted subset of `anthropic-beta` values, merged with betas the SDK already set
+(e.g. context-1m). Rule `extra_headers` are applied afterwards and win. Allowlist and
+rationale live on `forwardedAnthropicBetas` in `internal/client/rule_flag_transport.go`.
+OpenAI/Google chains, other inbound protocols and the Claude OAuth chain are unchanged.
+(Fixes the 403 from relays enforcing claude_code_only, #3113.)
