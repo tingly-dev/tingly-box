@@ -55,6 +55,7 @@ import { ENABLE_INTERRUPT_SEND } from '../../../features';
 import { DecisionCard } from '../conversation/DecisionCard';
 import { withDecisions, type DecisionAuto, type DismissReason } from '../conversation/decision';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { elevation } from '@tingly/ui/theme/elevation';
 
 const mono = { fontFamily: fontMono } as const;
 
@@ -950,7 +951,7 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
                         stick.current = true;
                         scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
                         setAwayFromBottom(false);
-                    }} sx={{ position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)', mb: 1, borderRadius: radius.pill, boxShadow: 3, whiteSpace: 'nowrap', zIndex: 1 }}>↓ {t('conversation.latest', { defaultValue: 'Latest messages' })}</Button>
+                    }} sx={{ position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)', mb: 1, borderRadius: radius.pill, boxShadow: elevation.floating, whiteSpace: 'nowrap', zIndex: 1 }}>↓ {t('conversation.latest', { defaultValue: 'Latest messages' })}</Button>
                 )}
                 <Box ref={composerBox.ref} sx={{ maxWidth: column, mx: 'auto' }}>
                 {handoff && (

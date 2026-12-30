@@ -9,6 +9,7 @@ import {
 } from '@/components/icons';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { elevation } from '@tingly/ui/theme/elevation';
 
 export type GuideToolbarButton = 'connectAI' | 'newRule';
 
@@ -62,7 +63,7 @@ export const GuideToolbarPreview: React.FC<GuideToolbarPreviewProps> = ({ highli
                 py: 0.25,
                 borderRadius: radius.row,
                 whiteSpace: 'nowrap',
-                boxShadow: 1,
+                boxShadow: elevation.raised,
                 pointerEvents: 'none',
                 // little downward caret pointing at the button
                 '&::after': {

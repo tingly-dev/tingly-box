@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { ExpandMore } from '../../icons';
 import { usePhoneShell } from '../../hooks/usePhoneShell';
 import { iconSize } from '../../theme/iconSize';
+import { cardSx } from '../../theme/card';
 import { radius } from '../../theme/radius';
 import { transition } from '../../theme/motion';
 
@@ -90,11 +91,7 @@ export const CollapsibleSectionCard = ({
       sx={[
         {
           position: 'relative',
-          borderRadius: radius.card,
-          border: '1px solid',
-          borderColor: 'divider',
-          boxShadow: 'none',
-          backgroundColor: 'background.paper',
+          ...cardSx,
           '& .section-card-toggle:hover svg': { color: 'text.primary' },
         },
         ...(Array.isArray(sx) ? sx : sx ? [sx] : []),

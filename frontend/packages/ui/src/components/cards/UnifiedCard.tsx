@@ -2,8 +2,8 @@ import { Alert, Box, Card, CardContent, Grid, Typography } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import type { ElementType, ReactNode } from 'react';
 import { forwardRef } from 'react';
-import { radius } from '../../theme/radius';
 import { elevation } from '../../theme/elevation';
+import { cardHeader, cardPadding, cardSx, cardTitleSx } from '../../theme/card';
 import { usePhoneShell } from '../../hooks/usePhoneShell';
 import { transitions } from '../../theme/motion';
 
@@ -26,7 +26,7 @@ export interface UnifiedCardGridSpan {
 export interface UnifiedCardProps {
   title?: string | ReactNode;
   titleHeadingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
-  /** Space between the header and body; defaults to the standard 2-unit gap. */
+  /** Space between the header and body; defaults to `cardHeader.gap`. */
   titleMarginBottom?: number | string;
   subtitle?: string | ReactNode;
   children?: ReactNode;
@@ -129,20 +129,17 @@ const getCardDimensions = (
 
 const cardVariants = {
   default: {},
-  outlined: {
-    borderColor: 'divider',
-    boxShadow: 'none',
-  },
+  outlined: {},
+  // Keeps the card border; only the shadow is added.
   elevated: {
     boxShadow: elevation.lifted,
-    border: 'none',
   },
 };
 
 export const UnifiedCard = forwardRef<HTMLDivElement, UnifiedCardProps>(({
   title,
   titleHeadingLevel = 2,
-  titleMarginBottom = 2,
+  titleMarginBottom = cardHeader.gap,
   subtitle,
   children,
   size = 'medium',
@@ -168,12 +165,8 @@ export const UnifiedCard = forwardRef<HTMLDivElement, UnifiedCardProps>(({
       id={id}
       sx={{
         ...getCardDimensions(size, width, height),
+        ...cardSx,
         ...cardVariants[variant],
-        borderRadius: radius.card,
-        border: '1px solid',
-        borderColor: 'divider',
-        backgroundColor: 'background.paper',
-        boxShadow: variant === 'elevated' ? undefined : 'none',
         transition: transitions({ base: ['box-shadow'], fast: ['border-color'] }),
         '@keyframes pulse': {
           '0%': { opacity: 1 },
@@ -187,24 +180,24 @@ export const UnifiedCard = forwardRef<HTMLDivElement, UnifiedCardProps>(({
         sx={{
           display: 'flex',
           flexDirection: 'column',
-          p: phone ? 2 : 3,
+          p: phone ? cardPadding.pagePhone : cardPadding.page,
           height: '100%',
         }}
       >
         {title && (
           <Box sx={{ mb: titleMarginBottom, flexShrink: 0 }}>
             <Box sx={[
-              { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: subtitle ? 1 : 0 },
+              { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: subtitle ? cardHeader.subtitleGap : 0 },
               // Phone-wide screens that aren't in the phone shell wrap too (below `sm`).
               { flexWrap: phone ? 'wrap' : { xs: 'wrap', sm: 'nowrap' }, rowGap: 1 },
               ...(Array.isArray(headerSx) ? headerSx : [headerSx]),
             ]}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flex: 1 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: cardHeader.inlineGap, flex: 1 }}>
                 {typeof title === 'string' || typeof title === 'number' ? (
                   <Typography
                     component={`h${titleHeadingLevel}` as ElementType}
                     variant="h4"
-                    sx={{ fontWeight: 600, color: 'text.primary' }}
+                    sx={cardTitleSx}
                   >
                     {title}
                   </Typography>
@@ -214,8 +207,7 @@ export const UnifiedCard = forwardRef<HTMLDivElement, UnifiedCardProps>(({
                     aria-level={titleHeadingLevel}
                     sx={{
                       typography: 'h4',
-                      fontWeight: 600,
-                      color: 'text.primary',
+                      ...cardTitleSx,
                     }}
                   >
                     {title}

@@ -41,6 +41,7 @@ import { DecisionCard, ShowLink } from './DecisionCard';
 import { radius } from '@tingly/ui/theme/radius';
 import { LoadingPill, useShowAfter } from '../../common/LoadingPill';
 import { transition } from '@tingly/ui/theme/motion';
+import { elevation } from '@tingly/ui/theme/elevation';
 
 /** The cards' payloads arrive parsed (the transcript adapter reads them); accept both shapes. */
 function parse<T>(payload: unknown): T | null {
@@ -69,7 +70,7 @@ export function ThreadCard({ thread, onOpen, onTasks }: { thread: Thread; onOpen
             sx={{
                 display: 'flex', alignItems: 'center', gap: 1, minHeight: 40, px: 1.25, py: 0.5, borderRadius: radius.row, cursor: 'pointer',
                 border: 1, borderColor: 'divider', bgcolor: 'background.paper', outline: 'none',
-                '&:hover': { borderColor: 'text.disabled' },
+                '&:hover': { bgcolor: 'action.hover' },
                 '&:focus-visible': { boxShadow: (th) => `inset 0 0 0 2px ${th.palette.primary.main}` },
             }}
         >
@@ -702,7 +703,7 @@ export function ConversationPane({ bookmark, locateMessage, projectId, messages,
             <Box ref={room.ref} sx={{ px: 2, pb: 2, position: 'relative' }}>
                 <LoadingPill show={showLoading} />
                 {awayFromBottom && !showLoading && (
-                    <Button size="small" variant="contained" onClick={() => toLatest('smooth')} sx={{ position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)', mb: 1, borderRadius: radius.pill, boxShadow: 3, whiteSpace: 'nowrap', zIndex: 1 }}>↓ {t('conversation.latest', { defaultValue: 'Latest messages' })}</Button>
+                    <Button size="small" variant="contained" onClick={() => toLatest('smooth')} sx={{ position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)', mb: 1, borderRadius: radius.pill, boxShadow: elevation.floating, whiteSpace: 'nowrap', zIndex: 1 }}>↓ {t('conversation.latest', { defaultValue: 'Latest messages' })}</Button>
                 )}
                 <Box ref={composerBox.ref} sx={{ maxWidth: column, mx: 'auto' }}>
                 {disabledReason}

@@ -17,6 +17,7 @@ import { fontMono } from '@tingly/ui/theme/fonts';
 import { EntityLabel } from '@tingly/ui';
 import { useEntityLabels } from './entity/useEntityLabels';
 import { radius } from '@tingly/ui/theme/radius';
+import { cardRowSx } from '@tingly/ui/theme/card';
 
 interface Props {
     open: boolean;
@@ -45,7 +46,7 @@ type ChatControl = 'control' | 'none' | 'blocked';
 
 const privilegedOn = (chat: DirectChatDetail) => chatPermissionAllowed(chat, 'remote_control', PRIVILEGED);
 
-const rowSx = {p: 1.5, border: 1, borderColor: 'divider', borderRadius: radius.card} as const;
+const rowSx = cardRowSx;
 
 function AccessEditor({inline, open, onClose, children}: {inline: boolean; open: boolean; onClose: () => void; children: ReactNode}) {
     if (inline) return open ? <Box sx={{mt: 1.5, border: 1, borderColor: 'divider', borderRadius: radius.card}}>{children}</Box> : null;

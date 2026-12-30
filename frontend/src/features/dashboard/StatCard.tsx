@@ -5,6 +5,7 @@ import { getReadableAccent } from '@tingly/ui/theme/status';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { transition } from '@tingly/ui/theme/motion';
+import { cardSx } from '@tingly/ui/theme/card';
 
 interface StatCardProps {
     title: string;
@@ -33,16 +34,12 @@ export default function StatCard({ title, value, subtitle, icon, statusDot, colo
             sx={{
                 p: 1.5,
                 px: 2,
-                borderRadius: radius.card,
-                border: '1px solid',
-                borderColor: 'divider',
+                ...cardSx,
                 height: '100%',
-                transition: transition('border-color'),
-                backgroundColor: 'background.paper',
-                boxShadow: 'none',
+                transition: transition('background-color'),
                 position: 'relative',
                 overflow: 'hidden',
-                '&:hover': { borderColor: 'text.disabled' },
+                '&:hover': { bgcolor: 'action.hover' },
             }}
         >
             <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>

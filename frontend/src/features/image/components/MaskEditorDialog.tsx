@@ -35,6 +35,7 @@ import {
 import type { ReferenceMask } from '../ImageGenPlayground.types';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { elevation } from '@tingly/ui/theme/elevation';
 
 interface MaskEditorDialogProps {
     open: boolean;
@@ -413,7 +414,7 @@ const MaskEditorDialog: React.FC<MaskEditorDialogProps> = ({
                                     src={imageUrl}
                                     alt={imageName ?? t('playground.mask.imageAlt', { defaultValue: 'Image being masked' })}
                                     style={{ width: cssSize.width, height: cssSize.height }}
-                                    sx={{ display: 'block', borderRadius: radius.row, boxShadow: 1, userSelect: 'none' }}
+                                    sx={{ display: 'block', borderRadius: radius.row, boxShadow: elevation.raised, userSelect: 'none' }}
                                 />
                             ) : null}
                             {/* The tint is element opacity rather than a

@@ -7,6 +7,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import { Bell } from '../components/icons';
 import { useNotifications, type NotificationStatus } from './useNotifications';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { space } from '@tingly/ui/theme/space';
 
 const STATUS_LINE: Record<NotificationStatus, string> = {
     on: 'settings.notificationsOn',
@@ -24,7 +25,7 @@ export function NotificationSettingsCard() {
     const canEnable = status === 'off' || status === 'ask';
 
     return (
-        <Paper variant="outlined" sx={{ borderRadius: radius.card, p: { xs: 2, md: 3 }, mb: 3 }}>
+        <Paper variant="outlined" sx={{ borderRadius: radius.card, p: space.panel, mb: 3 }}>
             <Typography variant="h4">{t('settings.notificationsTitle')}</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{t('settings.notificationsIntro')}</Typography>
             <Box sx={{ mt: 2.5, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>

@@ -17,7 +17,7 @@ import { MenuChoiceContent, PageHeader } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
-import { projectsPageInset } from '@tingly/ui/theme/space';
+import { projectsPageInset, space } from '@tingly/ui/theme/space';
 
 type Style = 'anthropic' | 'openai';
 
@@ -39,7 +39,7 @@ const mono = { fontFamily: fontMono, fontSize: fontSizes.base } as const;
 
 function Card({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
     return (
-        <Paper variant="outlined" sx={{ borderRadius: radius.card, p: { xs: 2, md: 3 }, mb: 3 }}>
+        <Paper variant="outlined" sx={{ borderRadius: radius.card, p: space.panel, mb: 3 }}>
             <Typography variant="h4">{title}</Typography>
             {subtitle && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{subtitle}</Typography>}
             <Box sx={{ mt: 2.5 }}>{children}</Box>

@@ -32,6 +32,7 @@ import { useTableSort } from '@tingly/ui/hooks/useTableSort';
 import { formatLogTime } from '@/utils/datetime';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { tableEmptySx, tableToolbarSx } from '@tingly/ui/theme/table';
+import { elevation } from '@tingly/ui/theme/elevation';
 
 export interface ModelRequestSummary {
     request_id: string;
@@ -437,7 +438,7 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario, active
                                 icon={<KeyboardArrowUpIcon />}
                                 label={t('logViewer.newRequests', { count: pending, defaultValue: '{{count}} new requests' })}
                                 onClick={() => showHeld(true)}
-                                sx={{ position: 'absolute', top: 4, left: '50%', transform: 'translateX(-50%)', zIndex: 3, boxShadow: 2 }}
+                                sx={{ position: 'absolute', top: 4, left: '50%', transform: 'translateX(-50%)', zIndex: 3, boxShadow: elevation.floating }}
                             />
                         </Fade>
                     )}

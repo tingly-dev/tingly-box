@@ -31,6 +31,7 @@ import {
 import { quotaTone, type StatusTone } from '@tingly/ui/theme/status';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius, radiusPx } from '@tingly/ui/theme/radius';
+import { cardPanelSx } from '@tingly/ui/theme/card';
 import {
     dayBands,
     gapThreshold,
@@ -311,7 +312,7 @@ function QuotaChart({ series, language, daily }: { series: QuotaSeries; language
     ].filter(Boolean);
 
     return (
-        <Box sx={{ minWidth: 0, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: radius.card, backgroundColor: 'background.paper' }}>
+        <Box sx={{ ...cardPanelSx, minWidth: 0, backgroundColor: 'background.paper' }}>
             <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 1, mb: 1 }}>
                 <Stack direction="row" sx={{ alignItems: 'center', gap: 1, minWidth: 0 }}>
                     <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>{series.label}</Typography>
@@ -422,7 +423,7 @@ function Watchboard({ providers }: { providers: ProviderSeries[] }) {
     if (!rows.length) return null;
 
     return (
-        <Box sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: radius.card, backgroundColor: 'background.paper' }}>
+        <Box sx={{ ...cardPanelSx, backgroundColor: 'background.paper' }}>
             <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline', gap: 1, mb: 0.5 }}>
                 <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base }}>{t('dashboard.quotaHistory.watchTitle', { defaultValue: 'Quota watch' })}</Typography>
                 <Typography variant="caption" color="text.secondary">{t('dashboard.quotaHistory.watchHint', { defaultValue: 'Lowest remaining first' })}</Typography>

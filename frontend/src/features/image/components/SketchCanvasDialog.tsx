@@ -71,6 +71,7 @@ import {
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { transition } from '@tingly/ui/theme/motion';
+import { elevation } from '@tingly/ui/theme/elevation';
 
 type Tool = 'pen' | 'eraser' | 'pose';
 
@@ -888,7 +889,7 @@ const SketchCanvasDialog: React.FC<SketchCanvasDialogProps> = ({
                                 sx={{
                                     display: 'block',
                                     bgcolor: SKETCH_BACKGROUND,
-                                    boxShadow: 1,
+                                    boxShadow: elevation.raised,
                                     borderRadius: radius.row,
                                     // Draw, don't scroll: the browser must not steal the gesture.
                                     touchAction: 'none',
