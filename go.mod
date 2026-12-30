@@ -16,8 +16,6 @@ replace github.com/tingly-dev/tingly-box/sandbox => ./sandbox
 
 replace github.com/tingly-dev/tingly-box/swagger => ./swagger
 
-replace github.com/tingly-dev/tingly-box/afk => ./afk
-
 replace github.com/tingly-dev/tingly-box/projects => ./projects
 
 replace github.com/tingly-dev/tingly-box/remote => ./remote

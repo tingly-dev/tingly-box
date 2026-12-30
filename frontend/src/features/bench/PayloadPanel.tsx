@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { textRole } from '@tingly/ui/theme/text';
+import { textRole, fontWeights } from '@tingly/ui/theme/text';
 import { Alert, Box, Button, IconButton, LinearProgress, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
 import { Close as RemoveIcon } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
@@ -96,11 +96,11 @@ export const PayloadPanel: React.FC<{
             {data && tab === 'request' && (
                 <Box sx={{ opacity: loading ? 0.6 : 1, transition: transition('opacity') }}>
                     <Box sx={{ ...textRole.mono, display: 'flex', gap: 1, alignItems: 'baseline', wordBreak: 'break-all' }}>
-                        <Box component="span" sx={{ color: 'success.main', fontWeight: 600, whiteSpace: 'nowrap' }}>{data.method}</Box>
+                        <Box component="span" sx={{ color: 'success.main', fontWeight: fontWeights.semibold, whiteSpace: 'nowrap' }}>{data.method}</Box>
                         <span>{data.url}</span>
                     </Box>
 
-                    <Typography variant="overline" sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: fontSizes.micro, mt: 1.5, '&::after': { content: '""', flex: 1, height: '1px', bgcolor: 'divider' } }}>
+                    <Typography variant="overline" sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.5, '&::after': { content: '""', flex: 1, height: '1px', bgcolor: 'divider' } }}>
                         {t('bench.headers', { defaultValue: 'Headers' })}
                     </Typography>
                     <Box sx={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr) 24px', gap: '2px 12px', fontFamily: fontMono, fontSize: fontSizes.micro, alignItems: 'center' }}>
@@ -145,7 +145,7 @@ export const PayloadPanel: React.FC<{
                         </Button>
                     )}
 
-                    <Typography variant="overline" sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: fontSizes.micro, mt: 1.5, '&::after': { content: '""', flex: 1, height: '1px', bgcolor: 'divider' } }}>
+                    <Typography variant="overline" sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.5, '&::after': { content: '""', flex: 1, height: '1px', bgcolor: 'divider' } }}>
                         {t('bench.body', { defaultValue: 'Body' })}
                         {!rawMode && (
                             <Tooltip title={t('bench.editBodyHint', { defaultValue: 'Take this body into the request editor as a raw request and change anything.' })}>
@@ -171,7 +171,7 @@ export const PayloadPanel: React.FC<{
             )}
 
             {data && (
-                <Typography variant="caption" sx={{ color: 'text.secondary', lineHeight: 1.4 }}>
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                     {t('bench.secretsHint', { key: data.key_env_var, defaultValue: 'Secrets stay as {{key}} — substitute before running by hand.' })}{' '}
                     {direct
                         ? t('bench.noteDirect', { defaultValue: 'Direct: the exact upstream request, authenticated with the provider key placeholder. No TB headers, no flags.' })

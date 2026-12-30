@@ -6,6 +6,8 @@ import type {ReactNode} from 'react';
 import {useLayoutEffect, useId, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { fontWeights } from '@tingly/ui/theme/text';
+import { chatFade, chatRow } from './chatTokens';
 
 interface Props {
     /** Lines shown while collapsed, on the phone. */
@@ -56,8 +58,8 @@ const ClampedText = ({lines, children, bubble = false}: Props) => {
                         overflow: 'hidden',
                     }),
                     ...(fading && {
-                        WebkitMaskImage: (theme: Theme) => `linear-gradient(to bottom, ${theme.palette.common.black} calc(100% - 30px), transparent)`,
-                        maskImage: (theme: Theme) => `linear-gradient(to bottom, ${theme.palette.common.black} calc(100% - 30px), transparent)`,
+                        WebkitMaskImage: (theme: Theme) => `linear-gradient(to bottom, ${theme.palette.common.black} calc(100% - ${chatFade.clamp}px), transparent)`,
+                        maskImage: (theme: Theme) => `linear-gradient(to bottom, ${theme.palette.common.black} calc(100% - ${chatFade.clamp}px), transparent)`,
                     }),
                 }}
             >
@@ -71,7 +73,7 @@ const ClampedText = ({lines, children, bubble = false}: Props) => {
                     aria-controls={id}
                     sx={{
                         width: '100%',
-                        minHeight: 44,
+                        minHeight: chatRow.touch,
                         justifyContent: 'flex-start',
                         gap: 0.75,
                         mt: 1,
@@ -89,7 +91,7 @@ const ClampedText = ({lines, children, bubble = false}: Props) => {
                         }),
                     }}
                 >
-                    <Typography component="span" sx={{fontSize: fontSizes.sm, fontWeight: 600}}>
+                    <Typography component="span" sx={{fontSize: fontSizes.sm, fontWeight: fontWeights.semibold}}>
                         {open
                             ? t('projects.transcript.collapseText', {defaultValue: 'Show less'})
                             : t('projects.transcript.expandText', {defaultValue: 'Show full text'})}

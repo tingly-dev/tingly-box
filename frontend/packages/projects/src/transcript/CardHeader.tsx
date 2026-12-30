@@ -5,6 +5,8 @@ import {fontSizes} from '@tingly/ui/theme/fonts';
 import {timeAgo} from '../utils/format';
 import {serverNow} from '../utils/serverClock';
 import {clockLabel, dayLabel, fullLabel} from './timeMarks';
+import { fontWeights } from '@tingly/ui/theme/text';
+import { chatRow } from './chatTokens';
 
 /** How often a card's age is redrawn: its words change by the minute. */
 const AGE_TICK_MS = 60_000;
@@ -69,11 +71,11 @@ export const CardHeader = ({who, kind, at, auto, autoTitle, children}: {
     children?: ReactNode;
 }) => (
     // contain: the row fits the card's width and never widens it (its parts are sized by their content).
-    <Box data-testid="card-header" sx={{display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, minHeight: 24, contain: 'inline-size'}}>
+    <Box data-testid="card-header" sx={{display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, minHeight: chatRow.cardHeader, contain: 'inline-size'}}>
         {/* Sized by its content (not flex: 1's zero basis), so it keeps a share of a narrow row; the auto note gives way faster, the label ellipsizes before the time. */}
         <Box sx={{flex: '1 1 auto', minWidth: 0, overflow: 'hidden', display: 'flex', alignItems: 'baseline'}}>
             <Typography component="div" sx={{minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'}}>
-                <Box component="span" sx={{fontWeight: 600, color: 'text.primary'}}>{who}</Box>
+                <Box component="span" sx={{fontWeight: fontWeights.semibold, color: 'text.primary'}}>{who}</Box>
                 <Box component="span" aria-hidden sx={{mx: 0.75, color: 'text.disabled'}}>·</Box>
                 <Box component="span">{kind}</Box>
             </Typography>

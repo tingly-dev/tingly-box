@@ -4,7 +4,7 @@ import Tag from '@tingly/ui/components/Tag';
 import { useTranslation } from 'react-i18next';
 import { formatLatency } from '@/features/probe/runProbe';
 import type { RunRecord } from './benchState';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { fontMono } from '@tingly/ui/theme/fonts';
 
 // RunHistory: this session's runs as chips. Clicking one shows that result
 // AND restores the configuration that produced it — comparing two
@@ -20,7 +20,7 @@ export const RunHistory: React.FC<{
     if (runs.length === 0) return null;
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, overflowX: 'auto', py: 0.25 }}>
-            <Typography variant="overline" sx={{ fontSize: fontSizes.micro, color: 'text.disabled', mr: 0.5, whiteSpace: 'nowrap' }}>
+            <Typography variant="overline" sx={{ color: 'text.disabled', mr: 0.5, whiteSpace: 'nowrap' }}>
                 {t('bench.runs', { defaultValue: 'Runs' })}
             </Typography>
             {runs.map((run) => {

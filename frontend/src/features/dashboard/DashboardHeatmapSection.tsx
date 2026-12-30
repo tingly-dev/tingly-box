@@ -1,14 +1,14 @@
 import { identityQuery } from './identityScope';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Box, Paper, Skeleton, Tooltip, Typography } from '@mui/material';
+import { Box, Skeleton, Tooltip, Typography } from '@mui/material';
 import { Info as InfoIcon } from '@/components/icons';
 import { format } from 'date-fns';
 import { scopedUsage } from './usageScope';
 import { toLocalISOString, getLocalMidnight } from '@/utils/datetime';
 import { type DailyUsage, TokenHeatmap } from './TokenHeatmap';
 import { radius } from '@tingly/ui/theme/radius';
-import { fontSizes } from '@tingly/ui/theme/fonts';
+import SectionCard from '@tingly/ui/components/SectionCard';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 
 // The activity heatmap is a fixed, long-window overview: it always shows the
@@ -115,42 +115,31 @@ export default function DashboardHeatmapSection({ provider, model = 'all', user 
     }, [loadData, provider, model, user, scenario, refreshKey]);
 
     return (
-        // Standard dashboard card (same style as RequestsView / Usage by
-        // Model) so the view doesn't float bare on the page background.
         // flex: 1 lets it fill the chart pane (whose height is set by the
         // sibling column) so the grid can center vertically instead of
         // floating at the top with dead space below.
-        <Paper
-            elevation={0}
-            sx={{
-                flex: 1,
-                display: 'flex',
-                flexDirection: 'column',
-                p: 2.5,
-                borderRadius: radius.card,
-                border: '1px solid',
-                borderColor: 'divider',
-                backgroundColor: 'background.paper',
-                boxShadow: 'none',
-            }}
+        <SectionCard
+            title={t('dashboard.heatmap.title', { defaultValue: 'Token Activity' })}
+            count={
+                <>
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                        · {t('dashboard.heatmap.lastMonths', { defaultValue: 'Last 12 months' })}
+                    </Typography>
+                    <Tooltip
+                        title={t('dashboard.heatmap.fixedWindow', {
+                            days: HEATMAP_DAYS,
+                            defaultValue: 'Fixed {{days}}-day window — not affected by the range selector (the Provider / Model / Identity filters still apply).',
+                        })}
+                        arrow
+                    >
+                        <InfoIcon sx={{ fontSize: iconSize.sm, color: 'text.disabled', cursor: 'default' }} />
+                    </Tooltip>
+                </>
+            }
+            padded
+            sx={{ flex: 1, display: 'flex', flexDirection: 'column' }}
+            bodySx={{ flex: 1, display: 'flex', flexDirection: 'column' }}
         >
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 2 }}>
-                <Typography variant="h6" sx={{ fontWeight: 600, fontSize: fontSizes.base }}>
-                    {t('dashboard.heatmap.title', { defaultValue: 'Token Activity' })}
-                </Typography>
-                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                    · {t('dashboard.heatmap.lastMonths', { defaultValue: 'Last 12 months' })}
-                </Typography>
-                <Tooltip
-                    title={t('dashboard.heatmap.fixedWindow', {
-                        days: HEATMAP_DAYS,
-                        defaultValue: 'Fixed {{days}}-day window — not affected by the range selector (the Provider / Model / Identity filters still apply).',
-                    })}
-                    arrow
-                >
-                    <InfoIcon sx={{ fontSize: iconSize.sm, color: 'text.disabled', cursor: 'default' }} />
-                </Tooltip>
-            </Box>
             <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                 {loading && dailyData.length === 0 ? (
                     // First load: a grid-shaped skeleton instead of flashing
@@ -164,6 +153,6 @@ export default function DashboardHeatmapSection({ provider, model = 'all', user 
                     </Box>
                 )}
             </Box>
-        </Paper>
+        </SectionCard>
     );
 }

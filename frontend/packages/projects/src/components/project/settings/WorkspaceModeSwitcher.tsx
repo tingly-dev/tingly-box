@@ -1,6 +1,7 @@
 import { ToggleButton, ToggleButtonGroup, Tooltip } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 type WorkspaceMode = 'worktree' | 'shared';
 
@@ -23,7 +24,7 @@ export function WorkspaceModeSwitcher({ value, onChange, label, disabled = false
                     '&.Mui-selected:not(.Mui-disabled)': {
                         bgcolor: 'primary.main',
                         color: 'primary.contrastText',
-                        fontWeight: 600,
+                        fontWeight: fontWeights.semibold,
                         '&:hover': { bgcolor: 'primary.dark' },
                     },
                     '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },

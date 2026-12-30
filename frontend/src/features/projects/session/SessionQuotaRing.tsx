@@ -10,6 +10,7 @@ import {sessionUsage} from '../claudeCode/sessionUsage';
 import {Refresh} from '@/components/icons';
 import {fontSizes} from '@tingly/ui/theme/fonts';
 import {radius} from '@tingly/ui/theme/radius';
+import { quotaRing } from '@tingly/ui/theme/chart';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 
 const parse = (payload?: string): unknown => {
@@ -119,7 +120,7 @@ const SessionQuotaRing = ({session, events}: {session: Thread; events: ThreadEve
                 >
                     {/* While refreshing, a fixed quarter arc spins; the real arc can be empty (used up). */}
                     <Box component="span" sx={{display: 'inline-flex', opacity: notCurrent && !refreshing ? NOT_CURRENT_OPACITY : 1, ...(refreshing && quotaRingSpinSx)}}>
-                        <QuotaRing remaining={refreshing ? 25 : remaining} color={color}/>
+                        <QuotaRing remaining={refreshing ? quotaRing.refreshingShare : remaining} color={color}/>
                     </Box>
                 </Box>
             </ControlTooltip>

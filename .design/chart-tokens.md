@@ -55,4 +55,4 @@ Dark 下都过 3:1。Light 下 output 绿和 cache 灰低于 3:1：cache 是叠�
 
 ## 未动
 
-Heatmap 配色（`theme/dataviz.ts`，数据编码色，GitHub 风格）、QuotaRing、Hub 页 SVG 图不在本次范围。
+Heatmap 配色（`theme/dataviz.ts`，数据编码色，GitHub 风格）不在本次范围；Heatmap 几何、QuotaRing、规则图箭头见 [`heatmap-quotaring-bench-tokens.md`](./heatmap-quotaring-bench-tokens.md)。

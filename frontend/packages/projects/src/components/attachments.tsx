@@ -13,6 +13,8 @@ import { iconSize } from '@tingly/ui/theme/iconSize';
 import { transition } from '@tingly/ui/theme/motion';
 import { elevation } from '@tingly/ui/theme/elevation';
 import { iconButtonPadding } from '@tingly/ui/theme/buttons';
+import { fontWeights } from '@tingly/ui/theme/text';
+import { chatMark } from '../transcript/chatTokens';
 
 type BookmarkToggle = NonNullable<ReturnType<typeof useBookmarkToggle>>;
 
@@ -94,7 +96,7 @@ function AttachmentChip({ srcOf, item, caption, onOpen }: { srcOf: (path: string
         : kind === 'image' && src
             ? <Box component="img" src={src} alt={caption || item.name} sx={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }} />
             : ext
-                ? <Typography component="span" sx={{ fontFamily: fontMono, fontSize: fontSizes.base, fontWeight: 600, letterSpacing: '0.04em', color: 'text.secondary' }}>{ext}</Typography>
+                ? <Typography component="span" sx={{ fontFamily: fontMono, fontSize: fontSizes.base, fontWeight: fontWeights.semibold, letterSpacing: '0.04em', color: 'text.secondary' }}>{ext}</Typography>
                 : <Description sx={{ color: 'text.secondary' }} />;
     return withCaption(
         <ButtonBase
@@ -225,7 +227,7 @@ function AttachmentItem({ srcOf, item, caption, onOpen, actions, event }: { srcO
             {bookmark?.saved && (
                 <Tooltip title={t('bookmarks.fileSaved')}>
                     <Box component="span" role="img" aria-label={t('bookmarks.fileSaved')}
-                        sx={{ position: 'absolute', top: 4, left: 4, width: 22, height: 22, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: 'background.paper', border: 1, borderColor: 'divider', color: 'text.secondary' }}>
+                        sx={{ position: 'absolute', top: 4, left: 4, width: chatMark.badge, height: chatMark.badge, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: 'background.paper', border: 1, borderColor: 'divider', color: 'text.secondary' }}>
                         <Star sx={{ fontSize: iconSize.xs }} />
                     </Box>
                 </Tooltip>

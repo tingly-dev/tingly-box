@@ -33,6 +33,8 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { chartAxis, chartHeight, chartLine, chartMargin, chartTick, chartTooltipSx, getChartColors } from '@tingly/ui/theme/chart';
 import { radius } from '@tingly/ui/theme/radius';
 import { cardPanelSx } from '@tingly/ui/theme/card';
+import { sectionTitleSx } from '@tingly/ui/theme/section';
+import SectionCard from '@tingly/ui/components/SectionCard';
 import ErrorState from '@tingly/ui/components/ErrorState';
 import LoadingState from '@tingly/ui/components/LoadingState';
 import {
@@ -425,12 +427,11 @@ function Watchboard({ providers }: { providers: ProviderSeries[] }) {
     if (!rows.length) return null;
 
     return (
-        <Box sx={{ ...cardPanelSx, backgroundColor: 'background.paper' }}>
-            <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline', gap: 1, mb: 0.5 }}>
-                <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base }}>{t('dashboard.quotaHistory.watchTitle', { defaultValue: 'Quota watch' })}</Typography>
-                <Typography variant="caption" color="text.secondary">{t('dashboard.quotaHistory.watchHint', { defaultValue: 'Lowest remaining first' })}</Typography>
-            </Stack>
-            <Box sx={{ maxHeight: 320, overflowY: 'auto', pr: 0.5 }}>
+        <SectionCard
+            title={t('dashboard.quotaHistory.watchTitle', { defaultValue: 'Quota watch' })}
+            actions={<Typography variant="caption" color="text.secondary">{t('dashboard.quotaHistory.watchHint', { defaultValue: 'Lowest remaining first' })}</Typography>}
+        >
+            <Box sx={{ maxHeight: 320, overflowY: 'auto' }}>
             {rows.map((r) => (
                 <Box
                     key={r.key}
@@ -439,9 +440,9 @@ function Watchboard({ providers }: { providers: ProviderSeries[] }) {
                         gridTemplateColumns: 'auto minmax(0, 1fr) auto 110px',
                         alignItems: 'center',
                         columnGap: 2,
+                        px: 2.5,
                         py: 0.75,
-                        borderTop: '1px solid',
-                        borderColor: 'divider',
+                        '&:not(:first-of-type)': { borderTop: '1px solid', borderColor: 'divider' },
                     }}
                 >
                     <StatusChip tone={r.tone} label={toneLabel(t as any, r.tone)} />
@@ -457,7 +458,7 @@ function Watchboard({ providers }: { providers: ProviderSeries[] }) {
                 </Box>
             ))}
             </Box>
-        </Box>
+        </SectionCard>
     );
 }
 
@@ -519,21 +520,24 @@ export default function QuotaHistoryView({ startTime, endTime, provider, daily, 
                     ? quotaTone(Math.min(...percentWindows.map((w) => w.samples[w.samples.length - 1]?.value ?? 100)))
                     : 'neutral';
                 return (
-                    <Box key={item.uuid}>
-                        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline', gap: 1, mb: 1.25, px: 0.5 }}>
-                            <Stack direction="row" sx={{ alignItems: 'center', gap: 1, minWidth: 0 }}>
-                                <ProviderLabel uuid={item.uuid} size={18}>
-                                    <Typography variant="h6" sx={{ fontWeight: 600 }}>{item.name}</Typography>
-                                </ProviderLabel>
-                                <StatusChip tone={worstTone} label={toneLabel(t as any, worstTone)} />
-                            </Stack>
-                            <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+                    <SectionCard
+                        key={item.uuid}
+                        title={
+                            <ProviderLabel uuid={item.uuid} size={18}>
+                                <Typography component="h3" variant="h6" noWrap sx={sectionTitleSx}>{item.name}</Typography>
+                            </ProviderLabel>
+                        }
+                        count={<StatusChip tone={worstTone} label={toneLabel(t as any, worstTone)} />}
+                        actions={
+                            <>
                                 <QuotaRawResponseButton providerName={item.name} response={item.latestRaw} />
                                 <Typography variant="caption" color="text.secondary">
                                     {t('dashboard.quotaHistory.sampleCount', { defaultValue: '{{count}} samples', count: item.count })}
                                 </Typography>
-                            </Stack>
-                        </Stack>
+                            </>
+                        }
+                        padded
+                    >
                         {item.latestError && <Alert severity="warning" sx={{ mb: 2 }}>{item.latestError}</Alert>}
                         {item.windows.length ? (
                             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr))' }, gap: 2 }}>
@@ -542,7 +546,7 @@ export default function QuotaHistoryView({ startTime, endTime, provider, daily, 
                         ) : (
                             <Typography variant="body2" color="text.secondary">{t('dashboard.quotaHistory.noWindows', { defaultValue: 'No quota windows reported' })}</Typography>
                         )}
-                    </Box>
+                    </SectionCard>
                 );
             })}
         </Stack>

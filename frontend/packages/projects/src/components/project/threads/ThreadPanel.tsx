@@ -56,6 +56,8 @@ import { DecisionCard } from '../conversation/DecisionCard';
 import { withDecisions, type DecisionAuto, type DismissReason } from '../conversation/decision';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { elevation } from '@tingly/ui/theme/elevation';
+import { fontWeights } from '@tingly/ui/theme/text';
+import { chatRow } from '../../../transcript/chatTokens';
 
 const mono = { fontFamily: fontMono } as const;
 
@@ -890,7 +892,7 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
                         {t('subagents.back')}
                     </Button>
                     <Robot sx={{ fontSize: iconSize.sm, color: 'text.secondary', flexShrink: 0 }} />
-                    <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0, fontWeight: 600, color: 'text.primary' }}>
+                    <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0, fontWeight: fontWeights.semibold, color: 'text.primary' }}>
                         {(focusBlock?.call.input as { description?: string } | undefined)?.description || t('subagents.title')}
                     </Typography>
                     {focusType && <Typography variant="caption" sx={{ color: 'text.secondary', flexShrink: 0 }}>{focusType}</Typography>}
@@ -898,12 +900,12 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
                 </Box>
             )}
             {!focused && (currentGroup || taskText) && (phone ? (
-                <ButtonBase onClick={() => setChecklistOpen(true)} sx={{ minHeight: 44, width: '100%', justifyContent: 'flex-start', gap: 1, px: 2, borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
+                <ButtonBase onClick={() => setChecklistOpen(true)} sx={{ minHeight: chatRow.touch, width: '100%', justifyContent: 'flex-start', gap: 1, px: 2, borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
                     {taskText ? (
-                        <Typography variant="body2" noWrap sx={{ fontWeight: 600, flex: 1, minWidth: 0, textAlign: 'left' }}>{taskText}</Typography>
+                        <Typography variant="body2" noWrap sx={{ fontWeight: fontWeights.semibold, flex: 1, minWidth: 0, textAlign: 'left' }}>{taskText}</Typography>
                     ) : (
                         <>
-                            <Typography variant="body2" sx={{ fontWeight: 600, flexShrink: 0 }}>{t('phone.checklist')}</Typography>
+                            <Typography variant="body2" sx={{ fontWeight: fontWeights.semibold, flexShrink: 0 }}>{t('phone.checklist')}</Typography>
                             {currentGroup && (
                                 <Typography variant="body2" noWrap sx={{ color: 'text.secondary', flexShrink: 0, minWidth: 0, fontVariantNumeric: 'tabular-nums' }}>
                                     · {taskDone}/{taskTotal}{taskCurrent ? ` · ${taskCurrent.activeForm || taskCurrent.content}` : ''}

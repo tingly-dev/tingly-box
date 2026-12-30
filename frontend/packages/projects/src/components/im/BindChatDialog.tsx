@@ -14,6 +14,7 @@ import { ImChatLabel, useImChatText } from './ImChatLabel';
 import { PlatformMark } from './PlatformMark';
 import { chatKey } from './useImBindings';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { fontWeights, textRole } from '@tingly/ui/theme/text';
 
 interface Props {
     open: boolean;
@@ -109,7 +110,7 @@ export function BindChatDialog({ open, threadId, folderId, projectId, targetName
     };
 
     const loading = chats === null;
-    const sectionSx = { fontSize: fontSizes.sm, fontWeight: 600, color: 'text.secondary', mb: 0.75 } as const;
+    const sectionSx = { fontSize: fontSizes.sm, fontWeight: fontWeights.semibold, color: 'text.secondary', mb: 0.75 } as const;
     return (
         <Dialog open={open} onClose={busy ? undefined : close} maxWidth="sm" fullWidth aria-labelledby="bind-chat-title">
             <DialogHeader titleId="bind-chat-title" title={t('im.bind.manageTitle', { project: targetName })} closeLabel={t('common.close')} onClose={close} closeDisabled={busy} />
@@ -141,7 +142,7 @@ export function BindChatDialog({ open, threadId, folderId, projectId, targetName
                                     <ListItemText
                                         primary={<ImChatLabel platform={b.platform} chatId={b.chat_id} alias={b.chat_title} botUuid={b.bot_uuid} platformAs="text" />}
                                         secondary={bots.find((bot) => bot.uuid === b.bot_uuid)?.name}
-                                        slotProps={{ primary: { component: 'div', noWrap: true, sx: { fontWeight: 600, fontSize: fontSizes.base } }, secondary: { noWrap: true, sx: { fontSize: fontSizes.sm } } }}
+                                        slotProps={{ primary: { component: 'div', noWrap: true, sx: { fontWeight: fontWeights.semibold, fontSize: fontSizes.base } }, secondary: { noWrap: true, sx: { fontSize: fontSizes.sm } } }}
                                     />
                                 </ListItem>
                             );
@@ -165,7 +166,7 @@ export function BindChatDialog({ open, threadId, folderId, projectId, targetName
                 )}
                 <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', mt: 2, color: 'text.secondary' }}>
                     <Info sx={{ fontSize: iconSize.sm, mt: 0.25, flexShrink: 0 }} />
-                    <Typography sx={{ fontSize: fontSizes.sm, lineHeight: 1.5 }}>{t('im.bind.note')}</Typography>
+                    <Typography sx={{ ...textRole.caption }}>{t('im.bind.note')}</Typography>
                 </Box>
             </DialogContent>
             <DialogActions>

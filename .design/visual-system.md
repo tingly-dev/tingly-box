@@ -129,7 +129,7 @@
 ### 2.3 形状、阴影、间距
 
 - 圆角三档：**12**（卡片、面板、对话框）、**8**（按钮、输入框、行、分段控件、Tab）、**6**（徽标、Chip、行内代码）；圆点用 50%。另有 `radius.mark`（2px）只给数据标记（热力图格子、裁切参考线），`radius.pill` 给胶囊、进度条和滚动条滑块；非 `sx` 场景（图表 tooltip、canvas、内联 style）用 `radiusPx` 的同名 px 值。`Surface` / `UnifiedCard` 从 16 收到 12，按钮和输入框从 6 改到 8，Chip 从 4 改到 6。
-- 阴影：页面上的面一律平面 + 1px `border`；阴影只给浮层（菜单、弹出层、对话框、Tooltip），用 `elevation.ts` 的阶梯（flat / raised / floating / lifted / popover / overlay），卡片的内边距、外形和嵌套见 `card-tokens.md`。
+- 阴影：页面上的面一律平面 + 1px `border`；阴影只给浮层（菜单、弹出层、对话框、Tooltip），用 `elevation.ts` 的阶梯（flat / raised / floating / lifted / popover / overlay），卡片的内边距、外形和嵌套见 `card-tokens.md` · `section-card.md`。
 - 间距：4px 网格；页面左右 24（md 以上）；分区之间 24；卡片内边距 20（窄屏 16）；表格行高 44–48；侧栏行几何沿用 `NAV_ROW_SX`（52px，两行文字）；Projects 侧栏的单行条目（项目、工作目录、IM）用 `NAV_ROW_COMPACT_SX`（32px），三类行同高，带副标题的行才会撑高。 数值与语义别名（`space.page`、`space.card` 等）及守卫见 `spacing-tokens.md`。
 - 宽度：表格、路由图、看板铺满；表单和设置类页面正文限宽 960，标题行仍铺满。
 
@@ -268,4 +268,6 @@ hover 只用背景状态层（`action.hover`），裸图标字深一档到 `text
 
 浮层（对话框、抽屉 / 底部弹窗、菜单、Popover、Tooltip、Toast）的宽度档、内边距、圆角、阴影、遮罩和 z-index 阶梯在 `ui/theme/layers.ts` 与 `zIndex.ts`，盘点和取值依据见 `overlay-tokens.md`。
 
-图表（recharts）的颜色、字号、边距、高度档、tooltip 和图例在 `ui/theme/chart.ts`，盘点、色板对比度和取值依据见 `chart-tokens.md`。
+图表（recharts）的颜色、字号、边距、高度档、tooltip 和图例在 `ui/theme/chart.ts`，盘点、色板对比度和取值依据见 `chart-tokens.md`。 手绘图形（热力图、QuotaRing、箭头）、Projects 深层页和 Bench 的 token 见 `heatmap-quotaring-bench-tokens.md`。
+
+聊天与 Composer（行高档、阅读列宽、消息内滚动上限、小标记、触摸行高、选择器宽度）在 `projects/src/transcript/chatTokens.ts`，盘点和取值见 `chat-tokens.md`。

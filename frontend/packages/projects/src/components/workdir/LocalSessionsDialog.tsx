@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { textRole } from '@tingly/ui/theme/text';
+import { textRole, fontWeights } from '@tingly/ui/theme/text';
 import { Alert, Box, Button, Dialog, DialogContent, List, ListItemButton, ListItemText, MenuItem, Skeleton, TextField, Typography } from '@mui/material';
 import Tag from '@tingly/ui/components/Tag';
 import { DialogHeader, EmptyState } from '@tingly/ui';
@@ -149,7 +149,7 @@ export function LocalSessionsDialog({ open, onClose, projectId, dirs, primary, o
                                     <Button color="warning" variant="outlined" size="small" disabled={busy} onClick={() => void importSession(confirm.session, true)}>{t('session.importAnyway')}</Button>
                                 </Box>
                             )}>
-                                <Box sx={{ fontWeight: 600 }}>{confirm.session.title || confirm.session.session_id}</Box>
+                                <Box sx={{ fontWeight: fontWeights.semibold }}>{confirm.session.title || confirm.session.session_id}</Box>
                                 {confirm.message}
                             </Alert>
                         )}

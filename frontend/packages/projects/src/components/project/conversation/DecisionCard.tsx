@@ -11,6 +11,8 @@ import { CardHeader } from '../../../transcript';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { transition } from '@tingly/ui/theme/motion';
 import { iconButtonPadding } from '@tingly/ui/theme/buttons';
+import { fontWeights } from '@tingly/ui/theme/text';
+import { chatFocusRing, chatOpacity } from '../../../transcript/chatTokens';
 
 /**
  * The thread and PR or issue a card is about, with the thread a link to open
@@ -24,10 +26,10 @@ function DecisionSource({ d, threads, here, onOpen }: { d: DecisionPayload; thre
         <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5, minWidth: 0, mb: 0.5, px: 0.25 }}>
             <span>{t('conversation.decisionAbout')}</span>
             {/* Inside the thread it is about, the thread is "this thread", not a link back to where the user already is. */}
-            {d.thread_id && d.thread_id === here && <Box component="span" sx={{ flexShrink: 0, fontWeight: 600, color: 'text.primary' }}>{t('conversation.decisionHere')}</Box>}
+            {d.thread_id && d.thread_id === here && <Box component="span" sx={{ flexShrink: 0, fontWeight: fontWeights.semibold, color: 'text.primary' }}>{t('conversation.decisionHere')}</Box>}
             {title && d.thread_id && d.thread_id !== here && (
                 <Box component="button" type="button" onClick={() => onOpen(d.thread_id!)} title={t('conversation.openThread')}
-                    sx={{ minWidth: 0, p: 0, border: 0, bgcolor: 'transparent', font: 'inherit', fontWeight: 600, color: 'text.primary', cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', '&:hover': { textDecoration: 'underline' } }}>
+                    sx={{ minWidth: 0, p: 0, border: 0, bgcolor: 'transparent', font: 'inherit', fontWeight: fontWeights.semibold, color: 'text.primary', cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', '&:hover': { textDecoration: 'underline' } }}>
                     {title}
                 </Box>
             )}
@@ -119,7 +121,7 @@ export function DecisionCard({ message, threads, here, auto, onChoose, onDismiss
         {/* What the card is about leads it from outside, the way an author line leads a message. */}
         <DecisionSource d={d} threads={threads} here={here} onOpen={onOpen} />
         <Paper variant="outlined" data-testid="decision-card" data-event-id={message.id}
-            sx={{ borderRadius: radius.card, p: 1.5, transition: transition(['border-color', 'box-shadow'], 'highlight'), '&[data-focused]': { borderColor: 'primary.main', boxShadow: (th) => `0 0 0 2px ${th.palette.primary.main}` } }}>
+            sx={{ borderRadius: radius.card, p: 1.5, transition: transition(['border-color', 'box-shadow'], 'highlight'), '&[data-focused]': { borderColor: 'primary.main', boxShadow: (th) => `0 0 0 ${chatFocusRing.card}px ${th.palette.primary.main}` } }}>
             <CardHeader who={t('conversation.decisionWho')} kind={t('conversation.decisionKind')} at={message.created_at ?? message.timestamp}
                 auto={auto && !answered ? (autoAt ? t('conversation.decisionAutoAt', { time: autoAt.toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }) }) : t('conversation.decisionAutoNever')) : undefined}
                 autoTitle={t('conversation.decisionAutoBy')}>
@@ -137,7 +139,7 @@ export function DecisionCard({ message, threads, here, auto, onChoose, onDismiss
                 )}
                 {onShow && message.id && <ShowLink onClick={() => onShow(message.id!)}>{t('conversation.showInConversation')}</ShowLink>}
             </CardHeader>
-            <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>{d.question}</Typography>
+            <Typography sx={{ fontWeight: fontWeights.semibold, fontSize: fontSizes.base, color: 'text.primary' }}>{d.question}</Typography>
             {d.context && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, whiteSpace: 'pre-wrap' }}>{d.context}</Typography>}
             {closed && (
                 <Box data-testid="decision-closed" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.75, minWidth: 0 }}>
@@ -157,9 +159,9 @@ export function DecisionCard({ message, threads, here, auto, onChoose, onDismiss
                     const picked = answered && d.chosen === i;
                     const recommended = !answered && d.recommended === i;
                     return (
-                        <Box key={i} data-testid={`decision-option-${i}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: radius.row, bgcolor: 'action.hover', opacity: answered && !picked ? 0.55 : 1 }}>
+                        <Box key={i} data-testid={`decision-option-${i}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: radius.row, bgcolor: 'action.hover', opacity: answered && !picked ? chatOpacity.spent : 1 }}>
                             <Box sx={{ flex: 1, minWidth: 0 }}>
-                                <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>
+                                <Typography sx={{ fontWeight: fontWeights.semibold, fontSize: fontSizes.base, color: 'text.primary' }}>
                                     {o.label}
                                     {recommended && <Tag label={t('conversation.recommended')} size="sm" sx={{ ml: 1 }} />}
                                 </Typography>
@@ -180,7 +182,7 @@ export function DecisionCard({ message, threads, here, auto, onChoose, onDismiss
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: radius.row, bgcolor: 'action.hover' }}>
                         <Box sx={{ flex: 1, minWidth: 0 }}>
                             <Typography variant="caption" color="text.secondary">{t('conversation.customAnswer')}</Typography>
-                            <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{d.custom}</Typography>
+                            <Typography sx={{ fontWeight: fontWeights.semibold, fontSize: fontSizes.base, color: 'text.primary', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{d.custom}</Typography>
                         </Box>
                         <Check fontSize="small" color="primary" aria-label={t('conversation.chosen')} />
                     </Box>

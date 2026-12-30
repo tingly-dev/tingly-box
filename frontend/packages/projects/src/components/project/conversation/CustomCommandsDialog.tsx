@@ -7,6 +7,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import { useTranslation } from 'react-i18next';
 import type { CustomCommand, CustomCommandInfo } from '../../../client';
 import { Add, Close, Delete, Pencil } from '../../icons';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 // Agent Skills name: lowercase letters, digits and single hyphens, 1-64 chars.
 const NAME_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -167,7 +168,7 @@ export function CustomCommandsDialog({ open, onClose, commands, onSave, ready = 
                         {draft.map((c, i) => (
                             <Box key={c.name} sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, py: 0.75, border: 1, borderColor: 'divider', borderRadius: radius.row }}>
                                 <Box sx={{ minWidth: 0, flex: 1 }}>
-                                    <Box component="span" sx={{ fontFamily: fontMono, fontWeight: 600, fontSize: fontSizes.base }}>/{c.name}</Box>
+                                    <Box component="span" sx={{ fontFamily: fontMono, fontWeight: fontWeights.semibold, fontSize: fontSizes.base }}>/{c.name}</Box>
                                     <Typography variant="caption" color="text.secondary" noWrap component="div">{c.description}</Typography>
                                 </Box>
                                 <IconButton size="small" aria-label={t('common.edit')} onClick={() => startEdit(i)}><Pencil fontSize="small" /></IconButton>

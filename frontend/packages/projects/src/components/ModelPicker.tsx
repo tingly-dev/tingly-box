@@ -8,6 +8,8 @@ import { useModels, type ModelSource } from '../hooks/useModels';
 import { TailText } from './TailText';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { fontWeights } from '@tingly/ui/theme/text';
+import { chatPicker } from '../transcript/chatTokens';
 
 interface Props {
     value: string;
@@ -59,7 +61,7 @@ export function ModelPicker({ value, onChange, disabled, label, defaultLabel, de
                 onClick={(e) => setAnchor(e.currentTarget)}
                 title={shown || inheritedDisplay || t('model.auto')}
                 endIcon={<ExpandMore fontSize="small" />}
-                sx={{ color: 'text.secondary', fontWeight: 500, fontSize: fontSizes.sm, maxWidth: 320, px: 0.75, minWidth: 0, borderRadius: radius.row }}
+                sx={{ color: 'text.secondary', fontWeight: fontWeights.medium, fontSize: fontSizes.sm, maxWidth: chatPicker.modelLabel, px: 0.75, minWidth: 0, borderRadius: radius.row }}
             >
                 <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, flex: 1, textAlign: 'left' }}>
                     {label && <Box component="span" sx={{ flexShrink: 0 }}>{`${label} · `}</Box>}
@@ -72,7 +74,7 @@ export function ModelPicker({ value, onChange, disabled, label, defaultLabel, de
                 onClose={close}
                 anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
                 transformOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-                slotProps={{ paper: { sx: { maxHeight: 420, minWidth: 280 } } }}
+                slotProps={{ paper: { sx: { ...chatPicker.modelMenu } } }}
             >
                 {(defaultLabel !== undefined || source === 'projects') && <MenuChoiceItem selected={value === ''} onClick={() => { if (!disabled) onChange(''); close(); }}
                     label={inheritedLabel || t('model.auto')} />}
@@ -88,7 +90,7 @@ export function ModelPicker({ value, onChange, disabled, label, defaultLabel, de
                     );
                 })}
                 {error && (
-                    <Box sx={{ px: 2, py: 1, maxWidth: 320 }}>
+                    <Box sx={{ px: 2, py: 1, maxWidth: chatPicker.modelLabel }}>
                         <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                             {t('model.listFailed')}
                         </Typography>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { textRole } from '@tingly/ui/theme/text';
+import { textRole, fontWeights } from '@tingly/ui/theme/text';
 import { Alert, Box, Button, Checkbox, FormControlLabel, IconButton, InputAdornment, Skeleton, TextField, Tooltip, Typography } from '@mui/material';
 import Tag from '@tingly/ui/components/Tag';
 import { useTranslation } from 'react-i18next';
@@ -193,8 +193,8 @@ export function DiffView({ threadId, number, repo, diff }: { threadId: string; n
                     <>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.5, minHeight: 40, borderBottom: 1, borderColor: 'divider' }}>
                             <Box sx={{ flex: 1, minWidth: 0 }}>
-                                <Typography noWrap title={selected.path} sx={{ ...textRole.mono, fontWeight: 600 }}>
-                                    {selected.old_path && <><Box component="span" sx={{ color: 'text.secondary', fontWeight: 400 }}>{splitPath(selected.old_path).name}</Box> <ArrowForward sx={{ fontSize: iconSize.xs, verticalAlign: 'middle' }} /> </>}
+                                <Typography noWrap title={selected.path} sx={{ ...textRole.mono, fontWeight: fontWeights.semibold }}>
+                                    {selected.old_path && <><Box component="span" sx={{ color: 'text.secondary', fontWeight: fontWeights.regular }}>{splitPath(selected.old_path).name}</Box> <ArrowForward sx={{ fontSize: iconSize.xs, verticalAlign: 'middle' }} /> </>}
                                     {selected.path}
                                 </Typography>
                                 {selected.old_path && <Typography noWrap sx={{ fontSize: fontSizes.micro, color: 'text.secondary' }}>{t('thread.diff.renamedFrom', { path: selected.old_path })}</Typography>}
@@ -221,7 +221,7 @@ function Notice({ title, body, action, onAction }: { title: string; body: string
     return (
         <Box sx={{ m: 2, p: 2, display: 'flex', alignItems: 'center', gap: 2, bgcolor: 'action.hover', borderRadius: radius.row }}>
             <Box sx={{ flex: 1 }}>
-                <Typography sx={{ fontSize: fontSizes.base, fontWeight: 600 }}>{title}</Typography>
+                <Typography sx={{ fontSize: fontSizes.base, fontWeight: fontWeights.semibold }}>{title}</Typography>
                 <Typography sx={{ fontSize: fontSizes.md, color: 'text.secondary' }}>{body}</Typography>
             </Box>
             {action && <Button size="small" variant="outlined" onClick={onAction}>{action}</Button>}

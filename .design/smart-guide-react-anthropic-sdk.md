@@ -1,9 +1,9 @@
 # Smart Guide: in-house ReAct loop on the official Anthropic SDK
 
 > **Shipped and since extended.** This is the historical record of how `afk/`
-> came to exist and why it is anthropic-first. For what the runtime looks like
-> now — the step/harness/session split, checkpoints, steering, compaction — see
-> [`afk.md`](./afk.md).
+> came to exist and why it is anthropic-first. `afk/` has since been removed;
+> for the runtime split (step/harness/session, checkpoints, steering, compaction)
+> see the historical `afk.md` in git history.
 >
 > The framing below calls the Claude-Code redesign the north star. That is no
 > longer true: it has been superseded, for the reasons recorded at the top of

@@ -20,6 +20,7 @@ import { PaneScopeProvider, type PaneScope } from './paneScope';
 import { endProjectDrag, useProjectDrag, type DraggedProject } from '../project/projectDrag';
 import { transition } from '@tingly/ui/theme/motion';
 import { Z_INDEX } from '@tingly/ui/theme/zIndex';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 /** Below this width a pane lays out as on a narrow screen (its Overview a drawer), so its conversation keeps room. */
 export const PANE_COMPACT_BELOW = 1000;
@@ -151,7 +152,7 @@ function DropOverlay({ dragged, grid, rects, columns, onDrop }: {
                         transition: transition(['background-color', 'border-color']),
                     })}>
                         <SplitRows fontSize="small" />
-                        <Typography variant="body2" sx={{ fontWeight: 500, color: 'inherit' }} noWrap>{label(target)}</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: fontWeights.medium, color: 'inherit' }} noWrap>{label(target)}</Typography>
                     </Box>
                 </Box>
             )}

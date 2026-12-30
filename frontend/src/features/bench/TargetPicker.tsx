@@ -5,6 +5,7 @@ import ModelSelectDialog, { type ProviderSelectTabOption } from '@/features/mode
 import type { BenchTarget } from './benchState';
 import type { TargetCatalog } from './useTargetCatalog';
 import { ModelPickerDialog } from '@/features/model-select/ModelPickerDialog';
+import { fontWeights } from '@tingly/ui/theme/text';
 
 // TargetPicker: the same card-based provider→model picker the routing graph
 // already trained users on (ModelSelectDialog — left rail of providers,
@@ -35,7 +36,7 @@ export const TargetPicker: React.FC<{
                 variant="outlined"
                 color={missing ? 'error' : 'inherit'}
                 onClick={() => setOpen(true)}
-                sx={{ justifyContent: 'flex-start', textTransform: 'none', fontWeight: 400, py: 0.75 }}
+                sx={{ justifyContent: 'flex-start', textTransform: 'none', fontWeight: fontWeights.regular, py: 0.75 }}
             >
                 <Typography variant="body2" noWrap sx={{ color: value && provider ? 'text.primary' : 'text.secondary' }}>
                     {value && provider

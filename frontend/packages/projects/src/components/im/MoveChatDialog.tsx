@@ -9,6 +9,7 @@ import type { ImChat } from '../../host/ProjectsHost';
 import { Folder, Info, Search, Stack, Star } from '../icons';
 import { ChoiceList, type Choice } from './ChoiceList';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { textRole } from '@tingly/ui/theme/text';
 
 /** From this many places on, the dialog offers a search and scrolls its list. */
 export const SEARCH_FROM = 7;
@@ -113,7 +114,7 @@ export function MoveChatDialog({ chat, bound, projects, onClose, onMove, onUnbin
                 </Box>
                 <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', mt: 2, color: 'text.secondary', flexShrink: 0 }}>
                     <Info sx={{ fontSize: iconSize.sm, mt: 0.25, flexShrink: 0 }} />
-                    <Typography sx={{ fontSize: fontSizes.sm, lineHeight: 1.5 }}>{t('im.bind.note')}</Typography>
+                    <Typography sx={{ ...textRole.caption }}>{t('im.bind.note')}</Typography>
                 </Box>
             </DialogContent>
             <DialogActions>

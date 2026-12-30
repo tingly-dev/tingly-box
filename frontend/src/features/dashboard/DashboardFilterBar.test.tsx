@@ -67,6 +67,34 @@ describe('DashboardFilterBar', () => {
         fireEvent.click(screen.getByRole('button', { name: 'dashboard.overview.rangeShort.7d' }));
         expect(onTimeRangeChange).toHaveBeenCalledWith('7d');
     });
+
+    it('shows today, yesterday and 7 days as segments; the rest sit behind More', () => {
+        const onTimeRangeChange = vi.fn();
+        renderBar({ onTimeRangeChange });
+        for (const key of ['range.today', 'range.yesterday', 'rangeShort.7d']) {
+            expect(screen.getByRole('button', { name: `dashboard.overview.${key}` })).toBeTruthy();
+        }
+        expect(screen.queryByRole('button', { name: 'dashboard.overview.rangeShort.30d' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: /More/ }));
+        const menu = within(screen.getByRole('menu'));
+        expect(menu.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+            'dashboard.overview.rangeShort.3d',
+            'dashboard.overview.rangeShort.30d',
+            'dashboard.overview.rangeShort.90d',
+        ]);
+        fireEvent.click(menu.getByText('dashboard.overview.rangeShort.30d'));
+        expect(onTimeRangeChange).toHaveBeenCalledWith('30d');
+    });
+
+    it('labels More with the chosen range when it is not a segment', () => {
+        renderBar({ timeRange: '90d' });
+        const moreButton = screen.getByRole('button', { name: 'dashboard.overview.rangeShort.90d' });
+        expect(moreButton.getAttribute('aria-haspopup')).toBe('menu');
+        expect(moreButton.getAttribute('aria-pressed')).toBe('true');
+        for (const key of ['range.today', 'range.yesterday', 'rangeShort.7d']) {
+            expect(screen.getByRole('button', { name: `dashboard.overview.${key}` }).getAttribute('aria-pressed')).toBe('false');
+        }
+    });
 });
 
 it('keeps the recorded team when drilling down to one of its keys', () => {

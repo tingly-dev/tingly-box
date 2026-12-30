@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { textRole } from '@tingly/ui/theme/text';
+import { textRole, fontWeights } from '@tingly/ui/theme/text';
 import { Box, Button, CircularProgress, Collapse, Stack, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { getReadableAccent } from '@tingly/ui/theme/status';
@@ -14,6 +14,7 @@ import type { BackgroundTaskRow } from './backgroundTasks';
 import { radius } from '@tingly/ui/theme/radius';
 import { ListRow } from '../ListRow';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { panelMax, panelSx } from '../../theme/tokens';
 
 type TaskOutput = components['schemas']['TaskOutputResponse'];
 
@@ -60,13 +61,13 @@ export function BackgroundTasksPanel({ sessionId, tasks, initialOpenId, onChange
     if (tasks.length === 0) {
         return (
             <Box sx={{ p: 2, maxWidth: 360 }}>
-                <Typography variant="body2" sx={{ color: 'text.primary', fontWeight: 600, mb: 0.5 }}>{t('tasks.none')}</Typography>
+                <Typography variant="body2" sx={{ color: 'text.primary', fontWeight: fontWeights.semibold, mb: 0.5 }}>{t('tasks.none')}</Typography>
                 <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('tasks.hint')}</Typography>
             </Box>
         );
     }
     return (
-        <Box sx={{ width: 520, maxWidth: '92vw', maxHeight: '75vh', overflowY: 'auto', pb: 0.5 }}>
+        <Box sx={{ ...panelSx('wide'), maxHeight: panelMax.height, overflowY: 'auto', pb: 0.5 }}>
             <GroupHeader label={t('tasks.running')} count={running.length} />
             {running.length === 0
                 ? <Typography variant="body2" sx={{ px: 1.5, py: 1, color: 'text.secondary' }}>{t('tasks.nothingRunning')}</Typography>
@@ -288,7 +289,7 @@ function AgentDetail({ task, running }: { task: BackgroundTaskRow; running: bool
                     <Stack spacing={0.25}>
                         {task.recent.map((step, i) => (
                             <Stack key={i} direction="row" spacing={1} sx={{ minWidth: 0, alignItems: 'baseline' }}>
-                                <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary', flexShrink: 0 }}>{step.name}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: fontWeights.semibold, color: 'text.primary', flexShrink: 0 }}>{step.name}</Typography>
                                 <Typography variant="body2" noWrap sx={{ ...mono, color: 'text.secondary' }}>{step.summary}</Typography>
                             </Stack>
                         ))}

@@ -10,6 +10,7 @@ import { timeAgo } from '../../../utils/format';
 import { ListRow } from '../../ListRow';
 import { loadThreadActivity, type ThreadActivity } from './threadActivity';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { panelMax, panelSx } from '../../../theme/tokens';
 
 interface Props {
     /** The threads whose running work the list carries (one per thread that has tasks). */
@@ -58,14 +59,14 @@ export function ThreadActivityPopover({ targets, onOpenAgent, onOpenTask, onOpen
 
     if (error) {
         return (
-            <Box sx={{ width: 480, maxWidth: '92vw', p: 2 }}>
+            <Box sx={{ ...panelSx('list'), p: 2 }}>
                 <Typography variant="body2" sx={{ color: 'text.secondary' }}>{error}</Typography>
             </Box>
         );
     }
     if (Object.keys(loaded).length < targets.length) {
         return (
-            <Box sx={{ width: 480, maxWidth: '92vw', p: 2, display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary' }}>
+            <Box sx={{ ...panelSx('list'), p: 2, display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary' }}>
                 <CircularProgress size={14} />
                 <Typography variant="body2" sx={{ color: 'inherit' }}>{t('subagents.loading')}</Typography>
             </Box>
@@ -73,7 +74,7 @@ export function ThreadActivityPopover({ targets, onOpenAgent, onOpenTask, onOpen
     }
     const total = Object.values(loaded).reduce((n, a) => n + a.tasks.length + a.subagents.length, 0);
     return (
-        <Box sx={{ width: 480, maxWidth: '92vw', maxHeight: '75vh', overflowY: 'auto', py: 0.5 }}>
+        <Box sx={{ ...panelSx('list'), maxHeight: panelMax.height, overflowY: 'auto', py: 0.5 }}>
             {total === 0 && (
                 <Box sx={{ p: 2 }}>
                     <Typography variant="body2" sx={{ color: 'text.primary', fontWeight: 600, mb: 0.5 }}>{t('tasks.none')}</Typography>
