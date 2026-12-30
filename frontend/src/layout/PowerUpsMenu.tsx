@@ -38,7 +38,7 @@ export const PowerUpsMenu: React.FC<PowerUpsMenuProps> = ({ anchorEl, onClose, o
             anchorEl={anchorEl}
             placement="right-end"
             modifiers={[{ name: 'offset', options: { offset: [8, 4] } }]}
-            sx={{ zIndex: Z_INDEX.popover + 1 }}
+            sx={{ zIndex: Z_INDEX.aboveModal }}
         >
             <Paper
                 elevation={8}

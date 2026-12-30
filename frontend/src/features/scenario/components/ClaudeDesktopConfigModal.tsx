@@ -103,7 +103,7 @@ const ClaudeDesktopConfigModal: React.FC<ClaudeDesktopConfigModalProps> = ({
                 paper: { sx: { borderRadius: radius.card } }
             }}
         >
-            <DialogTitle sx={{ pb: 1 }}>
+            <DialogTitle>
                 <Typography variant="h6" sx={{
                     fontWeight: 600
                 }}>

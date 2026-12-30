@@ -262,7 +262,7 @@ const CloudProviderDialog: React.FC<CloudProviderDialogProps> = ({
                     )}
                 </Stack>
             </DialogContent>
-            <DialogActions sx={{px: 3, pb: 2}}>
+            <DialogActions>
                 {onBack && (
                     <Button
                         type="button" variant="text" size="small"

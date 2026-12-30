@@ -151,7 +151,7 @@ const AddSkillLocationDialog = ({
                         </FormControl>
                     </Stack>
                 </DialogContent>
-                <DialogActions sx={{ px: 3, pb: 2 }}>
+                <DialogActions>
                     <Button onClick={handleClose} size="small" disabled={submitting}>
                         Cancel
                     </Button>

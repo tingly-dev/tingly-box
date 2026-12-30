@@ -36,7 +36,7 @@ const ALLOWED = [
 ];
 
 // Rules with no baseline: any hit fails.
-const STRICT = new Set(['colour', 'radius', 'weight', 'iconSize', 'transition', 'space', 'shadow']);
+const STRICT = new Set(['colour', 'radius', 'weight', 'iconSize', 'transition', 'space', 'shadow', 'zIndex']);
 
 const RULES = {
   // '#2563eb', 'rgba(0, 0, 0, 0.1)' — use the palette or theme tokens. A hex
@@ -56,6 +56,9 @@ const RULES = {
   // boxShadow: 3 / theme.shadows[2] — MUI's numeric scale; use `elevation.*`
   // (`@tingly/ui/theme/elevation`, ladder in `.design/card-tokens.md`). 0 is fine.
   shadow: /boxShadow:\s*[1-9]\d*\b(?!\s*px)|\btheme\.shadows\[|\bshadows\[\d/g,
+  // zIndex: 1000 / 'modal' / theme.zIndex.modal + 1 — use `Z_INDEX` from
+  // `@tingly/ui/theme/zIndex` (ladder in `.design/overlay-tokens.md`). 0–10 stay: local stacking.
+  zIndex: /\bzIndex:\s*(?:[1-9]\d{2,}|[2-9]\d|1[1-9])\b|\bzIndex:\s*['"`](?:modal|tooltip|snackbar|drawer|appBar|fab)['"`]|\.zIndex\.(?:modal|tooltip|snackbar|drawer|appBar|fab|mobileStepper|speedDial)\b/g,
   // iconSize: counted by `countIconSizes` (an AST walk), not a regex.
   // transition: 'opacity 0.2s' / theme.transitions.create / <Collapse timeout={300}>
   // — use `transition()` / `motion.duration` from `@tingly/ui/theme/motion`.

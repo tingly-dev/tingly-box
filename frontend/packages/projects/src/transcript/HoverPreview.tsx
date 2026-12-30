@@ -6,6 +6,7 @@ import {fontSizes} from '@tingly/ui/theme/fonts';
 import {radius} from '@tingly/ui/theme/radius';
 import type {FocusEvent, KeyboardEvent, PointerEvent, ReactNode} from 'react';
 import {useCallback, useEffect, useRef, useState} from 'react';
+import { Z_INDEX } from '@tingly/ui/theme/zIndex';
 
 // How long the pointer rests on a row before its preview shows, and how long
 // the preview lingers after the pointer leaves (time to cross the gap into it).
@@ -128,7 +129,7 @@ export const HoverPreview = ({render, disabled = false, children, sx, ...rest}: 
                     {name: 'flip', options: {fallbackPlacements: ['top-start']}},
                     {name: 'preventOverflow', options: {padding: 8}},
                 ]}
-                sx={{zIndex: (theme) => theme.zIndex.tooltip}}
+                sx={{zIndex: Z_INDEX.tooltip}}
             >
                 {({TransitionProps}) => (
                     <Fade {...TransitionProps} timeout={motion.duration.fast}>

@@ -331,7 +331,7 @@ export const SmartRuleCatalogDialog: React.FC<SmartRuleCatalogDialogProps> = ({
 
     return (
         <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
-            <DialogTitle sx={{ pb: 1 }}>
+            <DialogTitle>
                 Smart Rule
                 <Typography variant="caption" component="div" sx={{
                     color: "text.secondary"

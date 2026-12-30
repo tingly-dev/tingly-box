@@ -181,7 +181,7 @@ export function CustomCommandsDialog({ open, onClose, commands, onSave, ready = 
                 )}
                 {error && <Alert severity="error" sx={{ mt: 2 }} onClose={() => setError(null)}>{error}</Alert>}
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 {editing ? (
                     <>
                         <Button color="inherit" startIcon={<Close />} onClick={() => { setEditing(null); setError(null); }}>{t('common.cancel')}</Button>

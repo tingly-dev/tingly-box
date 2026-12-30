@@ -26,6 +26,7 @@ import {useScenarioPageModal} from '../ScenarioPageContext';
 import {ROUTING_GUIDE_SEEN_KEY} from '@/utils/onboardingFlags';
 import {ProviderQuotaProvider} from '@/contexts/ProviderQuotaContext';
 import {usePhoneShell} from '@tingly/ui/hooks/usePhoneShell';
+import { Z_INDEX } from '@tingly/ui/theme/zIndex';
 
 // First-run education: the Direct routing guide auto-opens once per user (new
 // and existing), then never again — the toolbar "?" stays as the manual
@@ -477,7 +478,7 @@ const TemplatePage: React.FC<TemplatePageProps> = (props) => {
                         position: 'fixed',
                         bottom: 50,
                         right: 80,
-                        zIndex: 1000,
+                        zIndex: Z_INDEX.fab,
                     }}
                 >
                     <KeyboardArrowUpIcon/>

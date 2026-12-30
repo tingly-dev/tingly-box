@@ -101,7 +101,7 @@ const ClaudeCodeUseProfile: React.FC<Props> = ({ onChanged }) => {
                         </>
                     )}
                 </DialogContent>
-                <DialogActions sx={{ px: 3, pb: 2 }}>
+                <DialogActions>
                     <Button onClick={close} disabled={busy}>{t('common.cancel')}</Button>
                     <Button variant="contained" onClick={() => void confirm()} disabled={!selected || busy}>
                         {busy && <CircularProgress size={16} color="inherit" aria-hidden="true" sx={{ mr: 1 }} />}

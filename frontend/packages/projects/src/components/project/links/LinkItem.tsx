@@ -14,6 +14,7 @@ import { pill } from '../pillStyle';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { elevation } from '@tingly/ui/theme/elevation';
 import { iconButtonPadding } from '@tingly/ui/theme/buttons';
+import { Z_INDEX } from '@tingly/ui/theme/zIndex';
 
 export { pill };
 
@@ -206,7 +207,7 @@ export function LinkCardTip({ thread, links, renderTrigger }: { thread: Thread; 
                 <Tooltip open={open} onOpen={() => setOpen(true)} onClose={() => { if (!pinned) setOpen(false); }} enterDelay={300} enterNextDelay={300}
                     title={<Box data-link-card sx={{ py: 0.25, width: 500, maxWidth: '100%', fontSize: fontSizes.sm, lineHeight: 1.4, color: 'text.secondary' }}>{links.map((l) => <LinkItem key={linkKey(l)} link={l} thread={thread} surface="card" />)}</Box>}
                     slotProps={{
-                        popper: { sx: { zIndex: (th) => th.zIndex.modal - 1 } },
+                        popper: { sx: { zIndex: Z_INDEX.belowModal } },
                         tooltip: { onClick: (e: MouseEvent) => { stop(e); setPinned(true); }, onKeyDown: stop, sx: { bgcolor: 'background.paper', color: 'text.primary', boxShadow: elevation.floating, border: 1, borderColor: 'divider', maxWidth: 520, px: 0 } },
                     }}>
                     {renderTrigger(open, pin)}

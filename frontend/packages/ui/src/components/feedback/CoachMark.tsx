@@ -33,7 +33,7 @@ export const CoachMark: FC<CoachMarkProps> = ({ open, anchorEl, title, text, got
             anchorEl={anchorEl}
             placement={align === 'top' ? 'right-start' : 'right-end'}
             modifiers={[{ name: 'offset', options: { offset: [align === 'top' ? -8 : 8, 14] } }]}
-            sx={{ zIndex: Z_INDEX.drawer + 3 }}
+            sx={{ zIndex: Z_INDEX.coach }}
         >
             <Paper
                 elevation={6}

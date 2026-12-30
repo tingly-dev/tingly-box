@@ -96,7 +96,7 @@ const AuthPromptDialog: React.FC<{
                     Your authentication token has expired or is invalid. Please log in again to continue.
                 </Typography>
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 <Button
                     variant="contained"
                     onClick={onGoToLogin}

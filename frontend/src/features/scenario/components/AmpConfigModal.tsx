@@ -36,7 +36,7 @@ const AmpConfigModal: React.FC<AmpConfigModalProps> = ({ open, onClose, baseUrl,
             fullWidth
             slotProps={{ paper: { sx: { borderRadius: radius.card } } }}
         >
-            <DialogTitle sx={{ pb: 1 }}>
+            <DialogTitle>
                 <Typography variant="h6" sx={{ fontWeight: 600 }}>{t('ampConfig.title')}</Typography>
                 <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('ampConfig.subtitle')}</Typography>
             </DialogTitle>

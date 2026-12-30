@@ -168,7 +168,7 @@ export function BindChatDialog({ open, threadId, folderId, projectId, targetName
                     <Typography sx={{ fontSize: fontSizes.sm, lineHeight: 1.5 }}>{t('im.bind.note')}</Typography>
                 </Box>
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 <Button onClick={close} color="inherit" disabled={busy}>{t('common.close')}</Button>
                 <Button variant="contained" onClick={() => void submit()} disabled={!picked || busy}>{t('im.bind.submit')}</Button>
             </DialogActions>

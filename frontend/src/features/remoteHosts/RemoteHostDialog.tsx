@@ -430,7 +430,7 @@ export default function RemoteHostDialog({ open, host, onClose, onSaved }: Props
                     {error && <Alert severity="error">{error}</Alert>}
                 </Stack>
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 <Button onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>
                 <Button onClick={() => void runTest()} disabled={busy}>
                     {busy ? <CircularProgress size={18} /> : t('remoteHosts.dialog.test')}

@@ -30,7 +30,7 @@ const VSCodeConfigModal: React.FC<VSCodeConfigModalProps> = ({
                 }
             }}
         >
-            <DialogTitle sx={{ pb: 1 }}>
+            <DialogTitle>
                 <Typography variant="h6" sx={{
                     fontWeight: 600
                 }}>

@@ -116,7 +116,7 @@ export function MoveChatDialog({ chat, bound, projects, onClose, onMove, onUnbin
                     <Typography sx={{ fontSize: fontSizes.sm, lineHeight: 1.5 }}>{t('im.bind.note')}</Typography>
                 </Box>
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
+            <DialogActions>
                 {/* Not bound anywhere is a choice too: the chat stops reaching any project. */}
                 {bound && onUnbind && (
                     <Button color="error" onClick={() => void unbind()} disabled={busy} sx={{ mr: 'auto' }}>{t('im.settings.unbindAction')}</Button>
