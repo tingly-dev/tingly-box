@@ -341,3 +341,50 @@ func BenchmarkWebAssets_Precompressed(b *testing.B) {
 		e.ServeHTTP(httptest.NewRecorder(), req)
 	}
 }
+
+// A slim build (build/slim-web-dist.sh) has no plain copy of files that ship
+// as .gz/.br: every representation must still be served, the plain one by
+// gunzipping, with the same ETag identity as a full build.
+func TestWebAssets_SlimBuildServesPlainFromGzip(t *testing.T) {
+	slim := fullBuild(t)
+	delete(slim, "assets/index-AbCd1234.js")
+	e := newWebEngine(t, slim)
+	full := newWebEngine(t, fullBuild(t))
+
+	get := func(e *gin.Engine, ae string, hdr ...string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("GET", testChunk, nil)
+		if ae != "" {
+			req.Header.Set("Accept-Encoding", ae)
+		}
+		for i := 0; i+1 < len(hdr); i += 2 {
+			req.Header.Set(hdr[i], hdr[i+1])
+		}
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		return rec
+	}
+
+	plain := get(e, "")
+	if plain.Code != 200 || plain.Body.String() != webJS || plain.Header().Get("Content-Encoding") != "" {
+		t.Fatalf("plain: %d %q enc=%q", plain.Code, plain.Body.String(), plain.Header().Get("Content-Encoding"))
+	}
+	if got, want := plain.Header().Get("ETag"), get(full, "").Header().Get("ETag"); got != want {
+		t.Fatalf("ETag %q differs from the full build's %q", got, want)
+	}
+	if rec := get(e, "br"); rec.Body.String() != webBrBytes || rec.Header().Get("Content-Encoding") != "br" {
+		t.Fatalf("br: %q enc=%q", rec.Body.String(), rec.Header().Get("Content-Encoding"))
+	}
+	if rec := get(e, "gzip"); rec.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatalf("gzip: enc=%q", rec.Header().Get("Content-Encoding"))
+	}
+	if rec := get(e, "br, gzip", "Range", "bytes=0-5"); rec.Code != http.StatusPartialContent || rec.Body.String() != webJS[:6] {
+		t.Fatalf("range: %d %q", rec.Code, rec.Body.String())
+	}
+	// the variants themselves stay unaddressable
+	req := httptest.NewRequest("GET", testChunk+".gz", nil)
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf(".gz variant: %d", rec.Code)
+	}
+}

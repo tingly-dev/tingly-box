@@ -63,3 +63,13 @@ is the app's own API calls, not assets.
   for the 40 files. Behind a TLS proxy such as Caddy (`deploy/caddy/Caddyfile`) it gets h2/h3.
 - The Wails desktop window still serves raw files through its own asset
   server; it is local, so transfer size does not matter there.
+
+## Slim embed in the CLI release (binary size)
+
+The embedded UI was ~29 MB of the binary (18 MB plain + 5 MB `.br` + 6 MB
+`.gz`). The CLI release build (`.github/scripts/build-cli.sh`) now runs
+`build/slim-web-dist.sh` first, which deletes the plain copy of every text file
+that has both `.br` and `.gz` siblings (embedded UI: ~12 MB). The server
+(`webStatic.readFile`) gunzips `name.gz` for the few unencoded or Range
+requests, with the same ETag as a full build. The GUI builds are not slimmed:
+the Wails asset server reads the raw files with no negotiation.
