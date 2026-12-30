@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNarrow } from '@tingly/ui/hooks/useNarrow';
 import { isEmptyLimits, type Limits } from './limits/LimitsEditor';
 import { useScopeApi, type ScopeApi } from '@/services/scopeApi';
 import type { Provider, ProviderModelsDataByUuid, ProviderModelData } from '@/types/provider';
@@ -101,6 +102,11 @@ export const RuleCard: React.FC<RuleCardProps> = ({
     onContext1MToggle,
     quickProbeSignal,
 }) => {
+    // Narrow layouts keep the header row compact: test and the plugin list move
+    // into the ⋯ menu, and the drag handle goes (Pin to top stays in the menu).
+    const narrow = useNarrow();
+    const [menuProbeSignal, setMenuProbeSignal] = useState(0);
+
     // Expansion state management
     const { expanded, handleToggleExpanded } = useRuleCardExpanded({
         collapsible,
@@ -335,7 +341,7 @@ export const RuleCard: React.FC<RuleCardProps> = ({
     // RoutingGraph and SmartRoutingGraph
     const extraActions = (
         <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
-            {dragHandle}
+            {!narrow && dragHandle}
             {/* Probes run on this box; a remote host's rules are not its to probe (T4). */}
             {rule.uuid && scope.providerWrites && (
                 <QuickProbeButton
@@ -346,6 +352,8 @@ export const RuleCard: React.FC<RuleCardProps> = ({
                     // "Test all" only exercises active rules — an inactive rule
                     // can't match its own traffic, so probing it would mislead.
                     runSignal={configRecord.active ? quickProbeSignal : undefined}
+                    menuRunSignal={menuProbeSignal}
+                    compact={narrow}
                 />
             )}
             <GraphSettingsMenu
@@ -359,6 +367,7 @@ export const RuleCard: React.FC<RuleCardProps> = ({
                 onToggleActive={() => updateField(configRecord, setConfigRecord, 'active', !configRecord.active)}
                 onEditFlags={handleOpenFlagEditor}
                 onOpenPlugins={() => openCatalog()}
+                onQuickTest={narrow && rule.uuid && scope.providerWrites ? () => setMenuProbeSignal((n) => n + 1) : undefined}
                 pluginsCount={enabledPlugins.length}
                 pin={onPinRule ? { onPin: () => onPinRule(rule.uuid), canPin } : undefined}
                 smartCondition={{

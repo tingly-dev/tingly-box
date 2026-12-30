@@ -177,32 +177,34 @@ Editing and reordering smart conditions, dragging rules, the rule flags raw edit
 
 Two things are "mobile": the **phone shell** (`?ui=mobile`, `usePhoneShell()`) and the **narrow layout** — the desktop app in a window or browser narrower than MUI's `sm` (600px), which is what a real phone browser shows by default (`MOBILE_AUTO` is off). Both obey one rule, so the narrow layout never needs a second copy of a page.
 
-### The rule: a name takes a line, its controls take the next
+### The principle: keep the row, fold the actions into a menu
+
+The user's direction (2026-12-30): mobile is special only in that its secondary actions are *collapsed*, not re-laid-out as a second design. A row keeps the shape it has on the desktop — name (and its chips) on the left, one primary control at the right — and every other action moves into a single ⋯ menu. No page grows a "controls on their own line" row.
 
 Below `sm` (and in the phone shell, whatever the window width):
 
-1. **Name on its own line.** A name (model, bot, team, section) is never squeezed beside its controls; it may wrap or ellipsize only on its own line.
-2. **Controls on the next line**, from the left: test, ⋯, expand, chips such as `1M` / `Endpoint`. A row of controls wraps; it never overlaps the name.
-3. **A value gets the full width** under its label (`ConfigRow`): label and its actions share line one, the value wraps on line two instead of being cut to `http://l…`.
-4. **A different structure beats a squeezed one:** a table becomes a list, the rule graph becomes `PhoneRuleTargets`, chosen by `useNarrow()` (phone shell *or* < `sm`). Plain CSS differences stay breakpoints in `sx`.
+1. **The row stays one row.** Name and chips wrap *within the title area* (a chip line under the name is fine); the actions never share that wrap, so nothing overlaps.
+2. **Visible: only what the row is for** — the primary action (Create token), a state switch (bot on/off), the expand arrow.
+3. **Folded into ⋯ (`useNarrow()`):** test, plugins, restart, settings, delete, and the like. The menu is the one that already exists on the desktop (`GraphSettingsMenu`) or a small one built from the same items; a result that used to appear as a pill opens in the details dialog instead.
+4. **A value gets the full width** under its label (`ConfigRow`): label and its actions share line one and the value wraps on line two instead of being cut to `http://l…` — a long value genuinely needs the line; its copy / mode controls are the value's own, not secondary actions.
+5. **A different structure beats a squeezed one:** a table becomes a list, the rule graph becomes `PhoneRuleTargets`.
 
-From `sm` up nothing changes: one row, actions at the right edge.
+From `sm` up nothing changes: all actions inline.
 
 ### Tokens
 
 | Token | Where | Decision |
 |---|---|---|
 | Narrow breakpoint | MUI `sm` (600px); `PHONE_QUERY` = `sm` + touch for the shell default | Kept. Rail/sidebar geometry keeps its own 900/1200 (`layout-tokens.md`); there is no separate "phone" breakpoint in layout code. |
-| `useNarrow()` | `@tingly/ui/hooks/useNarrow` | Phone shell or viewport < `sm`. For structure; `usePhoneShell()` stays for things that are only true in the shell (bottom sheets, 44px targets, safe area). |
-| `tableHeaderBreakSx` | `theme/table.ts` | The line break in a table header bar: actions take their own line under the title below `sm`, the flexible gap above it. |
-| Card header | `UnifiedCard` | Already wraps below `sm` (title line, actions line). |
-| Rule header | `ModelRequestHeader` | Stacks below `sm` and in the shell: name · chips · actions. |
-| Touch target | `mobile.tapMin` 44 / `tapPrimary` 48 | Enforced by the phone layer in the shell only. On the narrow layout (a browser with a pointer) controls keep their desktop size. *Open question 1.* |
+| `useNarrow()` | `@tingly/ui/hooks/useNarrow` | Phone shell or viewport < `sm`. This is *the* switch for "collapse into the menu" and for list-vs-table structure; `usePhoneShell()` stays for things only true in the shell (bottom sheets, 44px targets, safe area). |
+| Card header | `UnifiedCard` | Wraps below `sm` (title line, page actions line); page-level actions stay visible. |
+| Rule header | `ModelRequestHeader` + `GraphSettingsMenu` | One row: name · ⋯ · expand; chips (1M / Endpoint) on a line under the name; Plugins chip, ⚡ test and the drag handle fold into ⋯ (Quick test, Plugins, Pin to top). |
+| Touch target | `mobile.tapMin` 44 / `tapPrimary` 48 | Enforced by the phone layer in the shell only. *Open question 1.* |
 | Tab bar | `tabBarActionSx` in `theme/mobile.ts` | Height (`bottomNavHeight`), label (`micro`, semibold when selected) and keyboard focus (`navFocusSx`) are one token, not written in `MobileTabBar`. Selected = primary text/icon colour, not the rail's solid fill. *Open question 2.* |
 
 ### Inventory (390px, narrow layout and phone shell)
 
-Fixed here: Team / Agent **Model Rules rows** (name and controls overlapped); **Bot rows** (name cut to `My Claude C…` beside switch and icons); **ConfigRow** on the narrow layout (value cut to `http://l…` beside a toggle); **Team keys** (wide table scrolled sideways, header actions crowded the title) — all through `useNarrow`, `tableHeaderBreakSx`, `ConfigRow` and the rule header, not per-page patches.
+Fixed through the principle: **Model Rules rows** (name and controls overlapped → one row, actions in ⋯); **Bot rows** (switch + name stay, restart / settings / delete fold into ⋯); **Team keys** (wide table → list; the Team's name is the link, so "Open Team" goes, and "Create token" stays); **ConfigRow** on the narrow layout (value cut to `http://l…` → wraps on its own line).
 
 Checked, fine: Credentials rows, Dashboard header and stat cards, MCP tool headers (wrap acceptably), UnifiedCard headers (Claude Code, VModel), System preferences.
 

@@ -28,6 +28,7 @@ import type {OpenAIEndpointSelection} from './useResponsesToggle';
 import {LimitsChip, type LimitField} from './rule-card/LimitsChip';
 import { radius } from '@tingly/ui/theme/radius';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
+import { useNarrow } from '@tingly/ui/hooks/useNarrow';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { transition } from '@tingly/ui/theme/motion';
 
@@ -73,12 +74,11 @@ const HeaderContainer = styled(Box, {
     shouldForwardProp: (prop) => prop !== 'collapsible' && prop !== 'phone',
 })<{ collapsible?: boolean; phone?: boolean }>(({ collapsible, phone, theme }) => ({
     display: 'flex',
-    // From `sm` up the actions stay at the right of the first row. Narrower,
-    // the header stacks: the name on its own line, its chips next, then the
-    // actions (test, ⋯, expand) on a line of their own — never side by side.
-    flexWrap: 'wrap' as const,
+    // The actions stay at the right of the first row; at narrow widths it is
+    // the title section that wraps (its chips drop to a second line) and the
+    // actions collapse into the ⋯ menu, so the row stays one compact line.
+    flexWrap: 'nowrap' as const,
     [theme.breakpoints.up('sm')]: phone ? {} : {
-        flexWrap: 'nowrap' as const,
         paddingLeft: HEADER_PADDING_X,
         paddingRight: HEADER_PADDING_X,
     },
@@ -86,7 +86,7 @@ const HeaderContainer = styled(Box, {
     justifyContent: 'space-between',
     // The phone shell keeps the width for the name and its chips.
     padding: `${HEADER_PADDING_Y}px ${HEADER_PADDING_X_PHONE}px`,
-    gap: theme.spacing(0.5, 4),
+    gap: 4,
     cursor: collapsible ? 'pointer' : 'default',
     ...(collapsible && {
         '&:hover': {
@@ -98,31 +98,24 @@ const HeaderContainer = styled(Box, {
 // Name + controls, then the description. One line: the description is what
 // gives way (it ellipsizes), so every rule card's header lines up and the
 // actions stay on the same row as the name instead of dropping under it.
-const TitleSection = styled(Box, {
-    shouldForwardProp: (prop) => prop !== 'phone',
-})<{ phone?: boolean }>(({ phone, theme }) => ({
+const TitleSection = styled(Box)(({ theme }) => ({
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'flex-start',
     gap: theme.spacing(0.5),
-    flex: '1 1 100%',
-    [theme.breakpoints.up('sm')]: phone ? {} : { flex: '1 1 0' },
+    flex: '1 1 0',
     minWidth: 0,
     // Only the controls ever wrap (below); the description just shortens.
     flexWrap: 'wrap' as const,
 }));
 
-const ActionsSection = styled(Box, {
-    shouldForwardProp: (prop) => prop !== 'phone',
-})<{ phone?: boolean }>(({ phone, theme }) => ({
+const ActionsSection = styled(Box)(({ theme }) => ({
     display: 'flex',
     alignItems: 'center',
     gap: theme.spacing(0.25),
     flexShrink: 0,
-    // Wide: stay at the right edge, level with the first row of the title.
-    // Narrow: a line of its own, from the left.
-    marginLeft: 0,
-    [theme.breakpoints.up('sm')]: phone ? {} : { marginLeft: 'auto' },
+    // Stay at the right edge, level with the first row of the title.
+    marginLeft: 'auto',
     minHeight: 28,
 }));
 
@@ -193,6 +186,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
 }) => {
     const { t } = useTranslation();
     const phone = usePhoneShell();
+    const narrow = useNarrow();
     const [editMode, setEditMode] = useState(false);
     const [tempValue, setTempValue] = useState(modelName);
     const [contextMenuAnchor, setContextMenuAnchor] = useState<HTMLElement | null>(null);
@@ -280,7 +274,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
 
         return (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, flexWrap: 'wrap', rowGap: 0.5 }} onClick={(e) => e.stopPropagation()}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, width: NAME_SLOT_WIDTH, maxWidth: '100%', flexShrink: 0 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, width: NAME_SLOT_WIDTH, maxWidth: '100%', minWidth: 0, flexShrink: 1 }}>
                     <Tooltip
                         title={modelName ? `${modelName} (click to copy)` : 'No model specified'}
                         placement="top"
@@ -459,7 +453,8 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                     />
                 )}
 
-                {pluginsCount > 0 && onPluginsClick && (
+                {/* Narrow: the plugins list is the ⋯ menu's Plugins item instead of a chip. */}
+                {pluginsCount > 0 && onPluginsClick && !narrow && (
                     <Box sx={{ml: 0.5}} onClick={(e) => e.stopPropagation()}>
                         <Tooltip title={t('ruleHeader.pluginsTooltip')}>
                             <Button
@@ -484,7 +479,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
 
     const renderActions = () => {
         return (
-            <ActionsSection phone={phone}>
+            <ActionsSection>
                 {/* Extra Actions (from parent) */}
                 {extraActions && (
                     <Box onClick={(e) => e.stopPropagation()}>
@@ -523,7 +518,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
             sx={sx}
             onClick={onClick}
         >
-            <TitleSection phone={phone}>
+            <TitleSection>
                 {renderTitle()}
                 {subtitle && !editMode && (
                     <Typography
