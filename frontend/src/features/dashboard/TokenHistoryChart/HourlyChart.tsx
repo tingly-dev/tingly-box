@@ -5,12 +5,12 @@ import {useTranslation} from 'react-i18next';
 import {Box} from '@mui/material';
 import {Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis,} from 'recharts';
 import {useTheme} from '@mui/material/styles';
-import {getThemeChartStyles} from '../chartStyles';
+
 import {ChartWrapper, CustomTooltip, LegendItem, LowCacheSummaryChip, LowCacheMark} from './components';
 import {calculateLabelInterval, formatChartData, formatYAxis, medianTimestampStep} from './utils';
 import {lowCacheTone} from './lowCache';
 import type {SeriesKey, SeriesVisibility, TimeSeriesData} from './types';
-import { chartCursorFill } from '@/theme/dataviz';
+import { getChartColors, chartHeight, chartMargin, chartAxis, chartLine, chartTick } from '@tingly/ui/theme/chart';
 
 interface HourlyTokenHistoryChartProps {
     data: TimeSeriesData[];
@@ -29,7 +29,7 @@ function LowCacheDot(props: any) {
 export function HourlyTokenHistoryChart({data}: HourlyTokenHistoryChartProps) {
     const theme = useTheme();
     const {t} = useTranslation();
-    const chartStyles = getThemeChartStyles(theme);
+    const colors = getChartColors(theme);
 
     // The series arrives already bucketed at five minutes (the request asks
     // for `interval=5m`); use its own cadence to decide whether the tail
@@ -71,19 +71,19 @@ export function HourlyTokenHistoryChart({data}: HourlyTokenHistoryChartProps) {
                         <Box sx={{display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 3}}>
                             <LegendItem
                                 label={t('dashboard.chart.cacheRead', {defaultValue: 'Cache Read'})}
-                                color={chartStyles.token.cache.main}
+                                color={colors.series.cache}
                                 visible={visibleSeries.cache}
                                 onToggle={() => toggleSeries('cache')}
                             />
                             <LegendItem
                                 label={t('dashboard.chart.input', {defaultValue: 'Input'})}
-                                color={chartStyles.token.input.main}
+                                color={colors.series.input}
                                 visible={visibleSeries.input}
                                 onToggle={() => toggleSeries('input')}
                             />
                             <LegendItem
                                 label={t('dashboard.chart.output', {defaultValue: 'Output'})}
-                                color={chartStyles.token.output.main}
+                                color={colors.series.output}
                                 visible={visibleSeries.output}
                                 onToggle={() => toggleSeries('output')}
                             />
@@ -92,55 +92,55 @@ export function HourlyTokenHistoryChart({data}: HourlyTokenHistoryChartProps) {
                             <LowCacheSummaryChip points={chartData}/>
                         </Box>
                     </Box>
-                    <ResponsiveContainer width="100%" height={280}>
-                        <ComposedChart data={markerData} margin={{top: 12, right: 5, bottom: 5, left: 5}}>
+                    <ResponsiveContainer width="100%" height={chartHeight.standard}>
+                        <ComposedChart data={markerData} margin={chartMargin.standard}>
                             <defs>
                                 <linearGradient id="colorInputArea" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="5%" stopColor={chartStyles.token.input.main} stopOpacity={0.3}/>
-                                    <stop offset="95%" stopColor={chartStyles.token.input.main} stopOpacity={0.05}/>
+                                    <stop offset="5%" stopColor={colors.series.input} stopOpacity={0.3}/>
+                                    <stop offset="95%" stopColor={colors.series.input} stopOpacity={0.05}/>
                                 </linearGradient>
                                 <linearGradient id="colorOutputArea" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="5%" stopColor={chartStyles.token.output.main} stopOpacity={0.3}/>
-                                    <stop offset="95%" stopColor={chartStyles.token.output.main} stopOpacity={0.05}/>
+                                    <stop offset="5%" stopColor={colors.series.output} stopOpacity={0.3}/>
+                                    <stop offset="95%" stopColor={colors.series.output} stopOpacity={0.05}/>
                                 </linearGradient>
                                 <linearGradient id="colorCacheArea" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="5%" stopColor={chartStyles.token.cache.main} stopOpacity={0.3}/>
-                                    <stop offset="95%" stopColor={chartStyles.token.cache.main} stopOpacity={0.05}/>
+                                    <stop offset="5%" stopColor={colors.series.cache} stopOpacity={0.3}/>
+                                    <stop offset="95%" stopColor={colors.series.cache} stopOpacity={0.05}/>
                                 </linearGradient>
                             </defs>
                             <CartesianGrid
-                                strokeDasharray="3 3"
-                                stroke={chartStyles.chart.grid}
-                                strokeOpacity={0.6}
+                                strokeDasharray={chartLine.gridDash}
+                                stroke={colors.grid}
+                                strokeOpacity={chartLine.gridOpacity}
                                 vertical={false}
                             />
                             <XAxis
                                 dataKey="time"
-                                tick={{fontSize: 12, fill: theme.palette.text.secondary, fontWeight: 500}}
+                                tick={chartTick(theme)}
                                 tickLine={false}
-                                axisLine={{stroke: chartStyles.chart.axis, strokeWidth: 1.5}}
+                                axisLine={{stroke: colors.axis, strokeWidth: chartLine.axisWidth}}
                                 interval={labelInterval}
                                 padding={{left: 8, right: 44}}
-                                height={50}
+                                height={chartAxis.standard.xHeight}
                             />
                             <YAxis
                                 tickFormatter={formatYAxis}
-                                tick={{fontSize: 12, fill: theme.palette.text.secondary, fontWeight: 500}}
+                                tick={chartTick(theme)}
                                 tickLine={false}
-                                axisLine={{stroke: chartStyles.chart.axis, strokeWidth: 1.5}}
-                                width={60}
+                                axisLine={{stroke: colors.axis, strokeWidth: chartLine.axisWidth}}
+                                width={chartAxis.standard.yWidth}
                             />
                             <Tooltip
                                 content={<CustomTooltip/>}
-                                cursor={{ fill: chartCursorFill }}
+                                cursor={{ fill: colors.cursorFill }}
                             />
                             <Area
                                 type="monotone"
                                 dataKey="cacheTokens"
                                 name={t('dashboard.chart.cacheRead', {defaultValue: 'Cache Read'})}
                                 stackId="1"
-                                stroke={chartStyles.token.cache.main}
-                                strokeWidth={1}
+                                stroke={colors.series.cache}
+                                strokeWidth={chartLine.seriesThin}
                                 fill="url(#colorCacheArea)"
                                 hide={!visibleSeries.cache}
                                 isAnimationActive={true}
@@ -153,8 +153,8 @@ export function HourlyTokenHistoryChart({data}: HourlyTokenHistoryChartProps) {
                                 dataKey="inputTokens"
                                 name={t('dashboard.chart.inputTokens', {defaultValue: 'Input Tokens'})}
                                 stackId="1"
-                                stroke={chartStyles.token.input.main}
-                                strokeWidth={2}
+                                stroke={colors.series.input}
+                                strokeWidth={chartLine.seriesWidth}
                                 fill="url(#colorInputArea)"
                                 hide={!visibleSeries.input}
                                 isAnimationActive={true}
@@ -167,8 +167,8 @@ export function HourlyTokenHistoryChart({data}: HourlyTokenHistoryChartProps) {
                                 dataKey="outputTokens"
                                 name={t('dashboard.chart.outputTokens', {defaultValue: 'Output Tokens'})}
                                 stackId="1"
-                                stroke={chartStyles.token.output.main}
-                                strokeWidth={2}
+                                stroke={colors.series.output}
+                                strokeWidth={chartLine.seriesWidth}
                                 fill="url(#colorOutputArea)"
                                 hide={!visibleSeries.output}
                                 isAnimationActive={true}

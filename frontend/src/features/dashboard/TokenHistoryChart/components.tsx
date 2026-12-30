@@ -3,6 +3,7 @@
 import { Box, Typography, useTheme } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { getThemeChartStyles } from '../chartStyles';
+import { chartEmptyMinHeight, chartSwatch, chartTooltipDivider, chartTooltipSx } from '@tingly/ui/theme/chart';
 import { formatNumber, formatNumberWithExact } from '@/utils/formatNumber';
 import type { LegendItemProps, ChartDataPoint } from './types';
 import { fontSizes } from '@tingly/ui/theme/fonts';
@@ -55,9 +56,9 @@ export function LegendItem({ label, color, visible, onToggle }: LegendItemProps)
         >
             <Box
                 sx={{
-                    width: 14,
-                    height: 14,
-                    borderRadius: radius.card,
+                    width: chartSwatch.legend,
+                    height: chartSwatch.legend,
+                    borderRadius: '50%',
                     backgroundColor: color,
                     border: '2px solid',
                     borderColor: visible ? color : 'transparent',
@@ -100,14 +101,7 @@ export function CustomTooltip({ active, payload }: any) {
 
     return (
         <Box
-            sx={{
-                backgroundColor: 'background.paper',
-                border: '1px solid',
-                borderColor: 'divider',
-                borderRadius: radius.card,
-                p: 2,
-                boxShadow: 'none',
-            }}
+            sx={chartTooltipSx}
         >
             <Typography
                 variant="caption"
@@ -129,9 +123,9 @@ export function CustomTooltip({ active, payload }: any) {
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <Box
                             sx={{
-                                width: 10,
-                                height: 10,
-                                borderRadius: radius.card,
+                                width: chartSwatch.tooltip,
+                                height: chartSwatch.tooltip,
+                                borderRadius: '50%',
                                 backgroundColor: entry.color,
                             }}
                         />
@@ -156,8 +150,7 @@ export function CustomTooltip({ active, payload }: any) {
                 sx={{
                     mt: 1,
                     pt: 1,
-                    borderTop: '1px dashed',
-                    borderColor: 'divider',
+                    ...chartTooltipDivider,
                 }}
             >
                 <Box
@@ -185,8 +178,8 @@ export function CustomTooltip({ active, payload }: any) {
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.5 }}>
                         <Box
                             sx={{
-                                width: 6,
-                                height: 6,
+                                width: chartSwatch.dot,
+                                height: chartSwatch.dot,
                                 borderRadius: '50%',
                                 backgroundColor: lowCacheColor,
                                 flexShrink: 0,
@@ -290,7 +283,7 @@ export function ChartWrapper({ title, hasData, children }: ChartWrapperProps) {
                 <Box
                     sx={{
                         flex: 1,
-                        minHeight: 280,
+                        minHeight: chartEmptyMinHeight,
                         display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'center',
@@ -335,7 +328,7 @@ export function ChartWrapper({ title, hasData, children }: ChartWrapperProps) {
                     </Typography>
                 </Box>
             ) : (
-                <Box sx={{ flex: 1, minHeight: 280 }}>
+                <Box sx={{ flex: 1, minHeight: chartEmptyMinHeight }}>
                     {children}
                 </Box>
             )}

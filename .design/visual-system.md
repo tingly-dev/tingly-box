@@ -267,3 +267,5 @@ hover 只用背景状态层（`action.hover`），裸图标字深一档到 `text
 ## 浮层
 
 浮层（对话框、抽屉 / 底部弹窗、菜单、Popover、Tooltip、Toast）的宽度档、内边距、圆角、阴影、遮罩和 z-index 阶梯在 `ui/theme/layers.ts` 与 `zIndex.ts`，盘点和取值依据见 `overlay-tokens.md`。
+
+图表（recharts）的颜色、字号、边距、高度档、tooltip 和图例在 `ui/theme/chart.ts`，盘点、色板对比度和取值依据见 `chart-tokens.md`。

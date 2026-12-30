@@ -36,7 +36,7 @@ const ALLOWED = [
 ];
 
 // Rules with no baseline: any hit fails.
-const STRICT = new Set(['colour', 'radius', 'weight', 'iconSize', 'transition', 'space', 'shadow', 'zIndex']);
+const STRICT = new Set(['colour', 'radius', 'weight', 'iconSize', 'transition', 'space', 'shadow', 'zIndex', 'chart']);
 
 const RULES = {
   // '#2563eb', 'rgba(0, 0, 0, 0.1)' — use the palette or theme tokens. A hex
@@ -63,6 +63,10 @@ const RULES = {
   // transition: 'opacity 0.2s' / theme.transitions.create / <Collapse timeout={300}>
   // — use `transition()` / `motion.duration` from `@tingly/ui/theme/motion`.
   // Infinite keyframe loops (`animation:`) are not transitions and stay.
+  // recharts geometry: literal margin / tick style / dash / ResponsiveContainer
+  // height. Use `chartMargin` / `chartTick` / `chartLine` / `chartHeight` from
+  // `@tingly/ui/theme/chart` (`.design/chart-tokens.md`). Only files that import recharts.
+  chart: /\bmargin=\{\{|\btick=\{\{|\bstrokeDasharray="|<ResponsiveContainer[^>]*\bheight=\{\d/g,
   transition: /\btransition:\s*['"`][^'"`]*\d(?:ms|s)\b|\btransitions\.create\(|\btimeout=\{[1-9]/g,
 };
 
@@ -244,6 +248,7 @@ const count = () => {
       const src = stripComments(readFileSync(path, 'utf8'));
       const hits = {};
       for (const [rule, re] of Object.entries(RULES)) {
+        if (rule === 'chart' && !/from ['"]recharts['"]/.test(src)) continue;
         const n = src.match(re)?.length ?? 0;
         if (n) hits[rule] = n;
       }
