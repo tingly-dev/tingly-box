@@ -13,11 +13,13 @@ const row = (
 const follows = (a: HTMLElement, b: HTMLElement) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 describe('ConfigRow', () => {
-    it('puts the label and its actions on one line and the full value under them in the phone shell', () => {
+    it('keeps label | value | actions on one row in the phone shell', () => {
         render(<PhoneShellContext.Provider value>{row}</PhoneShellContext.Provider>);
+        const label = screen.getByText('Base URL');
         const value = screen.getByText(/^http:/);
-        expect(follows(screen.getByRole('button', { name: 'copy' }), value)).toBe(true);
-        expect(follows(screen.getByText('Base URL'), value)).toBe(true);
+        const copy = screen.getByRole('button', { name: 'copy' });
+        expect(follows(label, value)).toBe(true);
+        expect(follows(value, copy)).toBe(true);
     });
 
     it('only makes switchable labels interactive', () => {
