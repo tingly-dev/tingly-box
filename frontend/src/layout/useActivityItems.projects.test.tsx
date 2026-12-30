@@ -71,9 +71,9 @@ it('lists drawings in reverse insertion order regardless of edits and keeps both
         '/image/idea-to-prompt', '/image/library',
     ]);
     expect(image.defaultPath).toBe('/image/playground');
-    // Drawings, a rule inside the group, then the assistant and the library; a plain divider closes the group.
-    expect(image.children!.slice(0, 7).map(item => item.type === 'divider' ? (item.sub ? 'sub' : 'divider') : item.path)).toEqual([
-        '/image/playground', '/image/profile/newer', '/image/profile/old', 'sub', '/image/idea-to-prompt', '/image/library', 'divider',
+    // Drawings, a rule inside the group, then the assistant and the library; with Design off nothing follows.
+    expect(image.children!.map(item => item.type === 'divider' ? (item.sub ? 'sub' : 'divider') : item.path)).toEqual([
+        '/image/playground', '/image/profile/newer', '/image/profile/old', 'sub', '/image/idea-to-prompt', '/image/library',
     ]);
     expect(rows[0].sectionActionFor).toBe('imageProfile.recent');
     expect(rows[3].match?.('/image/to-prompt')).toBe(true);
@@ -101,7 +101,7 @@ it.each(['true','false'])('unifies creation and deep links under Design with SDK
         const items = renderHook(() => useActivityItems()).result.current;
         expect(items.filter(i => ['image', 'design'].includes(i.key)).map(i => i.key)).toEqual(['design']);
         const rows = items.find(i => i.key === 'design')!.children!.filter(i => i.type !== 'divider');
-        expect(rows.some(row => row.path === '#enable-design')).toBe(enabled === 'false');
+        expect(rows.some(row => row.path.startsWith('#enable'))).toBe(false);
         const actions = rows.filter(i => i.sectionActionFor).map(i => i.path);
         expect(actions).toEqual(enabled === 'true' ? ['/image/playground', '/design/new/blank'] : ['/image/playground']);
         for (const path of ['/image', '/image/profile/not-loaded', '/image/library', '/image/to-prompt']) {
@@ -116,9 +116,8 @@ it.each(['true','false'])('unifies creation and deep links under Design with SDK
             ? [b.header.path, ...b.items.map(i => i.type === 'divider' ? 'sub' : i.path)]
             : b.item.type === 'divider' ? 'divider' : b.item.path);
         expect(shape[0]).toEqual(['/image/playground', '/image/profile/newer', '/image/profile/old', 'sub', '/image/idea-to-prompt', '/image/library']);
-        expect(shape.slice(1)).toEqual(enabled === 'true'
-            ? ['divider', ['/design/new/blank']]
-            : ['divider', '#enable-design']);
+        // Off (the user turned it off in System → Experimental): no Design rows at all.
+        expect(shape.slice(1)).toEqual(enabled === 'true' ? ['divider', ['/design/new/blank']] : []);
     } finally { enableDesign = false; }
 });
 

@@ -856,16 +856,20 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
             <UnifiedCard
                 size="full"
                 titleHeadingLevel={1}
-                headerSx={profile ? { flexWrap: 'nowrap', alignItems: 'center', '& > :last-child': { flexBasis: 'auto' } } : undefined}
+                // The workspace is not a card (no border, no fill): its title row
+                // is plain, without the section card's divider and padding.
+                headerSx={[
+                    { borderBottom: 0, minHeight: 0, px: starting ? { xs: 0, sm: 3 } : 0, pt: starting ? { xs: 1, lg: 4 } : 0 },
+                    ...(profile ? [{ flexWrap: 'nowrap', alignItems: 'center' } as const] : []),
+                ]}
                 // Clip, not hidden: a hidden card is a scroll container, and the
                 // phone's sticky Generate would stick to the card, not the screen.
                 sx={starting ? {
                     maxWidth: imageWorkspace.maxWidth, mx: 'auto', border: 0, overflow: 'visible', bgcolor: 'transparent',
-                    '& > .MuiCardContent-root': { px: { xs: 0, sm: 3 }, pt: { xs: 1, lg: 4 } },
                 } : {
                     height: { lg: '100%' }, border: 0, bgcolor: 'transparent', overflow: 'clip',
-                    '& > .MuiCardContent-root': { p: 0, '&:last-child': { pb: 0 } },
                 }}
+                bodySx={starting ? { px: { xs: 0, sm: 3 }, pt: 0 } : { p: 0 }}
                 title={profile ? (
                     reserved ? profile.name : renaming ? (
                         <TextField

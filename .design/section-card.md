@@ -1,6 +1,6 @@
 # SectionCard
 
-试点（2026-12-30，本地分支 `tp/sectioncard-fa13d7`）：把表格卡形成的「头部条 + 分割线 + 内容」推演成通用的区块卡。`theme/section.ts`（token）+ `components/cards/SectionCard.tsx`（组件）。关系见 `card-tokens.md`（外形与嵌套）、`table-tokens.md`（表格卡）、`visual-system.md`。
+第二波（2026-12-30）：`UnifiedCard` 已改为 SectionCard 的薄封装，见文末「第二波」。第一波试点（2026-12-30，本地分支 `tp/sectioncard-fa13d7`）：把表格卡形成的「头部条 + 分割线 + 内容」推演成通用的区块卡。`theme/section.ts`（token）+ `components/cards/SectionCard.tsx`（组件）。关系见 `card-tokens.md`（外形与嵌套）、`table-tokens.md`（表格卡）、`visual-system.md`。
 
 ## 骨架
 
@@ -45,7 +45,7 @@
 1. **一层头部**。外层 SectionCard 的头部是主标题；里面的嵌套卡（`cardPanelSx` / `cardRowSx`）**不再复制头部条**，只靠边框与留白保持层次（保留卡片嵌套的用户偏好）。
 2. 头部条高度固定 56；标题 14px/600（与表格卡一致）。比旧的 `UnifiedCard`（h4、24px 内边距）更紧凑，所以 SectionCard 用在"有头部操作 / 内容是图表、列表、设置行"的区块，不替换页面级 `UnifiedCard` 的所有用途。
 3. 不用于：KPI `StatCard`、项目卡 / 图库卡 / 模板卡 / Image 起点卡、对话框（自带 overlay 结构）、空状态 / hero / 引导卡、很浅的小嵌套卡。
-4. 折叠：新增区块用 `collapsible`。`CollapsibleSectionCard`（折叠态是一整行摘要、展开后摘要行即头部，且为行内操作预留 chevron 槽位）尚未并入——它的"折叠行 = 展开后首行"语义与头部条不同，合并需要改 Agent / Team 两处的行布局（`ConfigRow` 网格对齐），留作下一步（见下）。
+4. 折叠：用 `collapsible`（第三波，见文末）。
 
 ## 试点范围
 
@@ -73,6 +73,38 @@
 
 ## 下一步（未做）
 
-1. 把 `CollapsibleSectionCard` 的两处（Agent 连接卡、Team 密钥卡）迁到 `collapsible`，折叠行改为头部条 + 摘要。
-2. `UnifiedCard` 与 `SectionCard` 是否合并（`UnifiedCard` 变为 SectionCard 的 `padded` + 旧标题风格变体）。
-3. 手机壳下头部条的次要操作折进 ⋯（`phone.ts`），目前仅 wrap。
+1. 手机壳下头部条的次要操作折进 ⋯（`phone.ts`），目前仅 wrap。
+
+## 第二波：UnifiedCard 并入 SectionCard
+
+`UnifiedCard` 的 API 不变（20 处调用点不改），内部改为 `<SectionCard padded>`：
+
+| UnifiedCard | SectionCard |
+|---|---|
+| `title` / `titleHeadingLevel` | `title` / `titleComponent`（节点标题保留 `role="heading"`） |
+| `leftAction` / `rightAction` | `count` / `actions`（头部条右侧，窄屏换行） |
+| `subtitle` | `description`（内容顶部的次要文字，不再占头部条高度） |
+| `headerSx` | `headerSx`（作用在头部条） |
+| `bodySx`（新增） | `bodySx`（内容容器：内边距、flex） |
+| `contentMaxWidth`、`message`、`size`、`variant`、`grid` | 留在 UnifiedCard（内容限宽、Alert、尺寸、阴影、网格项） |
+| 无 `title` 且无操作 | 没有头部条（整张卡就是内容） |
+| `titleMarginBottom` | 删除（头部条下是分割线，间距由内容内边距给出） |
+
+- 页面级卡内边距 24 → 20（`sectionBodyPadding`），手机壳 16；标题 h4 → 14px/600，头部条固定 ≥56px，下加分割线。
+- 外部不再依赖 `.MuiCardContent-root`（卡片不再是 MUI `Card`）：用 `bodySx` / `headerSx`。Image 工作台那张无边框透明的卡（`ImageGenPlaygroundCard`）用 `headerSx` 去掉分割线与内边距。
+- `UnifiedCard` 保留为兼容层；新代码直接用 `SectionCard`，只有需要 `grid` / `message` / `contentMaxWidth` 时才用 `UnifiedCard`。
+
+## 第三波：可折叠区块并入 SectionCard
+
+`CollapsibleSectionCard` 已删除，Agent 连接卡（`AgentAccessSection`）和 Team 密钥卡（`TeamKeysOverview`）改用 `<SectionCard collapsible>`：展开箭头、焦点交接、`useChevronGutter` 都在 SectionCard 里，一份。
+
+| 形态 | 写法 | 折叠态 | 展开态 |
+|---|---|---|---|
+| 有头部条 | `title` / `count` / `actions`（或自定义 `header` 行）+ `collapsible` | 头部条整条是按钮（箭头只是图标，`title` / `aria-label` 命名），无分割线 | 头部条 + 分割线 + 内容；箭头是唯一的开关，`actions`（如 Create Token）可点 |
+| 无头部条 | `collapsible.foldedContent`（一行）+ `foldedFooter` | 那一行是按钮，箭头浮在右上角；`foldedFooter`（插件行）在按钮外，自己的控件可点 | 内容的第一行与折叠行是同一行，箭头浮在右上角（`useChevronGutter` 给行右侧留位） |
+
+- **Team 密钥卡 = Team Keys 总览页的同一张表**：头部条是标题「Team Keys」+ 数量 Tag + Create Token（展开时）+ 箭头，内容直接是 `SharingKeysTable`（贴边；手机壳是 `SharingKeysList plain`），与 `/agent/team/keys` 总览页每个 Team 卡里的表同一个组件、同一套列（Name / User / Token / Permission / Created / Last used / Actions），不再有 Team 页专用的 `ConfigRow` 行变体。表的末行线由 `tableLastRowSx` 去掉（`tableCardSx` 也用它）。保留折叠（默认折叠，选择记在本机）：折叠时只有头部条；总览页的表不折叠。
+- **Agent 连接卡**：行布局没动（`ConfigRow` 对齐），折叠 / 展开时第一行位置不变。
+- **一行标签 / 值（#3472）不变**：折叠态仍是一行 `ConfigRow`。
+- **观感变化**：Team 展开后，头部行与 key 列表之间多一条分割线（头部条规则）；箭头在手机壳下垂直居中于头部行（原为浮在右上角）。Agent 卡无变化。
+- 折叠、焦点、`aria-expanded`、命名方式（`aria-label` / `title`）与旧组件一致；`keepMounted` 可保留折叠后的内容状态。

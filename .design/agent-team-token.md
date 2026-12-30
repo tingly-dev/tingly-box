@@ -106,7 +106,7 @@ L2 组件     rail · sidebar · header · navRow（它的）  ·  collapsibleCa
 
 ### 3.3 组件 token + 抽取
 
-- **`CollapsibleSectionCard`**（`@tingly/ui/components/cards`）：吃掉 `AgentAccessSection` 与 `TeamKeysOverview` 的外壳（Card 样式、chevron、焦点交接、gutter、`top:12 right:22`），两处各自只保留「折叠态行 / 展开态内容」。预计去掉约 80 行重复，并让 `RuleCard` 头部将来可接入。
+- **`CollapsibleSectionCard`（已并入 `SectionCard collapsible`，见 `section-card.md`）**（`@tingly/ui/components/cards`）：吃掉 `AgentAccessSection` 与 `TeamKeysOverview` 的外壳（Card 样式、chevron、焦点交接、gutter、`top:12 right:22`），两处各自只保留「折叠态行 / 展开态内容」。预计去掉约 80 行重复，并让 `RuleCard` 头部将来可接入。
 - **`iconActionSx`**（`theme/selection.ts` 旁）：统一「灰→主文字」的行内图标按钮，另有 `quietDangerIconSx` 已存在；删掉 `opacity .75` 那种第三做法。
 - **`CountChip` / `StatusChip`**：把计数、inactive、权限三套 chip 收为两个，高度取 `chip.height`。
 - **页头**：Team Keys 与 Agent 页头统一（见 §5 Q1）。

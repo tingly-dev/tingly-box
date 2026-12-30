@@ -8,7 +8,6 @@ import { Search } from '@tingly/ui/icons';
 import { SidebarGroupHeader } from '@tingly/ui/components/SidebarGroupHeader';
 import { StatusDots } from '@tingly/ui/components/StatusDots';
 import { navRowTextSlotProps, SIDEBAR_DIVIDER_SX, SIDEBAR_ICON_SLOT_SX, SIDEBAR_ROW_BOX_SX, sidebarRowSx } from '@tingly/ui/theme/nav';
-import { EnableDesign } from '@/features/design/EnableDesign';
 import type { NavItem, NavItemBase } from './types';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { quietIconSx } from '@tingly/ui/theme/states';
@@ -135,7 +134,6 @@ export function GroupedNav({ items, current, onClose }: { items: NavItem[]; curr
                 }
                 const { item } = block;
                 if (item.type === 'divider') return <Divider key={`divider-${i}`} sx={SIDEBAR_DIVIDER_SX} />;
-                if (item.path === '#enable-design') return <EnableDesign key={item.path} />;
                 return <List key={item.path} disablePadding><Row item={item} active={current === item} onClose={onClose} /></List>;
             })}
         </Box>

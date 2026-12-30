@@ -57,7 +57,7 @@ const ExperimentalFeatureGate = ({ feature, children }: ExperimentalFeatureGateP
         design: flags.enableDesign,
     }[feature];
 
-    if (!enabled && feature === 'design') return <EnableDesign page />;
+    if (!enabled && feature === 'design') return <EnableDesign />;
     if (!enabled && feature === 'projects') {
         const enable = async () => {
             setBusy(true); setError(false);

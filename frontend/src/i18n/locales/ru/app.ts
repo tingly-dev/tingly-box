@@ -150,7 +150,6 @@ export default {
     "archiveSystemsSkipped": "Отдельные дизайн-системы пропущены.",
     "archiveFilesSkipped": "Пропущено файлов: {{count}}.",
     "archivePartial": "Некоторые элементы пропущены.",
-    "enable": "Включить",
     "enableOpen": "Включить и открыть",
     "description": "Создание и редактирование проектов. При отключении рисунки останутся доступны.",
     "subtitle": "Дизайнов: {{count}}",

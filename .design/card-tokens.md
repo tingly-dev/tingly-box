@@ -7,7 +7,7 @@
 ## 盘点（统一前）
 
 - **圆角**：已经全部走 `radius.card`（守卫严格拦字面量）；唯一裸写的是主题里 `MuiCard` 的 `12`，现改为 `radiusPx.card`。
-- **边框**：`1px solid` + `divider` 的写法有三种拼法（`border: 1` / `border: '1px solid'` / `variant="outlined"`），`UnifiedCard`、`Surface`、`CollapsibleSectionCard`、`PerformanceSummary`、`StatCard` 各自重写一遍。
+- **边框**：`1px solid` + `divider` 的写法有三种拼法（`border: 1` / `border: '1px solid'` / `variant="outlined"`），`UnifiedCard`、`Surface`、`CollapsibleSectionCard`（已并入 `SectionCard collapsible`，见 `section-card.md`）、`PerformanceSummary`、`StatCard` 各自重写一遍。
 - **内边距**：`UnifiedCard` 24（手机壳 16）；`Surface` 与 `content.space.card` 是 `{xs 16, sm 20}`；嵌套面板 `p: 2`（guardrails 编辑器、Group 页、配额历史约 17 处）；行级卡 `p: 1.5`（机器人行、日程、BotAccess）；`Paper` 设置块 `{xs 2, md 3}`。
 - **阴影**：页面上的卡一律 `none`（主题 `MuiCard`）。调用处残留 MUI 数字档 `boxShadow: 1/2/3/4/24` 共 15 处（toast、悬浮按钮、"回到最新"、图片边缘、对话框……），含义不一。`UnifiedCard` 的 `elevated` 变体其实不生效（`boxShadow` 被后一行的 `undefined` 覆盖）。
 - **hover**：`StatCard`、`ProjectCard`、对话线程卡 hover 时边框变 `text.disabled`，违反 `states.ts`（hover 只用背景状态层）。`ModelTestPage` 卡 hover 上浮 + `boxShadow: 4`。
