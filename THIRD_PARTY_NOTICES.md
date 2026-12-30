@@ -143,6 +143,7 @@ NOTICE.
 | github.com/tidwall/pretty | v1.3.0 | MIT | [LICENSE](https://github.com/tidwall/pretty/blob/v1.3.0/LICENSE) | - |
 | github.com/tidwall/sjson | v1.2.7 | MIT | [LICENSE](https://github.com/tidwall/sjson/blob/v1.2.7/LICENSE) | - |
 | github.com/tiktoken-go/tokenizer | v0.8.0 | MIT | [LICENSE](https://github.com/tiktoken-go/tokenizer/blob/v0.8.0/LICENSE) | - |
+| github.com/tingly-dev/agentboot | v0.1.0 | MPL-2.0 | [LICENSE](https://github.com/tingly-dev/agentboot/blob/v0.1.0/LICENSE) | - |
 | github.com/tingly-dev/puresqlite | v0.3.0 | MIT | [LICENSE](https://github.com/tingly-dev/puresqlite/blob/v0.3.0/LICENSE) | - |
 | github.com/tingly-dev/puresqlite/autodriver | v0.3.0 | MIT | [LICENSE](https://github.com/tingly-dev/puresqlite/blob/v0.3.0/LICENSE) | - |
 | github.com/tingly-dev/puresqlite/gorm/sqlite | v0.3.0 | MIT | [LICENSE](https://github.com/tingly-dev/puresqlite/blob/gorm/sqlite/v0.3.0/gorm/sqlite/LICENSE) | - |

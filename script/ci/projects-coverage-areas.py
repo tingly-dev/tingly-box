@@ -15,7 +15,7 @@ import sys
 from collections import defaultdict
 
 P = "github.com/tingly-dev/tingly-box/projects/internal/project/"
-AB = "github.com/tingly-dev/tingly-box/agentboot/"
+AB = "github.com/tingly-dev/agentboot/"
 
 # Areas of Projects behaviour worth driving end to end. Edit with the code.
 AREAS = {

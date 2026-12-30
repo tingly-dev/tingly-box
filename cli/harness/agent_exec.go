@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tingly-dev/tingly-box/agentboot/claude"
+	"github.com/tingly-dev/agentboot/claude"
 	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 	internalagent "github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/protocoltest"

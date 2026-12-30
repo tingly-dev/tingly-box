@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tingly-dev/tingly-box/agentboot"
-	"github.com/tingly-dev/tingly-box/agentboot/claude"
-	"github.com/tingly-dev/tingly-box/agentboot/pool"
+	"github.com/tingly-dev/agentboot"
+	"github.com/tingly-dev/agentboot/claude"
+	"github.com/tingly-dev/agentboot/pool"
 )
 
 // Agents run coordinator and thread turns. Turns go through agentboot's
@@ -103,7 +103,7 @@ func ClaudeAgents(cfg SessionConfig) Agents {
 	if err != nil {
 		panic(err) // only fails on an invalid default config
 	}
-	svc.RegisterAgent(agentboot.AgentTypeClaude, claude.NewAgentWithConfig(claude.DefaultConfig()))
+	svc.RegisterAgent(agentboot.AgentTypeClaude, claude.NewAgentWithProcessFactory(claude.DefaultConfig(), newSandboxFactory()))
 	hold := &lateHold{}
 	return Agents{
 		Service:         svc,

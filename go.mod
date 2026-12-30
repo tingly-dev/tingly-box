@@ -12,8 +12,6 @@ replace github.com/tingly-dev/tingly-box/imbot => ./imbot
 
 replace github.com/tingly-dev/tingly-box/ai => ./ai
 
-replace github.com/tingly-dev/tingly-box/agentboot => ./agentboot
-
 replace github.com/tingly-dev/tingly-box/sandbox => ./sandbox
 
 replace github.com/tingly-dev/tingly-box/swagger => ./swagger
@@ -26,7 +24,7 @@ replace github.com/tingly-dev/tingly-box/agentskills => ./agentskills
 
 require (
 	github.com/coder/websocket v1.8.15
-	github.com/tingly-dev/tingly-box/agentboot v0.0.0-00010101000000-000000000000
+	github.com/tingly-dev/agentboot v0.1.0
 	github.com/tingly-dev/tingly-box/ai v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/imbot v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/projects v0.0.0-00010101000000-000000000000

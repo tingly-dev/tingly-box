@@ -13,6 +13,6 @@ Earlier analyses live in the design docs rather than here:
 | Version(s) | Where |
 |---|---|
 | 2.1.86, 2.1.258, 2.1.280 | `.design/claude-code-oauth-compat.md` §B3 (2.1.258 vs 2.1.86), §B8 (2.1.258 → 2.1.280); method §B2, upgrade checklist §B6 |
-| 2.1.259 | `.research/slash-commands-claude-code.md` (slash commands over stream-json) |
+| 2.1.259 | [agentboot `.design/claude-code-slash-commands.md`](https://github.com/tingly-dev/agentboot/blob/main/.design/claude-code-slash-commands.md) (slash commands over stream-json) |
 
 Method for a new release: `.design/claude-code-oauth-compat.md` §B2 (get the package, slice the bundle), then diff string sets against the previous release (see 2.1.328.md §1).

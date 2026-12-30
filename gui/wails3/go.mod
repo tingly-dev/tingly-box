@@ -14,8 +14,6 @@ replace github.com/tingly-dev/tingly-box/imbot => ../../imbot
 
 replace github.com/tingly-dev/tingly-box/ai => ../../ai
 
-replace github.com/tingly-dev/tingly-box/agentboot => ../../agentboot
-
 replace github.com/tingly-dev/tingly-box/sandbox => ../../sandbox
 
 replace github.com/tingly-dev/tingly-box/swagger => ../../swagger
@@ -173,10 +171,10 @@ require (
 	github.com/tidwall/pretty v1.3.0 // indirect
 	github.com/tidwall/sjson v1.2.7 // indirect
 	github.com/tiktoken-go/tokenizer v0.8.0 // indirect
+	github.com/tingly-dev/agentboot v0.1.0 // indirect
 	github.com/tingly-dev/puresqlite v0.3.0 // indirect
 	github.com/tingly-dev/puresqlite/gorm/sqlite v0.3.0 // indirect
 	github.com/tingly-dev/spii v0.0.0-20261217074100-553e2e395fa6 // indirect
-	github.com/tingly-dev/tingly-box/agentboot v0.0.0-00010101000000-000000000000 // indirect
 	github.com/tingly-dev/tingly-box/agentskills v0.0.0-00010101000000-000000000000 // indirect
 	github.com/tingly-dev/tingly-box/ai v0.0.0-00010101000000-000000000000 // indirect
 	github.com/tingly-dev/tingly-box/imbot v0.1.0 // indirect
