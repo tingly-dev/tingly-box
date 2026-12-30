@@ -41,10 +41,10 @@ describe('ConfigRow', () => {
         expect(onTabChange).toHaveBeenCalledWith('settings');
     });
 
-    it('uses the same markup outside the phone shell; the grid, not the DOM order, places the value', () => {
-        // Below `sm` the label and actions share line one and the value gets line two;
-        // from `sm` up the grid puts the value between them (CSS, so jsdom can't see it).
+    it('uses the same markup outside the phone shell: label, value, actions', () => {
+        // The grid places the actions beside the value from `sm` up and under it
+        // below (CSS, so jsdom can't see it); the DOM order is the same either way.
         render(row);
-        expect(follows(screen.getByRole('button', { name: 'copy' }), screen.getByText(/^http:/))).toBe(true);
+        expect(follows(screen.getByText(/^http:/), screen.getByRole('button', { name: 'copy' }))).toBe(true);
     });
 });

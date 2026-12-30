@@ -133,12 +133,12 @@ export const ConfigRow: React.FC<ConfigRowProps> = (props) => {
             })}
         >
             <Box className="config-row-label">{leftContent}</Box>
+            <Box className="config-row-content">{currentTab?.content}</Box>
             {currentTab?.actions && (
                 <Stack direction="row" spacing={0.5} className="config-row-actions" sx={{ alignItems: 'center' }}>
                     {currentTab.actions}
                 </Stack>
             )}
-            <Box className="config-row-content">{currentTab?.content}</Box>
         </Box>
     );
 };
