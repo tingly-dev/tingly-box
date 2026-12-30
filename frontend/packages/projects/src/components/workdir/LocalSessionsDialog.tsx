@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { textRole } from '@tingly/ui/theme/text';
-import { Alert, Box, Button, Chip, Dialog, DialogContent, List, ListItemButton, ListItemText, MenuItem, Skeleton, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Dialog, DialogContent, List, ListItemButton, ListItemText, MenuItem, Skeleton, TextField, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { DialogHeader, EmptyState } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
@@ -174,9 +175,9 @@ export function LocalSessionsDialog({ open, onClose, projectId, dirs, primary, o
                                                 )}
                                             />
                                             <Box sx={{ display: 'flex', gap: 0.5, ml: 1, mt: 0.5, flexShrink: 0 }}>
-                                                {s.live && <Chip size="small" color="warning" variant="outlined" label={t('session.localLive')} />}
-                                                {here && <Chip size="small" variant="outlined" label={t('session.localImported')} />}
-                                                {elsewhere && <Chip size="small" variant="outlined" label={t('session.localElsewhere')} />}
+                                                {s.live && <Tag tone="warning" look="outline" label={t('session.localLive')} size="lg" />}
+                                                {here && <Tag look="outline" label={t('session.localImported')} size="lg" />}
+                                                {elsewhere && <Tag look="outline" label={t('session.localElsewhere')} size="lg" />}
                                             </Box>
                                         </ListItemButton>
                                     );

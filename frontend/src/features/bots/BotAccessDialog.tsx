@@ -3,9 +3,10 @@ import { api } from '@/services/api';
 import type {BotCapability, BotGroupDetail, BotSettings, DirectChatDetail, CapabilityName, GroupActor} from '@/types/bot';
 import { actorAllowed, chatCanControl, chatPermissionAllowed, isPairingRequired, remoteChatState } from '@/types/bot';
 import {
-    Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent,
+    Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent,
     DialogTitle, Divider, FormControlLabel, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import type {ReactNode} from 'react';
 import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -238,18 +239,18 @@ const BotAccessDialog = ({open, bot, onClose, onChanged, scope = 'all', remoteAc
                         <Button size="small" onClick={() => { setActorGroup(null); setRename({kind: 'chat', id: chat.chat.id, alias: chat.chat.alias || '', label: entities.text(entities.chat(chat.chat))}); }}>{t('botAccess.rename', {defaultValue: 'Rename'})}</Button>
                     </Stack>
                     <Stack direction="row" spacing={1} sx={{flexWrap: 'wrap', alignItems: 'center'}}>
-                        {state === 'on' && <Chip size="small" color="primary" label={t('botAccess.chipRemote', {defaultValue: 'Remote Control'})}/>}
-                        {state === 'off' && <Chip size="small" label={t('botAccess.chipNoRemote', {defaultValue: 'No Remote Control'})}/>}
+                        {state === 'on' && <Tag tone="primary" label={t('botAccess.chipRemote', {defaultValue: 'Remote Control'})} size="lg" />}
+                        {state === 'off' && <Tag label={t('botAccess.chipNoRemote', {defaultValue: 'No Remote Control'})} size="lg" />}
                         {(state === 'startDenied' || state === 'approveDenied') && (
                             <Tooltip title={t('botAccess.chipRemoteBrokenHint', {defaultValue: 'start launches runs; approve answers permission/question prompts. Re-apply Full access to repair.'})}>
-                                <Chip size="small" color="warning" label={state === 'approveDenied'
+                                <Tag tone="warning" label={state === 'approveDenied'
                                     ? t('botAccess.chipApproveDenied', {defaultValue: 'Remote Control broken: approve denied'})
-                                    : t('botAccess.chipStartDenied', {defaultValue: 'Remote Control broken: start denied'})}/>
+                                    : t('botAccess.chipStartDenied', {defaultValue: 'Remote Control broken: start denied'})} size="lg" />
                             </Tooltip>
                         )}
-                        <Chip size="small" label={chatPermissionAllowed(chat, 'notify', 'notify.receive')
+                        <Tag label={chatPermissionAllowed(chat, 'notify', 'notify.receive')
                             ? t('botAccess.chipNotify', {defaultValue: 'Notify'})
-                            : t('botAccess.chipNoNotify', {defaultValue: 'No Notify'})}/>
+                            : t('botAccess.chipNoNotify', {defaultValue: 'No Notify'})} size="lg" />
                         <FormControlLabel
                             sx={{m: 0}}
                             control={<Switch size="small" checked={chat.chat.blocked} disabled={saving}
@@ -335,7 +336,7 @@ const BotAccessDialog = ({open, bot, onClose, onChanged, scope = 'all', remoteAc
                             {t('botAccess.actors', {defaultValue: '{{count}} authorized actors', count: actors.length})}
                             {nobody && ` — ${t('botAccess.nobodyInGroup', {defaultValue: 'nobody here can control this Bot yet.'})}`}
                         </Typography>
-                        {actors.map(({actor}) => <Chip key={actor.id} size="small" label={actor.display_name || actor.external_actor_id}/>)}
+                        {actors.map(({actor}) => <Tag key={actor.id} label={actor.display_name || actor.external_actor_id} size="lg" />)}
                         <Button size="small" onClick={() => {
                             setRename(null);
                             setActorGroup({group, capabilities: groupCaps, actors});

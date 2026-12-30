@@ -6,9 +6,10 @@
 // edited in the first node, as the old diagram's left half did for every chat.
 // Same frame as the IM Notify dialog.
 import {
-    Box, Button, Chip, CircularProgress, Dialog, DialogContent, DialogTitle, Divider, FormControlLabel, IconButton, Stack,
+    Box, Button, CircularProgress, Dialog, DialogContent, DialogTitle, Divider, FormControlLabel, IconButton, Stack,
     Switch, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { EntityLabel } from '@tingly/ui';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
@@ -295,9 +296,7 @@ function GroupAccess({ subject, actions }: { bot: BotSettings; subject: Extract<
                                     <Box component="li" key={a.actor.id} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, pl: 1, pr: 0.25, py: 0.25, border: 1, borderColor: 'divider', borderRadius: radius.row }}>
                                         <Typography noWrap sx={{ fontSize: fontSizes.base, flex: 1, minWidth: 0 }}>{who}</Typography>
                                         <Tooltip title={t('botAccess.privilegedGroupHint', { defaultValue: 'In a group, /cd, /dir and /project all need this, because everyone in the group shares one working folder.' })}>
-                                            <Chip size="small" clickable disabled={actions.busy} variant={priv ? 'filled' : 'outlined'} color={priv ? 'primary' : 'default'}
-                                                label={t('botChats.manage.changeFolder', { defaultValue: 'Can change folder' })} aria-pressed={priv}
-                                                onClick={() => void actions.setMemberPrivileged(group, a, !priv)} />
+                                            <Tag disabled={actions.busy} look={priv ? 'soft' : 'outline'} tone={priv ? 'primary' : 'neutral'} label={t('botChats.manage.changeFolder', { defaultValue: 'Can change folder' })} aria-pressed={priv} onClick={() => void actions.setMemberPrivileged(group, a, !priv)} size="lg" />
                                         </Tooltip>
                                         <IconButton size="small" disabled={actions.busy} aria-label={t('botChats.manage.remove', { defaultValue: 'Remove {{name}}', name: who })} onClick={() => void actions.removeMember(group, a)}>
                                             <Close fontSize="small" />

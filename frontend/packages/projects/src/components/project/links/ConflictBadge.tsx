@@ -2,23 +2,19 @@ import { useState, type ReactNode } from 'react';
 import { Box, Button, Link, Popover } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-import { radius } from '@tingly/ui/theme/radius';
 import { api, unwrap, type Thread, type ThreadLink } from '../../../client';
 import { useNotify } from '../../../hooks/useNotify';
 import { PullRequest, Warning } from '../../icons';
 import { colorOf, useLinkRef } from './linkView';
+import { pill as basePill } from '../pillStyle';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 
 /** A PR of the thread's own that GitHub last said conflicts: what the card shows a mark for, for as long as GitHub says it. */
 export const conflicted = (l: ThreadLink) => l.kind === 'pr' && l.role === 'opened' && l.state === 'open' && l.merge_state === 'conflicts';
 
-// The same pill as the PR, `+N` and task pills beside it: only the icon is coloured.
+// The same pill as the PR, `+N` and task pills beside it (`pillStyle`): only the icon is coloured.
 const pill = {
-    display: 'inline-flex', alignItems: 'center', gap: 0.5, height: 22, px: 0.75, borderRadius: radius.chip, flexShrink: 0,
-    font: 'inherit', fontSize: fontSizes.sm, fontWeight: 500, whiteSpace: 'nowrap', border: 1, borderColor: 'divider', bgcolor: 'transparent',
-    color: 'text.secondary', cursor: 'pointer',
-    '&:hover': { borderColor: 'text.disabled', color: 'text.primary' },
-    '&:focus-visible': { outline: 'none', boxShadow: (th: { palette: { primary: { main: string } } }) => `0 0 0 2px ${th.palette.primary.main}` },
+    ...basePill,
     '& svg': { fontSize: iconSize.xs, color: (th: Parameters<typeof colorOf>[0]) => colorOf(th, 'error') },
 } as const;
 

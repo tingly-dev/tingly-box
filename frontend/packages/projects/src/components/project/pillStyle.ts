@@ -1,12 +1,11 @@
-import { fontSizes } from '@tingly/ui/theme/fonts';
+import { chip } from '@tingly/ui/theme/chip';
 import { iconSize } from '@tingly/ui/theme/iconSize';
-import { radius } from '@tingly/ui/theme/radius';
 
 /** The pill of the row above a message box (`.design/coordinator-composer-status.md`): an issue or PR, a coordinator pill, the count and ⋯ pills. */
 export const pill = {
-    display: 'inline-flex', alignItems: 'center', gap: 0.5, height: 22, px: 0.75, borderRadius: radius.chip, flexShrink: 0,
-    fontSize: fontSizes.sm, fontWeight: 500, whiteSpace: 'nowrap', border: 1, borderColor: 'divider', color: 'text.secondary',
-    textDecoration: 'none', cursor: 'pointer', '&:hover': { borderColor: 'text.disabled', color: 'text.primary' },
+    display: 'inline-flex', alignItems: 'center', gap: 0.5, height: chip.height.md, px: `${chip.padding.lg}px`, borderRadius: chip.radius, flexShrink: 0,
+    ...chip.text.lg, whiteSpace: 'nowrap', border: 1, borderColor: 'divider', color: 'text.secondary',
+    textDecoration: 'none', cursor: 'pointer', '&:hover': { bgcolor: 'action.hover', color: 'text.primary' },
     '&:focus-visible': { outline: 'none', boxShadow: (th: { palette: { primary: { main: string } } }) => `0 0 0 2px ${th.palette.primary.main}` },
     '& svg': { fontSize: iconSize.xs, mt: 0 },
 } as const;
@@ -24,7 +23,7 @@ export function pillSegments(button: string, wrapped = false) {
         display: 'inline-flex', flexShrink: 0,
         [`& ${button}`]: {
             ...pill, minWidth: 0, py: 0, lineHeight: 1, textTransform: 'none', fontVariantNumeric: 'tabular-nums', bgcolor: 'transparent',
-            '&:hover': { borderColor: 'divider', color: 'text.primary', bgcolor: 'transparent' },
+            '&:hover': { color: 'text.primary', bgcolor: 'action.hover' },
             '&.Mui-disabled': { borderColor: 'divider', color: 'text.disabled' },
             '&.Mui-selected, &.Mui-selected:hover': { bgcolor: 'action.selected', color: 'text.primary' },
         },

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-    Alert, Autocomplete, Box, Button, Chip, CircularProgress, IconButton, InputAdornment, MenuItem, Paper, Select,
+    Alert, Autocomplete, Box, Button, CircularProgress, IconButton, InputAdornment, MenuItem, Paper, Select,
     Stack, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { useTranslation } from 'react-i18next';
 import { api, unwrap, type ConnectionDraft, type Model, type TestResponse } from '../client';
 import { Cable, Check, Refresh, Visibility, VisibilityOff, Warning } from '../components/icons';
@@ -144,18 +145,11 @@ export default function SettingsPage() {
                                     {PRESETS.map((p) => {
                                         const active = p.style === style && p.url === baseURL;
                                         return (
-                                            <Chip
-                                                key={p.key}
-                                                label={t(`settings.preset.${p.key}`)}
-                                                variant={active ? 'filled' : 'outlined'}
-                                                color={active ? 'primary' : 'default'}
-                                                icon={active ? <Check sx={{ fontSize: iconSize.sm }} /> : undefined}
-                                                onClick={() => {
+                                            <Tag key={p.key} label={t(`settings.preset.${p.key}`)} look={active ? 'soft' : 'outline'} tone={active ? 'primary' : 'neutral'} icon={active ? <Check sx={{ fontSize: iconSize.sm }} /> : undefined} onClick={() => {
                                                     setStyle(p.style);
                                                     setBaseURL(p.url);
                                                     setTest(null);
-                                                }}
-                                            />
+                                                }} size="lg" />
                                         );
                                     })}
                                 </Box>

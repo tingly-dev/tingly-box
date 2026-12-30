@@ -3,7 +3,6 @@ import {
     Box,
     Button,
     Checkbox,
-    Chip,
     Dialog,
     DialogActions,
     DialogContent,
@@ -20,6 +19,7 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import {
     Close as CloseIcon,
     Extension as ExtensionIcon,
@@ -292,16 +292,7 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
                         {activeFlags.map((spec) => {
                             const meta = categoryMeta(spec.category);
                             return (
-                                <Chip
-                                    key={spec.key}
-                                    size="small"
-                                    icon={meta.icon}
-                                    label={spec.label}
-                                    onClick={() => jumpToFlag(spec)}
-                                    onDelete={() => handleRemoveActive(spec)}
-                                    deleteIcon={<CloseIcon />}
-                                    sx={{ maxWidth: 220 }}
-                                />
+                                <Tag key={spec.key} icon={meta.icon} label={spec.label} onClick={() => jumpToFlag(spec)} onDelete={() => handleRemoveActive(spec)} deleteIcon={<CloseIcon />} size="lg" sx={{ maxWidth: 220 }} />
                             );
                         })}
                     </Stack>
@@ -377,13 +368,7 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
                                         >
                                             {meta.label}
                                         </Typography>
-                                        <Chip
-                                            size="small"
-                                            label={activeCount > 0 ? `${activeCount}/${specs.length}` : `${specs.length}`}
-                                            color={activeCount > 0 ? 'primary' : 'default'}
-                                            variant={activeCount > 0 ? 'filled' : 'outlined'}
-                                            sx={{ height: 18, fontSize: fontSizes.micro }}
-                                        />
+                                        <Tag label={activeCount > 0 ? `${activeCount}/${specs.length}` : `${specs.length}`} tone={activeCount > 0 ? 'primary' : 'neutral'} look={activeCount > 0 ? 'soft' : 'outline'} size="sm" />
                                     </Box>
                                 );
                             })}
@@ -437,12 +422,7 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
                                                                     <InfoIcon sx={{ fontSize: fontSizes.sm }} />
                                                                 </Box>
                                                             </Tooltip>
-                                                            <Chip
-                                                                size="small"
-                                                                label={spec.key}
-                                                                sx={{ height: 16, fontSize: fontSizes.micro }}
-                                                                variant="outlined"
-                                                            />
+                                                            <Tag label={spec.key} look="outline" size="sm" />
                                                         </Stack>
                                                         <Typography variant="caption" sx={{
                                                             color: "text.secondary"
@@ -480,17 +460,14 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
                                                                 {spec.suggestions.map((s) => {
                                                                     const selected = flagToString(draft, spec.key) === s.value;
                                                                     return (
-                                                                        <Chip
+                                                                        <Tag
                                                                             key={s.value}
                                                                             // Show the concrete value (the literal UA
                                                                             // string actually sent); the friendly name is
                                                                             // a hover hint so nothing is hidden.
                                                                             label={s.value}
                                                                             title={s.label}
-                                                                            size="small"
-                                                                            sx={{ fontFamily: fontMono }}
-                                                                            variant={selected ? 'filled' : 'outlined'}
-                                                                            color={selected ? 'primary' : 'default'}
+                                                                            size="lg" sx={{ fontFamily: fontMono }} look={selected ? 'soft' : 'outline'} tone={selected ? 'primary' : 'neutral'}
                                                                             onClick={() => handleStringChange(spec.key, s.value)}
                                                                         />
                                                                     );

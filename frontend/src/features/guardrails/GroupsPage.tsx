@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import {
     Box,
     Button,
-    Chip,
     Dialog,
     DialogActions,
     DialogContent,
@@ -17,6 +16,7 @@ import {
     Typography,
     Stack,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import {
     Add,
     DeleteOutline,
@@ -310,7 +310,7 @@ const GuardrailsGroupsPage = () => {
                                                     {group.name || group.id}
                                                 </Typography>
                                                 {isDefaultGroup && <LockOutlined sx={{ fontSize: iconSize.sm, color: 'text.secondary' }} />}
-                                                {selected && <Chip size="small" color="primary" label="Selected" />}
+                                                {selected && <Tag tone="primary" label="Selected" size="lg" />}
                                             </Stack>
                                         </Box>
 
@@ -344,7 +344,7 @@ const GuardrailsGroupsPage = () => {
                                                 justifyContent: { xs: 'space-between', md: 'flex-end' },
                                                 flexShrink: 0
                                             }}>
-                                            <Chip size="small" label={group.enabled === true ? 'Enabled' : 'Disabled'} />
+                                            <Tag label={group.enabled === true ? 'Enabled' : 'Disabled'} size="lg" />
                                             <Switch
                                                 size="small"
                                                 checked={group.enabled === true}
@@ -436,7 +436,7 @@ const GuardrailsGroupsPage = () => {
                                                         flexWrap: "wrap"
                                                     }}>
                                                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{policy.name || policy.id}</Typography>
-                                                    <Chip size="small" label={buildPolicyKindLabel(policy)} variant="outlined" />
+                                                    <Tag label={buildPolicyKindLabel(policy)} look="outline" size="lg" />
                                                 </Stack>
                                                 <Typography
                                                     variant="caption"
@@ -528,14 +528,7 @@ const GuardrailsGroupsPage = () => {
                                             { value: 'medium', label: 'Medium' },
                                             { value: 'high', label: 'High' },
                                         ].map((option) => (
-                                            <Chip
-                                                key={option.value}
-                                                label={option.label}
-                                                clickable
-                                                color={groupEditorState.severity === option.value ? 'primary' : 'default'}
-                                                variant={groupEditorState.severity === option.value ? 'filled' : 'outlined'}
-                                                onClick={() => setGroupEditorState((state) => ({ ...state, severity: option.value }))}
-                                            />
+                                            <Tag key={option.value} label={option.label} tone={groupEditorState.severity === option.value ? 'primary' : 'neutral'} look={groupEditorState.severity === option.value ? 'soft' : 'outline'} onClick={() => setGroupEditorState((state) => ({ ...state, severity: option.value }))} size="lg" />
                                         ))}
                                     </Stack>
                                     <FormHelperText sx={{ mt: 1 }}>Used for risk grouping and UI labeling.</FormHelperText>

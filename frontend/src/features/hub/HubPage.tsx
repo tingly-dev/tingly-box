@@ -1,13 +1,13 @@
 import { displayVersion } from '@/utils/version';
 import {
     Box,
-    Chip,
     IconButton,
     Paper,
     Stack,
     Tooltip,
     Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { useTranslation } from 'react-i18next';
 import { host } from '@/host';
 import { AiAgents, BarChart, Lock, Settings, TextSnippet } from '@/components/icons';
@@ -95,13 +95,7 @@ export default function HubPage() {
                     dev builds report an unknown version and would otherwise
                     always flag one. */}
                 {hasUpdate && versionKnown && (
-                    <Chip
-                        size="small"
-                        label={t('hub.status.updateAvailable')}
-                        color="info"
-                        variant="outlined"
-                        onClick={() => openMainWindow(SHELL_ROUTES.system)}
-                    />
+                    <Tag label={t('hub.status.updateAvailable')} tone="info" look="outline" onClick={() => openMainWindow(SHELL_ROUTES.system)} size="lg" />
                 )}
             </Stack>
 

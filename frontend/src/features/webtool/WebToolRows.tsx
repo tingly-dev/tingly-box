@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Box, Button, Checkbox, Chip, IconButton, MenuItem, TextField, Tooltip, Typography } from '@mui/material';
+import { Box, Button, Checkbox, IconButton, MenuItem, TextField, Tooltip, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { useTranslation } from 'react-i18next';
 import { Close } from '@/components/icons';
 import { api } from '@/services/api';
@@ -171,13 +172,7 @@ export default function WebToolRows({ setup, draft, onDraftChange, rule, disable
                             }}
                         />
                         {state ? (
-                            <Chip
-                                size="small"
-                                variant="outlined"
-                                color={STATE_COLOR[state]}
-                                label={t(`webToolRows.state.${state}`)}
-                                data-testid={`webtool-state-${tool}`}
-                            />
+                            <Tag look="outline" tone={STATE_COLOR[state]} label={t(`webToolRows.state.${state}`)} data-testid={`webtool-state-${tool}`} size="lg" />
                         ) : <span />}
                         <Button
                             size="small"

@@ -1,7 +1,6 @@
 import { ApiStyleBadge } from '@/components/ApiStyleBadge';
 import {
     Box,
-    Chip,
     Stack,
     Switch,
     Table,
@@ -13,6 +12,7 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import type { Provider } from '@/types/provider';
 
 // Fixed chip width so rows form an aligned grid instead of ragged
@@ -56,12 +56,7 @@ const VirtualModelsTable = ({ providers, onToggle }: VirtualModelsTableProps) =>
                                         }}>
                                             {p.name}
                                         </Typography>
-                                        <Chip
-                                            label="Builtin"
-                                            size="small"
-                                            variant="outlined"
-                                            sx={{ height: 18, color: 'text.secondary' }}
-                                        />
+                                        <Tag label="Builtin" look="outline" size="sm" />
                                     </Stack>
                                 </TableCell>
                                 <TableCell align="center" sx={{ px: 1 }}>
@@ -86,19 +81,10 @@ const VirtualModelsTable = ({ providers, onToggle }: VirtualModelsTableProps) =>
                                         >
                                             {models.map((m: string) => (
                                                 <Tooltip key={m} title={m}>
-                                                    <Chip
-                                                        label={m}
-                                                        size="small"
-                                                        variant="outlined"
-                                                        sx={{
-                                                            height: 20,
-                                                            width: MODEL_CHIP_WIDTH,
-                                                            '& .MuiChip-label': {
+                                                    <Tag label={m} look="outline" sx={{ width: MODEL_CHIP_WIDTH, '& .MuiChip-label': {
                                                                 overflow: 'hidden',
                                                                 textOverflow: 'ellipsis',
-                                                            },
-                                                        }}
-                                                    />
+                                                            } }} />
                                                 </Tooltip>
                                             ))}
                                         </Box>

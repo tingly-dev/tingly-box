@@ -1,7 +1,8 @@
 import {BookmarkButton} from '../components/MessageBookmarks';
 import { textRole } from '@tingly/ui/theme/text';
 import {Block, Build, Cancel, Check, CheckCircle, Close, ContentCopy, ErrorOutline, Help, Info, OpenInFull, Psychology, Robot, Terminal} from '@tingly/ui/icons';
-import {Alert, Box, Button, ButtonBase, Chip, CircularProgress, Collapse, Dialog, DialogContent, DialogTitle, IconButton, Paper, Stack, Tooltip, Typography} from '@mui/material';
+import { Alert, Box, Button, ButtonBase, CircularProgress, Collapse, Dialog, DialogContent, DialogTitle, IconButton, Paper, Stack, Tooltip, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import type {Theme} from '@mui/material/styles';
 import {useCopyFeedback} from '@tingly/ui';
 import {getReadableAccent} from '@tingly/ui/theme/status';
@@ -198,13 +199,7 @@ const useExpanded = (expandAll: boolean, auto = false): [boolean, () => void] =>
 const TaskTag = ({task}: {task: TaskState}) => {
     const {t} = useTranslation();
     return (
-        <Chip
-            size="small"
-            variant="outlined"
-            icon={task.status === 'running' ? <CircularProgress size={10} sx={{ml: '6px !important'}}/> : undefined}
-            label={`${t('projects.transcript.background', {defaultValue: 'background'})} · ${statusLabel(t, task.status)}`}
-            sx={{height: 20, flexShrink: 0, color: 'text.secondary', '& .MuiChip-label': {px: 0.75, fontSize: fontSizes.micro}}}
-        />
+        <Tag look="outline" icon={task.status === 'running' ? <CircularProgress size={10} sx={{ml: '6px !important'}}/> : undefined} label={`${t('projects.transcript.background', {defaultValue: 'background'})} · ${statusLabel(t, task.status)}`} sx={{ flexShrink: 0 }} />
     );
 };
 
@@ -1210,7 +1205,7 @@ const AgentCard = ({block, turnLive, expandAll, pendingRequestId, onRespond}: {
                             </Typography>
                         )}
                         {detail === 'detailed' && task?.background && (
-                            <Chip size="small" variant="outlined" label={t('projects.transcript.background', {defaultValue: 'background'})} sx={{height: 18, '& .MuiChip-label': {px: 0.75, fontSize: fontSizes.micro}}}/>
+                            <Tag look="outline" label={t('projects.transcript.background', {defaultValue: 'background'})} size="sm" />
                         )}
                         <Box sx={{flex: 1}}/>
                         <Stack direction="row" spacing={0.5} sx={{alignItems: 'center', flexShrink: 0}} title={detail === 'detailed' || status === 'failed' ? statusLabel(t, status) : undefined}>

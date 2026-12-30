@@ -1,9 +1,10 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { textRole } from '@tingly/ui/theme/text';
 import {
-    Alert, Autocomplete, Box, Button, Chip, CircularProgress, Dialog, DialogContent, DialogTitle, Divider, IconButton, MenuItem, Stack, Switch,
+    Alert, Autocomplete, Box, Button, CircularProgress, Dialog, DialogContent, DialogTitle, Divider, IconButton, MenuItem, Stack, Switch,
     TableHead, TableRow, TextField, Tooltip, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { ConfirmDialog, EmptyState } from '@tingly/ui';
@@ -1011,8 +1012,7 @@ function GithubTab({ project, patch, onDirtyChange, onOpenDirectories }: {
                             <Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap' }}>
                                 {GITHUB_PRESETS.map((p) => {
                                     const active = sameGroups(github, p.groups);
-                                    return <Chip key={p.key} label={t(`projectSettings.githubPresets.${p.key}`)} color={active ? 'primary' : 'default'}
-                                        variant={active ? 'filled' : 'outlined'} onClick={() => setGithub(Array.from(p.groups as readonly string[]))} />;
+                                    return <Tag key={p.key} label={t(`projectSettings.githubPresets.${p.key}`)} tone={active ? 'primary' : 'neutral'} look={active ? 'soft' : 'outline'} onClick={() => setGithub(Array.from(p.groups as readonly string[]))} size="lg" />;
                                 })}
                             </Stack>
                             <Stack spacing={1.5}>
@@ -1382,7 +1382,7 @@ function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyCha
                                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                                                 <Box component="code" sx={{ ...mono, fontSize: fontSizes.base, bgcolor: 'action.hover', px: 0.75, py: 0.25, borderRadius: radius.row }}>{sc.cron}</Box>
                                                 <Typography variant="caption" color="text.secondary">{sc.timezone}</Typography>
-                                                {!sc.enabled && <Chip size="small" label={t('projectSettings.schedulePaused')} />}
+                                                {!sc.enabled && <Tag label={t('projectSettings.schedulePaused')} size="lg" />}
                                             </Box>
                                             <Typography variant="body2" title={sc.prompt}
                                                 sx={{ color: 'text.primary', mt: 0.5, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
@@ -1574,8 +1574,7 @@ function PromptTab({ projectId, onDirtyChange }: { projectId: string; onDirtyCha
                     <Divider />
                     <CardSection title={t('projectSettings.coordinatorPrompt')} hint={t('projectSettings.coordinatorPromptHelp')}
                         action={<>
-                            <Chip size="small" variant="outlined" color={followsDefault ? 'default' : 'primary'}
-                                label={followsDefault ? t('projectSettings.promptDefault') : t('projectSettings.promptCustom')} />
+                            <Tag look="outline" tone={followsDefault ? 'neutral' : 'primary'} label={followsDefault ? t('projectSettings.promptDefault') : t('projectSettings.promptCustom')} size="lg" />
                             <Button size="small" startIcon={<Refresh />} disabled={followsDefault} onClick={() => setText(data.default)}>
                                 {t('projectSettings.restoreDefault')}
                             </Button>

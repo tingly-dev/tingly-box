@@ -1,13 +1,13 @@
 import { useTranslation } from 'react-i18next';
 import {
     Box,
-    Chip,
     Grid,
     Paper,
     Skeleton,
     Stack,
     Typography,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { Cloud, Server, Users } from '@/components/icons';
 import { RosterBreakdownTable } from '../RosterAxis';
 import type { AggregatedStat } from '../ServiceStatsTable';
@@ -93,7 +93,7 @@ export default function RosterDetailSection({
                             />
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                                 {headerActions}
-                                <Chip size="small" label={activeAxis.detail.length} sx={{ height: 22 }} />
+                                <Tag label={activeAxis.detail.length} />
                             </Box>
                         </Box>
                         {activeAxis.detailLoading ? (

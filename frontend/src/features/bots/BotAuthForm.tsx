@@ -8,10 +8,10 @@ import {
     IconButton,
     Link,
     Button,
-    Chip,
     ToggleButton,
     ToggleButtonGroup,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { Visibility, VisibilityOff, OpenInNew, CheckCircle as CheckCircleIcon, QrCode as QrCodeIcon } from '@/components/icons';
 import { type FieldSpec } from '@/types/bot';
 import { WeixinQRAuth } from './WeixinQRAuth';
@@ -124,7 +124,7 @@ export const BotAuthForm: React.FC<BotAuthFormProps> = ({
                                             color: "text.secondary",
                                             minWidth: 60
                                         }}>{t('remoteControl.authForm.botId', { defaultValue: 'Bot ID:' })}</Typography>
-                                    <Chip label={authData.bot_id} size="small" variant="outlined" />
+                                    <Tag label={authData.bot_id} look="outline" size="lg" />
                                 </Stack>
                             )}
                             {authData.user_id && (
@@ -137,7 +137,7 @@ export const BotAuthForm: React.FC<BotAuthFormProps> = ({
                                             color: "text.secondary",
                                             minWidth: 60
                                         }}>{t('remoteControl.authForm.userId', { defaultValue: 'User ID:' })}</Typography>
-                                    <Chip label={authData.user_id} size="small" variant="outlined" />
+                                    <Tag label={authData.user_id} look="outline" size="lg" />
                                 </Stack>
                             )}
                             <Button

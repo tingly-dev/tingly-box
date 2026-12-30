@@ -5,7 +5,6 @@ import {
     Button,
     ButtonBase,
     Card,
-    Chip,
     Dialog,
     DialogContent,
     DialogTitle,
@@ -16,6 +15,7 @@ import {
     Typography,
     alpha,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import React, {useMemo, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useInRouterContext, useNavigate} from 'react-router-dom';
@@ -100,7 +100,7 @@ const SectionHeader: React.FC<{icon: React.ReactNode; title: string; count?: num
                 fontWeight: 600
             }}>{title}</Typography>
             {typeof count === 'number' && (
-                <Chip label={count} size="small" sx={{height: 18, fontWeight: 600}}/>
+                <Tag label={count} size="sm" />
             )}
         </Stack>
     );

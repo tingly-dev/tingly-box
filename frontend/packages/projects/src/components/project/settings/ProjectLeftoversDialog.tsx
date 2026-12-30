@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { textRole } from '@tingly/ui/theme/text';
-import { Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { useTranslation } from 'react-i18next';
 import { api, unwrap, type ProjectLeftover, type ProjectLeftovers } from '../../../client';
 import { formatBytes } from '../../../utils/format';
@@ -21,8 +22,8 @@ function Row({ item }: { item: ProjectLeftover }) {
                 <Typography sx={{ fontWeight: 600 }}>{t(`deletion.kind.${item.kind}`)}</Typography>
                 {thread && <Typography variant="body2" color="text.secondary" noWrap sx={{ minWidth: 0 }}>{thread}</Typography>}
                 <Box sx={{ flex: 1 }} />
-                {item.uncommitted && <Chip size="small" color="warning" variant="outlined" label={t('deletion.uncommitted')} />}
-                {item.unpushed && <Chip size="small" color="warning" variant="outlined" label={t('deletion.unpushed')} />}
+                {item.uncommitted && <Tag tone="warning" look="outline" label={t('deletion.uncommitted')} size="lg" />}
+                {item.unpushed && <Tag tone="warning" look="outline" label={t('deletion.unpushed')} size="lg" />}
                 {item.kind !== 'branch' && <Typography variant="body2" color="text.secondary">{formatBytes(item.bytes)}</Typography>}
             </Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.5 }}>

@@ -2,7 +2,6 @@ import { useTranslation } from 'react-i18next';
 import {
     Avatar,
     Box,
-    Chip,
     Paper,
     Stack,
     Table,
@@ -17,6 +16,7 @@ import {
     alpha,
     useTheme,
 } from '@mui/material';
+import Tag from '@tingly/ui/components/Tag';
 import { ArrowForward } from '@/components/icons';
 import SearchField from '@tingly/ui/components/SearchField';
 import { UsageMetricValueCells } from '../UsageMetricCells';
@@ -195,20 +195,10 @@ export default function RosterTable({
                                                         {row.display_name}
                                                     </Typography>
                                                     {row.account_type === 'primary' && (
-                                                        <Chip
-                                                            size="small"
-                                                            color="primary"
-                                                            variant="outlined"
-                                                            label={t('dashboard.userUsage.primary', { defaultValue: 'Primary' })}
-                                                            sx={{ height: 22 }}
-                                                        />
+                                                        <Tag tone="primary" look="outline" label={t('dashboard.userUsage.primary', { defaultValue: 'Primary' })} />
                                                     )}
                                                     {!row.enabled && (
-                                                        <Chip
-                                                            size="small"
-                                                            label={t('dashboard.userUsage.disabled', { defaultValue: 'Disabled' })}
-                                                            sx={{ height: 22 }}
-                                                        />
+                                                        <Tag label={t('dashboard.userUsage.disabled', { defaultValue: 'Disabled' })} />
                                                     )}
                                                 </Stack>
                                                 <Typography variant="body2">

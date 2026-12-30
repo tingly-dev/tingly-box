@@ -31,12 +31,13 @@ const SKIP_DIR = new Set(['node_modules', 'dist', 'client', 'mocks', 'locales', 
 const ALLOWED = [
   `packages${sep}ui${sep}src${sep}theme${sep}`,
   `src${sep}theme${sep}`,
+  `packages${sep}ui${sep}src${sep}components${sep}feedback${sep}Tag.tsx`, // the one place a MUI Chip is rendered
   `packages${sep}vision${sep}src${sep}colors.ts`,
   `packages${sep}mannequin${sep}src${sep}colors.ts`,
 ];
 
 // Rules with no baseline: any hit fails.
-const STRICT = new Set(['colour', 'radius', 'weight', 'iconSize', 'transition', 'space', 'shadow', 'zIndex', 'chart']);
+const STRICT = new Set(['colour', 'radius', 'weight', 'iconSize', 'transition', 'space', 'shadow', 'zIndex', 'chart', 'chip']);
 
 const RULES = {
   // '#2563eb', 'rgba(0, 0, 0, 0.1)' — use the palette or theme tokens. A hex
@@ -59,6 +60,9 @@ const RULES = {
   // zIndex: 1000 / 'modal' / theme.zIndex.modal + 1 — use `Z_INDEX` from
   // `@tingly/ui/theme/zIndex` (ladder in `.design/overlay-tokens.md`). 0–10 stay: local stacking.
   zIndex: /\bzIndex:\s*(?:[1-9]\d{2,}|[2-9]\d|1[1-9])\b|\bzIndex:\s*['"`](?:modal|tooltip|snackbar|drawer|appBar|fab)['"`]|\.zIndex\.(?:modal|tooltip|snackbar|drawer|appBar|fab|mobileStepper|speedDial)\b/g,
+  // <Chip …> from MUI — chips, badges and tags are `<Tag>` (`@tingly/ui/components/Tag`,
+  // tokens in `theme/chip.ts`, `.design/chip-tokens.md`): one height / padding / radius / tone set.
+  chip: /<Chip\b/g,
   // iconSize: counted by `countIconSizes` (an AST walk), not a regex.
   // transition: 'opacity 0.2s' / theme.transitions.create / <Collapse timeout={300}>
   // — use `transition()` / `motion.duration` from `@tingly/ui/theme/motion`.
@@ -293,7 +297,7 @@ for (const [file, hits] of Object.entries(base)) {
 if (grown.length) {
   console.error('style literals: new colour / size / weight / radius / breakpoint literals outside the theme');
   console.error(grown.join('\n'));
-  console.error('Use the palette, theme tokens, typography variants, fontSizes or radius instead; spacing steps are in theme/space.ts.');
+  console.error('Use the palette, theme tokens, typography variants, fontSizes or radius instead (a chip / badge is `<Tag>`); spacing steps are in theme/space.ts.');
   console.error('Colours, radii, weights and breakpoints have no baseline: add a named token under src/theme/ instead.');
   process.exit(1);
 }

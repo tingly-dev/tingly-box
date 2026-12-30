@@ -4,7 +4,7 @@
 // right-aligned tabular numbers), so a usage table reads as one family whether
 // it lives in the dashboard or in a project's settings.
 import { textRole } from '@tingly/ui/theme/text';
-import Chip from '@mui/material/Chip';
+import Tag from '@tingly/ui/components/Tag';
 import Paper from '@mui/material/Paper';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
@@ -58,12 +58,7 @@ export function UsageCard({ title, count, maxHeight, children }: { title: string
             <Stack direction="row" spacing={1.5} sx={{ ...tableHeaderBarSx, justifyContent: 'flex-start' }}>
                 <Typography sx={tableTitleSx}>{title}</Typography>
                 {count > 0 && (
-                    <Chip
-                        size="small"
-                        variant="outlined"
-                        label={count}
-                        sx={{ height: 20, fontSize: fontSizes.micro, color: 'text.secondary', '.MuiChip-label': { px: 0.75 } }}
-                    />
+                    <Tag look="outline" label={count} />
                 )}
             </Stack>
             <TableContainer sx={{ maxHeight }}>
