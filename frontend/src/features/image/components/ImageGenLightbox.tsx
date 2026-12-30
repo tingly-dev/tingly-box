@@ -26,6 +26,7 @@ import { THUMB_EDGE_BADGE } from '../imageThumbnails';
 import { radius } from '@tingly/ui/theme/radius';
 import { overlay } from '@tingly/ui/theme/overlay';
 import { breakpoint } from '@tingly/ui/theme/responsive';
+import { imageScrollMax } from '../imageTokens';
 
 // Kept shows as a check: Tabler's filled bookmark loses its fill through
 // tablerMui and would render as nothing.
@@ -232,7 +233,7 @@ const ImageGenLightbox: React.FC<ImageGenLightboxProps> = ({
                                         {promptCopied ? <Check fontSize="small" color="success" /> : <ContentCopy fontSize="small" />}
                                     </IconButton>
                                 </Stack>
-                                <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.7, maxHeight: 160, overflow: 'auto' }}>{prompt}</Typography>
+                                <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.7, maxHeight: imageScrollMax.lightboxPrompt, overflow: 'auto' }}>{prompt}</Typography>
                                 <Typography variant="caption" color="text.secondary">{[selectedImage.model, selectedImage.size, selectedImage.quality].join(' · ')}</Typography>
                             </Stack>
                         )}

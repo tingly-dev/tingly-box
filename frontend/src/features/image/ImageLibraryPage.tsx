@@ -35,6 +35,8 @@ import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { grid, gridMin } from '@tingly/ui/theme/responsive';
+import { imageLibrary } from './imageTokens';
+import { textRole } from '@tingly/ui/theme/text';
 
 type Tab = 'images' | 'snippets';
 
@@ -128,11 +130,11 @@ const ImageLibraryPage: React.FC = () => {
 
                 {tab === 'images' && (
                     !ready ? null : assets.length === 0 ? (
-                        <Typography sx={{ color: 'text.secondary', fontSize: 14, py: 6, textAlign: 'center' }}>
+                        <Typography sx={{ color: 'text.secondary', ...textRole.body, py: 6, textAlign: 'center' }}>
                             {t('imageLibrary.emptyImages', { defaultValue: 'Nothing kept yet. Open any image in the Playground and choose “Keep in library”.' })}
                         </Typography>
                     ) : (
-                        <Box sx={{ display: 'grid', gridTemplateColumns: phone ? 'repeat(2, minmax(0, 1fr))' : grid.fill(gridMin.thumb), gap: phone ? 1.5 : 2 }}>
+                        <Box sx={{ display: 'grid', gridTemplateColumns: phone ? grid.cols(imageLibrary.phoneColumns) : grid.fill(gridMin.thumb), gap: phone ? imageLibrary.phoneGap : imageLibrary.gap }}>
                             {assets.map((asset) => (
                                 <ButtonBase
                                     key={asset.id}
@@ -154,7 +156,7 @@ const ImageLibraryPage: React.FC = () => {
                         {snippets.map((snippet) => (
                             <Stack key={snippet.id} direction="row" spacing={1} sx={{ py: 1.25, alignItems: 'flex-start' }}>
                                 <Box sx={{ flex: 1, minWidth: 0 }}>
-                                    <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{snippet.name}</Typography>
+                                    <Typography sx={{ ...textRole.cardTitle }}>{snippet.name}</Typography>
                                     <Typography sx={{ fontSize: fontSizes.md, color: 'text.secondary' }}>{snippet.text}</Typography>
                                 </Box>
                                 <Tooltip title={t('imageLibrary.editSnippet', { defaultValue: 'Edit' })}>
@@ -170,7 +172,7 @@ const ImageLibraryPage: React.FC = () => {
                             </Stack>
                         ))}
                         {ready && snippets.length === 0 && (
-                            <Typography sx={{ color: 'text.secondary', fontSize: 14, py: 6, textAlign: 'center' }}>
+                            <Typography sx={{ color: 'text.secondary', ...textRole.body, py: 6, textAlign: 'center' }}>
                                 {t('imageLibrary.emptySnippets', { defaultValue: 'Snippets are pieces of prompt you reuse — a look, a lens, a palette. Insert one from the prompt field.' })}
                             </Typography>
                         )}
@@ -232,7 +234,7 @@ const ImageLibraryPage: React.FC = () => {
                         </DialogTitle>
                         <DialogContent dividers>
                             <Box sx={{ bgcolor: 'action.hover', borderRadius: radius.card, display: 'flex', justifyContent: 'center', mb: confirmingDelete ? 2 : 0 }}>
-                                <Box component="img" src={openAsset.src} alt={openAsset.name} sx={{ maxWidth: '100%', maxHeight: 360, display: 'block' }} />
+                                <Box component="img" src={openAsset.src} alt={openAsset.name} sx={{ maxWidth: '100%', maxHeight: imageLibrary.previewMaxHeight, display: 'block' }} />
                             </Box>
                             {confirmingDelete && (
                                 <Typography sx={{ fontSize: fontSizes.md, color: 'error.main' }}>

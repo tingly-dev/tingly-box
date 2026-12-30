@@ -78,6 +78,7 @@ import { IMAGE_PROFILE_INTRO_SEEN_KEY } from '@/utils/onboardingFlags';
 
 import { DeferredEditor } from './DeferredEditor';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { imageWorkspace } from '../imageTokens';
 
 const TextPlus = tablerMui(IconTextPlus);
 const Writing = tablerMui(IconWriting);
@@ -88,7 +89,7 @@ const SketchCanvasDialog = lazy(() => import('./SketchCanvasDialog'));
 // Let the prompt field fill the remaining column height on wide screens.
 const PROMPT_FIELD_SX = {
     flex: { lg: 1 },
-    minHeight: 158,
+    minHeight: imageWorkspace.promptMinHeight,
     display: 'flex',
     '& .MuiInputBase-root': {
         flex: 1,
@@ -859,7 +860,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                 // Clip, not hidden: a hidden card is a scroll container, and the
                 // phone's sticky Generate would stick to the card, not the screen.
                 sx={starting ? {
-                    maxWidth: 1040, mx: 'auto', border: 0, overflow: 'visible', bgcolor: 'transparent',
+                    maxWidth: imageWorkspace.maxWidth, mx: 'auto', border: 0, overflow: 'visible', bgcolor: 'transparent',
                     '& > .MuiCardContent-root': { px: { xs: 0, sm: 3 }, pt: { xs: 1, lg: 4 } },
                 } : {
                     height: { lg: '100%' }, border: 0, bgcolor: 'transparent', overflow: 'clip',
@@ -879,7 +880,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                             }}
                             onFocus={(event) => event.target.select()}
                             slotProps={{ htmlInput: { 'aria-label': t('imageProfile.name', { defaultValue: 'Profile name' }) } }}
-                            sx={{ width: 320, '& input': { fontSize: fontSizes.heading, fontWeight: 600, py: 0.5 } }}
+                            sx={{ width: imageWorkspace.titleFieldWidth, '& input': { fontSize: fontSizes.heading, fontWeight: 600, py: 0.5 } }}
                         />
                     ) : (
                         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
@@ -947,7 +948,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                         onPaste={handlePaste}
                         sx={{
                             display: 'grid',
-                            gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) clamp(350px, 28vw, 410px)' },
+                            gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: `minmax(0, 1fr) ${imageWorkspace.sideColumn}` },
                             gridTemplateRows: { lg: 'minmax(0, 1fr)' },
                             height: { lg: '100%' },
                             gap: 2,
@@ -1021,7 +1022,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                         <ListItemText
                             primary={snippet.name}
                             secondary={snippet.text}
-                            slotProps={{ secondary: { noWrap: true, sx: { fontSize: 12 } } }}
+                            slotProps={{ secondary: { noWrap: true, sx: { fontSize: fontSizes.sm } } }}
                         />
                     </MenuItem>
                 ))}

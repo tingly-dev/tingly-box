@@ -44,6 +44,7 @@ import { preparePicture, type Picture } from './prompt/preparePicture';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { quietTextButtonSx } from '@tingly/ui/theme/states';
+import { imageWorkspace, imageThumb } from './imageTokens';
 
 const PhotoScan = tablerMui(IconPhotoScan);
 const LibraryPhoto = tablerMui(IconLibraryPhoto);
@@ -174,7 +175,7 @@ const ImageToPromptPage: React.FC = () => {
                 <Box
                     sx={{
                         display: 'grid',
-                        gridTemplateColumns: { xs: '1fr', lg: 'minmax(360px, 420px) minmax(0, 1fr)' },
+                        gridTemplateColumns: { xs: '1fr', lg: imageWorkspace.twoPane },
                         gridTemplateRows: { lg: 'minmax(0, 1fr)' },
                         height: { lg: '100%' },
                         gap: 3,
@@ -201,7 +202,7 @@ const ImageToPromptPage: React.FC = () => {
                                 onDrop={(event) => { event.preventDefault(); handleFiles(event.dataTransfer.files); }}
                                 sx={{
                                     position: 'relative',
-                                    height: 220,
+                                    height: imageWorkspace.dropZoneHeight,
                                     border: '1px dashed',
                                     borderColor: 'divider',
                                     borderRadius: radius.card,
@@ -325,7 +326,7 @@ const ImageToPromptPage: React.FC = () => {
                                     <Typography variant="body2">
                                         {t('imagePrompt.empty', { defaultValue: 'Prompts you get appear here.' })}
                                     </Typography>
-                                    <Typography variant="caption" sx={{ mt: 0.5, color: 'text.disabled', maxWidth: 420 }}>
+                                    <Typography variant="caption" sx={{ mt: 0.5, color: 'text.disabled', maxWidth: imageWorkspace.helperMaxWidth }}>
                                         {t('imagePrompt.emptyHint', { defaultValue: 'Edit one, then use it in the Playground or keep it as a snippet. “Get a prompt” on any image in the Playground opens it here too.' })}
                                     </Typography>
                                 </Stack>
@@ -379,7 +380,7 @@ const ImagePromptRunCard = memo(({ run, onReuse, onUse, onSaveSnippet }: ImagePr
                 <ButtonBase
                     onClick={() => onReuse(run)}
                     aria-label={t('imagePrompt.reuse', { defaultValue: 'Put this picture and its instructions back in the panel' })}
-                    sx={{ flexShrink: 0, width: 96, height: 96, borderRadius: radius.row, overflow: 'hidden', bgcolor: 'action.hover', alignSelf: 'flex-start' }}
+                    sx={{ flexShrink: 0, width: imageThumb.result, height: imageThumb.result, borderRadius: radius.row, overflow: 'hidden', bgcolor: 'action.hover', alignSelf: 'flex-start' }}
                 >
                     <ThumbImage src={run.image} alt={run.imageName} edge={THUMB_EDGE_TILE} />
                 </ButtonBase>
