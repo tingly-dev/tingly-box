@@ -36,6 +36,7 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { transition } from '@tingly/ui/theme/motion';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 const ServiceNodeWrapper = styled(Box, {
     shouldForwardProp: (prop) => prop !== 'forceShowActions',
@@ -415,7 +416,7 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                             <IconButton
                                 size="small"
                                 onClick={(e) => { e.stopPropagation(); onMoveTierUp(); }}
-                                sx={{ p: 0.5 }}
+                                sx={{ p: iconButtonPadding.compact }}
                             >
                                 <KeyboardArrowUp sx={{ fontSize: iconSize.sm }} />
                             </IconButton>
@@ -426,7 +427,7 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                             <IconButton
                                 size="small"
                                 onClick={(e) => { e.stopPropagation(); onMoveTierDown(); }}
-                                sx={{ p: 0.5 }}
+                                sx={{ p: iconButtonPadding.compact }}
                             >
                                 <KeyboardArrowDown sx={{ fontSize: iconSize.sm }} />
                             </IconButton>
@@ -437,7 +438,7 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                             <IconButton
                                 size="small"
                                 onClick={handleProbeClick}
-                                sx={{ p: 0.5 }}
+                                sx={{ p: iconButtonPadding.compact }}
                             >
                                 <PlayIcon sx={{ fontSize: iconSize.sm }} />
                             </IconButton>
@@ -448,7 +449,7 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                             <IconButton
                                 size="small"
                                 onClick={(e) => { e.stopPropagation(); handleEditProvider(); }}
-                                sx={{ p: 0.5 }}
+                                sx={{ p: iconButtonPadding.compact }}
                             >
                                 <EditIcon sx={{ fontSize: iconSize.sm }} />
                             </IconButton>
@@ -458,7 +459,7 @@ export const ServiceNode: React.FC<ServiceNodeProps> = ({
                         <IconButton
                             size="small"
                             onClick={handleMenuClick}
-                            sx={{ p: 0.5 }}
+                            sx={{ p: iconButtonPadding.compact }}
                         >
                             <DeleteIcon sx={{ fontSize: iconSize.sm }} />
                         </IconButton>

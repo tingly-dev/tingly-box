@@ -5,8 +5,15 @@ import { tableCell } from '../table';
 import { transition } from '../motion';
 import { elevation } from '../elevation';
 import { radiusPx } from '../radius';
+import { buttonSize, buttonLineHeight, toggleSize } from '../buttons';
 
 const solid = (color: string) => `1px solid ${color}`;
+
+// The height is `minHeight` over a 20px line box; the padding stays MUI's.
+const buttonSizeStyle = (s: { height: number; fontSize: string }) => ({
+  minHeight: s.height,
+  fontSize: s.fontSize,
+});
 
 /**
  * Every theme's MUI component overrides, written once. A theme only supplies
@@ -43,10 +50,15 @@ export const createComponents = (t: ThemeTokens): ThemeOptions['components'] => 
         fontWeight: 500,
         borderRadius: 8,
         boxShadow: 'none',
+        lineHeight: buttonLineHeight,
         '&:hover': {
           boxShadow: 'none',
         },
       },
+      // Height, padding, font and icon gap per size: theme/buttons.ts.
+      sizeSmall: buttonSizeStyle(buttonSize.small),
+      sizeMedium: buttonSizeStyle(buttonSize.medium),
+      sizeLarge: buttonSizeStyle(buttonSize.large),
       outlined: {
         borderColor: t.button.outlinedBorder,
         color: t.button.outlinedText,
@@ -54,6 +66,17 @@ export const createComponents = (t: ThemeTokens): ThemeOptions['components'] => 
           borderColor: t.button.outlinedHoverBorder,
           backgroundColor: t.button.outlinedHoverBg,
         },
+      },
+    },
+  },
+  // A segmented control is as tall as a small Button (theme/buttons.ts).
+  MuiToggleButton: {
+    styleOverrides: {
+      root: { textTransform: 'none' },
+      sizeSmall: {
+        padding: `4px ${toggleSize.small.px}px`,
+        fontSize: toggleSize.small.fontSize,
+        lineHeight: buttonLineHeight,
       },
     },
   },

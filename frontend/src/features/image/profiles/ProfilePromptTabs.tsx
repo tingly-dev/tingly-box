@@ -7,6 +7,7 @@ import type { ProfilePrompt } from '../imageProfileTypes';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { transition } from '@tingly/ui/theme/motion';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 interface Props {
     prompts: ProfilePrompt[];
@@ -120,7 +121,7 @@ const ProfilePromptTabs: React.FC<Props> = ({ prompts, activeId, onSelect, onAdd
                 );
             })}
             <Tooltip title={t('imageProfile.addPrompt', { defaultValue: 'New prompt' })}>
-                <IconButton size="small" onClick={onAdd} aria-label={t('imageProfile.addPrompt', { defaultValue: 'New prompt' })} sx={{ p: 0.5 }}>
+                <IconButton size="small" onClick={onAdd} aria-label={t('imageProfile.addPrompt', { defaultValue: 'New prompt' })} sx={{ p: iconButtonPadding.compact }}>
                     <Add sx={{ fontSize: iconSize.sm }} />
                 </IconButton>
             </Tooltip>

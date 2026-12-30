@@ -31,6 +31,7 @@ import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { useNarrow } from '@tingly/ui/hooks/useNarrow';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { transition } from '@tingly/ui/theme/motion';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 // Styled components - compact for graph use
 const HEADER_PADDING_X = 40;
@@ -258,13 +259,13 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                     />
                     <Tooltip title={tempValue.trim() ? 'Save (Enter)' : 'Model name cannot be empty'}>
                         <span>
-                            <IconButton size="small" onClick={(e) => { e.stopPropagation(); handleSave(); }} disabled={!tempValue.trim()} sx={{ p: 0.5 }}>
+                            <IconButton size="small" onClick={(e) => { e.stopPropagation(); handleSave(); }} disabled={!tempValue.trim()} sx={{ p: iconButtonPadding.compact }}>
                                 <CheckIcon sx={{ fontSize: iconSize.sm }} />
                             </IconButton>
                         </span>
                     </Tooltip>
                     <Tooltip title="Cancel (Esc)">
-                        <IconButton size="small" onClick={(e) => { e.stopPropagation(); handleCancel(); }} sx={{ p: 0.5 }}>
+                        <IconButton size="small" onClick={(e) => { e.stopPropagation(); handleCancel(); }} sx={{ p: iconButtonPadding.compact }}>
                             <CloseIcon sx={{ fontSize: iconSize.sm }} />
                         </IconButton>
                     </Tooltip>
@@ -328,7 +329,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                             onClick={(e) => { e.stopPropagation(); setEditMode(true); }}
                             sx={{
                                 opacity: editable ? 0.6 : 0,
-                                p: 0.5,
+                                p: iconButtonPadding.compact,
                                 ml: 0.25,
                                 flexShrink: 0,
                                 pointerEvents: editable ? 'auto' : 'none',

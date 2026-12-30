@@ -22,6 +22,7 @@ import { THUMB_EDGE_CARD } from '../imageThumbnails';
 import type { GenerationRun, SelectedImage } from '../ImageGenPlayground.types';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 interface GenerationRunCardProps {
     run: GenerationRun;
@@ -96,7 +97,7 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
                     onClick={() => { onReuse(runActions); }}
                     aria-label={reuseLabel}
                     data-testid="imagegen-reuse-run"
-                    sx={{ p: 0.5, color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
+                    sx={{ p: iconButtonPadding.compact, color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
                 >
                     <RestartAlt sx={{ fontSize: iconSize.sm }} />
                 </IconButton>
@@ -110,7 +111,7 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
                         onClick={() => { onSaveAsProfile(runActions); }}
                         aria-label={saveAsProfileLabel}
                         data-testid="imagegen-save-run-as-profile"
-                        sx={{ p: 0.5, color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
+                        sx={{ p: iconButtonPadding.compact, color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
                     >
                         <Palette sx={{ fontSize: iconSize.sm }} />
                     </IconButton>
@@ -126,7 +127,7 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
                         onClick={onRemoveClick}
                         aria-label={removeRunLabel}
                         data-testid="imagegen-remove-run"
-                        sx={{ p: 0.5, color: 'text.secondary', '&:hover': { color: 'error.main' } }}
+                        sx={{ p: iconButtonPadding.compact, color: 'text.secondary', '&:hover': { color: 'error.main' } }}
                     >
                         <Close sx={{ fontSize: iconSize.sm }} />
                     </IconButton>

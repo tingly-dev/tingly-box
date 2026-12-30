@@ -16,6 +16,7 @@ import { CopyBlock, Journey, StatusBar } from './ResultSections';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 interface QuickProbeButtonProps {
     ruleUuid: string;
@@ -135,7 +136,7 @@ export const QuickProbeButton: React.FC<QuickProbeButtonProps> = ({ ruleUuid, ru
                                     e.stopPropagation();
                                     setResult(null);
                                 }}
-                                sx={{ p: 0.25, color: alpha(pillColor, 0.7), '&:hover': { color: pillColor } }}
+                                sx={{ p: iconButtonPadding.inline, color: alpha(pillColor, 0.7), '&:hover': { color: pillColor } }}
                             >
                                 <CloseIcon sx={{ fontSize: iconSize.xs }} />
                             </IconButton>

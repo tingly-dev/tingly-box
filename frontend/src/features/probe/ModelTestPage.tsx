@@ -19,8 +19,7 @@ import api from '@/services/api';
 import { ApiStyleBadge } from '@/components/ApiStyleBadge';
 import { ProbeDialog } from './ProbeDialog';
 import type { Provider } from '@/types/provider';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import { radius } from '@tingly/ui/theme/radius';
+import { fontMono } from '@tingly/ui/theme/fonts';
 import { transition } from '@tingly/ui/theme/motion';
 import { elevation } from '@tingly/ui/theme/elevation';
 
@@ -100,11 +99,6 @@ const ModelCard = ({ model, provider, isTesting, onTest, onViewResult, hasResult
                             onTest(model);
                         }}
                         startIcon={isTesting ? <CircularProgress size={14} /> : undefined}
-                        sx={{
-                            textTransform: 'none',
-                            borderRadius: radius.card,
-                            fontSize: fontSizes.sm,
-                        }}
                     >
                         {isTesting ? 'Testing...' : 'Test'}
                     </Button>
@@ -278,10 +272,6 @@ const ModelTestPage = () => {
                     startIcon={refreshing ? <CircularProgress size={16} /> : <RefreshIcon />}
                     onClick={() => fetchModels()}
                     disabled={refreshing}
-                    sx={{
-                        textTransform: 'none',
-                        borderRadius: radius.card,
-                    }}
                 >
                     {refreshing ? 'Refreshing...' : 'Refresh Models'}
                 </Button>

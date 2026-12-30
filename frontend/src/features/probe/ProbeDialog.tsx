@@ -43,6 +43,7 @@ import {
     ruleProtocolForScenario,
 } from './ResultSections';
 import { radius } from '@tingly/ui/theme/radius';
+import { buttonMinWidth } from '@tingly/ui/theme/buttons';
 
 // ── Types ────────────────────────────────────────────────────────────────
 
@@ -299,7 +300,7 @@ export const ProbeDialog: React.FC<ProbeDialogProps> = ({
                         startIcon={isLoading ? null : <RunIcon fontSize="small" />}
                         onClick={runTest}
                         disabled={isLoading}
-                        sx={{ minWidth: 100 }}
+                        sx={{ minWidth: buttonMinWidth }}
                     >
                         {isLoading ? t('probe.running') : t('probe.run')}
                     </Button>

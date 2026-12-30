@@ -15,6 +15,7 @@ import { agentIcon, agentState } from './ThreadActivityPopover';
 import { PublishedFilesList } from '../library/PublishedFiles';
 import { ThreadIssuesCard, ThreadPrsCard } from '../links/LinksCard';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 const isRunning = (task: BackgroundTaskRow) => task.status === 'running' && !task.ended;
 
@@ -41,7 +42,7 @@ function TaskLine({ threadId, task, onChanged, onReveal }: { threadId: string; t
         ? (
             <Tooltip title={t('tasks.stopTask')}>
                 <span>
-                    <IconButton size="small" disabled={stopping} onClick={() => void stop()} aria-label={t('tasks.stopTask')} sx={{ p: 0.25 }}>
+                    <IconButton size="small" disabled={stopping} onClick={() => void stop()} aria-label={t('tasks.stopTask')} sx={{ p: iconButtonPadding.inline }}>
                         {stopping ? <CircularProgress size={14} /> : <PlayerStop sx={{ fontSize: iconSize.sm }} />}
                     </IconButton>
                 </span>
@@ -100,7 +101,7 @@ function SubagentsCard({ subagents, onOpenAgent, onShowAgent }: { subagents: { l
                                 </Typography>
                                 <Box sx={{ display: 'flex', alignItems: 'center', flexShrink: 0, minWidth: 20, justifyContent: 'center' }}>{agentIcon(agent)}</Box>
                                 <Tooltip title={t('subagents.show')}>
-                                    <IconButton size="small" onClick={() => onShowAgent(agent)} aria-label={t('subagents.show')} sx={{ p: 0.25 }}>
+                                    <IconButton size="small" onClick={() => onShowAgent(agent)} aria-label={t('subagents.show')} sx={{ p: iconButtonPadding.inline }}>
                                         <ChevronRight sx={{ fontSize: iconSize.sm }} />
                                     </IconButton>
                                 </Tooltip>

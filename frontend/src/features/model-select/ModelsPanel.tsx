@@ -43,6 +43,7 @@ import { useTranslation } from 'react-i18next';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { ProviderLabel } from '@/components/ProviderLogo';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { buttonMinWidth, iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 // Convert ProviderModelData.quota (the generated, wire-shaped ProviderUsage —
 // its windows carry a bare `kind?: string`) to the app's narrower
@@ -346,7 +347,7 @@ export function ModelsPanel({
                             onClick={() => refreshModels(provider.uuid)}
                             disabled={isRefreshing}
                             title="Fetch the latest model list from the provider"
-                            sx={{ minWidth: 100 }}
+                            sx={{ minWidth: buttonMinWidth }}
                         >
                             {isRefreshing ? 'Refreshing models…' : 'Refresh models'}
                         </Button>
@@ -356,7 +357,7 @@ export function ModelsPanel({
                                 size="small"
                                 startIcon={<EditIcon />}
                                 onClick={() => onProviderEdit(provider)}
-                                sx={{ minWidth: 100 }}
+                                sx={{ minWidth: buttonMinWidth }}
                             >
                                 Edit Provider
                             </Button>
@@ -368,7 +369,7 @@ export function ModelsPanel({
                                 color="warning"
                                 startIcon={<BugReportIcon />}
                                 onClick={handleDevTestRemoveModels}
-                                sx={{ minWidth: 100 }}
+                                sx={{ minWidth: buttonMinWidth }}
                                 title="Dev: Randomly mark some models as 'new' for testing"
                             >
                                 Test New
@@ -588,7 +589,7 @@ export function ModelsPanel({
                                 onClick={() => refreshQuota(provider.uuid)}
                                 disabled={isRefreshingQuota}
                                 sx={{
-                                    p: 0.5,
+                                    p: iconButtonPadding.compact,
                                     color: 'text.primary',
                                     '&:hover': {
                                         bgcolor: 'action.hover',
