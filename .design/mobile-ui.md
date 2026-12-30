@@ -199,8 +199,8 @@ From `sm` up nothing changes: all actions inline.
 | `useNarrow()` | `@tingly/ui/hooks/useNarrow` | Phone shell or viewport < `sm`. This is *the* switch for "collapse into the menu" and for list-vs-table structure; `usePhoneShell()` stays for things only true in the shell (bottom sheets, 44px targets, safe area). |
 | Card header | `UnifiedCard` | Wraps below `sm` (title line, page actions line); page-level actions stay visible. |
 | Rule header | `ModelRequestHeader` + `GraphSettingsMenu` | One row: name · ⋯ · expand; chips (1M / Endpoint) on a line under the name; Plugins chip, ⚡ test and the drag handle fold into ⋯ (Quick test, Plugins, Pin to top). |
-| Touch target | `mobile.tapMin` 44 / `tapPrimary` 48 | Enforced by the phone layer in the shell only. *Open question 1.* |
-| Tab bar | `tabBarActionSx` in `theme/mobile.ts` | Height (`bottomNavHeight`), label (`micro`, semibold when selected) and keyboard focus (`navFocusSx`) are one token, not written in `MobileTabBar`. Selected = primary text/icon colour, not the rail's solid fill. *Open question 2.* |
+| Touch target | `mobile.tapMin` 44 / `tapPrimary` 48 | 44px minimum for buttons, icon buttons, tabs, menu items when the pointer is coarse and the width is below `sm` (`narrowTouchStyles`, `PHONE_QUERY`) — in the shell and in a phone browser alike; a mouse keeps compact controls. Sheets and 16px fields remain shell-only. |
+| Tab bar | `tabBarActionSx` in `theme/mobile.ts` | Height (`bottomNavHeight`), label (`micro`, semibold when selected) and keyboard focus (`navFocusSx`) are one token, not written in `MobileTabBar`. Selected = primary text/icon colour, not the rail's solid fill (decided). |
 
 ### Inventory (390px, narrow layout and phone shell)
 
@@ -214,11 +214,11 @@ Not changed: the Credentials, Guardrails and Logs tables scroll sideways inside 
 
 Today only `?ui=mobile` or 界面 → 手机版 enters it. Recommendation: **do not auto-enter yet.** The narrow layout is now usable on its own, so a phone browser works without a mode switch, and `MOBILE_AUTO` should wait until the workspace screens (rollout 2–3) exist. When it is turned on, `PHONE_QUERY` (≤ 599px **and** coarse pointer) is the trigger, with the 界面 switch still overriding it.
 
-### Open questions
+### Decisions (user, 2026-12-30: "按你推荐来")
 
-1. Apply the 44px touch minimum to the narrow layout on touch devices too (`@media (pointer: coarse)`), not only in the shell?
-2. Should the tab bar's selected tab use the rail's solid fill, or stay a quiet colour change (3 tabs; recommended)?
-3. Auto-enter the shell on phones once workspace screens land — or keep it opt-in?
+1. **Touch minimum outside the shell: yes**, for a coarse pointer below `sm` (`narrowTouchStyles`); a mouse in a narrow window keeps compact controls.
+2. **Tab bar selected tab: quiet colour change**, not the rail's solid fill.
+3. **Phone shell stays opt-in** (`?ui=mobile` / 界面 switch); revisit auto-entering (`MOBILE_AUTO`, `PHONE_QUERY`) when the workspace screens (rollout 2–3) land.
 
 ## Rollout
 

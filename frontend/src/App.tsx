@@ -1,6 +1,8 @@
 import { Error as ErrorIcon, Refresh } from '@/components/icons';
 import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
 import CssBaseline from '@mui/material/CssBaseline';
+import GlobalStyles from '@mui/material/GlobalStyles';
+import { narrowTouchStyles } from '@tingly/ui/theme/phone';
 import { ThemeProvider } from '@mui/material/styles';
 import { Suspense, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -106,6 +108,7 @@ function AppWithTheme({ session }: { session?: DesktopSession }) {
     return (
         <ThemeProvider theme={theme}>
             <CssBaseline />
+            <GlobalStyles styles={narrowTouchStyles} />
             <NotificationProvider>
                 <BrowserRouter>
                     <HealthProvider>
