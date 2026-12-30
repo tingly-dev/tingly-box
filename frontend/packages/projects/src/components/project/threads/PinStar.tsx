@@ -2,6 +2,7 @@ import { Box, IconButton, Tooltip } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Thread } from '../../../client';
 import { Spinner, Star, StarBorder } from '../../icons';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 /**
  * The star stays quiet: an unpinned row shows it on hover or keyboard focus only; it keeps its room either way, so the row never shifts.
@@ -27,7 +28,7 @@ export function PinStar({ pinned, running, onToggle }: { pinned: boolean; runnin
     return (
         <Tooltip title={pinned ? t('overview.unpin') : t('overview.pin')}>
             {/* The star must not open the thread. Unpinned it is invisible but still takes focus, which reveals it (`pinRevealSx`). */}
-            <IconButton className="pin-star" size="small" sx={{ p: 0.5, flexShrink: 0, opacity: pinned ? 1 : 0, pointerEvents: pinned ? 'auto' : 'none' }} aria-label={label}
+            <IconButton className="pin-star" size="small" sx={{ p: iconButtonPadding.compact, flexShrink: 0, opacity: pinned ? 1 : 0, pointerEvents: pinned ? 'auto' : 'none' }} aria-label={label}
                 onClick={(e) => { e.stopPropagation(); onToggle(); }}>
                 {/* Both icons are the same 20px, so swapping them on hover never moves the row. */}
                 {spinning && (

@@ -79,7 +79,7 @@ export function NeedsYouView({ project, decisions, proposals, threads, threadMap
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.75, minHeight: 40, borderBottom: 1, borderColor: 'divider' }}>
                 <Typography noWrap sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary' }}>{t('needsYou.count', { count: total })}</Typography>
                 {onDismissDecisions && older.length > 0 && (
-                    <Button size="small" color="inherit" onClick={() => setConfirmOlder(true)} sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>
+                    <Button size="small" color="inherit" onClick={() => setConfirmOlder(true)} sx={{ color: 'text.secondary' }}>
                         {t('conversation.decisionDismissOlder', { count: older.length })}
                     </Button>
                 )}

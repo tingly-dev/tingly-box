@@ -17,6 +17,7 @@ import {
 import { ErrorOutline as ErrorOutlineIcon } from '@/components/icons';
 import { elevation } from '@tingly/ui/theme/elevation';
 import { radius } from '@tingly/ui/theme/radius';
+import { buttonMinWidth } from '@tingly/ui/theme/buttons';
 
 /** The global power-up flags the startup token check came back with. */
 export type BootFlags = components['schemas']['AuthBootFlags'];
@@ -99,7 +100,7 @@ const AuthPromptDialog: React.FC<{
                 <Button
                     variant="contained"
                     onClick={onGoToLogin}
-                    sx={{ minWidth: 120 }}
+                    sx={{ minWidth: buttonMinWidth }}
                 >
                     Go to Login
                 </Button>

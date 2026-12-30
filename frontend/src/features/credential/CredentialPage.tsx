@@ -44,6 +44,7 @@ import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
 import { radius } from '@tingly/ui/theme/radius';
 import { space } from '@tingly/ui/theme/space';
+import { buttonMinWidth } from '@tingly/ui/theme/buttons';
 
 type CredentialView = 'table' | 'card';
 const VIEW_STORAGE_KEY = 'tb.credentials.view';
@@ -205,7 +206,7 @@ const CredentialPage = () => {
                                 <ToggleButton value="table" aria-label={t('credentialPage.tableView')}><Tooltip title={t('credentialPage.tableView')}><IconTable size={18}/></Tooltip></ToggleButton>
                                 <ToggleButton value="card" aria-label={t('credentialPage.cardView')}><Tooltip title={t('credentialPage.cardView')}><IconLayoutGrid size={18}/></Tooltip></ToggleButton>
                             </ToggleButtonGroup>
-                            <Button variant="contained" startIcon={<Add />} onClick={handleConnectAIClick} size="small" sx={{ minWidth: 150 }}>{t('templateActions.connectAI')}</Button>
+                            <Button variant="contained" startIcon={<Add />} onClick={handleConnectAIClick} size="small" sx={{ minWidth: buttonMinWidth }}>{t('templateActions.connectAI')}</Button>
                         </Stack>
                     )}
                 />

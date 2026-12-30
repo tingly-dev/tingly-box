@@ -148,7 +148,7 @@ const SessionQuotaRing = ({session, events}: {session: Thread; events: ThreadEve
                             setRefreshing(true);
                             setRefreshKey((k) => k + 1);
                         }}
-                        sx={{textTransform: 'none', fontSize: fontSizes.sm, color: 'text.secondary'}}>
+                        sx={{ color: 'text.secondary' }}>
                         {t('claudeSession.statusRefresh', {defaultValue: 'Refresh'})}
                     </Button>
                 </Box>

@@ -4,6 +4,7 @@ import type { EditorState } from './types';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { transition } from '@tingly/ui/theme/motion';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 const kindCards: Array<{
     value: 'resource_access' | 'command_execution' | 'content';
@@ -82,7 +83,7 @@ const PolicyKindCards = ({ kind, onSelect }: PolicyKindCardsProps) => (
                                 {card.label}
                             </Typography>
                             <Tooltip title={card.tooltip}>
-                                <IconButton size="small" sx={{ p: 0.25 }}>
+                                <IconButton size="small" sx={{ p: iconButtonPadding.inline }}>
                                     <HelpOutline fontSize="inherit" />
                                 </IconButton>
                             </Tooltip>

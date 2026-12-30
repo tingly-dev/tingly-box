@@ -2,6 +2,7 @@ import { Close as CloseIcon } from '@/components/icons';
 import { Box, Divider, IconButton, Typography } from '@mui/material';
 import type { Provider } from '@/types/provider';
 import ModelCard from './ModelCard';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 export interface NewModelsSectionProps {
     provider: Provider;
@@ -36,7 +37,7 @@ export function NewModelsSection({
                 <IconButton
                     size="small"
                     onClick={onDismiss}
-                    sx={{ p: 0.5 }}
+                    sx={{ p: iconButtonPadding.compact }}
                     title="Dismiss new models"
                 >
                     <CloseIcon fontSize="small" />

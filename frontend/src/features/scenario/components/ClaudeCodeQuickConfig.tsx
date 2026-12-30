@@ -26,6 +26,7 @@ import { useAppLanguage } from '@/hooks/useAppLanguage';
 import { has1M } from '@/features/routing/rule-card/modelNameUtils';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 // ClaudeCodePrefs mirrors the Go struct in internal/agent/prefs.go.
 // Keys are the literal Claude Code env var names so the object can be
@@ -1069,7 +1070,7 @@ const Section: React.FC<SectionProps> = ({ group, lang, prefs, setPrefs, compact
                         sx={{
                             transition: transition('transform', 'base'),
                             transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                            p: 0.5,
+                            p: iconButtonPadding.compact,
                         }}
                     >
                         <ExpandMoreIcon fontSize="small" />

@@ -33,6 +33,7 @@ import {shareEqual} from './share';
 import {exactLabel, fullLabel, markLabel, metaTime, nextMidnight, timeMarks, type TimeMark} from './timeMarks';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { transition } from '@tingly/ui/theme/motion';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 // Respond answers a request. remember asks to allow the tool from now on
 // without asking (offered only when the host passes rememberLabel); answers
@@ -1221,7 +1222,7 @@ const AgentCard = ({block, turnLive, expandAll, pendingRequestId, onRespond}: {
                                     size="small"
                                     aria-label={t('projects.transcript.focusAgent', {defaultValue: 'Open on its own'})}
                                     onClick={(e) => { e.stopPropagation(); subagents.focus?.(block.call.id); }}
-                                    sx={{p: 0.25, color: 'text.secondary'}}
+                                    sx={{p: iconButtonPadding.inline, color: 'text.secondary'}}
                                 >
                                     <OpenInFull sx={{fontSize: iconSize.xs}}/>
                                 </IconButton>

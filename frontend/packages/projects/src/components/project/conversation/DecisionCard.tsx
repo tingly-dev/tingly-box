@@ -9,6 +9,7 @@ import { decisionAutoAt, decisionClosedText, decisionSource, parsePayload, type 
 import { CardHeader } from '../../../transcript';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { transition } from '@tingly/ui/theme/motion';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 /**
  * The thread and PR or issue a card is about, with the thread a link to open
@@ -124,7 +125,7 @@ export function DecisionCard({ message, threads, here, auto, onChoose, onDismiss
                 {onDismiss && !answered && message.id && (
                     <>
                         <IconButton size="small" aria-label={t('conversation.decisionCloseMenu')} title={t('conversation.decisionCloseMenu')}
-                            disabled={busy} onClick={(e) => setMenu(e.currentTarget)} sx={{ p: 0.25, color: 'text.secondary' }}>
+                            disabled={busy} onClick={(e) => setMenu(e.currentTarget)} sx={{ p: iconButtonPadding.inline, color: 'text.secondary' }}>
                             <MoreHoriz sx={{ fontSize: iconSize.sm }} />
                         </IconButton>
                         <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)}>

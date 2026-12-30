@@ -24,6 +24,7 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { transition } from '@tingly/ui/theme/motion';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 export interface SmartNodeProps {
     smartRouting: SmartRouting;
@@ -131,7 +132,7 @@ export const SmartOpNode: React.FC<SmartNodeProps> = ({
                                 <IconButton
                                     size="small"
                                     onClick={(e) => { e.stopPropagation(); onMoveUp(); }}
-                                    sx={{ p: 0.25, backgroundColor: 'background.paper' }}
+                                    sx={{ p: iconButtonPadding.inline, backgroundColor: 'background.paper' }}
                                     aria-label="Move smart rule up"
                                 >
                                     <KeyboardArrowUp sx={{ fontSize: iconSize.xs }} />
@@ -143,7 +144,7 @@ export const SmartOpNode: React.FC<SmartNodeProps> = ({
                                 <IconButton
                                     size="small"
                                     onClick={(e) => { e.stopPropagation(); onMoveDown(); }}
-                                    sx={{ p: 0.25, backgroundColor: 'background.paper' }}
+                                    sx={{ p: iconButtonPadding.inline, backgroundColor: 'background.paper' }}
                                     aria-label="Move smart rule down"
                                 >
                                     <KeyboardArrowDown sx={{ fontSize: iconSize.xs }} />
@@ -154,7 +155,7 @@ export const SmartOpNode: React.FC<SmartNodeProps> = ({
                             <IconButton
                                 size="small"
                                 onClick={handleDeleteClick}
-                                sx={{ p: 0.25, backgroundColor: 'background.paper' }}
+                                sx={{ p: iconButtonPadding.inline, backgroundColor: 'background.paper' }}
                                 aria-label={t('rule.smart.deleteTooltip')}
                             >
                                 <DeleteIcon sx={{ fontSize: iconSize.xs }} />

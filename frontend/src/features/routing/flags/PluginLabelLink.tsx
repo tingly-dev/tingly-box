@@ -1,6 +1,7 @@
 import { Settings } from '@/components/icons';
 import { IconButton, Tooltip } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 interface PluginLabelLinkProps {
     /** Where the jump goes (e.g. the setting's own page). */
@@ -18,7 +19,7 @@ export default function PluginLabelLink({ to, label }: PluginLabelLinkProps) {
     const navigate = useNavigate();
     return (
         <Tooltip title={label}>
-            <IconButton size="small" aria-label={label} onClick={() => navigate(to)} sx={{ p: 0.25 }}>
+            <IconButton size="small" aria-label={label} onClick={() => navigate(to)} sx={{ p: iconButtonPadding.inline }}>
                 <Settings fontSize="small" />
             </IconButton>
         </Tooltip>

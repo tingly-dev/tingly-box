@@ -32,6 +32,7 @@ import { directoryPayload, primaryPath, projectDirectories, RepoField, type Repo
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { buttonMinWidth, iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 // Keep the runtime ID for existing ?settings=runtime links. Defaults use the
 // same order, omitting tabs whose contents belong to a single project.
@@ -246,7 +247,7 @@ function Hint({ text }: { text: string }) {
     return (
         <Tooltip title={text} arrow enterTouchDelay={0}>
             <IconButton size="small" aria-label={text}
-                sx={{ p: 0.25, color: 'text.disabled', '&:hover, &:focus-visible': { color: 'text.secondary' } }}>
+                sx={{ p: iconButtonPadding.inline, color: 'text.disabled', '&:hover, &:focus-visible': { color: 'text.secondary' } }}>
                 <Info sx={{ fontSize: fontSizes.title }} />
             </IconButton>
         </Tooltip>
@@ -299,7 +300,7 @@ function DangerZone({ title, hint, children }: { title: string; hint: string; ch
 
 /** An ActionRow's button: one word, all the same width, so the column lines up. */
 function ActionButton({ color, onClick, children }: { color?: 'error'; onClick: () => void; children: ReactNode }) {
-    return <Button variant="outlined" color={color} onClick={onClick} sx={{ minWidth: 112 }}>{children}</Button>;
+    return <Button variant="outlined" color={color} onClick={onClick} sx={{ minWidth: buttonMinWidth }}>{children}</Button>;
 }
 
 /** One settings action: what it does on the left, its button on the right. */
