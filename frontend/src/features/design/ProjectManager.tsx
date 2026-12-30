@@ -17,7 +17,8 @@ import { useTheme } from '@mui/material/styles';
 import { useTranslation } from 'react-i18next';
 import { kinds, type Kind, type Project } from '@/services/designProjects';
 import { Z_INDEX } from '@tingly/ui/theme/zIndex';
-import { fontMono } from '@tingly/ui/theme/fonts';
+import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { motion } from '@tingly/ui/theme/motion';
 import { radiusPx } from '@tingly/ui/theme/radius';
 
 const projectIcon = (kind: Kind, size: number) => <ProjectIcon kind={kind} size={size} />;
@@ -106,6 +107,9 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
         text: theme.palette.text.primary, 'text-2': theme.palette.text.secondary, 'text-3': theme.palette.text.disabled, line: theme.palette.divider,
         primary: theme.palette.primary.main, danger: theme.palette.error.main, focus: theme.palette.primary.main,
         radius: `${radiusPx.row}px`, font: theme.typography.fontFamily, mono: fontMono, 'font-size': String(theme.typography.body2.fontSize),
+        'radius-card': `${radiusPx.card}px`, 'radius-row': `${radiusPx.row}px`, 'radius-chip': `${radiusPx.chip}px`,
+        'font-size-micro': fontSizes.micro, 'font-size-sm': fontSizes.sm, 'font-size-md': fontSizes.md, 'font-size-base': fontSizes.base,
+        'motion-fast': `${motion.duration.fast}ms`, ease: motion.easing.standard,
         z: String(Z_INDEX.modal),
     }), [theme]);
     const look = { locale, tokens, icon: projectIcon };
