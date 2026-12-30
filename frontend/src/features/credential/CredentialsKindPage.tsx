@@ -32,6 +32,7 @@ import { listCredentials, revealCredential, rotateCredential, type Credential, t
 import { remoteHostsApi } from '@/features/remoteHosts/api';
 import { CredentialEditor, type EditTarget } from './CredentialEditors';
 import { space } from '@tingly/ui/theme/space';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 const GROUPS: Record<CredentialKind, string[]> = {
     system: ['access', 'sharing', 'remote', 'signing'],
@@ -250,7 +251,7 @@ export default function CredentialsKindPage({ kind }: { kind: CredentialKind }) 
                     <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                         {row.revealable && (
                             <Tooltip title={k('actions.reveal')}>
-                                <IconButton size="small" sx={{ p: 0.25 }} aria-label={`${k('actions.reveal')} ${name(row)}`} onClick={e => setRevealAsk({ row, anchor: e.currentTarget, copy: false })}>
+                                <IconButton size="small" sx={{ p: iconButtonPadding.inline }} aria-label={`${k('actions.reveal')} ${name(row)}`} onClick={e => setRevealAsk({ row, anchor: e.currentTarget, copy: false })}>
                                     <Visibility fontSize="small" />
                                 </IconButton>
                             </Tooltip>

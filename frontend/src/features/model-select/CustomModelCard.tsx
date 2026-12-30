@@ -15,6 +15,7 @@ import ConfirmPopover from '@tingly/ui/components/ConfirmPopover';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 interface CustomModelCardProps {
     model: string;
@@ -191,7 +192,7 @@ export default function CustomModelCard({
                             size="small"
                             onClick={handleEditClick}
                             sx={{
-                                p: 0.25,
+                                p: iconButtonPadding.inline,
                                 color: 'text.secondary',
                                 '&:hover': {
                                     backgroundColor: 'action.hover',
@@ -206,7 +207,7 @@ export default function CustomModelCard({
                             size="small"
                             onClick={handleDeleteClick}
                             sx={{
-                                p: 0.25,
+                                p: iconButtonPadding.inline,
                                 color: 'text.secondary',
                                 '&:hover': {
                                     backgroundColor: (theme) => alpha(theme.palette.error.main, 0.08),

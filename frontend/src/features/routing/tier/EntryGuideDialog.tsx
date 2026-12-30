@@ -26,6 +26,7 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { overlay } from '@tingly/ui/theme/overlay';
 import { space } from '@tingly/ui/theme/space';
+import { buttonMinWidth } from '@tingly/ui/theme/buttons';
 
 export interface EntryGuideDialogProps {
     open: boolean;
@@ -337,7 +338,7 @@ export const EntryGuideDialog: React.FC<EntryGuideDialogProps> = ({
                     onClick={handleBack}
                     variant="outlined"
                     size="small"
-                    sx={{ minWidth: 100 }}
+                    sx={{ minWidth: buttonMinWidth }}
                 >
                     {t('rule.routing.guide.previous', { defaultValue: 'Previous' })}
                 </Button>
@@ -345,7 +346,7 @@ export const EntryGuideDialog: React.FC<EntryGuideDialogProps> = ({
                     onClick={handleNext}
                     variant="contained"
                     size="small"
-                    sx={{ minWidth: 100 }}
+                    sx={{ minWidth: buttonMinWidth }}
                 >
                     {safeActiveStep === totalSteps - 1
                         ? t('rule.routing.guide.gotIt', { defaultValue: 'Got it!' })

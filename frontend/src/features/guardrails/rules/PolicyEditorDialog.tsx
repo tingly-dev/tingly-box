@@ -53,6 +53,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { transition } from '@tingly/ui/theme/motion';
 import { cardPanelSx } from '@tingly/ui/theme/card';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 // Describes how the editor was opened. Built by the page for each open intent
 // (list click, New Policy, deep link, location-state draft).
@@ -283,7 +284,7 @@ const PolicyEditorDialog = ({
                         }}>
                             <Typography variant="subtitle2">Basic Settings</Typography>
                             <Tooltip title="Choose the policy type first, then fill in only the fields that apply to that type.">
-                                <IconButton size="small" sx={{ p: 0.25 }}>
+                                <IconButton size="small" sx={{ p: iconButtonPadding.inline }}>
                                     <HelpOutline fontSize="inherit" />
                                 </IconButton>
                             </Tooltip>
@@ -392,7 +393,7 @@ const PolicyEditorDialog = ({
                                             }}>
                                                 <Typography variant="subtitle2">Choose Actions</Typography>
                                                 <Tooltip title="Choose the type of resource access you want to control. These actions focus on files, directories, and other protected resources.">
-                                                    <IconButton size="small" sx={{ p: 0.25 }}>
+                                                    <IconButton size="small" sx={{ p: iconButtonPadding.inline }}>
                                                         <HelpOutline fontSize="inherit" />
                                                     </IconButton>
                                                 </Tooltip>
@@ -510,7 +511,7 @@ const PolicyEditorDialog = ({
                                             }}>
                                                 <Typography variant="subtitle2">Command Category</Typography>
                                                 <Tooltip title="Choose whether this policy targets general command execution patterns or normalized install commands.">
-                                                    <IconButton size="small" sx={{ p: 0.25 }}>
+                                                    <IconButton size="small" sx={{ p: iconButtonPadding.inline }}>
                                                         <HelpOutline fontSize="inherit" />
                                                     </IconButton>
                                                 </Tooltip>

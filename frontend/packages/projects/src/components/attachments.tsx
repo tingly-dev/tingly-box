@@ -12,6 +12,7 @@ import { useBookmarkToggle } from './MessageBookmarks';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { transition } from '@tingly/ui/theme/motion';
 import { elevation } from '@tingly/ui/theme/elevation';
+import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 
 type BookmarkToggle = NonNullable<ReturnType<typeof useBookmarkToggle>>;
 
@@ -236,7 +237,7 @@ function AttachmentItem({ srcOf, item, caption, onOpen, actions, event }: { srcO
                 aria-haspopup="menu"
                 aria-expanded={anchor ? 'true' : undefined}
                 onClick={(e) => setAnchor({ el: e.currentTarget })}
-                sx={{ position: 'absolute', top: 4, right: 4, p: 0.25, bgcolor: 'background.paper', border: 1, borderColor: 'divider', boxShadow: elevation.raised, '&:hover': { bgcolor: 'background.paper' } }}
+                sx={{ position: 'absolute', top: 4, right: 4, p: iconButtonPadding.inline, bgcolor: 'background.paper', border: 1, borderColor: 'divider', boxShadow: elevation.raised, '&:hover': { bgcolor: 'background.paper' } }}
             >
                 <MoreHoriz sx={{ fontSize: iconSize.sm }} />
             </IconButton>
