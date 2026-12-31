@@ -9,7 +9,7 @@ package agent
 import (
 	"slices"
 
-	"github.com/tingly-dev/tingly-box/agentboot"
+	"github.com/tingly-dev/agentboot"
 	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 

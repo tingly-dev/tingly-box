@@ -48,6 +48,7 @@ type Config struct {
 	Scenarios          []typ.ScenarioConfig `yaml:"scenarios" json:"scenarios"`                 // Scenario-specific configurations
 	GUI                GUIConfig            `json:"gui"`                                        // GUI-specific settings
 	RandomUUID         string               `json:"random_uuid"`                                // A random uuid to help protocol transform for some special provider
+	PIIAliasKey        string               `json:"pii_alias_key,omitempty"`                    // Dedicated secret for keyed (deterministic) PII alias tokens; rotate to invalidate all aliases
 	ClaudeCodeDeviceID string               `json:"claude_code_device_id"`                      // Calc from random claude code device id with sha256
 
 	// Merged fields from Config struct
@@ -338,6 +339,10 @@ func NewConfig(opts ...ConfigOption) (*Config, error) {
 
 	if cfg.RandomUUID == "" {
 		cfg.RandomUUID = uuid.New().String()
+	}
+	if cfg.PIIAliasKey == "" {
+		cfg.PIIAliasKey = generateSecret()
+		updated = true
 	}
 	if cfg.ClaudeCodeDeviceID == "" {
 		cfg.RandomUUID = uuid.New().String()

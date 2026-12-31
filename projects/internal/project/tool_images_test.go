@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"github.com/tingly-dev/tingly-box/agentboot/engine"
+	"github.com/tingly-dev/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 

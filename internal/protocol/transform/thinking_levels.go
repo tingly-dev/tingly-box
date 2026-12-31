@@ -64,14 +64,14 @@ func writeVerbatimLevel(ctx *TransformContext, level string) error {
 			ctx.Config.OpenAIConfig = &protocol.OpenAIConfig{}
 		}
 		ctx.Config.OpenAIConfig.HasThinking = thinkingOn
-		ctx.Config.OpenAIConfig.ReasoningEffort = r.ReasoningEffort
+		ctx.Config.OpenAIConfig.ReasoningEffort = protocol.ReasoningEffort(r.ReasoningEffort)
 	case *responses.ResponseNewParams:
 		r.Reasoning.Effort = shared.ReasoningEffort(level)
 		if ctx.Config.ResponsesConfig == nil {
 			ctx.Config.ResponsesConfig = &protocol.OpenAIConfig{}
 		}
 		ctx.Config.ResponsesConfig.HasThinking = thinkingOn
-		ctx.Config.ResponsesConfig.ReasoningEffort = r.Reasoning.Effort
+		ctx.Config.ResponsesConfig.ReasoningEffort = protocol.ReasoningEffort(r.Reasoning.Effort)
 	case *anthropic.MessageNewParams, *anthropic.BetaMessageNewParams:
 		if !thinkingOn {
 			return NewRuleThinkingTransform(thinking.LevelOff).Apply(ctx)

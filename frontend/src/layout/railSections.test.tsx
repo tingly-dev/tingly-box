@@ -71,7 +71,7 @@ describe('resolveActiveSection', () => {
         expect(resolveActiveSection(gateway, '/mcp/profile/new')?.key).toBe('tools');
         expect(resolveActiveSection(gateway, '/agent/team/gone')?.key).toBe('team');
         expect(resolveActiveSection(gateway, '/bench')?.key).toBe('tools');
-        expect(resolveActiveSection(gateway, '/guardrails/rules')?.key).toBe('tools');
+        expect(resolveActiveSection(gateway, '/guardrails')?.key).toBe('tools');
     });
 
     it('keeps the saved section for a page no section owns, else the first', () => {

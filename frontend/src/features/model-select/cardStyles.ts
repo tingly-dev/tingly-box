@@ -64,7 +64,7 @@ export const getModelCardStateStyles = (theme: Theme, isSelected: boolean) => {
 // catalog card read the same.
 export const modelCardDescriptionSx = (phone: boolean) => ({
     fontSize: fontSizes.micro,
-    lineHeight: 1.1,
+    lineHeight: 'normal',
     color: 'text.secondary',
     textAlign: phone ? 'left' : 'center',
     display: '-webkit-box',

@@ -29,7 +29,7 @@ func MutateAnthropicV1BetaResponse(resp *anthropic.BetaMessage, evaluation guard
 	return true, blockMessage
 }
 
-// RestoreAnthropicV1BetaResponseSensitive restores every alias spii.Anonymize
+// RestoreAnthropicV1BetaResponseSensitive restores every alias (*spii.Anonymizer).Anonymize
 // produced back to its real value, using the same mapping the request side
 // built.
 func RestoreAnthropicV1BetaResponseSensitive(mapping *spii.Mapping, resp *anthropic.BetaMessage) bool {
@@ -48,30 +48,28 @@ func RestoreAnthropicV1BetaResponseSensitive(mapping *spii.Mapping, resp *anthro
 }
 
 func restoreAnthropicBetaResponseBlocksSensitive(blocks []anthropic.BetaContentBlockUnion, mapping *spii.Mapping) bool {
-	if mapping == nil || len(mapping.AliasToReal) == 0 {
+	if mapping == nil || mapping.Len() == 0 {
 		return false
 	}
 	changed := false
 	for i := range blocks {
 		block := &blocks[i]
-		if spii.MayContainAlias(block.Text) {
-			if text, ok := spii.Restore(block.Text, mapping); ok {
-				block.Text = text
-				changed = true
-			}
+		if text, ok := mapping.Restore(block.Text); ok {
+			block.Text = text
+			changed = true
 		}
-		if len(block.Input) == 0 || !spii.MayContainAlias(string(block.Input)) {
+		if len(block.Input) == 0 {
 			continue
 		}
 		var parsed interface{}
 		if err := json.Unmarshal(block.Input, &parsed); err != nil {
-			if restored, ok := spii.Restore(string(block.Input), mapping); ok {
+			if restored, ok := mapping.Restore(string(block.Input)); ok {
 				block.Input = json.RawMessage(restored)
 				changed = true
 			}
 			continue
 		}
-		restored, ok := spii.RestoreValue(parsed, mapping)
+		restored, ok := RestoreSensitiveValue(parsed, mapping)
 		if !ok {
 			continue
 		}

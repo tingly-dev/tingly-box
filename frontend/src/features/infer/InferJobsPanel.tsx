@@ -3,6 +3,7 @@
 // Resume / Retry, and one toast says when a model is ready
 // (.design/infer-extension.md §0.1). Hidden while nothing is installing.
 import { Z_INDEX } from '@tingly/ui/theme/zIndex';
+import { fontWeights } from '@tingly/ui/theme/text';
 import { layers } from '@tingly/ui/theme/layers';
 import { elevation } from '@tingly/ui/theme/elevation';
 import { cardSx } from '@tingly/ui/theme/card';
@@ -50,7 +51,7 @@ export default function InferJobsPanel() {
                 zIndex: Z_INDEX.snackbar,
             }}
         >
-            <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+            <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: fontWeights.semibold }}>
                 {active
                     ? t('infer.panel.title', { defaultValue: 'Installing {{count}} local model', count: active })
                     : t('infer.panel.finished', { defaultValue: 'Local model installs' })}
@@ -63,7 +64,7 @@ export default function InferJobsPanel() {
                     return (
                         <Box key={id}>
                             <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                                <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>{job.name}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: fontWeights.semibold }} noWrap>{job.name}</Typography>
                                 {running ? (
                                     <Button size="small" onClick={act(() => inferJobs.pause(id))}>{t('infer.card.pause', { defaultValue: 'Pause' })}</Button>
                                 ) : (

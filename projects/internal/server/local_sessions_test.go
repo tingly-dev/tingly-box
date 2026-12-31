@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"github.com/tingly-dev/tingly-box/agentboot/claude/session"
+	"github.com/tingly-dev/agentboot/claude/session"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 

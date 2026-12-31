@@ -53,8 +53,8 @@ there). Quick mode changes four things and notes each in the summary:
 
 | Check | Quick | Left for `--full` and CI |
 |---|---|---|
-| `go-root`, `go-projects`, `go-remote`, `go-sandbox`, `go-agentskills`, `go-agentboot`, `go-imbot`, `go-swagger`, `imbot-harness` | `go test -race -short` | tests that skip under `testing.Short()`, e.g. the Duo memory regressions (about 170 s of `go-root`) |
-| `go-root`, `go-projects`, `go-remote`, `go-sandbox`, `go-agentskills`, `go-agentboot`, `go-ai`, `go-imbot`, `go-swagger` | `go vet` / `go test` only the packages the change reaches (`go_packages`, below); none, and the check passes at once, when it reaches none | the module's other packages |
+| `go-root`, `go-projects`, `go-remote`, `go-sandbox`, `go-agentskills`, `go-imbot`, `go-swagger`, `imbot-harness` | `go test -race -short` | tests that skip under `testing.Short()`, e.g. the Duo memory regressions (about 170 s of `go-root`) |
+| `go-root`, `go-projects`, `go-remote`, `go-sandbox`, `go-agentskills`, `go-ai`, `go-imbot`, `go-swagger` | `go vet` / `go test` only the packages the change reaches (`go_packages`, below); none, and the check passes at once, when it reaches none | the module's other packages |
 | `frontend-test`, `frontend-projects` | `vitest --changed <merge-base>`: only the test files that import a changed file | test files that import nothing changed. Vitest runs them all when a `package.json`, a vite/vitest config or a setup file changed, and the check does when `pnpm-lock.yaml` did |
 | `frontend-typecheck`, `frontend-projects` | `tsc --incremental`, the build info in `CI_CACHE_DIR/tsbuildinfo/<worktree>/` | nothing (incremental tsc reports the same errors); the first run in a worktree is a full check |
 

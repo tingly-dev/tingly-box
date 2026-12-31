@@ -107,8 +107,8 @@
 
 | 文档 | 内容 | 状态 / 阅读边界 |
 |---|---|---|
-| [agentboot-primitives.md](./agentboot-primitives.md) | AgentBoot 原语（唯一的原语文档）：会话、消息、控制、事件、提问、状态、工具七个原语；命令和 skill 属于用户输入；新功能＝新的一种控制或事件；会话是常驻的服务；服务化约定；分阶段；决定、不采用与待定 | 原语已定；P1–P3b、R1–R7、R4b 已实现，R8 与 P4–P6 待定 |
-| [agentboot-runtime.md](./agentboot-runtime.md) | AgentBoot 运行时：按原语记实现决定（常驻进程与进程池、崩溃续接、插入、在线控制、侧问与压缩、事件转换、提问簿、状态快照与对 CLI 状态的观测、宿主工具、代码组织）及不采用 | 已实现（Claude Code 适配） |
+| [agentboot-primitives.md](https://github.com/tingly-dev/agentboot/blob/main/.design/agentboot-primitives.md) | AgentBoot 原语（唯一的原语文档）：会话、消息、控制、事件、提问、状态、工具七个原语；命令和 skill 属于用户输入；新功能＝新的一种控制或事件；会话是常驻的服务；服务化约定；分阶段；决定、不采用与待定 | 原语已定；P1–P3b、R1–R7、R4b 已实现，R8 与 P4–P6 待定 |
+| [agentboot-runtime.md](https://github.com/tingly-dev/agentboot/blob/main/.design/agentboot-runtime.md) | AgentBoot 运行时：按原语记实现决定（常驻进程与进程池、崩溃续接、插入、在线控制、侧问与压缩、事件转换、提问簿、状态快照与对 CLI 状态的观测、宿主工具、代码组织）及不采用 | 已实现（Claude Code 适配） |
 | [composer-input-history.md](./composer-input-history.md) | Composer 输入历史：`useInputHistory`（@tingly/ui）的按键与光标规则、菜单优先、IME、来源合并与本地存储 | 已实现 |
 | [claude-code-oauth-compat.md](./claude-code-oauth-compat.md) | Claude Code OAuth compatibility — wire identity and version profiles | 已实现 profile；限制见 §B7；各版本逆向记录见 `.research/claude-code/`（最新 2.1.347） |
 | [bot-arch.md](./bot-arch.md) | Bot Architecture — resource, channel, consumers (+ naming) | 设计说明；局部实施状态见正文 |
@@ -197,6 +197,7 @@
 | [agent-quickstart.md](./agent-quickstart.md) | Agent 页 Quick Start 与安装入口 | 已实施（TEP-2336） |
 | [onboarding-ux.md](./onboarding-ux.md) | Onboarding UX — guidance for first-time users | 设计说明；局部实施状态见正文 |
 | [ui-redesign.md](./ui-redesign.md) | [智能网关导航](./ui-redesign.md#智能网关导航)：分组、置顶、编辑、归属与落点；[用户指南](../docs/user-manual.md#gateway-navigation) | 导航已实施；后文保留重设计调研、撤回及后续项 |
+| [guardrails-security.md](./guardrails-security.md) | Security Guardrail 单页重设计：4 个入口合并为 1、上组下事件的分栏、策略弹窗、组内覆盖率、历史分页（100/页，翻页在表头上方） | 已实现（纯前端） |
 | [power-ups.md](./power-ups.md) | Power-ups：齿轮菜单与 System → Experimental 共用一份开关注册表与状态；新增 flag 的步骤与完整性测试 | 已实现 |
 | [agent-page-redesign.md](./agent-page-redesign.md) | Agent 页重设计 — 模板、配置状态与实施边界 | A–D 落地；E 部分撤回；Profile 暂缓 |
 | [ux-review.md](./ux-review.md) | UX 梳理 — 前端"杂乱"的审计、讨论与决定 | 讨论中；Star 入口、Dashboard 头部、Agent 页 v4 已确定并有 PR |

@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 
@@ -93,7 +94,7 @@ func (g *ToolRoundGate) ToolResult(ctx context.Context, request *anthropic.BetaM
 	resultMessage := anthropic.NewBetaUserMessage(anthropic.BetaContentBlockParamUnion{OfToolResult: result})
 
 	only := &anthropic.BetaMessageNewParams{Messages: []anthropic.BetaMessageParam{resultMessage}}
-	if changed, _ := guardrailsmutate.MaskAnthropicBetaRequestSensitive(only, g.mask); changed {
+	if changed, _ := guardrailsmutate.MaskAnthropicBetaRequestSensitive(only, g.runtime.Anonymizer(), g.mask); changed {
 		input := g.input(guardrailscore.DirectionRequest)
 		input.Payload.Request = only
 		recordGuardrailsMaskHistory(g.runtime, guardrailsadapter.RefreshInputFromAnthropicBetaRequest(input), g.mask, "request_mask")
@@ -123,14 +124,14 @@ func (g *ToolRoundGate) ToolResult(ctx context.Context, request *anthropic.BetaM
 
 // Restore replaces alias tokens in a tool input with the real values.
 func (g *ToolRoundGate) Restore(input json.RawMessage) json.RawMessage {
-	if len(g.mask.AliasToReal) == 0 || !spii.MayContainAlias(string(input)) {
+	if g.mask.Len() == 0 || !bytes.Contains(input, []byte(spii.AliasTokenPrefix)) {
 		return input
 	}
 	var value interface{}
 	if err := json.Unmarshal(input, &value); err != nil {
 		return input
 	}
-	restored, changed := spii.RestoreValue(value, g.mask)
+	restored, changed := guardrailsmutate.RestoreSensitiveValue(value, g.mask)
 	if !changed {
 		return input
 	}

@@ -256,6 +256,6 @@ Tingly Box 原来的 Desk 也驱动 Claude Code，回答的是另一个问题：
 | 事项 | 风险 / 问题 | 建议 |
 |---|---|---|
 | worktree 路径 | git 记录的是绝对路径，直接搬数据目录会断链 | 导入时跑 `git worktree repair`；失败就保留旧目录继续用 |
-| agentboot 版本 | 搬进来以后 `replace ../agentboot`，永远用同一份 | 已解决 |
+| agentboot 版本 | agentboot 是独立仓库（github.com/tingly-dev/agentboot），各模块 go.mod 固定同一个版本 | 已解决 |
 | 并发 | 项目线程和工作目录会话都拉起 `claude` 进程 | 共用同一个引擎（`agentboot/engine`）和同一个 `pool` |
 | 独立二进制 | 是否继续维护 | 保留：开发调试和离线演示都靠它 |

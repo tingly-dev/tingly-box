@@ -10,7 +10,7 @@ isolate_home
 # shared install (the runner sets it for claude too).
 export DISABLE_AUTOUPDATER=1
 work="$(mktemp -d "${TMPDIR:-/tmp}/projects-live.XXXXXX")"
-pkgs=github.com/tingly-dev/tingly-box/projects/...,github.com/tingly-dev/tingly-box/agentboot/...
+pkgs=github.com/tingly-dev/tingly-box/projects/...,github.com/tingly-dev/agentboot/...
 x go build -o "$work/tingly-box" ./cli/tingly-box
 x go build -o "$work/tingly-project" ./projects/cmd/tingly-project
 x go build -cover -coverpkg="$pkgs" -o "$work/tingly-project-cover" ./projects/cmd/tingly-project

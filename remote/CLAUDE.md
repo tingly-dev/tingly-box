@@ -9,7 +9,7 @@ module) and by Projects.
 
 # Boundary
 
-- Remote imports `imbot` and `agentboot` only. It never imports the root module
+- Remote imports `imbot` and the standalone `agentboot` module only. It never imports the root module
   or Projects (`task remote:boundary`, also run in CI).
 - What a chat is handed to is the port in `agent` (`agent.Chat`, the session
   command set). The embedder implements it; Remote never names a concrete agent.

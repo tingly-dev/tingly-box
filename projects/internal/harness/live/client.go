@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tingly-dev/tingly-box/agentboot/claude/session"
+	"github.com/tingly-dev/agentboot/claude/session"
 )
 
 // api talks JSON to a server.

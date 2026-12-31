@@ -1,3 +1,5 @@
+import { mobile } from '@tingly/ui/theme/mobile';
+
 // Chat tokens (`.design/chat-tokens.md`). Feature-level sizes the conversation
 // surface and the composer share: line heights, reading widths, scroll caps of
 // the blocks inside a message, small marks, touch rows and fades. Spacing,
@@ -61,7 +63,7 @@ export const chatRule = {
 /** Minimum heights in px of rows that are tapped. */
 export const chatRow = {
     /** A tappable row of a message (footer, expand, show more): the 44px touch target. */
-    touch: 44,
+    touch: mobile.tapMin,
     /** The conversation's header strip. */
     header: 52,
     /** A bar row in the session list. */

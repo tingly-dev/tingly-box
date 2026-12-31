@@ -349,7 +349,7 @@ func flattenContentParts[T any](str *param.Opt[string], parts *[]T, text func(T)
 func applyDefaultTransform(req *openai.ChatCompletionNewParams, config *protocol.OpenAIConfig, nativeReasoningEffort bool) *openai.ChatCompletionNewParams {
 	if config.HasThinking && config.ReasoningEffort != "" {
 		if nativeReasoningEffort {
-			req.ReasoningEffort = config.ReasoningEffort
+			req.ReasoningEffort = openai.ReasoningEffort(config.ReasoningEffort)
 		} else {
 			applyReasoningEffortTier(req, config, genericEffortTiers())
 		}

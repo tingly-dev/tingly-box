@@ -1,6 +1,6 @@
-// Shared types + constants for the Guardrails rules page. Imported only by
-// `features/guardrails/**` (RulesPage / GroupsPage), never by eager code outside
-// `pages/**` — see frontend/CLAUDE.md on nav-level exports.
+// Shared types + constants for the Guardrails security page and its policies
+// modal. Imported only by `features/guardrails/**`, never by eager code outside
+// the feature — see frontend/CLAUDE.md on nav-level exports.
 
 export type PolicyGroup = {
     id: string;

@@ -6,7 +6,7 @@ share an implementation contract.
 
 | Document | Scope | Status |
 |---|---|---|
-| [agentboot-runtime.md](./agentboot-runtime.md) | How agentboot runs Claude Code: one resident process per session, the pool, crash recovery, live control, state | Implemented |
+| [agentboot-runtime.md](https://github.com/tingly-dev/agentboot/blob/main/.design/agentboot-runtime.md) | How agentboot runs Claude Code: one resident process per session, the pool, crash recovery, live control, state | Implemented |
 | [claude-code-oauth-compat.md](./claude-code-oauth-compat.md) | Claude OAuth wire identity, `claude_code_version`, headers, betas and billing hash | Implemented profiles; limits and upgrade checklist in the document |
 | [claude-code-config.md](./claude-code-config.md) | Quick Config, model slots and generated client settings | Current design |
 | [claude-profile-mcp.md](./claude-profile-mcp.md) | Tingly Box MCP for Claude Code profiles (`--mcp-config`, MCP token, no injection) | Partly built; Projects launches next |

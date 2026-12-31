@@ -1,5 +1,5 @@
 // Editor-state builders and payload construction for the Guardrails policy
-// editor. Pure module functions shared by RulesPage and its editor dialog.
+// editor. Pure module functions shared by GroupPoliciesDialog and its editor.
 import {
     DEFAULT_GROUP_ID,
     type EditorListField,
@@ -34,8 +34,7 @@ export const ensureDefaultGroupMembership = (values?: string[]) => {
     return [DEFAULT_GROUP_ID, ...groups];
 };
 
-// Generic slug-unique-id loop (previously duplicated as generatePolicyId /
-// generateGroupId across RulesPage and GroupsPage).
+// Generic slug-unique-id loop for policy and group ids.
 export const uniqueIdFromName = (name: string, existingIds: Iterable<string>, fallbackBase: string) => {
     const normalizedName = name
         .toLowerCase()

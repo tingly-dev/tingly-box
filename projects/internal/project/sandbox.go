@@ -15,9 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tingly-dev/tingly-box/agentboot"
-	"github.com/tingly-dev/tingly-box/agentboot/claude/session"
-	"github.com/tingly-dev/tingly-box/agentboot/process"
+	"github.com/tingly-dev/agentboot"
+	"github.com/tingly-dev/agentboot/claude/session"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
 	"github.com/tingly-dev/tingly-box/sandbox"
@@ -174,14 +173,14 @@ var sandboxEnv = []string{"PATH", "LANG", "LANGUAGE", "LC_*", "TERM", "TZ", "USE
 	"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "no_proxy", "all_proxy",
 	"CLAUDE_CODE_*", "CLAUDE_CONFIG_DIR", "DISABLE_*"}
 
-// sandboxFor is the sandbox a thread's launch runs in, or nil when the project
+// sandboxFor is the sandbox (for opts.LaunchExtra, see setLaunchSandbox) a thread's launch runs in, or nil when the project
 // runs threads on the host. Its storage is what the thread works with: its
 // directory and repository, the project's library and memory, its own Claude
 // Code transcripts, and read-only what it runs with (settings, MCP
 // configuration, the CLI, toolchains on PATH). A repository's config and hooks
 // are read-only inside: the host runs git there too, and must not run what the
 // thread wrote into them (§10.5).
-func (m *Threads) sandboxFor(ctx context.Context, p *db.Project, t *db.Thread, opts *agentboot.ExecutionOptions) (*process.Sandbox, error) {
+func (m *Threads) sandboxFor(ctx context.Context, p *db.Project, t *db.Thread, opts *agentboot.ExecutionOptions) (*threadSandbox, error) {
 	if !sandboxed(p) {
 		return nil, nil
 	}
@@ -269,7 +268,7 @@ func (m *Threads) sandboxFor(ctx context.Context, p *db.Project, t *db.Thread, o
 			keep = append(keep, name)
 		}
 	}
-	return &process.Sandbox{Runtime: p.ThreadSandbox, Policy: threadPolicy(home, ms, keep, hostEndpoints(opts), threadResources(p))}, nil
+	return &threadSandbox{Runtime: p.ThreadSandbox, Policy: threadPolicy(home, ms, keep, hostEndpoints(opts), threadResources(p))}, nil
 }
 
 // loopbackURL finds a URL on the host's loopback.
