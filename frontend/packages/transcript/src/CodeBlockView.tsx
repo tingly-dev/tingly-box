@@ -42,11 +42,11 @@ export default function CodeBlockView({ code, language }: { code: string; langua
     const capping = phone && !open;
     const footer = phone && (overflows || open);
     const copyButton = (
-        <Tooltip title={copied ? t('projects.transcript.codeCopied') : failed ? t('projects.transcript.copyFailed') : t('projects.transcript.codeCopy')}>
+        <Tooltip title={copied ? t('projects.transcript.codeCopied', {defaultValue: 'Copied'}) : failed ? t('projects.transcript.copyFailed', {defaultValue: 'Could not copy'}) : t('projects.transcript.codeCopy', {defaultValue: 'Copy'})}>
             <IconButton
                 size="small"
                 onClick={() => copy(code)}
-                aria-label={copied ? t('projects.transcript.codeCopied') : failed ? t('projects.transcript.copyFailed') : t('projects.transcript.codeCopy')}
+                aria-label={copied ? t('projects.transcript.codeCopied', {defaultValue: 'Copied'}) : failed ? t('projects.transcript.copyFailed', {defaultValue: 'Could not copy'}) : t('projects.transcript.codeCopy', {defaultValue: 'Copy'})}
                 data-copy-state={copied ? 'copied' : failed ? 'failed' : 'idle'}
                 sx={{ color: copied ? 'success.main' : failed ? 'error.main' : 'text.secondary' }}
             >
@@ -83,8 +83,8 @@ export default function CodeBlockView({ code, language }: { code: string; langua
                 <Box sx={{ display: 'flex', alignItems: 'center', minHeight: chatRow.touch, px: 1.5, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
                     <ButtonBase onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls={bodyId} sx={{ minHeight: chatRow.touch, gap: 0.75, color: 'primary.main', fontSize: fontSizes.sm, fontWeight: fontWeights.semibold }}>
                         {open
-                            ? t('projects.transcript.collapseCode')
-                            : t('projects.transcript.expandCode')}
+                            ? t('projects.transcript.collapseCode', {defaultValue: 'Collapse code'})
+                            : t('projects.transcript.expandCode', {defaultValue: 'Show full code'})}
                         <ExpandMore sx={{ fontSize: iconSize.sm, transform: open ? 'rotate(180deg)' : 'none' }} />
                     </ButtonBase>
                     <Box sx={{ flex: 1 }} />

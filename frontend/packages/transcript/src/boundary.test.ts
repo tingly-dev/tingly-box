@@ -14,3 +14,13 @@ describe('@tingly/transcript imports', () => {
         expect(bad).toEqual([]);
     });
 });
+
+// A host with typed i18n keys (Tingly Design) accepts a key it does not know
+// only with a defaultValue, so every string the transcript reads carries one.
+describe('@tingly/transcript strings', () => {
+    it('reads every key with a defaultValue', () => {
+        const bare = Object.entries(SOURCES).flatMap(([file, src]) =>
+            [...src.matchAll(/\bt\(\s*'(projects\.transcript\.[\w.]+)'\s*\)/g)].map((m) => `${file}: ${m[1]}`));
+        expect(bare).toEqual([]);
+    });
+});
