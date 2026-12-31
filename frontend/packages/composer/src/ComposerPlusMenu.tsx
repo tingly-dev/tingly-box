@@ -2,7 +2,7 @@ import { memo, type ReactNode } from 'react';
 import { Box, Divider, IconButton, Menu, MenuItem, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { Add, Attach, Settings } from './icons';
-import { ControlTooltip } from './ControlTooltip';
+import { ControlTooltip } from '@tingly/ui/components/ControlTooltip';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { fontWeights } from '@tingly/ui/theme/text';
 import { composerTokens } from './tokens';

@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type Ke
 import { Box } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { DiffFile } from '../../../client';
-import { DisclosureChevron } from '../../common/Disclosure';
+import { DisclosureChevron } from '@tingly/ui/components/Disclosure';
 import { DiffIcon, FileAdded, FileDeleted, FileModified, FileRenamed, Folder, FolderOpen } from '../../icons';
 import { FILE_ROW, listSx } from './DiffFileList';
 import { ancestorsOf, flattenTree, treeStats, type DiffTree, type TreeNode, type TreeStats } from './diffTree';

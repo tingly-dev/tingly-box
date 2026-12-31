@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Box, Button, IconButton, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Thread } from '../../client';
-import { DisclosureChevron } from '../common/Disclosure';
+import { DisclosureChevron } from '@tingly/ui/components/Disclosure';
 import { isOpenLink, projectLinks } from './links/ProjectLinks';
 import { STATUS_ORDER } from './threads/threadStatus';
 import { StatusHeading } from './threads/StatusGroups';

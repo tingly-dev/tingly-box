@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import { Box } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
-import { ChevronRight } from '@tingly/ui/icons';
-import { radius } from '@tingly/ui/theme/radius';
-import { transition } from '@tingly/ui/theme/motion';
+import { ChevronRight } from '../../icons';
+import { radius } from '../../theme/radius';
+import { transition } from '../../theme/motion';
 
 /** The one disclosure mark: points right when folded and turns down when open. */
 export function DisclosureChevron({ open, fontSize = 16, sx }: { open: boolean; fontSize?: number; sx?: SxProps<Theme> }) {

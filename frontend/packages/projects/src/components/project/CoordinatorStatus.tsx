@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import type { Project, Thread } from '../../client';
-import { DisclosureRow } from '../common/Disclosure';
+import { DisclosureRow } from '@tingly/ui/components/Disclosure';
 import { Settings } from '../icons';
 import { formatTokens, shortModel } from '../../utils/format';
 import { contextFill } from '../../utils/usage';

@@ -7,7 +7,7 @@ import { useGroupFolds } from '../../../hooks/useGroupFolds';
 import { Refresh, Spinner } from '../../icons';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { mobile } from '@tingly/ui/theme/mobile';
-import { DisclosureRow } from '../../common/Disclosure';
+import { DisclosureRow } from '@tingly/ui/components/Disclosure';
 import { useFoldTimeout } from '../threads/StatusGroups';
 import { collectLinks, type ProjectLink } from './LinksCard';
 import { spin, stop, subRowSx, subRowsSx } from './linkView';

@@ -2,7 +2,7 @@ import { motion } from '@tingly/ui/theme/motion';
 import { useId, type MouseEvent, type ReactNode } from 'react';
 import { Box, Collapse, Typography, useMediaQuery } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { DisclosureRow } from '../../common/Disclosure';
+import { DisclosureRow } from '@tingly/ui/components/Disclosure';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { mobile } from '@tingly/ui/theme/mobile';
 import { radius } from '@tingly/ui/theme/radius';

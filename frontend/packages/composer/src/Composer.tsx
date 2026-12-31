@@ -2,16 +2,17 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Box, Button, CircularProgress, IconButton, InputBase, ListItemText, Menu, MenuItem, Paper, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { formatBytes, isLongText, lineCount, pastedTextFile, splitBySize } from './files';
-import { ArrowUpward, ChevronRight, Close, Description, ExpandMore, Stop } from './icons';
+import { ArrowUpward, Close, Description, ExpandMore, Stop } from './icons';
 import { ComposerPlusButton, ComposerPlusMenu, KIND_COL, SOURCE_COL, commandTip, type SlashCommand } from './ComposerPlusMenu';
-import { ControlTooltip } from './ControlTooltip';
+import { ControlTooltip } from '@tingly/ui/components/ControlTooltip';
+import { DisclosureChevron } from '@tingly/ui/components/Disclosure';
 import { composerTokens } from './tokens';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { elevation } from '@tingly/ui/theme/elevation';
 import { useInputHistory, type HistoryItem } from '@tingly/ui/hooks/useInputHistory';
 import { iconSize } from '@tingly/ui/theme/iconSize';
-import { transition, transitions } from '@tingly/ui/theme/motion';
+import { transitions } from '@tingly/ui/theme/motion';
 import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 import { fontWeights } from '@tingly/ui/theme/text';
 
@@ -856,7 +857,7 @@ export function Composer<A extends ComposerAttachment = ComposerAttachment>({
         >
             {context && contextCollapsible && (
                 <Button size="small" color="inherit" onClick={() => setContextOpen((open) => !open)} aria-expanded={contextOpen}
-                    endIcon={<ChevronRight aria-hidden sx={{ fontSize: iconSize.sm, flexShrink: 0, transform: contextOpen ? 'rotate(90deg)' : 'none', transition: transition('transform', 'base') }} />} sx={{ color: 'text.secondary', textTransform: 'none', mb: 0.5, px: 0.5 }}>
+                    endIcon={<DisclosureChevron open={contextOpen} />} sx={{ color: 'text.secondary', textTransform: 'none', mb: 0.5, px: 0.5 }}>
                     {contextLabel ?? t('settings', { defaultValue: 'Session settings' })}
                 </Button>
             )}
