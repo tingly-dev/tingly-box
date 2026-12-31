@@ -82,7 +82,7 @@ func TestGuardrailsRestoresSensitiveAliasAnthropic(t *testing.T) {
 				Policy: guardrailsPolicyFunc(func(context.Context, guardrailscore.Input) (guardrailscore.Result, error) {
 					return guardrailscore.Result{Verdict: guardrailscore.VerdictAllow}, nil
 				}),
-				HasActivePolicies: false, // Sensitive masking works even without active policies.
+				HasActivePolicies: true, // The mask stage only runs while guardrails are active (pipeline/request.go).
 			}
 			env := NewTestEnv(t, NewTestEnvOptionWithGuardrails(runtime))
 
@@ -150,7 +150,7 @@ func TestGuardrailsRestoresSensitiveAliasAPIKey(t *testing.T) {
 				Policy: guardrailsPolicyFunc(func(context.Context, guardrailscore.Input) (guardrailscore.Result, error) {
 					return guardrailscore.Result{Verdict: guardrailscore.VerdictAllow}, nil
 				}),
-				HasActivePolicies: false, // Sensitive masking works even without active policies.
+				HasActivePolicies: true, // The mask stage only runs while guardrails are active (pipeline/request.go).
 			}
 			env := NewTestEnv(t, NewTestEnvOptionWithGuardrails(runtime))
 
@@ -216,7 +216,7 @@ func TestGuardrailsRestoresSensitiveAliasInToolCall(t *testing.T) {
 				Policy: guardrailsPolicyFunc(func(context.Context, guardrailscore.Input) (guardrailscore.Result, error) {
 					return guardrailscore.Result{Verdict: guardrailscore.VerdictAllow}, nil
 				}),
-				HasActivePolicies: false, // Sensitive masking works even without active policies.
+				HasActivePolicies: true, // The mask stage only runs while guardrails are active (pipeline/request.go).
 			}
 			env := NewTestEnv(t, NewTestEnvOptionWithGuardrails(runtime))
 
