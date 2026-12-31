@@ -49,6 +49,7 @@ On `<Transcript>` / `<SubagentFocus>` / `TranscriptHostProvider`:
 | `messageSource` | A line on a message saying where it came from (Projects: IM source). |
 | `renderCustom` | The host's own entry kinds, drawn in place (Projects: conversation cards; TD: a turn's changed files, check result and actions). |
 | `subagents` | Reads a subagent's steps on demand, focus, whole clipped calls. |
+| `timeMarked={false}` | No time marks inside: a host drawing the record in pieces (TD: one `Transcript` per turn) marks time between them with the exported `timeMarks` and `TimeDivider`. |
 | `rememberLabel`, `responseRecovery`, `onStopPending`, `asker`, `drafts`, `detail` | As documented in `context.tsx`. |
 
 On `ReferenceProvider` (`ReferenceHost`): `index`, `openThread`, `threadHref`,

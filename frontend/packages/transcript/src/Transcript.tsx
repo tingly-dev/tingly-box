@@ -72,6 +72,10 @@ interface TranscriptProps {
     // arrived since. None on a first visit.
     newSince?: string;
     hideChecklist?: boolean;
+    // Time marks between blocks (on unless false). A host that draws a record
+    // in pieces (Tingly Design: one Transcript per turn) marks time between
+    // the pieces itself, with TimeDivider and timeMarks.
+    timeMarked?: boolean;
     messageSource?: (message: TranscriptEntry) => ReactNode;
     // Renders the host's own entries the transcript doesn't model (its
     // conversation cards); without one they show as quiet text.
@@ -903,7 +907,7 @@ const BlockList = ({blocks, pendingRequestId, working, expandAll, onRespond, anc
 // useDayRollover re-renders at local midnight, so a "Today" marker turns
 // into "Yesterday" while the page stays open. It returns the day's count,
 // which the rows take so a message's time shows its date from then on.
-const useDayRollover = (on: boolean): number => {
+export const useDayRollover = (on: boolean): number => {
     const [day, tick] = useState(0);
     useEffect(() => {
         if (!on) return;
@@ -915,7 +919,7 @@ const useDayRollover = (on: boolean): number => {
 
 // TimeDivider says when, between two blocks: quiet, centred, and named for
 // a screen reader by the full date and time rather than by its colour.
-const TimeDivider = ({mark}: {mark: TimeMark}) => {
+export const TimeDivider = ({mark}: {mark: TimeMark}) => {
     const {i18n} = useTranslation();
     const full = fullLabel(mark.at, i18n.language);
     const line = <Box sx={{flex: 1, borderTop: 1, borderColor: 'divider'}}/>;
@@ -1570,7 +1574,7 @@ const backgroundCount = (blocks: TranscriptBlock[], turnLive: boolean, hostCount
     return Math.max(own, hostCount);
 };
 
-const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, detail = 'detailed', expandAll = false, onRespond, drafts, subagents, codeBlock, attachments, messageAction, rememberLabel, responseRecovery, newSince, hideChecklist = false, messageSource, renderCustom, onStopPending}: TranscriptProps) => {
+const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, detail = 'detailed', expandAll = false, onRespond, drafts, subagents, codeBlock, attachments, messageAction, rememberLabel, responseRecovery, newSince, hideChecklist = false, timeMarked = true, messageSource, renderCustom, onStopPending}: TranscriptProps) => {
     // Concise keeps the conversation and actionable requests without lifecycle lines.
     const showWorking = detail === 'detailed' && working && !pendingRequestId;
     const running = backgroundCount(blocks, working, backgroundTasks);
@@ -1589,7 +1593,7 @@ const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, det
             <Stack spacing={messageSpacing}>
                 {!hideChecklist && currentGroup && <Box sx={{position: 'sticky', top: 0, zIndex: 1}}><ChecklistCard key={currentGroup.id} todos={currentGroup.todos} history={groups.slice(0, -1)} working={working}/></Box>}
                 <LoadedMessagesProvider value={users}>
-                    <BlockList anchored timeMarked blocks={blocks} pendingRequestId={pendingRequestId} working={working} expandAll={expandAll} onRespond={onRespond} newFrom={firstNewBlock(blocks, newSince)}/>
+                    <BlockList anchored timeMarked={timeMarked} blocks={blocks} pendingRequestId={pendingRequestId} working={working} expandAll={expandAll} onRespond={onRespond} newFrom={firstNewBlock(blocks, newSince)}/>
                 </LoadedMessagesProvider>
                 {showWorking && <WorkingLine blocks={blocks}/>}
                 {showBackground && <WorkingLine blocks={blocks} state="background" count={running}/>}
