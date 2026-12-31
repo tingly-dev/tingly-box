@@ -586,3 +586,31 @@ dev proxy on `:9245`) confirms: form renders with rule-derived defaults,
 tab switching works, 1M toggle appends `[1m]` to the model string in the
 preview JSON, Apply surfaces success and failure alerts with file lists
 and backup paths.
+
+---
+
+## 10. Config backup restore
+
+Quick Apply backs up each config file it changes to `<dir>/backup/<name>.bak-<timestamp><ext>`
+(see `internal/agent/apply_config.go`). Those backups can be listed,
+restored individually and deleted from the Claude Code config modal:
+
+- `GET /api/v1/config/backups/:configType` — list backups, newest first,
+  with size and `isRestorable` (JSON parses). Config types:
+  `claude_settings` (`~/.claude/settings.json`), `claude_onboarding`
+  (`~/.claude.json`), `opencode` (`~/.config/opencode/opencode.json`).
+- `POST /api/v1/config/restore/:configType` with `{"backupPath": "..."}` —
+  restore that specific backup. The current config is backed up first
+  (pre-restore safety backup), the backup must be valid JSON, and the
+  path must be a backup of that config file (`internal/agent/restore_config.go`).
+  `POST /api/v1/config/restore/opencode` keeps the legacy "restore latest"
+  behavior when the body carries no `backupPath`.
+- `DELETE /api/v1/config/backups/:configType?backupPath=...` — delete one
+  backup of that config file.
+
+The modal's "View & Restore Backups" button opens
+`frontend/src/features/scenario/components/BackupRestoreDialog.tsx`, which
+shows the backups of both Claude Code files, asks for confirmation before a
+restore or delete, and refreshes the modal's applied state after a restore.
+Routing rules are not part of a backup: re-apply to resync them.
+

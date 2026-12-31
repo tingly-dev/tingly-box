@@ -215,6 +215,34 @@ export default {
     "apply": "应用配置"
   },
   "claudeCode": {
+    "backupRestore": {
+      "button": "查看并恢复备份",
+      "title": "配置备份",
+      "subtitle": "快速应用在修改配置文件前会自动备份。恢复备份前会先备份当前配置，因此恢复操作可以撤销。",
+      "configTypes": {
+        "claude_settings": "Claude Code 设置",
+        "claude_onboarding": "Claude Code 引导状态",
+        "opencode": "OpenCode 配置"
+      },
+      "savedAt": "保存于 {{timestamp}}",
+      "restore": "恢复",
+      "delete": "删除",
+      "restoreLabel": "恢复保存于 {{timestamp}} 的备份",
+      "deleteLabel": "删除保存于 {{timestamp}} 的备份",
+      "noBackups": "暂无备份。每次快速应用修改此文件时都会保存一份备份。",
+      "loading": "正在加载备份…",
+      "loadFailed": "无法加载备份：{{error}}",
+      "notRestorable": "不是有效的 JSON，无法恢复",
+      "confirmRestoreTitle": "恢复此配置？",
+      "confirmRestoreBody": "要从保存于 {{timestamp}} 的备份恢复 {{path}} 吗？当前配置会先被备份。",
+      "confirmDeleteTitle": "删除此备份？",
+      "confirmDeleteBody": "要删除 {{path}} 保存于 {{timestamp}} 的备份吗？此操作无法撤销。",
+      "restored": "已从保存于 {{timestamp}} 的备份恢复 {{path}}。",
+      "restoreFailed": "恢复失败：{{error}}",
+      "deleted": "备份已删除。",
+      "deleteFailed": "删除失败：{{error}}",
+      "safetyBackup": "之前的配置已备份至 {{path}}。"
+    },
     "slots": {
       "label": "Slots",
       "defaultRule": "主规则，没有自己规则的 slot 都走它",

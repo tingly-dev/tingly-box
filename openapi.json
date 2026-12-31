@@ -2116,6 +2116,79 @@
         }
       }
     },
+    "/api/v1/config/backups/{configType}": {
+      "get": {
+        "tags": [
+          "config"
+        ],
+        "summary": "List the backups of a config file (claude_settings, claude_onboarding or opencode), newest first",
+        "description": "List the backups of a config file (claude_settings, claude_onboarding or opencode), newest first",
+        "operationId": "apiV1ConfigBackupsConfigTypeGet",
+        "parameters": [
+          {
+            "name": "configType",
+            "in": "path",
+            "description": "Config file to list backups for: claude_settings, claude_onboarding or opencode",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigBackupsResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "config"
+        ],
+        "summary": "Delete one backup of a config file (claude_settings, claude_onboarding or opencode)",
+        "description": "Delete one backup of a config file (claude_settings, claude_onboarding or opencode)",
+        "operationId": "apiV1ConfigBackupsConfigTypeDelete",
+        "parameters": [
+          {
+            "name": "configType",
+            "in": "path",
+            "description": "Config file the backup belongs to: claude_settings, claude_onboarding or opencode",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "backupPath",
+            "in": "query",
+            "description": "Backup file to delete, as listed by GET /config/backups/:configType",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteConfigBackupResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/config/claude": {
       "get": {
         "tags": [
@@ -2527,6 +2600,50 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RestoreConfigResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config/restore/{configType}": {
+      "post": {
+        "tags": [
+          "config"
+        ],
+        "summary": "Restore a config file (claude_settings, claude_onboarding or opencode) from a specific backup; the current config is backed up first",
+        "description": "Restore a config file (claude_settings, claude_onboarding or opencode) from a specific backup; the current config is backed up first",
+        "operationId": "apiV1ConfigRestoreConfigTypePost",
+        "parameters": [
+          {
+            "name": "configType",
+            "in": "path",
+            "description": "Config file to restore: claude_settings, claude_onboarding or opencode",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreBackupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreBackupResponse"
                 }
               }
             }
@@ -20224,6 +20341,69 @@
           }
         }
       },
+      "ConfigBackupInfo": {
+        "type": "object",
+        "properties": {
+          "isRestorable": {
+            "type": "boolean",
+            "description": "Field isRestorable"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field size"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field timestamp"
+          }
+        },
+        "required": [
+          "path",
+          "timestamp",
+          "size",
+          "isRestorable"
+        ]
+      },
+      "ConfigBackupsResponse": {
+        "type": "object",
+        "properties": {
+          "backups": {
+            "type": "array",
+            "description": "Field backups",
+            "items": {
+              "$ref": "#/components/schemas/ConfigBackupInfo"
+            }
+          },
+          "configType": {
+            "type": "string",
+            "description": "Field configType"
+          },
+          "error": {
+            "type": "string",
+            "description": "Field error"
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Field success"
+          },
+          "targetPath": {
+            "type": "string",
+            "description": "Field targetPath"
+          }
+        },
+        "required": [
+          "success",
+          "configType",
+          "targetPath",
+          "backups"
+        ]
+      },
       "ConfigInfo": {
         "type": "object",
         "properties": {
@@ -21009,6 +21189,27 @@
         },
         "required": [
           "decisions"
+        ]
+      },
+      "DeleteConfigBackupResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Field error"
+          },
+          "message": {
+            "type": "string",
+            "description": "Field message"
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Field success"
+          }
+        },
+        "required": [
+          "success",
+          "message"
         ]
       },
       "DeleteLibraryFolderRequest": {
@@ -29038,6 +29239,53 @@
             }
           }
         }
+      },
+      "RestoreBackupRequest": {
+        "type": "object",
+        "properties": {
+          "backupPath": {
+            "type": "string",
+            "description": "Field backupPath"
+          }
+        },
+        "required": [
+          "backupPath"
+        ]
+      },
+      "RestoreBackupResponse": {
+        "type": "object",
+        "properties": {
+          "backupPath": {
+            "type": "string",
+            "description": "Field backupPath"
+          },
+          "error": {
+            "type": "string",
+            "description": "Field error"
+          },
+          "message": {
+            "type": "string",
+            "description": "Field message"
+          },
+          "restoredFrom": {
+            "type": "string",
+            "description": "Field restoredFrom"
+          },
+          "restoredPath": {
+            "type": "string",
+            "description": "Field restoredPath"
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Field success"
+          }
+        },
+        "required": [
+          "success",
+          "restoredPath",
+          "backupPath",
+          "message"
+        ]
       },
       "RestoreConfigResponse": {
         "type": "object",

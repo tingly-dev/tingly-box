@@ -143,6 +143,31 @@ export const configApplyApi = {
             (error: any) => ({success: false, message: error?.message || 'Failed to preview DeepSeek Harness configuration'}),
         ),
 
+    // Config backups: list the timestamped backups of a config file
+    // (claude_settings, claude_onboarding or opencode), restore one, or delete
+    // one. `backupPath` is a path returned by listConfigBackups.
+    listConfigBackups: async (configType: string): Promise<any> => {
+        return controlApi((client, headers) => client.GET('/api/v1/config/backups/{configType}', {
+            headers,
+            params: {path: {configType}},
+        }));
+    },
+
+    restoreConfigBackup: async (configType: string, backupPath: string): Promise<any> => {
+        return controlApi((client, headers) => client.POST('/api/v1/config/restore/{configType}', {
+            headers,
+            params: {path: {configType}},
+            body: {backupPath},
+        }));
+    },
+
+    deleteConfigBackup: async (configType: string, backupPath: string): Promise<any> => {
+        return controlApi((client, headers) => client.DELETE('/api/v1/config/backups/{configType}', {
+            headers,
+            params: {path: {configType}, query: {backupPath}},
+        }));
+    },
+
     importCodexOpenAISessions: async (payload: {
         sourceProvider?: string;
         targetProvider?: string;

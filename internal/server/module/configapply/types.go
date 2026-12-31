@@ -243,3 +243,42 @@ type RestoreConfigResponse struct {
 	Failures          []string `json:"failures,omitempty"`
 	Message           string   `json:"message"`
 }
+
+// ConfigBackupsResponse is the response for ListConfigBackups: every backup of
+// one restorable config file (claude_settings, claude_onboarding, opencode),
+// newest first.
+type ConfigBackupsResponse struct {
+	Success    bool   `json:"success"`
+	ConfigType string `json:"configType"`
+	// TargetPath is the config file the backups restore to, in "~" form.
+	TargetPath string                   `json:"targetPath"`
+	Backups    []agent.ConfigBackupInfo `json:"backups"`
+	Error      string                   `json:"error,omitempty"`
+}
+
+// RestoreBackupRequest is the body of POST /config/restore/:configType: the
+// backup file to restore, as listed by GET /config/backups/:configType.
+type RestoreBackupRequest struct {
+	BackupPath string `json:"backupPath"`
+}
+
+// RestoreBackupResponse is the response for restoring a specific backup.
+type RestoreBackupResponse struct {
+	Success bool `json:"success"`
+	// RestoredPath is the config file that was restored, in "~" form.
+	RestoredPath string `json:"restoredPath"`
+	// RestoredFrom is the backup file that was restored.
+	RestoredFrom string `json:"restoredFrom,omitempty"`
+	// BackupPath is the safety backup of the config that was live before the
+	// restore; it is itself a backup that can be restored from.
+	BackupPath string `json:"backupPath"`
+	Message    string `json:"message"`
+	Error      string `json:"error,omitempty"`
+}
+
+// DeleteConfigBackupResponse is the response for DeleteConfigBackup.
+type DeleteConfigBackupResponse struct {
+	Success bool   `json:"success"`
+	Message string `json:"message"`
+	Error   string `json:"error,omitempty"`
+}
