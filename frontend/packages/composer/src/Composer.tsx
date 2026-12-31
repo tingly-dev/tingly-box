@@ -82,6 +82,12 @@ export interface ComposerProps<A extends ComposerAttachment = ComposerAttachment
     attachBlocked?: string;
     /** Reports whether the draft contains pending or uploaded files. */
     onAttachmentsChange?: (hasAttachments: boolean) => void;
+    /**
+     * Told the stored files in the box whenever they change: one added,
+     * taken off, or all sent. A host that remounts the composer (moving it
+     * to another place) keeps them and gives them back with `attachSeed`.
+     */
+    onReadyChange?: (ready: A[]) => void;
     /** A turn runs: Stop shows when onStop is set, and Send waits unless sendWhileStreaming. */
     streaming?: boolean;
     onStop?: () => void | Promise<void>;
@@ -257,7 +263,7 @@ const SendButton = memo(function SendButton({ title, label, disabled, sending, o
  * Enter (confirming a candidate) never sends, and a send never runs twice.
  */
 export function Composer<A extends ComposerAttachment = ComposerAttachment>({
-    onSend, attach, accept, maxUploadBytes, maxFiles, attachBlocked, onAttachmentsChange, streaming, onStop, sendWhileStreaming, sendModes, insertable = true, disabled, canSubmit = true, placeholder, autoFocus, toolbarEnd,
+    onSend, attach, accept, maxUploadBytes, maxFiles, attachBlocked, onAttachmentsChange, onReadyChange, streaming, onStop, sendWhileStreaming, sendModes, insertable = true, disabled, canSubmit = true, placeholder, autoFocus, toolbarEnd,
     context, contextCollapsible = false, contextLabel, leftSlot, modelSlot, inlineRow = false, compactToolbar = false, minRows = 1, maxRows, rows, ariaLabel, seed, attachSeed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands, commands, manageCommands, onBtw, btwAction, suggestion, history: historyEntries, historyKey,
     onKeyDown: hostKeyDown, onFocusChange, inputRef: hostInputRef, className,
 }: ComposerProps<A>) {
@@ -289,6 +295,17 @@ export function Composer<A extends ComposerAttachment = ComposerAttachment>({
     const nextKey = useRef(0);
     const uploading = files.some((f) => !f.done);
     const ready = files.flatMap((f) => (f.done ? [f.done] : []));
+    const readyNow = useRef(ready);
+    readyNow.current = ready;
+    const readyKey = ready.map((a) => a.path).join('\n');
+    const tellReady = useEvent(() => onReadyChange?.(readyNow.current));
+    const readyTold = useRef(false);
+    useEffect(() => {
+        // nothing to tell before the first file
+        if (!readyTold.current && readyKey === '') return;
+        readyTold.current = true;
+        tellReady();
+    }, [readyKey, tellReady]);
     const filesRef = useRef(files);
     filesRef.current = files;
     useEffect(() => () => filesRef.current.forEach((f) => f.preview && URL.revokeObjectURL(f.preview)), []);
