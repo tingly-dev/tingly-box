@@ -36,7 +36,7 @@ vars:
 
   # Tingly-Design: the npm SDK (frontend) and the Go module (server mount).
   # Change these, then run `task design:update`.
-  TINGLY_DESIGN_VERSION: "0.261228.1632"
+  TINGLY_DESIGN_VERSION: "0.261230.1601"
   TINGLY_DESIGN_GO_VERSION: "v0.8.0"
 
 tasks:
