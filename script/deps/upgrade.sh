@@ -12,6 +12,10 @@
 # by an upstream copy. It then runs go-deps.sh --fix to tidy every module,
 # refresh go.sum and sync go.work. Review the result with `git diff`.
 #
+# GOTOOLCHAIN=local keeps the host's Go: an upgrade that needs a newer Go fails
+# its module's go get with a clear error instead of downloading a toolchain and
+# bumping the go directives (skip such a module with --exclude).
+#
 # It never jumps a major version: a new major has a new import path and needs
 # code changes, so use the module's new path by hand.
 #
@@ -119,13 +123,13 @@ while IFS=$'\t' read -r dir deps; do
   read -r -a mods <<<"$deps"
   args=()
   for m in "${mods[@]}"; do args+=("$m$query"); done
-  if ! xin "$dir" go get "${args[@]}"; then
-    warn "$dir: go get failed; leaving its go.mod for you to inspect"
+  if ! xin "$dir" env GOTOOLCHAIN=local go get "${args[@]}"; then
+    warn "$dir: go get failed; leaving its go.mod for you to inspect (use --exclude for a dep that needs a newer Go)"
     failed+=("$dir")
   fi
 done <<<"$plan"
 
-tidy=(script/ci/checks/go-deps.sh --fix)
+tidy=(env GOTOOLCHAIN=local script/ci/checks/go-deps.sh --fix)
 [ -z "$DRY_RUN" ] || tidy+=(--dry-run)
 log "tidying and syncing the workspace"
 x "${tidy[@]}" || die "go-deps.sh --fix failed; fix the error above and re-run it"
