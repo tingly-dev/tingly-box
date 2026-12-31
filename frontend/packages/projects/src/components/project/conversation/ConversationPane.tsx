@@ -19,7 +19,7 @@ import { userInputHistory } from './inputHistory';
 import type { BtwAnswer, SendMode } from '../../Composer';
 import { ModelPicker } from '../../ModelPicker';
 import { EffortPicker } from '../../EffortPicker';
-import { ControlTooltip } from '../../ControlTooltip';
+import { ControlTooltip } from '@tingly/composer';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { useCustomCommands } from '../../../hooks/useCustomCommands';
 import { useHandler } from '../../../hooks/useHandler';

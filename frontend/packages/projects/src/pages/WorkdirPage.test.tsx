@@ -81,7 +81,7 @@ describe('WorkdirPage removing a folder', () => {
     it('keeps the + (attach) disabled in the new-session prompt until a folder is chosen', async () => {
         m.folders = [];
         show('/');
-        expect(await screen.findByRole('button', { name: 'composer.add' })).toBeDisabled();
+        expect(await screen.findByRole('button', { name: 'add' })).toBeDisabled();
     });
 });
 

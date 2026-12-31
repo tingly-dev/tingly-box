@@ -11,12 +11,8 @@ function trim(x: number): string {
     return x >= 100 ? String(Math.round(x)) : x.toFixed(1).replace(/\.0$/, '');
 }
 
-export function formatBytes(n: number): string {
-    if (n >= 1 << 30) return `${trim(n / (1 << 30))} GB`;
-    if (n >= 1 << 20) return `${trim(n / (1 << 20))} MB`;
-    if (n >= 1 << 10) return `${trim(n / (1 << 10))} KB`;
-    return `${n} B`;
-}
+// One byte formatter for Projects and its composer.
+export { formatBytes } from '@tingly/composer';
 
 /** Intl rejects some tags browsers report (a POSIX "en-US@posix", say) and
  * would take the page down with it; fall back to the runtime default. */

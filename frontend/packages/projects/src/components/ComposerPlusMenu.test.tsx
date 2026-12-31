@@ -18,16 +18,16 @@ const surfaces: Record<string, Partial<ComposerProps>> = {
     threadFilesOnly: { attach: vi.fn().mockResolvedValue([]), modelSlot: <span /> },
 };
 
-const plus = () => screen.getByRole('button', { name: 'composer.add' });
+const plus = () => screen.getByRole('button', { name: 'add' });
 
 describe('the composer + entry', () => {
     it.each(Object.entries(surfaces))('%s: one + button, no separate paperclip, opening a menu', (_name, props) => {
         render(<Composer placeholder="Reply" onSend={vi.fn()} {...props} />);
-        expect(screen.getAllByRole('button', { name: 'composer.add' })).toHaveLength(1);
-        expect(screen.queryByRole('button', { name: 'composer.attach' })).not.toBeInTheDocument();
+        expect(screen.getAllByRole('button', { name: 'add' })).toHaveLength(1);
+        expect(screen.queryByRole('button', { name: 'attach' })).not.toBeInTheDocument();
         expect(plus()).toHaveAttribute('aria-haspopup', 'menu');
         fireEvent.click(plus());
-        expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: /composer\.attach/ })).toBeInTheDocument();
+        expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: /attach/ })).toBeInTheDocument();
     });
 
     it('lists only what the host offers: files alone means one item, no commands', () => {
@@ -36,7 +36,7 @@ describe('the composer + entry', () => {
         fireEvent.click(plus());
         const items = screen.getAllByRole('menuitem');
         expect(items).toHaveLength(1);
-        expect(items[0]).toHaveTextContent('composer.attach');
+        expect(items[0]).toHaveTextContent('attach');
         fireEvent.click(items[0]);
         expect(click).toHaveBeenCalled();
         expect(screen.queryByRole('menu')).not.toBeInTheDocument();
@@ -63,14 +63,14 @@ describe('the composer + entry', () => {
         render(<Composer placeholder="Reply" onSend={vi.fn()} {...surfaces.thread} attachBlocked="Not here" />);
         expect(plus()).toBeEnabled();
         fireEvent.click(plus());
-        const attach = screen.getByRole('menuitem', { name: /composer\.attach/ });
+        const attach = screen.getByRole('menuitem', { name: /attach/ });
         expect(attach).toHaveAttribute('aria-disabled', 'true');
         expect(attach).toHaveTextContent('Not here');
     });
 
     it('adds no + where the host takes neither files nor commands (standalone chat, Projects home)', () => {
         render(<Composer placeholder="Reply" onSend={vi.fn()} model="" onModelChange={vi.fn()} />);
-        expect(screen.queryByRole('button', { name: 'composer.add' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'add' })).not.toBeInTheDocument();
         expect(screen.queryByTestId('composer-file-input')).not.toBeInTheDocument();
     });
 

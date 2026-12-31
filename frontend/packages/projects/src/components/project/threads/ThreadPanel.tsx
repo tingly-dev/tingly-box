@@ -12,7 +12,7 @@ import { useCustomCommands } from '../../../hooks/useCustomCommands';
 import { useThreadPins } from '../../../hooks/useThreadPins';
 import { useHandler } from '../../../hooks/useHandler';
 import { CustomCommandsDialog } from '../conversation/CustomCommandsDialog';
-import { ControlTooltip } from '../../ControlTooltip';
+import { ControlTooltip } from '@tingly/composer';
 import { userInputHistory } from '../conversation/inputHistory';
 import { ThreadComposer, type ThreadComposerHandle } from '../../ThreadComposer';
 import { HeldMessages, heldMessages } from '../conversation/HeldMessages';

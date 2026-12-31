@@ -1,26 +1,29 @@
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import { Box, Divider, IconButton, Menu, MenuItem, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { Add, Attach, Settings } from './icons';
 import { ControlTooltip } from './ControlTooltip';
-import { uploadLimitLabel } from '../utils/uploadLimit';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { fontWeights } from '@tingly/ui/theme/text';
-import { chatPicker } from '../transcript/chatTokens';
+import { composerTokens } from './tokens';
 
-/** A command in the slash menu and the + menu. Built-ins carry i18n keys; a custom command's
- * description is the user's own text. */
+/**
+ * A command in the slash menu and the + menu. Every text is the host's,
+ * already translated: the composer only lays the row out.
+ */
 export interface SlashCommand {
     name: string;
-    /** i18n key for the argument hint, or '' */
-    hint: string;
-    /** i18n key, or the user's description when literal */
+    /** The argument hint after the name ("optional instructions"), or none. */
+    hint?: string;
     description: string;
-    literal?: boolean;
-    /** The prompt a custom command expands to, shown on hover. */
+    /** The prompt a loaded command expands to, shown on hover. */
     prompt?: string;
-    /** Where a loaded skill lives: project, repo, user (home) or global (config.json). */
-    scope?: string;
+    /** The left column ("skill"); a command with a kind also names itself in its tooltip. Built-ins leave it out. */
+    kind?: string;
+    /** The right column: where the command comes from ("project"). */
+    source?: string;
+    /** The tooltip's sentence about where it comes from. */
+    sourceTip?: string;
 }
 
 /** Width of the left (kind) and right (source) columns of a command row, so
@@ -30,14 +33,9 @@ export const SOURCE_COL = '56px';
 const PLUS_MAX_HEIGHT = 'min(24rem, 60vh)';
 const PLUS_MAX_WIDTH = 'calc(100vw - 32px)';
 
-/** The left column: blank for a built-in, "skill" for anything loaded. */
-export const kindKey = (c: SlashCommand): string => (c.literal ? 'composer.tag.skill' : '');
-/** Home and config.json skills are "global"; everything nearer is "project". */
-const isGlobalScope = (scope?: string): boolean => scope === 'user' || scope === 'global';
-/** The right column: the source of a loaded skill, blank for a built-in. */
-export const sourceKey = (c: SlashCommand): string => (c.literal ? (isGlobalScope(c.scope) ? 'composer.tag.from.global' : 'composer.tag.from.project') : '');
-/** The tooltip's source sentence. */
-export const sourceTipKey = (c: SlashCommand): string => (c.literal ? (isGlobalScope(c.scope) ? 'composer.tag.tip.global' : 'composer.tag.tip.project') : '');
+/** A row's hover text: its source, then the description, then the prompt. */
+export const commandTip = (c: SlashCommand): string => [c.sourceTip, c.description, c.prompt !== c.description && c.prompt]
+    .filter(Boolean).join('\n\n');
 
 /**
  * The one "+" every composer shows. It always opens the same menu
@@ -52,20 +50,21 @@ export const ComposerPlusButton = memo(function ComposerPlusButton({ disabled, b
     open: boolean;
     onOpen: (anchor: HTMLElement) => void;
     /** The hidden file input the menu's "Attach files" clicks (rendered by the caller, kept stable for memo). */
-    fileInput?: React.ReactNode;
+    fileInput?: ReactNode;
 }) {
-    const { t } = useTranslation('projects');
+    const { t } = useTranslation('composer');
     return (
-        <ControlTooltip title={blockedReason || t('composer.add')} suppressed={open}>
+        <ControlTooltip title={blockedReason || t('add')} suppressed={open}>
             <span>
                 <IconButton
                     size="small"
                     disabled={disabled}
                     onClick={(e) => onOpen(e.currentTarget)}
-                    aria-label={t('composer.add')}
+                    aria-label={t('add')}
                     aria-haspopup="menu"
                     aria-expanded={open || undefined}
                     data-testid="composer-plus"
+                    className="composer-plus"
                     sx={{ color: 'text.secondary' }}
                 >
                     <Add fontSize="small" />
@@ -79,20 +78,20 @@ export const ComposerPlusButton = memo(function ComposerPlusButton({ disabled, b
 /**
  * The + menu: the commands first (picking one inserts "/name " into the
  * box), then a fixed bottom area with the actions that are not commands —
- * attaching files and managing skills. Each part shows only when the host
- * offers it, so every composer shares one menu with its own items.
+ * attaching files and managing the commands. Each part shows only when the
+ * host offers it, so every composer shares one menu with its own items.
  */
-export function ComposerPlusMenu({ anchor, onClose, commands, onPickCommand, attach, onManageCommands }: {
+export function ComposerPlusMenu({ anchor, onClose, commands, onPickCommand, attach, manageCommands }: {
     anchor: HTMLElement | null;
     onClose: () => void;
     commands: SlashCommand[];
     onPickCommand: (name: string) => void;
-    /** Files can attach; `blocked` disables the item and says why. */
-    attach?: { blocked?: string; disabled: boolean; onPick: () => void };
-    onManageCommands?: () => void;
+    /** Files can attach; `blocked` disables the item and says why; `hint` is its hover text. */
+    attach?: { blocked?: string; hint?: string; disabled: boolean; onPick: () => void };
+    /** An item under the commands that opens the host's command editor. */
+    manageCommands?: { label: string; onClick: () => void };
 }) {
-    const { t } = useTranslation('projects');
-    const description = (c: SlashCommand) => (c.literal ? c.description : t(c.description));
+    const { t } = useTranslation('composer');
     const pick = (run: () => void) => { onClose(); run(); };
     return (
         <Menu
@@ -111,43 +110,43 @@ export function ComposerPlusMenu({ anchor, onClose, commands, onPickCommand, att
                     enterDelay={400}
                     title={(
                         <Box component="span" sx={{ display: 'block', whiteSpace: 'pre-wrap', fontSize: fontSizes.sm }}>
-                            {c.literal && <Box component="span" sx={{ display: 'block', fontFamily: fontMono, fontWeight: fontWeights.semibold, mb: 0.5 }}>/{c.name}</Box>}
-                            {sourceTipKey(c) && <Box component="span" sx={{ display: 'block', opacity: 0.8, mb: 0.5, fontFamily: 'inherit' }}>{t(sourceTipKey(c))}</Box>}
-                            {description(c)}
-                            {c.prompt && c.prompt !== description(c) && <Box component="span" sx={{ display: 'block', mt: 0.5, fontFamily: fontMono }}>{c.prompt}</Box>}
+                            {c.kind && <Box component="span" sx={{ display: 'block', fontFamily: fontMono, fontWeight: fontWeights.semibold, mb: 0.5 }}>/{c.name}</Box>}
+                            {c.sourceTip && <Box component="span" sx={{ display: 'block', opacity: 0.8, mb: 0.5, fontFamily: 'inherit' }}>{c.sourceTip}</Box>}
+                            {c.description}
+                            {c.prompt && c.prompt !== c.description && <Box component="span" sx={{ display: 'block', mt: 0.5, fontFamily: fontMono }}>{c.prompt}</Box>}
                         </Box>
                     )}
                 >
                     <MenuItem onClick={() => pick(() => onPickCommand(c.name))} sx={{ gap: 1, minWidth: 0 }}>
-                        <Typography component="span" variant="caption" color="text.disabled" sx={{ flex: `0 0 ${KIND_COL}` }}>{kindKey(c) && t(kindKey(c))}</Typography>
-                        <Box component="span" sx={{ fontFamily: fontMono, fontWeight: fontWeights.semibold, fontSize: fontSizes.base, flexShrink: 0.3, maxWidth: chatPicker.commandName, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>/{c.name}</Box>
-                        {c.hint && <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ flexShrink: 2, minWidth: 0 }}>{t(c.hint)}</Typography>}
-                        <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ ml: 'auto', pl: 2, textAlign: 'right', maxWidth: 220, flex: '1 1 0', minWidth: 0 }}>{description(c)}</Typography>
-                        <Typography component="span" variant="caption" color="text.disabled" sx={{ flex: `0 0 ${SOURCE_COL}`, textAlign: 'right' }}>{sourceKey(c) && t(sourceKey(c))}</Typography>
+                        <Typography component="span" variant="caption" color="text.disabled" sx={{ flex: `0 0 ${KIND_COL}` }}>{c.kind}</Typography>
+                        <Box component="span" sx={{ fontFamily: fontMono, fontWeight: fontWeights.semibold, fontSize: fontSizes.base, flexShrink: 0.3, maxWidth: composerTokens.commandName, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>/{c.name}</Box>
+                        {c.hint && <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ flexShrink: 2, minWidth: 0 }}>{c.hint}</Typography>}
+                        <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ ml: 'auto', pl: 2, textAlign: 'right', maxWidth: 220, flex: '1 1 0', minWidth: 0 }}>{c.description}</Typography>
+                        <Typography component="span" variant="caption" color="text.disabled" sx={{ flex: `0 0 ${SOURCE_COL}`, textAlign: 'right' }}>{c.source}</Typography>
                     </MenuItem>
                 </Tooltip>
             ))}
             {/* The bottom action area: commands are the list's content, the
                 actions that are not one of them stay fixed below it, so the
                 first row is always a command whether or not files can attach. */}
-            {commands.length > 0 && (attach || onManageCommands) && <Divider sx={{ my: 0.5 }} />}
+            {commands.length > 0 && (attach || manageCommands) && <Divider sx={{ my: 0.5 }} />}
             {attach && (
                 <MenuItem
                     disabled={attach.disabled}
-                    title={attach.blocked || t('composer.attachHint', { limit: uploadLimitLabel() })}
+                    title={attach.blocked || attach.hint || t('attach')}
                     onClick={() => pick(attach.onPick)}
                     sx={{ gap: 1 }}
                 >
                     <Attach fontSize="small" sx={{ color: 'text.secondary' }} />
-                    <Box component="span">{t('composer.attach')}</Box>
+                    <Box component="span">{t('attach')}</Box>
                     {/* A disabled item shows no hover title: say why in the row. */}
                     {attach.blocked && <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ ml: 'auto', pl: 2, minWidth: 0 }}>{attach.blocked}</Typography>}
                 </MenuItem>
             )}
-            {onManageCommands && (
-                <MenuItem onClick={() => pick(onManageCommands)} sx={{ gap: 1 }}>
+            {manageCommands && (
+                <MenuItem onClick={() => pick(manageCommands.onClick)} sx={{ gap: 1 }}>
                     <Settings fontSize="small" sx={{ color: 'text.secondary' }} />
-                    <Box component="span">{t('project.commands.manage')}</Box>
+                    <Box component="span">{manageCommands.label}</Box>
                 </MenuItem>
             )}
         </Menu>
