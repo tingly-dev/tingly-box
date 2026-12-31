@@ -156,7 +156,7 @@ func TestRuleThinkingTransform_OpenAIOffStripsThinkingExtra(t *testing.T) {
 		Request: req,
 		Config: TransformConfig{OpenAIConfig: &protocol.OpenAIConfig{
 			HasThinking:     true,
-			ReasoningEffort: shared.ReasoningEffortMedium,
+			ReasoningEffort: protocol.ReasoningEffortMedium,
 		}},
 	}
 	if err := NewRuleThinkingTransform(typ.ThinkingEffortOff).Apply(ctx); err != nil {
@@ -250,7 +250,7 @@ func TestRuleThinkingTransform_ResponsesOff(t *testing.T) {
 		Request: req,
 		Config: TransformConfig{ResponsesConfig: &protocol.OpenAIConfig{
 			HasThinking:     true,
-			ReasoningEffort: shared.ReasoningEffortMedium,
+			ReasoningEffort: protocol.ReasoningEffortMedium,
 		}},
 	}
 

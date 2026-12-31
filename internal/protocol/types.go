@@ -12,6 +12,7 @@ type APIType = publicprotocol.APIType
 type Client = publicprotocol.Client
 type TokenUsage = publicprotocol.TokenUsage
 type OpenAIConfig = publicprotocol.OpenAIConfig
+type ReasoningEffort = publicprotocol.ReasoningEffort
 
 // Re-export constants for backward compatibility
 const (
@@ -24,6 +25,14 @@ const (
 	TypeAnthropicV1     APIType = publicprotocol.TypeAnthropicV1
 	TypeAnthropicBeta   APIType = publicprotocol.TypeAnthropicBeta
 	TypeGoogle          APIType = publicprotocol.TypeGoogle
+
+	ReasoningEffortNone    = publicprotocol.ReasoningEffortNone
+	ReasoningEffortMinimal = publicprotocol.ReasoningEffortMinimal
+	ReasoningEffortLow     = publicprotocol.ReasoningEffortLow
+	ReasoningEffortMedium  = publicprotocol.ReasoningEffortMedium
+	ReasoningEffortHigh    = publicprotocol.ReasoningEffortHigh
+	ReasoningEffortXhigh   = publicprotocol.ReasoningEffortXhigh
+	ReasoningEffortMax     = publicprotocol.ReasoningEffortMax
 
 	CodexAPIBase = publicprotocol.CodexAPIBase
 )
