@@ -3,15 +3,19 @@ package protocolserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"sync/atomic"
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/openai/openai-go/v4/packages/ssestream"
 	"github.com/stretchr/testify/assert"
+	"github.com/tidwall/gjson"
 
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
+	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -170,4 +174,59 @@ func TestTrackUsageFromContext_ReportsEnterpriseRateLimit(t *testing.T) {
 	assert.Equal(t, "p1", gotProvider)
 	assert.Equal(t, "openai", gotScenario)
 	assert.Equal(t, "u1", gotUser)
+}
+
+// TestInlineStreamErrorKeepsUsageClassificationDetail pins the usage-side
+// classification for an upstream error object delivered inside a 200 SSE
+// stream (#2052): normalization gives the classifiers the provider's status,
+// while the raw provider detail stays in the error text that usage_records
+// stores as error_code.
+func TestInlineStreamErrorKeepsUsageClassificationDetail(t *testing.T) {
+	cases := []struct {
+		name       string
+		eventData  string
+		wantClass  string
+		wantDetail string
+		rateLimit  bool
+	}{
+		{
+			name:       "rate limit wrapped in stream_initialization_failed",
+			eventData:  `{"error":{"code":"stream_initialization_failed","message":"Failed to create stream: request failed with status 429: Rate limit exceeded: Daily limit reached for free models","type":"stream_error"}}`,
+			wantClass:  "rate_limit",
+			wantDetail: "Rate limit exceeded: Daily limit reached",
+			rateLimit:  true,
+		},
+		{
+			name:       "server error status 503",
+			eventData:  `{"error":{"code":503,"message":"upstream overloaded","type":"server_error"}}`,
+			wantClass:  "upstream_5xx",
+			wantDetail: "upstream overloaded",
+			rateLimit:  false,
+		},
+		{
+			name:       "auth error type maps to 401",
+			eventData:  `{"error":{"type":"authentication_error","message":"Invalid API key provided"}}`,
+			wantClass:  "auth_401",
+			wantDetail: "Invalid API key provided",
+			rateLimit:  false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := fmt.Sprintf("received error while streaming: %s", gjson.Get(tc.eventData, "error").String())
+			streamErr := &ssestream.StreamError{
+				Message: raw,
+				Event:   ssestream.Event{Data: []byte(tc.eventData)},
+			}
+
+			err := protocol.NormalizeInlineStreamError(streamErr)
+			assert.NotEqual(t, error(streamErr), err, "inline stream error must be normalized")
+
+			assert.Equal(t, tc.wantClass, classifyErrorCode(err))
+			assert.Equal(t, tc.rateLimit, isRateLimitError(err))
+			assert.Contains(t, sanitizeErrorCode(err), tc.wantDetail,
+				"usage_records.error_code must keep the provider's detail")
+		})
+	}
 }

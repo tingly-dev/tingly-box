@@ -73,13 +73,14 @@ func HandleOpenAIChatStream(hc *protocol.HandleContext, streamResp *openaistream
 	err := hc.ProcessStream(
 		func() (bool, error, interface{}) {
 			if streamResp.Err() != nil {
-				return false, streamResp.Err(), nil
+				return false, protocol.NormalizeInlineStreamError(streamResp.Err()), nil
 			}
 			if !streamResp.Next() {
 				// Surface an error the SDK only set during this Next() (in-band
 				// SSE error / pre-content failure) so the handler can emit a
-				// retryable status instead of a clean finish.
-				return false, streamResp.Err(), nil
+				// status/error carrying the upstream's real failure instead of
+				// a clean finish.
+				return false, protocol.NormalizeInlineStreamError(streamResp.Err()), nil
 			}
 			return true, nil, new(streamResp.Current())
 		},
@@ -99,6 +100,12 @@ func HandleOpenAIChatStream(hc *protocol.HandleContext, streamResp *openaistream
 			}
 
 			if len(chunk.Choices) == 0 {
+				// Some relays report failures as a flat stream_error event that
+				// bypasses the SDK's error detection and decodes as an empty
+				// chunk; surface it instead of dropping it.
+				if inlineErr := protocol.InlineChatEventError(chunk.RawJSON()); inlineErr != nil {
+					return inlineErr
+				}
 				// With include_usage, OpenAI reports usage in a final chunk
 				// with no choices. Forward it: dropping it left the client —
 				// often another tb, recording what it receives — with no
@@ -273,13 +280,24 @@ func HandleOpenAIChatStream(hc *protocol.HandleContext, streamResp *openaistream
 			return usage, err
 		}
 
-		errorChunk := map[string]interface{}{
-			"error": map[string]interface{}{
-				"message": protocol.UpstreamMessage(err),
-				"type":    "stream_error",
-				"code":    "stream_failed",
-			},
+		errorBody := map[string]interface{}{
+			"message": protocol.UpstreamMessage(err),
+			"type":    "stream_error",
+			"code":    "stream_failed",
 		}
+		// A typed upstream API error (e.g. an in-band SSE error normalized
+		// above) keeps the provider's own type and code, so a client can still
+		// tell a rate limit from a gateway fault after the 200 is committed.
+		var apiErr *openai.Error
+		if errors.As(err, &apiErr) {
+			if apiErr.Type != "" {
+				errorBody["type"] = apiErr.Type
+			}
+			if apiErr.Code != "" {
+				errorBody["code"] = apiErr.Code
+			}
+		}
+		errorChunk := map[string]interface{}{"error": errorBody}
 
 		errorJSON, _ := json.Marshal(errorChunk)
 		c.SSEvent("", string(errorJSON))
