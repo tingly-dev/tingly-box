@@ -75,7 +75,7 @@ func processAnthropicRequest(
 	postMask.State.SensitiveMask = maskState
 	if maskChanged && latestTurnChanged {
 		recordGuardrailsMaskHistory(runtime, postMask, maskState, "request_mask")
-		logrus.Debugf("Guardrails sensitive-data mask applied (%s) aliases=%d", protocolLabel, len(maskState.AliasToReal))
+		logrus.Debugf("Guardrails sensitive-data mask applied (%s) aliases=%d", protocolLabel, maskState.Len())
 	}
 
 	// ------------------------------------------------------------------

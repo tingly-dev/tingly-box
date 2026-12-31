@@ -48,7 +48,7 @@ func runGate(t *testing.T, active bool, req *anthropic.MessageNewParams) (applyC
 
 	applyMask := func(m *spii.Mapping) (bool, bool) {
 		applyCalled = true
-		return guardrailsmutate.MaskAnthropicV1RequestSensitive(req, m)
+		return guardrailsmutate.MaskAnthropicV1RequestSensitive(req, nil, m)
 	}
 	refresh := func(i guardrailscore.Input) guardrailscore.Input { return i }
 	evaluate := func(context.Context, *guardrails.Guardrails, guardrailscore.Input) (ToolResultMutation, error) {

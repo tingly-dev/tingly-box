@@ -52,3 +52,10 @@ func anonymizeValue(an *spii.Anonymizer, value interface{}, mapping *spii.Mappin
 	}
 	return out, changed
 }
+
+// RestoreSensitiveValue restores every alias recorded in mapping inside a
+// decoded JSON value (e.g. a tool_use input). Restoring depends only on the
+// mapping, not on how the aliases were generated.
+func RestoreSensitiveValue(value interface{}, mapping *spii.Mapping) (interface{}, bool) {
+	return resolveAnonymizer(nil).RestoreValue(value, mapping)
+}
