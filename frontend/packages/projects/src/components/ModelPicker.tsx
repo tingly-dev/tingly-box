@@ -9,7 +9,7 @@ import { TailText } from './TailText';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontWeights } from '@tingly/ui/theme/text';
-import { chatPicker } from '../transcript/chatTokens';
+import { chatPicker } from './composerPicker';
 
 interface Props {
     value: string;

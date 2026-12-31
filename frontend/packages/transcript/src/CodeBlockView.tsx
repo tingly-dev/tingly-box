@@ -1,17 +1,17 @@
-// The highlighted code block behind Markdown.tsx's CodeBlock, in its own
+// The highlighted code block behind CodeBlock.tsx, in its own
 // chunk with the highlighter (prism): fetched when a page first shows code.
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Box, ButtonBase, IconButton, Tooltip, useTheme } from '@mui/material';
 import { Highlight, themes } from 'prism-react-renderer';
 import { useTranslation } from 'react-i18next';
-import { Check, ContentCopy, ErrorOutline, ExpandMore } from './icons';
+import { Check, ContentCopy, ErrorOutline, ExpandMore } from '@tingly/ui/icons';
 import { useCopyFeedback } from '@tingly/ui';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { fontWeights } from '@tingly/ui/theme/text';
-import { chatFade, chatLeading, chatRow, chatScroll } from '../transcript/chatTokens';
+import { chatFade, chatLeading, chatRow, chatScroll } from './chatTokens';
 
 /** A fenced code block: highlighted, with a copy button. On a phone a long
  * block is height-capped, with its own 展开/收起 row inside the box; the copy
@@ -19,7 +19,7 @@ import { chatFade, chatLeading, chatRow, chatScroll } from '../transcript/chatTo
  * the desktop header's icon. */
 export default function CodeBlockView({ code, language }: { code: string; language: string }) {
     const theme = useTheme();
-    const { t } = useTranslation('projects');
+    const { t } = useTranslation();
     const phone = usePhoneShell();
     const { copied, failed, copy } = useCopyFeedback();
     const pre = useRef<HTMLDivElement>(null);
@@ -42,11 +42,11 @@ export default function CodeBlockView({ code, language }: { code: string; langua
     const capping = phone && !open;
     const footer = phone && (overflows || open);
     const copyButton = (
-        <Tooltip title={copied ? t('common.copied') : failed ? t('phone.copyFailed', { defaultValue: 'Could not copy' }) : t('common.copy')}>
+        <Tooltip title={copied ? t('projects.transcript.codeCopied') : failed ? t('projects.transcript.copyFailed') : t('projects.transcript.codeCopy')}>
             <IconButton
                 size="small"
                 onClick={() => copy(code)}
-                aria-label={copied ? t('common.copied') : failed ? t('phone.copyFailed', { defaultValue: 'Could not copy' }) : t('common.copy')}
+                aria-label={copied ? t('projects.transcript.codeCopied') : failed ? t('projects.transcript.copyFailed') : t('projects.transcript.codeCopy')}
                 data-copy-state={copied ? 'copied' : failed ? 'failed' : 'idle'}
                 sx={{ color: copied ? 'success.main' : failed ? 'error.main' : 'text.secondary' }}
             >
@@ -83,8 +83,8 @@ export default function CodeBlockView({ code, language }: { code: string; langua
                 <Box sx={{ display: 'flex', alignItems: 'center', minHeight: chatRow.touch, px: 1.5, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
                     <ButtonBase onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls={bodyId} sx={{ minHeight: chatRow.touch, gap: 0.75, color: 'primary.main', fontSize: fontSizes.sm, fontWeight: fontWeights.semibold }}>
                         {open
-                            ? t('phone.collapseCode', { defaultValue: 'Collapse code' })
-                            : t('phone.expandCode', { defaultValue: 'Show full code' })}
+                            ? t('projects.transcript.collapseCode')
+                            : t('projects.transcript.expandCode')}
                         <ExpandMore sx={{ fontSize: iconSize.sm, transform: open ? 'rotate(180deg)' : 'none' }} />
                     </ButtonBase>
                     <Box sx={{ flex: 1 }} />

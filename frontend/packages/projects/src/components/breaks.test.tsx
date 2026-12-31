@@ -1,7 +1,7 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Markdown } from '../components/Markdown';
-import TranscriptMarkdown from './Markdown';
+import { Markdown } from './Markdown';
+import TranscriptMarkdown from '@tingly/transcript/Markdown';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }));
 afterEach(cleanup);

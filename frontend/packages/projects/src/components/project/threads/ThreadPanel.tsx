@@ -1,4 +1,4 @@
-import { MessageBookmarks } from '../../MessageBookmarks';
+import { BookmarkButton, MessageBookmarks } from '../../MessageBookmarks';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Alert, Box, Button, ButtonBase, Dialog, DialogContent, DialogTitle, Divider, IconButton, ListItemIcon, ListItemText, Menu, MenuItem,
@@ -6,7 +6,7 @@ import {
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { api, unwrap, type Attachment, type BackgroundTask, type CleanupReport, type Subagent, type Thread, type ThreadEvent } from '../../../client';
-import { blockAttachments, buildTranscript, todoGroups, ChecklistCard, PendingRequestCard, SubagentFocus, Trajectory, Transcript, TranscriptHostProvider, splitQuote, type Respond, type TrajectoryAnchor } from '../../../transcript';
+import { blockAttachments, buildTranscript, todoGroups, ChecklistCard, PendingRequestCard, SubagentFocus, Trajectory, Transcript, TranscriptHostProvider, splitQuote, type Respond, type TrajectoryAnchor } from '@tingly/transcript';
 import type { TranscriptSubagents } from '../../../hooks/useTranscript';
 import { useCustomCommands } from '../../../hooks/useCustomCommands';
 import { useThreadPins } from '../../../hooks/useThreadPins';
@@ -16,7 +16,7 @@ import { ControlTooltip } from '@tingly/ui/components/ControlTooltip';
 import { userInputHistory } from '../conversation/inputHistory';
 import { ThreadComposer, type ThreadComposerHandle } from '../../ThreadComposer';
 import { HeldMessages, heldMessages } from '../conversation/HeldMessages';
-import { useReferences } from '../../../transcript/ReferenceLink';
+import { useReferences } from '@tingly/transcript/ReferenceLink';
 import { AttachmentChips, AttachmentGallery, uploadAttachments, type AttachmentActions, type AttachOwner } from '../../attachments';
 import { CodeBlock } from '../../Markdown';
 import { ConfirmDialog, CopyIconButton } from '@tingly/ui';
@@ -50,14 +50,14 @@ import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { MessageDetailControl } from '../../MessageDetailControl';
 import { ImSourceBadge } from '../../im/ImSourceBadge';
 import { GitHubEventNote, coordinatorEventOf } from '../conversation/GitHubEventNote';
-import type { TranscriptEntry } from '../../../transcript';
+import type { TranscriptEntry } from '@tingly/transcript';
 import { ENABLE_INTERRUPT_SEND } from '../../../features';
 import { DecisionCard } from '../conversation/DecisionCard';
 import { withDecisions, type DecisionAuto, type DismissReason } from '../conversation/decision';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { elevation } from '@tingly/ui/theme/elevation';
 import { fontWeights } from '@tingly/ui/theme/text';
-import { chatRow } from '../../../transcript/chatTokens';
+import { chatRow } from '@tingly/transcript/chatTokens';
 
 const mono = { fontFamily: fontMono } as const;
 
@@ -938,9 +938,9 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
                 {events === null || (focused && !focusBlock)
                     ? <Skeleton variant="rounded" height={120} />
                     : focused && focusBlock
-                        ? <SubagentFocus detail={phone ? 'detailed' : detail} block={focusBlock} subagents={host} working={running} pendingRequestId={pendingRequestId} expandAll={expandAll} onRespond={respond} codeBlock={CodeBlock} attachments={Attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} />
+                        ? <SubagentFocus detail={phone ? 'detailed' : detail} block={focusBlock} subagents={host} working={running} pendingRequestId={pendingRequestId} expandAll={expandAll} onRespond={respond} codeBlock={CodeBlock} attachments={Attachments} messageAction={BookmarkButton} rememberLabel={rememberLabel} responseRecovery={responseRecovery} />
                     : (phone || view === 'chat')
-                        ? <Transcript hideChecklist backgroundTasks={liveTasks.length} detail={phone ? 'detailed' : detail} blocks={blocks} subagents={host} pendingRequestId={pendingRequestId} working={running} newSince={newSince.at} expandAll={expandAll} onRespond={respond} codeBlock={CodeBlock} attachments={Attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} onStopPending={ENABLE_INTERRUPT_SEND ? stopPendingMessage : undefined} messageSource={imMessageSource} renderCustom={renderCustom} />
+                        ? <Transcript hideChecklist backgroundTasks={liveTasks.length} detail={phone ? 'detailed' : detail} blocks={blocks} subagents={host} pendingRequestId={pendingRequestId} working={running} newSince={newSince.at} expandAll={expandAll} onRespond={respond} codeBlock={CodeBlock} attachments={Attachments} messageAction={BookmarkButton} rememberLabel={rememberLabel} responseRecovery={responseRecovery} onStopPending={ENABLE_INTERRUPT_SEND ? stopPendingMessage : undefined} messageSource={imMessageSource} renderCustom={renderCustom} />
                         : <Trajectory blocks={blocks} working={running} pendingRequestId={pendingRequestId} project={thread.cwd} onOpen={(anchor) => void openInChat(anchor)} />}
                 </AttachmentGallery>
                 </Box>
@@ -970,7 +970,7 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
                 )}
                 {phone && pendingBlock?.type === 'request' && (
                     <Box sx={{ mb: 1 }}>
-                        <TranscriptHostProvider detail={phone ? 'detailed' : detail} codeBlock={CodeBlock} attachments={Attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery}>
+                        <TranscriptHostProvider detail={phone ? 'detailed' : detail} codeBlock={CodeBlock} attachments={Attachments} messageAction={BookmarkButton} rememberLabel={rememberLabel} responseRecovery={responseRecovery}>
                             <PendingRequestCard block={pendingBlock} onRespond={respond} />
                         </TranscriptHostProvider>
                     </Box>

@@ -9,7 +9,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { ApiError, api, unwrap, type Thread, type ThreadEvent } from '../client';
 import { threadOps } from '../components/project/threads/threadOps';
 import { threadTranscript } from '../components/project/conversation/threadTranscript';
-import type { TranscriptEntry } from '../transcript';
+import type { TranscriptEntry } from '@tingly/transcript';
 
 /** One approval or question a thread waits on, as the transcript's own entry. */
 export interface PendingRequest {

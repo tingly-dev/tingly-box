@@ -1,3 +1,4 @@
+import { composerTokens } from '@tingly/composer';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { radius } from '@tingly/ui/theme/radius';
@@ -32,3 +33,18 @@ export const composerPickerSx = {
 
 /** The picker's label: the same size as the strip, inheriting its color. */
 export const composerPickerLabelSx = { fontSize: fontSizes.sm, lineHeight: 1.4, color: 'inherit', minWidth: 0 } as const;
+
+/** Widths in px of the composer's pickers and the menus they open. */
+export const chatPicker = {
+    /** The model button's label and the model menu's content. */
+    modelLabel: 320,
+    modelMenu: { minWidth: 280, maxHeight: 420 },
+    /** The auto-answer menu. */
+    autoAnswerMenu: 340,
+    /** The overflow ("more controls") menu. */
+    moreMenu: 240,
+    /** Hidden controls wrapped under the strip. */
+    stripWrap: 320,
+    /** A command's name in the plus menu before it truncates. */
+    commandName: composerTokens.commandName,
+} as const;

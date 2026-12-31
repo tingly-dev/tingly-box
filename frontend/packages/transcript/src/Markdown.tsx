@@ -1,7 +1,7 @@
 import {Box} from '@mui/material';
 import {memo} from 'react';
 import {conversationMarkdown} from './conversationStyles';
-import {lazyView} from '../utils/lazyView';
+import {lazyView} from './lazyView';
 
 // The markdown engine (parser, sanitizer, renderer) is a chunk of its own,
 // fetched when the first reply renders; the thread and session pages ask for

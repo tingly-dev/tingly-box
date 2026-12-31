@@ -5,9 +5,9 @@ import { en } from './en';
 import { ru } from './ru';
 import { zh } from './zh';
 import { COMPOSER_NS, composerLocales } from '@tingly/composer';
-import transcriptEn from '../transcript/locales/en';
-import transcriptRu from '../transcript/locales/ru';
-import transcriptZh from '../transcript/locales/zh';
+import transcriptEn from '@tingly/transcript/locales/en';
+import transcriptRu from '@tingly/transcript/locales/ru';
+import transcriptZh from '@tingly/transcript/locales/zh';
 
 export const LANGUAGES = [
     { code: 'en', label: 'English' },

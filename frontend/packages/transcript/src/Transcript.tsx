@@ -1,4 +1,3 @@
-import {BookmarkButton} from '../components/MessageBookmarks';
 import {Block, Build, Cancel, Check, CheckCircle, Close, ContentCopy, ErrorOutline, Help, Info, OpenInFull, Psychology, Robot, Terminal} from '@tingly/ui/icons';
 import { Alert, Box, Button, ButtonBase, CircularProgress, Collapse, Dialog, DialogContent, DialogTitle, IconButton, Paper, Stack, Tooltip, Typography } from '@mui/material';
 import Tag from '@tingly/ui/components/Tag';
@@ -11,7 +10,7 @@ import type {TFunction} from 'i18next';
 import type {ReactNode} from 'react';
 import {Fragment, memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import type {AttachmentsComponent, CodeBlockComponent, DraftStorage, SubagentSteps} from './context';
+import type {AttachmentsComponent, CodeBlockComponent, DraftStorage, MessageActionComponent, SubagentSteps} from './context';
 import {TranscriptHostProvider, useDraft, useTranscriptHost} from './context';
 import {CitedQuotes, LoadedMessagesProvider} from './CitedQuotes';
 import {splitQuote} from './citedQuote';
@@ -21,7 +20,7 @@ import {CHECKLIST_TOOL, FOLD_MIN_CALLS, agentReport, agentStatus, approvalSubjec
 import ClampedText from './ClampedText';
 import Markdown from './Markdown';
 import QuestionCard from './QuestionCard';
-import {serverNow} from '../utils/serverClock';
+import {serverNow} from './serverClock';
 import {DisclosureChevron, DisclosureRow} from '@tingly/ui/components/Disclosure';
 import {HoverPreview, PreviewHint, PreviewSection, clip} from './HoverPreview';
 import {citedIds, threadToolSections} from './threadToolPreview';
@@ -63,6 +62,8 @@ interface TranscriptProps {
     codeBlock?: CodeBlockComponent;
     // Renders a user message's files; just their names unless the host passes one.
     attachments?: AttachmentsComponent;
+    // A button beside a message's copy button (a bookmark); none unless passed.
+    messageAction?: MessageActionComponent;
     // The label of a second "allow" on an approval card that also allows the
     // tool from now on ("Allow Bash in this thread"); none unless passed.
     rememberLabel?: (tool: string) => string;
@@ -981,10 +982,11 @@ type MessageFooterProps = {target?: string; aliases?: string[]; at?: string; tex
 
 const MessageFooter = ({target, aliases, at, text, source, user, phone = false}: MessageFooterProps) => {
     const {i18n} = useTranslation();
+    const {messageAction: Action} = useTranscriptHost();
     const hasSource = source != null && source !== false && source !== '';
     const sourceBox = hasSource && <Box sx={{minWidth: 0, display: 'flex'}}>{source}</Box>;
     // A person's message with only files has nothing to copy but can still be saved.
-    const copy = (text !== undefined || target) && <>{text !== undefined && <MessageCopyButton text={text}/>}{target && <BookmarkButton target={target} aliases={aliases}/>}</>;
+    const copy = (text !== undefined || target) && <>{text !== undefined && <MessageCopyButton text={text}/>}{target && Action && <Action target={target} aliases={aliases}/>}</>;
     // The copy icon's own padding would inset it from the reply's text edge.
     const edge = user ? {} : {ml: -0.75};
     if (phone) {
@@ -1483,7 +1485,7 @@ const VERB_DEFAULTS: Record<WorkingVerb, string> = {
 // shows, with the room of the whole pane. The host shows older steps above
 // it (SubagentSteps.load with earlier) and says where it sits in the
 // conversation.
-export const SubagentFocus = ({block, working, detail = 'detailed', expandAll = false, onRespond, pendingRequestId, drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery}: {
+export const SubagentFocus = ({block, working, detail = 'detailed', expandAll = false, onRespond, pendingRequestId, drafts, subagents, codeBlock, attachments, messageAction, rememberLabel, responseRecovery}: {
     detail?: MessageDetail;
     block: Extract<TranscriptBlock, {type: 'agent'}>;
     // The thread's turn runs (a foreground subagent left running without it was cut off).
@@ -1495,10 +1497,11 @@ export const SubagentFocus = ({block, working, detail = 'detailed', expandAll = 
     subagents?: SubagentSteps;
     codeBlock?: CodeBlockComponent;
     attachments?: AttachmentsComponent;
+    messageAction?: MessageActionComponent;
     rememberLabel?: (tool: string) => string;
     responseRecovery?: ReactNode;
 }) => (
-    <TranscriptHostProvider detail={detail} drafts={drafts} subagents={subagents} codeBlock={codeBlock} attachments={attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery}>
+    <TranscriptHostProvider detail={detail} drafts={drafts} subagents={subagents} codeBlock={codeBlock} attachments={attachments} messageAction={messageAction} rememberLabel={rememberLabel} responseRecovery={responseRecovery}>
         <FocusBody block={block} working={working} expandAll={expandAll} onRespond={onRespond} pendingRequestId={pendingRequestId}/>
     </TranscriptHostProvider>
 );
@@ -1528,7 +1531,7 @@ const backgroundCount = (blocks: TranscriptBlock[], turnLive: boolean, hostCount
     return Math.max(own, hostCount);
 };
 
-const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, detail = 'detailed', expandAll = false, onRespond, drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, newSince, hideChecklist = false, messageSource, renderCustom, onStopPending}: TranscriptProps) => {
+const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, detail = 'detailed', expandAll = false, onRespond, drafts, subagents, codeBlock, attachments, messageAction, rememberLabel, responseRecovery, newSince, hideChecklist = false, messageSource, renderCustom, onStopPending}: TranscriptProps) => {
     // Concise keeps the conversation and actionable requests without lifecycle lines.
     const showWorking = detail === 'detailed' && working && !pendingRequestId;
     const running = backgroundCount(blocks, working, backgroundTasks);
@@ -1543,7 +1546,7 @@ const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, det
     useEffect(() => { lastUsers.current = users; });
 
     return (
-        <TranscriptHostProvider detail={detail} drafts={drafts} subagents={subagents} codeBlock={codeBlock} attachments={attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} messageSource={messageSource} renderCustom={renderCustom} stopPending={onStopPending}>
+        <TranscriptHostProvider detail={detail} drafts={drafts} subagents={subagents} codeBlock={codeBlock} attachments={attachments} messageAction={messageAction} rememberLabel={rememberLabel} responseRecovery={responseRecovery} messageSource={messageSource} renderCustom={renderCustom} stopPending={onStopPending}>
             <Stack spacing={messageSpacing}>
                 {!hideChecklist && currentGroup && <Box sx={{position: 'sticky', top: 0, zIndex: 1}}><ChecklistCard key={currentGroup.id} todos={currentGroup.todos} history={groups.slice(0, -1)} working={working}/></Box>}
                 <LoadedMessagesProvider value={users}>

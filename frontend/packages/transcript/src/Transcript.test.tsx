@@ -5,7 +5,7 @@ import {createMemoryDraftStorage} from './context';
 import Transcript, {SubagentFocus} from './Transcript';
 import type {ActivityStep, TranscriptBlock, TranscriptEntry} from './model';
 import {buildTranscript} from './model';
-import {noteServerDate, resetServerClock} from '../utils/serverClock';
+import {noteServerDate, resetServerClock} from './serverClock';
 
 vi.mock('react-i18next', () => ({useTranslation: () => ({i18n: {language: 'en'}, t: (_key: string, opts: {defaultValue: string; count?: number}) => opts.defaultValue.replace('{{count}}', String(opts.count)).replace('Read 1 files', 'Read 1 file').replace('ran 1 commands', 'ran 1 command').replace('edited 1 files', 'edited 1 file')})}));
 // A fresh store per test; within one, it outlives unmounts like the host's does.

@@ -5,8 +5,8 @@ import { ThreadLinkPills } from './ThreadLinkPills';
 import { linkTrouble } from './linkView';
 import { ThreadBadges } from '../threads/threadStatus';
 import { ThreadCard } from '../threads/StatusColumns';
-import { ReferenceProvider } from '../../../transcript/ReferenceLink';
-import { buildIndex } from '../../../transcript/references';
+import { ReferenceProvider } from '@tingly/transcript/ReferenceLink';
+import { buildIndex } from '@tingly/transcript/references';
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../../../client', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../client')>()), api: { GET: get, POST: vi.fn(() => new Promise(() => undefined)) } }));

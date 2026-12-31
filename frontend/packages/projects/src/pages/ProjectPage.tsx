@@ -44,7 +44,7 @@ import { MachineProvider, useRemoteResume } from '../host/machine';
 import { byRecentUpdate, needsUser } from '../components/project/threads/threadStatus';
 import { preloadMarkdown } from '../components/Markdown';
 import { useProjectReferences } from '../components/project/useProjectReferences';
-import { ReferenceProvider } from '../transcript/ReferenceLink';
+import { ReferenceProvider } from '@tingly/transcript/ReferenceLink';
 import { LoadingPill, useShowAfter } from '../components/common/LoadingPill';
 
 // A transcript is markdown and code: fetch the engine and the highlighter with

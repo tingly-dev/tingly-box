@@ -271,7 +271,7 @@ it.each(['md', 'markdown'])('renders .%s as Markdown, with the conversation look
 
 it('highlights fenced code in Markdown with the same copyable block as the conversation', async () => {
     const dialog = await preview('doc.md', '```js\nconst value = 1;\n```');
-    expect(await within(dialog).findByRole('button', { name: 'common.copy' })).toBeInTheDocument();
+    expect(await within(dialog).findByRole('button', { name: 'projects.transcript.codeCopy' })).toBeInTheDocument();
     expect(within(dialog).getByText('js')).toBeInTheDocument();
 });
 

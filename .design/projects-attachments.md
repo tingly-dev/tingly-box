@@ -244,7 +244,7 @@ that thread's legacy library when absent from the shared one.
 
 `Composer` takes an `attach` prop; without it nothing changes, so hosts opt in.
 The transcript renders files through a host-provided component, like its code
-blocks, so `@tingly/projects/transcript` stays free of API calls.
+blocks, so `@tingly/transcript` stays free of API calls.
 
 ## Open
 

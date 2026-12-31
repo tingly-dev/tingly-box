@@ -58,7 +58,7 @@ standalone tingly-project keeps building.
 ## Step 3b: one transcript
 
 Project threads and folder sessions render with one transcript
-(`@tingly/projects/transcript`), so both read the same way: tool calls as quiet
+(`@tingly/transcript`), so both read the same way: tool calls as quiet
 one-line rows with their result one click away, a settled approval folded into
 its call ("Allowed"), the pending approval as one card, subagent cards, and
 highlighted code.

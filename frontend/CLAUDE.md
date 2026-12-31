@@ -44,7 +44,7 @@ the package map and verification commands.
 - `src/routes/routeChunks.ts` defines loaders for the dashboard, Projects shell
   and individual Projects pages. Reuse them for routing, startup preloading
   and prefetching. Projects loads markdown and highlighting through
-  `packages/projects/src/utils/lazyView.tsx`.
+  `packages/transcript/src/lazyView.tsx` (re-exported by Projects' `utils/lazyView.tsx`).
 - Keep `tags: ['$initial']` on the `vendor` and `app` groups in `vite.config.ts`.
   Let the bundler split route-only dependencies automatically. After `pnpm build`,
   inspect the module preloads in `dist/index.html` for unexpected eager downloads.

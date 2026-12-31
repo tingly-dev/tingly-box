@@ -5,7 +5,7 @@
 // downloads it.
 import XMarkdown, {type ComponentProps, type XMarkdownProps} from '@ant-design/x-markdown';
 import {Box} from '@mui/material';
-import {TableBlock} from '../components/MarkdownTable';
+import {TableBlock} from './MarkdownTable';
 import {fontMono} from '@tingly/ui/theme/fonts';
 import {type ReactNode} from 'react';
 import {Children, isValidElement} from 'react';

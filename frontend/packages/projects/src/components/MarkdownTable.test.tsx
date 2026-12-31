@@ -2,8 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PhoneShellContext } from '@tingly/ui/hooks/usePhoneShell';
 import { CodeBlock, Markdown } from './Markdown';
-import ThreadMarkdown from '../transcript/Markdown';
-import { tableToMarkdown } from './tableToMarkdown';
+import ThreadMarkdown from '@tingly/transcript/Markdown';
+import { tableToMarkdown } from '@tingly/transcript/tableToMarkdown';
 
 const { writeToClipboard } = vi.hoisted(() => ({ writeToClipboard: vi.fn(async (_text: string) => {}) }));
 vi.mock('@tingly/ui/utils/clipboard', async (importOriginal) => ({ ...(await importOriginal<object>()), writeToClipboard }));
@@ -46,7 +46,7 @@ describe('tableToMarkdown', () => {
 describe('a table copies its own Markdown', () => {
     it('offers one copy button per table and copies the rebuilt Markdown, not the visible text', async () => {
         render(<Markdown conversation text={`Intro paragraph.\n\n${TABLE}\n\nOutro.`} />);
-        const buttons = screen.getAllByRole('button', { name: 'Copy table' });
+        const buttons = screen.getAllByRole('button', { name: 'projects.transcript.copyTable' });
         expect(buttons).toHaveLength(1);
         fireEvent.click(buttons[0]);
         await waitFor(() => expect(writeToClipboard).toHaveBeenLastCalledWith(EXPECTED));
@@ -57,7 +57,7 @@ describe('a table copies its own Markdown', () => {
     it('keeps two tables independent', async () => {
         const second = '| A | B |\n| - | - |\n| 1 | 2 |';
         render(<Markdown conversation text={`${TABLE}\n\n${second}`} />);
-        const buttons = screen.getAllByRole('button', { name: 'Copy table' });
+        const buttons = screen.getAllByRole('button', { name: 'projects.transcript.copyTable' });
         expect(buttons).toHaveLength(2);
         fireEvent.click(buttons[1]);
         await waitFor(() => expect(writeToClipboard).toHaveBeenLastCalledWith('| A | B |\n| --- | --- |\n| 1 | 2 |'));
@@ -65,26 +65,26 @@ describe('a table copies its own Markdown', () => {
 
     it('is a keyboard-reachable button that acknowledges a copy with a check', async () => {
         render(<Markdown text={TABLE} />);
-        const button = screen.getByRole('button', { name: 'Copy table' }) as HTMLButtonElement;
+        const button = screen.getByRole('button', { name: 'projects.transcript.copyTable' }) as HTMLButtonElement;
         expect(button.tagName).toBe('BUTTON');
         button.focus();
         expect(document.activeElement).toBe(button);
         fireEvent.click(button);
-        const done = await screen.findByRole('button', { name: 'common.copied' });
+        const done = await screen.findByRole('button', { name: 'projects.transcript.codeCopied' });
         expect(done.getAttribute('data-copy-state')).toBe('copied');
     });
 
     it('says so when the clipboard refuses', async () => {
         writeToClipboard.mockRejectedValueOnce(new Error('denied'));
         render(<Markdown text={TABLE} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Copy table' }));
-        const failed = await screen.findByRole('button', { name: 'Could not copy' });
+        fireEvent.click(screen.getByRole('button', { name: 'projects.transcript.copyTable' }));
+        const failed = await screen.findByRole('button', { name: 'projects.transcript.copyFailed' });
         expect(failed.getAttribute('data-copy-state')).toBe('failed');
     });
 
     it('works the same through the transcript parser (@ant-design/x-markdown)', async () => {
         render(<ThreadMarkdown content={TABLE} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Copy table' }));
+        fireEvent.click(screen.getByRole('button', { name: 'projects.transcript.copyTable' }));
         await waitFor(() => expect(writeToClipboard).toHaveBeenLastCalledWith(EXPECTED));
     });
 });
@@ -92,7 +92,7 @@ describe('a table copies its own Markdown', () => {
 describe('code blocks copy the bare code', () => {
     it('copies without the ``` fence or the language tag', async () => {
         render(<Markdown conversation text={'```ts\nconst a = 1;\nconst b = 2;\n```'} />);
-        fireEvent.click(screen.getByRole('button', { name: 'common.copy' }));
+        fireEvent.click(screen.getByRole('button', { name: 'projects.transcript.codeCopy' }));
         await waitFor(() => expect(writeToClipboard).toHaveBeenLastCalledWith('const a = 1;\nconst b = 2;'));
         expect(writeToClipboard.mock.calls.at(-1)?.[0]).not.toContain('ts');
     });
@@ -102,15 +102,15 @@ describe('code blocks copy the bare code', () => {
         const view = render(<PhoneShellContext.Provider value><CodeBlock code={code} language="text" /></PhoneShellContext.Provider>);
         const pre = view.container.querySelector('pre')!;
         expect(getComputedStyle(pre).maxHeight).toBe('210px');
-        fireEvent.click(screen.getByRole('button', { name: 'common.copy' }));
+        fireEvent.click(screen.getByRole('button', { name: 'projects.transcript.codeCopy' }));
         await waitFor(() => expect(writeToClipboard).toHaveBeenLastCalledWith(code));
     });
 
     it('shows a failure state when the clipboard refuses', async () => {
         writeToClipboard.mockRejectedValueOnce(new Error('denied'));
         render(<CodeBlock code="x" language="text" />);
-        fireEvent.click(screen.getByRole('button', { name: 'common.copy' }));
-        const failed = await screen.findByRole('button', { name: 'Could not copy' });
+        fireEvent.click(screen.getByRole('button', { name: 'projects.transcript.codeCopy' }));
+        const failed = await screen.findByRole('button', { name: 'projects.transcript.copyFailed' });
         expect(failed.getAttribute('data-copy-state')).toBe('failed');
     });
 });

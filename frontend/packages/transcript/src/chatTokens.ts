@@ -1,4 +1,3 @@
-import { composerTokens } from '@tingly/composer';
 import { mobile } from '@tingly/ui/theme/mobile';
 
 // Chat tokens (`.design/chat-tokens.md`). Feature-level sizes the conversation
@@ -11,7 +10,8 @@ import { mobile } from '@tingly/ui/theme/mobile';
 /** Line heights unitless, one per kind of text. */
 export const chatLeading = {
     /** A message in prose: the user's words, a reply, Markdown, the composer's input. */
-    reading: composerTokens.leading,
+    // The same as @tingly/composer's composerTokens.leading (Projects' chatTokens test checks it).
+    reading: 1.65,
     /** Code, in a fenced block or the plain fallback. */
     code: 1.55,
     /** A one-line hint under or beside something (timestamp, menu sub-label). */
@@ -26,8 +26,6 @@ export const chatColumn = {
     page: 780,
     /** The width of the "start" copy in an empty session. */
     welcome: 650,
-    /** A composer attachment chip. */
-    attachmentChip: composerTokens.attachmentChip,
 } as const;
 
 /** The user's bubble: its one square corner, in px. */
@@ -82,10 +80,6 @@ export const chatMark = {
     /** The slot of a checklist row's status mark, and the mark inside it. */
     statusSlot: { width: 16, height: 20 },
     status: 12,
-    /** A composer attachment's thumbnail. */
-    thumb: composerTokens.thumb,
-    /** Spinners: in the send button, beside text. */
-    spinner: composerTokens.spinner,
     /** Ring width of an open checklist mark, in theme steps. */
     ring: 1.5,
 } as const;
@@ -103,25 +97,8 @@ export const chatOpacity = {
 
 /** Focus / highlight ring widths in px. */
 export const chatFocusRing = {
-    /** The composer's paper while typing. */
-    composer: composerTokens.focusRing,
     /** A card that was jumped to, or a row focused with the keyboard. */
     card: 2,
-} as const;
-
-/** Widths in px of the composer's pickers and the menus they open. */
-export const chatPicker = {
-    /** The model button's label and the model menu's content. */
-    modelLabel: 320,
-    modelMenu: { minWidth: 280, maxHeight: 420 },
-    /** The auto-answer menu. */
-    autoAnswerMenu: 340,
-    /** The overflow ("more controls") menu. */
-    moreMenu: 240,
-    /** Hidden controls wrapped under the strip. */
-    stripWrap: 320,
-    /** A command's name in the plus menu before it truncates. */
-    commandName: composerTokens.commandName,
 } as const;
 
 /** Hover preview card (a reference's peek): min width and the viewport-relative cap. */

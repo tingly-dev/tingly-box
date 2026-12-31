@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { useCopyFeedback } from '@tingly/ui';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import { Check, ContentCopy, ErrorOutline } from './icons';
-import { markdownTableSx } from '../transcript/conversationStyles';
+import { Check, ContentCopy, ErrorOutline } from '@tingly/ui/icons';
+import { markdownTableSx } from './conversationStyles';
 import { tableToMarkdown } from './tableToMarkdown';
 
 /** A table in a reply, in its own card with a copy button in a header row.
@@ -14,16 +14,16 @@ import { tableToMarkdown } from './tableToMarkdown';
  * the rendered cells (see tableToMarkdown) — the source Markdown, not the
  * flattened visible text. */
 export const TableBlock = memo(function TableBlock({ children }: { children?: ReactNode }) {
-    const { t } = useTranslation('projects');
+    const { t } = useTranslation();
     const { copied, failed, copy } = useCopyFeedback();
     const table = useRef<HTMLTableElement>(null);
-    const label = t('markdown.copyTable', { defaultValue: 'Copy table' });
-    const done = t('common.copied');
-    const error = t('phone.copyFailed', { defaultValue: 'Could not copy' });
+    const label = t('projects.transcript.copyTable');
+    const done = t('projects.transcript.codeCopied');
+    const error = t('projects.transcript.copyFailed');
     return (
         <Box sx={{ position: 'relative', my: 1.5, border: 1, borderColor: 'divider', borderRadius: radius.row, overflow: 'hidden' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 1.5, py: 0.25, bgcolor: 'action.hover', fontSize: fontSizes.sm, color: 'text.secondary' }}>
-                <span>{t('markdown.table', { defaultValue: 'Table' })}</span>
+                <span>{t('projects.transcript.table')}</span>
                 <Tooltip title={copied ? done : failed ? error : label}>
                     <IconButton
                         size="small"

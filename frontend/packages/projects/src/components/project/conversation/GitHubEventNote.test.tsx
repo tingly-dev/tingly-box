@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import Transcript from '../../../transcript/Transcript';
-import { buildTranscript } from '../../../transcript/model';
+import Transcript from '@tingly/transcript/Transcript';
+import { buildTranscript } from '@tingly/transcript/model';
 import { GitHubEventNote, coordinatorEventOf } from './GitHubEventNote';
 import { threadTranscript } from './threadTranscript';
 import type { ThreadEvent } from '../../../client';

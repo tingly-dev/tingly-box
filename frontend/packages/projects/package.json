@@ -2,7 +2,7 @@
   "name": "@tingly/projects",
   "version": "0.1.0",
   "private": true,
-  "description": "Standalone Projects app, host integration, embedded pages and session transcript.",
+  "description": "Standalone Projects app, host integration and embedded pages.",
   "type": "module",
   "exports": {
     ".": "./src/embed.ts",
@@ -14,9 +14,7 @@
     "./pages/ProjectsHomePage": "./src/pages/ProjectsHomePage.tsx",
     "./pages/ProjectsPage": "./src/pages/ProjectsPage.tsx",
     "./pages/ProjectPage": "./src/pages/ProjectPage.tsx",
-    "./pages/WorkdirPage": "./src/pages/WorkdirPage.tsx",
-    "./transcript": "./src/transcript/index.ts",
-    "./transcript/locales/*": "./src/transcript/locales/*.ts"
+    "./pages/WorkdirPage": "./src/pages/WorkdirPage.tsx"
   },
   "types": "./src/embed.ts",
   "sideEffects": [
@@ -34,8 +32,7 @@
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
     "i18next-browser-languagedetector": "^8.3.1",
-    "openapi-fetch": "^0.17.0",
-    "prism-react-renderer": "^2.4.1"
+    "openapi-fetch": "^0.17.0"
   },
   "peerDependencies": {
     "@ant-design/x-markdown": "^2.10.0",
@@ -44,6 +41,7 @@
     "@mui/material": "^9.6.0",
     "@tabler/icons-react": "^3.62.0",
     "@tingly/composer": "workspace:*",
+    "@tingly/transcript": "workspace:*",
     "@tingly/ui": "workspace:*",
     "i18next": "^27.2.13",
     "react": "^19.3.1",
@@ -60,6 +58,7 @@
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@tingly/composer": "workspace:*",
+    "@tingly/transcript": "workspace:*",
     "@tingly/ui": "workspace:*",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",

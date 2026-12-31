@@ -4,7 +4,7 @@ import { ControlTooltip } from '@tingly/ui/components/ControlTooltip';
 import { TranscriptFontControl } from './TranscriptFontControl';
 import { pillSegments } from './project/pillStyle';
 import type { DetailSurface } from '../hooks/useMessageDetail';
-import type { MessageDetail } from '../transcript/messageDetail';
+import type { MessageDetail } from '@tingly/transcript/messageDetail';
 
 export function MessageDetailControl({ detail, onChange, surface }: {
     detail: MessageDetail;

@@ -2,8 +2,8 @@ import { useMemo, useRef } from 'react';
 import { Box, Stack, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Thread, ThreadLink } from '../../client';
-import { buildIndex } from '../../transcript/references';
-import type { ReferenceHost } from '../../transcript/ReferenceLink';
+import { buildIndex } from '@tingly/transcript/references';
+import type { ReferenceHost } from '@tingly/transcript/ReferenceLink';
 import { LinkIcon, linkParts } from './links/linkView';
 import { ThreadStateMark } from './threads/threadStatus';
 

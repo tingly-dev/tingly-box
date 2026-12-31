@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Thread } from '../../client';
-import MarkdownView from '../../transcript/MarkdownView';
-import { ReferenceProvider } from '../../transcript/ReferenceLink';
+import MarkdownView from '@tingly/transcript/MarkdownView';
+import { ReferenceProvider } from '@tingly/transcript/ReferenceLink';
 import { useProjectReferences } from './useProjectReferences';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }));
