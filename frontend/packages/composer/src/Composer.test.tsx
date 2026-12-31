@@ -115,4 +115,20 @@ describe('the composer core', () => {
         expect(box).toHaveAttribute('rows', '5');
         expect(box).toHaveAttribute('placeholder', 'Ask anything about the page');
     });
+
+    it('tells the host the stored files as they change, and takes them back from attachSeed', async () => {
+        const told: string[][] = [];
+        const attach = vi.fn(async (files: File[]): Promise<ComposerAttachment[]> => files.map((f) => ({ name: f.name, path: `uploads/${f.name}` })));
+        const view = render(<Composer placeholder="Ask" onSend={vi.fn().mockResolvedValue(true)} attach={attach} onReadyChange={(r) => told.push(r.map((a) => a.path))} />);
+        await act(async () => fireEvent.change(screen.getByTestId('composer-file-input'), { target: { files: [new File(['x'], 'a.txt'), new File(['y'], 'b.txt')] } }));
+        expect(told.at(-1)).toEqual(['uploads/a.txt', 'uploads/b.txt']);
+        fireEvent.click(screen.getAllByRole('button', { name: 'removeAttachment' })[0]);
+        expect(told.at(-1)).toEqual(['uploads/b.txt']);
+        fireEvent.change(screen.getByPlaceholderText('Ask'), { target: { value: 'go' } });
+        await act(async () => fireEvent.keyDown(screen.getByPlaceholderText('Ask'), { key: 'Enter' }));
+        expect(told.at(-1)).toEqual([]);
+        view.unmount();
+        render(<Composer placeholder="Ask" onSend={vi.fn()} attach={attach} attachSeed={[{ name: 'c.txt', path: 'uploads/c.txt' }]} />);
+        expect(document.querySelector('.attach-chip .name')).toHaveTextContent('c.txt');
+    });
 });

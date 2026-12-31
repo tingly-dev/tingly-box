@@ -47,6 +47,7 @@ never sends, and a send never runs twice. The core also has:
 | `attach`, `accept`, `maxUploadBytes`, `maxFiles`, `attachBlocked` | Where files go, which kinds, how large, how many. |
 | `rows`, `minRows`, `maxRows`, `ariaLabel` | A fixed height (a dragged band) or the grow range; the box's name when it is not the placeholder. |
 | `onKeyDown(e) → boolean` | The host's keys come first; `true` stops the composer's handling. |
+| `onReadyChange(ready)`, `attachSeed` | The stored files as they change (added, taken off, sent); a host that remounts the box keeps them and seeds them back. |
 | `onFocusChange`, `inputRef`, `className` | Focus for the host, its handle on the box, its class on the root. |
 
 Stable classes on the parts are part of the contract (TD's e2e uses them):
