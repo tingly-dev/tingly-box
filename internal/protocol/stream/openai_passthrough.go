@@ -120,6 +120,8 @@ func HandleOpenAIChatStream(hc *protocol.HandleContext, streamResp *openaistream
 			choice := chunk.Choices[0]
 			if choice.FinishReason != "" {
 				sawFinish = true
+				// Raw upstream finish_reason for the output-token diagnostics (#2915).
+				protocol.RecordUpstreamTerminationFromGin(c, string(choice.FinishReason))
 			}
 
 			// Accumulate content for estimation
@@ -383,7 +385,13 @@ func HandleOpenAIResponsesStream(hc *protocol.HandleContext, stream ResponsesStr
 		eventType := evt.Type
 		nextSeq = evt.SequenceNumber + 1
 		switch eventType {
-		case "response.completed", "response.failed", "response.incomplete", "response.cancelled", "error":
+		case "response.completed", "response.failed", "response.incomplete", "response.cancelled":
+			sawTerminal = true
+			// Raw upstream termination reason for the output-token diagnostics (#2915).
+			protocol.RecordUpstreamTerminationFromGin(c, protocol.ResponsesTerminationReason(
+				gjson.Get(eventRaw, "response.incomplete_details.reason").String(),
+				gjson.Get(eventRaw, "response.status").String()))
+		case "error":
 			sawTerminal = true
 		}
 
@@ -580,6 +588,13 @@ func HandleOpenAIResponsesStreamToAnthropic(c *gin.Context, stream ResponsesStre
 
 		evt := stream.Current()
 		chunkCount++
+
+		switch evt.Type {
+		case "response.completed", "response.incomplete", "response.failed", "response.cancelled":
+			// Raw upstream termination reason for the output-token diagnostics (#2915).
+			protocol.RecordUpstreamTerminationFromGin(c, protocol.ResponsesTerminationReason(
+				evt.Response.IncompleteDetails.Reason, string(evt.Response.Status)))
+		}
 
 		// Extract content from the response event
 		// The event is already in OpenAI Responses API format (after transformation by chatGPTBackendRoundTripper)

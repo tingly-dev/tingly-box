@@ -26,6 +26,8 @@ func HandleResponsesToOpenAIChatStream(
 	conv := newResponsesToChatConverter(stream, responseModel, hc.DisableStreamUsage)
 
 	usage, err := RunConverter(hc, conv, openaiChatSSEWriter(c))
+	// Raw upstream termination reason for the output-token diagnostics (#2915).
+	protocol.RecordUpstreamTerminationFromGin(c, conv.upstreamTerminationReason)
 
 	if err != nil {
 		if errors.Is(err, context.Canceled) {

@@ -93,6 +93,9 @@ func (ph *ProtocolHandler) completeStageAnthropic(c *gin.Context, endpoint stage
 	if usage == nil {
 		usage = usagepkg.FromAnthropicBetaMessage(message.Usage)
 	}
+	// The upstream stop_reason is delivered to the Anthropic client unchanged;
+	// record it before usage tracking logs the diagnostics (#2915).
+	protocol.RecordTranslatedStopReason(c, anthropicStopReason(message))
 	ph.trackUsageWithTokenUsage(c, usage, nil)
 	ph.updateAffinityMessageID(c, attempt.Rule, message.ID)
 	message.Model = anthropic.Model(attempt.ResponseModel)

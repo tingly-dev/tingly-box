@@ -1,6 +1,7 @@
 package stream
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
+	"github.com/tidwall/gjson"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/wire"
@@ -22,6 +24,7 @@ func OpenAIResponsesEvent(c *gin.Context, event string, v any) {
 	if isOpenAIResponsesContentEvent(event) {
 		protocol.MarkFirstToken(c)
 	}
+	recordResponsesEventTermination(c, event, v)
 	switch vv := v.(type) {
 	case []byte:
 		c.Writer.WriteString(fmt.Sprintf("event: %s\ndata: %s\n\n", event, string(vv)))
@@ -87,6 +90,7 @@ func isOpenAIChatChunkMapContent(chunk map[string]interface{}) bool {
 // OpenAISSE marshals v to JSON and writes it as an OpenAI-style SSE data line, then flushes.
 // MENTION: Must keep extra space after "data:" to match OpenAI wire format.
 func OpenAISSE(c *gin.Context, v any) {
+	recordChatChunkTermination(c, v)
 	switch vv := v.(type) {
 	case []byte:
 		c.Writer.WriteString(fmt.Sprintf("data: %s\n\n", string(vv)))
@@ -105,6 +109,94 @@ func OpenAISSE(c *gin.Context, v any) {
 // OpenAISSEDone writes the SSE [DONE] terminator and flushes.
 func OpenAISSEDone(c *gin.Context) {
 	c.Writer.WriteString("data: [DONE]\n\n")
+}
+
+// recordChatChunkTermination records the finish_reason a Chat Completions chunk
+// delivers to the client for the output-token diagnostics (#2915). Only the
+// terminal chunk carries one, so non-terminal chunks pay a map lookup.
+func recordChatChunkTermination(c *gin.Context, v any) {
+	var reason string
+	switch vv := v.(type) {
+	case map[string]interface{}:
+		reason = chatChunkMapFinishReason(vv)
+	case wire.ChatStreamChunk:
+		reason = chatChunkWireFinishReason(vv)
+	case *wire.ChatStreamChunk:
+		if vv != nil {
+			reason = chatChunkWireFinishReason(*vv)
+		}
+	case []byte:
+		reason = chatChunkJSONFinishReason(vv)
+	case string:
+		reason = chatChunkJSONFinishReason([]byte(vv))
+	}
+	if reason != "" {
+		protocol.RecordTranslatedStopReason(c, reason)
+	}
+}
+
+func chatChunkMapFinishReason(chunk map[string]interface{}) string {
+	switch choices := chunk["choices"].(type) {
+	case []map[string]interface{}:
+		if len(choices) > 0 {
+			reason, _ := choices[0]["finish_reason"].(string)
+			return reason
+		}
+	case []interface{}:
+		if len(choices) > 0 {
+			if choice, ok := choices[0].(map[string]interface{}); ok {
+				reason, _ := choice["finish_reason"].(string)
+				return reason
+			}
+		}
+	}
+	return ""
+}
+
+func chatChunkWireFinishReason(chunk wire.ChatStreamChunk) string {
+	if len(chunk.Choices) == 0 || chunk.Choices[0].FinishReason == nil {
+		return ""
+	}
+	return *chunk.Choices[0].FinishReason
+}
+
+func chatChunkJSONFinishReason(raw []byte) string {
+	if !bytes.Contains(raw, []byte("finish_reason")) {
+		return ""
+	}
+	return gjson.GetBytes(raw, "choices.0.finish_reason").String()
+}
+
+// recordResponsesEventTermination records the termination reason a terminal
+// Responses API event delivers to the client for the output-token diagnostics
+// (#2915). Terminal events occur once per stream, so the generic marshal path
+// is cold.
+func recordResponsesEventTermination(c *gin.Context, event string, v any) {
+	switch event {
+	case "response.completed", "response.incomplete", "response.failed", "response.cancelled":
+	default:
+		return
+	}
+	var raw []byte
+	switch vv := v.(type) {
+	case []byte:
+		raw = vv
+	case string:
+		raw = []byte(vv)
+	default:
+		data, err := json.Marshal(v)
+		if err != nil {
+			return
+		}
+		raw = data
+	}
+	reason := protocol.ResponsesTerminationReason(
+		gjson.GetBytes(raw, "response.incomplete_details.reason").String(),
+		gjson.GetBytes(raw, "response.status").String(),
+	)
+	if reason != "" {
+		protocol.RecordTranslatedStopReason(c, reason)
+	}
 }
 
 // FilterSpecialFields removes special fields that have dedicated content blocks

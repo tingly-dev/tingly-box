@@ -31,6 +31,9 @@ func (ph *ProtocolHandler) nonstreamOpenAIChat(c *gin.Context, provider *typ.Pro
 		ph.failForward(c, err)
 		return
 	}
+	// Chat passthrough: record the finish_reason before usage tracking logs
+	// the output-token diagnostics (#2915).
+	recordChatCompletionTermination(c, response)
 
 	// Track usage. prompt_tokens includes the cache hits, so it goes through
 	// the shared normalization like every other Chat path (#3017).

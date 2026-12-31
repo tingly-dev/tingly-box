@@ -17,6 +17,13 @@ const jsonContentType = "application/json; charset=utf-8"
 // overriding the model field in the response when responseModel differs from the request model.
 // Corresponds to stream.HandleOpenAIResponsesStream.
 func HandleOpenAIResponses(hc *protocol.HandleContext, resp *responses.Response) (*protocol.TokenUsage, error) {
+	// Responses status/incomplete reason is the termination reason on both sides
+	// of this passthrough; record it for the output-token diagnostics (#2915).
+	if resp != nil {
+		reason := protocol.ResponsesTerminationReason(resp.IncompleteDetails.Reason, string(resp.Status))
+		protocol.RecordUpstreamTerminationFromGin(hc.GinContext, reason)
+		protocol.RecordTranslatedStopReason(hc.GinContext, reason)
+	}
 	// Prefer the upstream's actual body: re-marshaling the SDK struct emits
 	// every union field with its zero value (e.g. output[].phase: "",
 	// content[].annotations: null), which strict clients like the AI SDK's
@@ -44,6 +51,13 @@ func HandleOpenAIResponses(hc *protocol.HandleContext, resp *responses.Response)
 // HandleOpenAIChat handles OpenAI chat non-streaming response.
 // Returns (UsageStat, error)
 func HandleOpenAIChat(hc *protocol.HandleContext, resp *openai.ChatCompletion) (*protocol.TokenUsage, error) {
+	// Chat passthrough: finish_reason is the termination reason on both sides;
+	// record it for the output-token diagnostics (#2915).
+	if resp != nil && len(resp.Choices) > 0 {
+		reason := string(resp.Choices[0].FinishReason)
+		protocol.RecordUpstreamTerminationFromGin(hc.GinContext, reason)
+		protocol.RecordTranslatedStopReason(hc.GinContext, reason)
+	}
 	responseJSON, err := json.Marshal(resp)
 	if err != nil {
 		hc.SendError(err, "api_error", "marshal_failed")

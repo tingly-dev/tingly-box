@@ -95,6 +95,9 @@ type transformSourceOptions struct {
 func transformRequest[T transform.RequestUnionConstraint](ph *ProtocolHandler, c *gin.Context, req T, plan *attemptPlan, isStreaming bool, scenarioType typ.RuleScenario, src transformSourceOptions) (*transform.TransformContext, error) {
 	protocolRecorder := recording.FromGin(c)
 	target, provider := plan.Target, plan.Provider
+	// Seed the output-token diagnostics with the inbound budget and the
+	// effective gateway cap before any transform rewrites the request (#2915).
+	outputDiag := beginOutputTokenDiagnostics(c, plan, any(req))
 	// Build transform chain with recording support. The rule-driven pre-Base and
 	// preVendor transforms are slotted into their canonical positions by the builder.
 	// A Stage-served plan builds only the source half: the pipeline builds the
@@ -140,6 +143,13 @@ func transformRequest[T transform.RequestUnionConstraint](ph *ProtocolHandler, c
 	}
 	if execErr != nil {
 		return nil, execErr
+	}
+	// A full transform chain ends here with the upstream-bound request; the
+	// Stage pipeline finishes it per provider call instead
+	// (targetTransformEndpoint.prepare). Record what that final request carries
+	// for the output-token diagnostics (#2915).
+	if outputDiag != nil && !plan.servedByStage() {
+		outputDiag.SetUpstreamRequest(protocol.OutputBudgetOfRequest(finalCtx.Request), protocol.ReasoningEffortOfRequest(finalCtx.Request))
 	}
 	// Response-shaping hints for the dispatch layer (ShouldStripUsage). Only
 	// the OpenAI-client paths read them today.

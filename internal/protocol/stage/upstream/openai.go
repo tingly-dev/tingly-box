@@ -44,6 +44,10 @@ func (e *openAIChatEndpoint) Complete(ctx context.Context, call stage.Call) (*st
 	if err != nil {
 		return nil, err
 	}
+	// Record the raw upstream finish_reason for the output-token diagnostics (#2915).
+	if len(completion.Choices) > 0 {
+		protocol.RecordUpstreamTermination(ctx, string(completion.Choices[0].FinishReason))
+	}
 	return &stage.Response{
 		Value: completion,
 		Usage: protocolusage.FromOpenAIChatCompletion(completion.Usage),
@@ -73,7 +77,16 @@ func (e *openAIChatEndpoint) Stream(ctx context.Context, call stage.Call) (stage
 			}
 			return nil
 		},
+		onEvent: recordChatStreamTermination,
 	}, nil
+}
+
+// recordChatStreamTermination records the raw upstream finish_reason of a
+// streaming Chat chunk for the output-token diagnostics (#2915).
+func recordChatStreamTermination(ctx context.Context, chunk openai.ChatCompletionChunk) {
+	if len(chunk.Choices) > 0 && chunk.Choices[0].FinishReason != "" {
+		protocol.RecordUpstreamTermination(ctx, string(chunk.Choices[0].FinishReason))
+	}
 }
 
 func openAIChatRequest(value any) (*openai.ChatCompletionNewParams, error) {
@@ -116,6 +129,9 @@ func (e *openAIResponsesEndpoint) Complete(ctx context.Context, call stage.Call)
 	if err != nil {
 		return nil, err
 	}
+	// Record the raw upstream termination reason for the output-token diagnostics (#2915).
+	protocol.RecordUpstreamTermination(ctx, protocol.ResponsesTerminationReason(
+		response.IncompleteDetails.Reason, string(response.Status)))
 	return &stage.Response{
 		Value: response,
 		Usage: protocolusage.FromOpenAIResponses(response.Usage),
@@ -150,7 +166,18 @@ func (e *openAIResponsesEndpoint) Stream(ctx context.Context, call stage.Call) (
 			}
 			return nil
 		},
+		onEvent: recordResponsesStreamTermination,
 	}, nil
+}
+
+// recordResponsesStreamTermination records the raw upstream termination reason
+// of a terminal Responses stream event for the output-token diagnostics (#2915).
+func recordResponsesStreamTermination(ctx context.Context, event responses.ResponseStreamEventUnion) {
+	switch event.Type {
+	case "response.completed", "response.incomplete", "response.failed", "response.cancelled":
+		protocol.RecordUpstreamTermination(ctx, protocol.ResponsesTerminationReason(
+			event.Response.IncompleteDetails.Reason, string(event.Response.Status)))
+	}
 }
 
 func openAIResponsesRequest(value any) (*responses.ResponseNewParams, error) {
@@ -172,6 +199,9 @@ type openAIStream[T any] struct {
 	stream  *openaistream.Stream[T]
 	cancel  context.CancelFunc
 	usageOf func(T) *protocol.TokenUsage
+	// onEvent, when set, observes each raw upstream event (used to record the
+	// upstream termination reason for the output-token diagnostics).
+	onEvent func(context.Context, T)
 	usage   *protocol.TokenUsage
 
 	closeOnce sync.Once
@@ -187,6 +217,9 @@ func (s *openAIStream[T]) Next(ctx context.Context) (stage.Event, error) {
 		return stage.Event{}, streamEnd(s.stream.Err())
 	}
 	event := s.stream.Current()
+	if s.onEvent != nil {
+		s.onEvent(ctx, event)
+	}
 	if usage := s.usageOf(event); usage != nil {
 		s.usage = usage
 	}

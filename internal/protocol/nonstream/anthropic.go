@@ -116,6 +116,9 @@ func HandleAnthropicV1Beta(hc *protocol.HandleContext, bm *anthropic.BetaMessage
 // the client asked for, and the raw body still carries the provider's model
 // id, so the writer patches that single field.
 func WriteAnthropicMessage(c *gin.Context, msg any) {
+	// The message's stop_reason is the client-visible termination reason; record
+	// it for the output-token diagnostics (#2915).
+	protocol.RecordTranslatedStopReason(c, anthropicStopReasonOf(msg))
 	if r, ok := msg.(interface{ RawJSON() string }); ok {
 		if raw := strings.Clone(r.RawJSON()); raw != "" {
 			if model := anthropicMessageModel(msg); model != "" && gjson.Get(raw, "model").String() != model {
@@ -137,6 +140,30 @@ func anthropicMessageModel(msg any) string {
 		return string(m.Model)
 	case *anthropic.BetaMessage:
 		return string(m.Model)
+	}
+	return ""
+}
+
+// anthropicStopReasonOf returns the stop_reason carried by an Anthropic message.
+func anthropicStopReasonOf(msg any) string {
+	switch m := msg.(type) {
+	case *anthropic.Message:
+		if m != nil {
+			return string(m.StopReason)
+		}
+	case *anthropic.BetaMessage:
+		if m != nil {
+			return string(m.StopReason)
+		}
+	case anthropic.Message:
+		return string(m.StopReason)
+	case anthropic.BetaMessage:
+		return string(m.StopReason)
+	}
+	if r, ok := msg.(interface{ RawJSON() string }); ok {
+		if raw := r.RawJSON(); raw != "" {
+			return gjson.Get(raw, "stop_reason").String()
+		}
 	}
 	return ""
 }

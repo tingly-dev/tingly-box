@@ -74,6 +74,11 @@ func HandleAnthropic(hc *protocol.HandleContext, streamResp *anthropicstream.Str
 		case "message_stop":
 			sawMessageStop = true
 		}
+		// Raw passthrough delivers the upstream stop_reason to the client
+		// unchanged; record it for the output-token diagnostics (#2915).
+		if evt.Type == "message_delta" {
+			protocol.RecordTranslatedStopReason(hc.GinContext, string(evt.Delta.StopReason))
+		}
 
 		acc.Consume(evt)
 
@@ -201,6 +206,11 @@ func HandleAnthropicBeta(hc *protocol.HandleContext, streamResp *anthropicstream
 			sawMessageStart = true
 		case "message_stop":
 			sawMessageStop = true
+		}
+		// Raw passthrough delivers the upstream stop_reason to the client
+		// unchanged; record it for the output-token diagnostics (#2915).
+		if evt.Type == "message_delta" {
+			protocol.RecordTranslatedStopReason(hc.GinContext, string(evt.Delta.StopReason))
 		}
 
 		acc.ConsumeBeta(evt)

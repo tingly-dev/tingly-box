@@ -155,6 +155,10 @@ func (ph *ProtocolHandler) DispatchGenericOpenAIChatNonStream(
 		return
 	}
 
+	// Chat passthrough tool loop: record the finish_reason before usage
+	// tracking logs the output-token diagnostics (#2915).
+	recordChatCompletionTermination(c, response)
+
 	if usage != nil {
 		ph.trackUsageWithTokenUsage(c, usage, nil)
 	}

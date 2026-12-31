@@ -241,6 +241,9 @@ func (ph *ProtocolHandler) dispatchGoogle(
 			}
 			return
 		}
+		// Record the raw Google finishReason before the client handler
+		// translates it (#2915).
+		streamResp = observeGoogleStream(c.Request.Context(), streamResp)
 
 		var usage *protocol.TokenUsage
 		switch reqCtx.SourceAPI {
@@ -279,6 +282,10 @@ func (ph *ProtocolHandler) dispatchGoogle(
 			}
 			return
 		}
+		// Record the raw Google finishReason and its translation before usage
+		// tracking logs the output-token diagnostics (#2915).
+		recordGoogleUpstreamTermination(c.Request.Context(), resp)
+		protocol.RecordTranslatedStopReason(c, googleTranslatedStopReason(reqCtx.SourceAPI, resp))
 
 		// promptTokenCount includes the cached content: normalize so the cache
 		// reads are not counted as input too.
