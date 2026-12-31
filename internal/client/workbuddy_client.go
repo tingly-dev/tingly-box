@@ -16,6 +16,10 @@ import (
 
 	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
+	"github.com/tingly-dev/tingly-box/internal/protocol/nonstream"
+	"github.com/tingly-dev/tingly-box/internal/protocol/request"
+	protocolstream "github.com/tingly-dev/tingly-box/internal/protocol/stream"
+	"github.com/tingly-dev/tingly-box/internal/protocol/toolnamespace"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -98,16 +102,124 @@ func (c *WorkBuddyClient) ChatCompletionsNew(ctx context.Context, req openai.Cha
 	return &completion, nil
 }
 
-// ResponsesNew is not served by WorkBuddy; Responses requests are converted to
-// chat completions upstream of the client (endpoint mode chat).
+// ResponsesNew sends a Responses request upstream. WorkBuddy is a mixed
+// gateway: some models are served on /responses, the rest only on chat
+// completions, and the model list does not say which. So the request goes to
+// /responses first, and a refusal that means "no such endpoint" (404/405/501)
+// is answered over chat completions instead: the request is converted to chat,
+// served through ChatCompletionsNew and mapped back to a Response.
 func (c *WorkBuddyClient) ResponsesNew(ctx context.Context, req responses.ResponseNewParams) (*responses.Response, error) {
-	return nil, fmt.Errorf("workbuddy: /responses endpoint is not supported")
+	resp, err := c.OpenAIClient.ResponsesNew(ctx, req)
+	if err == nil || !workbuddyNoResponsesEndpoint(err) {
+		return resp, err
+	}
+	chatReq := request.ConvertOpenAIResponsesToChat(&req, 0)
+	completion, err := c.ChatCompletionsNew(ctx, *chatReq)
+	if err != nil {
+		return nil, err
+	}
+	return workbuddyChatToResponse(&req, completion)
 }
 
-// ResponsesNewStreaming is not served by WorkBuddy.
+// ResponsesNewStreaming streams from the upstream /responses endpoint, with
+// the same chat fallback as ResponsesNew for a model whose upstream has no
+// /responses endpoint: the chat stream is converted to Responses events.
 func (c *WorkBuddyClient) ResponsesNewStreaming(ctx context.Context, req responses.ResponseNewParams) *ssestream.Stream[responses.ResponseStreamEventUnion] {
-	return nil
+	stream := c.OpenAIClient.ResponsesNewStreaming(ctx, req)
+	if stream != nil && !workbuddyNoResponsesEndpoint(stream.Err()) {
+		return stream
+	}
+	if stream != nil {
+		_ = stream.Close()
+	}
+	chatReq := request.ConvertOpenAIResponsesToChat(&req, 0)
+	chatReq.StreamOptions.IncludeUsage = openai.Bool(true)
+	chatStream := c.OpenAIClient.ChatCompletionsNewStreaming(ctx, *chatReq)
+	if chatStream == nil {
+		return nil
+	}
+	return ssestream.NewStreamWithBetaIterator[responses.ResponseStreamEventUnion](
+		newWorkBuddyChatResponsesIterator(chatStream, req.Model, toolnamespace.IndexOf(req.Tools)), nil)
 }
+
+// workbuddyNoResponsesEndpoint reports whether err says the upstream does not
+// serve /responses for the model, as opposed to a real failure of the call.
+func workbuddyNoResponsesEndpoint(err error) bool {
+	var apiErr *openai.Error
+	if !errors.As(err, &apiErr) {
+		return false
+	}
+	switch apiErr.StatusCode {
+	case http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusNotImplemented:
+		return true
+	}
+	return false
+}
+
+// workbuddyChatToResponse maps a chat completion to a Responses object with
+// the canonical chat-to-Responses conversion.
+func workbuddyChatToResponse(req *responses.ResponseNewParams, completion *openai.ChatCompletion) (*responses.Response, error) {
+	converted := nonstream.ConvertChatToResponsesWire(completion, req.Model, string(completion.Model), toolnamespace.IndexOf(req.Tools))
+	raw, err := json.Marshal(converted)
+	if err != nil {
+		return nil, fmt.Errorf("workbuddy: build responses object: %w", err)
+	}
+	var resp responses.Response
+	if err := json.Unmarshal(raw, &resp); err != nil {
+		return nil, fmt.Errorf("workbuddy: build responses object: %w", err)
+	}
+	return &resp, nil
+}
+
+// workbuddyChatResponsesIterator adapts a chat completion stream to the
+// Responses stream event type through the protocol stream converter.
+type workbuddyChatResponsesIterator struct {
+	chat    *ssestream.Stream[openai.ChatCompletionChunk]
+	conv    protocolstream.StreamConverter
+	current responses.ResponseStreamEventUnion
+	err     error
+}
+
+func newWorkBuddyChatResponsesIterator(chat *ssestream.Stream[openai.ChatCompletionChunk], model string, namespaces toolnamespace.Index) *workbuddyChatResponsesIterator {
+	return &workbuddyChatResponsesIterator{
+		chat: chat,
+		conv: protocolstream.NewChatToResponsesConverter(chat, model, namespaces),
+	}
+}
+
+func (it *workbuddyChatResponsesIterator) Next() bool {
+	if it.err != nil {
+		return false
+	}
+	event, done, err := it.conv.Next()
+	if err != nil {
+		it.err = err
+		return false
+	}
+	if done {
+		return false
+	}
+	raw, err := json.Marshal(event)
+	if err != nil {
+		it.err = err
+		return false
+	}
+	var out responses.ResponseStreamEventUnion
+	if err := json.Unmarshal(raw, &out); err != nil {
+		it.err = err
+		return false
+	}
+	it.current = out
+	return true
+}
+
+func (it *workbuddyChatResponsesIterator) Current() responses.ResponseStreamEventUnion {
+	return it.current
+}
+
+func (it *workbuddyChatResponsesIterator) Err() error { return it.err }
+
+func (it *workbuddyChatResponsesIterator) Close() error { return it.chat.Close() }
 
 // ListModels reads the account's model list from GET {origin}/v3/config.
 func (c *WorkBuddyClient) ListModels(ctx context.Context) (*ModelListResult, error) {
