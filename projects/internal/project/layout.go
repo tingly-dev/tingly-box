@@ -300,13 +300,22 @@ type LibraryFile struct {
 }
 
 // ListLibrary walks the whole library, dot folders included; symlinks are
-// not followed.
+// not followed. An entry the walk cannot read is skipped so one unreadable
+// folder does not hide the rest of the library; the library root itself
+// being unreadable is still an error.
 func (l Layout) ListLibrary(projectID string) ([]LibraryFile, error) {
 	root := l.LibraryDir(projectID)
 	out := []LibraryFile{}
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			// A single entry the walk cannot read — a scratch folder a sandbox
+			// left root-owned or mode 000 under .tmp, say — must not fail the
+			// whole listing. Skip that subtree and keep walking; only the
+			// library root itself being unreadable is fatal.
+			if p != root {
 				return nil
 			}
 			return err

@@ -269,6 +269,39 @@ func TestUploadsNeverFollowLinksOutOfTheLibrary(t *testing.T) {
 	assert.Equal(t, "orig", string(b))
 }
 
+// One unreadable entry anywhere in the library (a scratch folder a sandbox
+// left mode 000 under .tmp, say) must not fail an upload: the file is saved
+// and the recursive listing that follows skips what it cannot read.
+func TestLibraryUploadSucceedsWithAnUnreadableScratchEntry(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads past mode 0000")
+	}
+	root := t.TempDir()
+	_, c := newServerAt(t, nil, root)
+	var p db.Project
+	require.Equal(t, http.StatusCreated, c.do("POST", "/projects", map[string]any{"name": "locked"}, &p))
+	lib := project.Layout{Root: root}.LibraryDir(p.ID)
+	locked := filepath.Join(lib, project.ScratchDir, "t1", "oracle", "verifier")
+	require.NoError(t, os.MkdirAll(locked, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(locked, "probe.txt"), []byte("x"), 0o644))
+	require.NoError(t, os.Chmod(locked, 0o000))
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+
+	code, _ := c.upload("/projects/"+p.ID+"/library", "playbook.md", "# playbook")
+	require.Equal(t, http.StatusOK, code)
+	assert.FileExists(t, filepath.Join(lib, "playbook.md"), "the upload was saved")
+
+	var listed struct {
+		Files []project.LibraryFile `json:"files"`
+	}
+	require.Equal(t, http.StatusOK, c.do("GET", "/projects/"+p.ID+"/library", nil, &listed))
+	paths := []string{}
+	for _, f := range listed.Files {
+		paths = append(paths, f.Path)
+	}
+	assert.Contains(t, paths, "playbook.md")
+}
+
 func TestLibraryArchiveStreamsAFolderAsAZip(t *testing.T) {
 	root := t.TempDir()
 	_, c := newServerAt(t, nil, root)
