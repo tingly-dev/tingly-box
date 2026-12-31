@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { getReadableAccent } from '@tingly/ui/theme/status';
 import { api, unwrap, type components } from '../../client';
 import { Block, Cancel, CheckCircle, PlayerStop, Robot, Terminal } from '../icons';
-import { DisclosureChevron } from '../common/Disclosure';
+import { DisclosureChevron } from '@tingly/ui/components/Disclosure';
 import { useNotify } from '../../hooks/useNotify';
 import { formatBytes, formatTokens, timeAgo } from '../../utils/format';
 import { backgroundHeaders } from '../../utils/hosts';

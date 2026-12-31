@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Box } from '@mui/material';
 import { Composer } from './Composer';
-import { ControlTooltip } from '@tingly/composer';
+import { ControlTooltip } from '@tingly/ui/components/ControlTooltip';
 import { EffortPicker } from './EffortPicker';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));

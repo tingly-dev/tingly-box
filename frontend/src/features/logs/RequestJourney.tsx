@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import CopyIconButton from '@tingly/ui/components/CopyIconButton';
 import type { ModelRequestDetail, ModelRequestEvent } from './AILogViewer';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import { DisclosureChevron } from '@tingly/projects/disclosure';
+import { DisclosureChevron } from '@tingly/ui/components/Disclosure';
 import { container } from '@tingly/ui/theme/responsive';
 
 // RequestJourney is the single answer to "how did this request go".

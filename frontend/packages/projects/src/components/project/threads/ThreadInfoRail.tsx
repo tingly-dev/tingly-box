@@ -5,7 +5,7 @@ import { getReadableAccent } from '@tingly/ui/theme/status';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { api, unwrap, type PublishedFile, type Subagent, type Thread } from '../../../client';
 import { Cancel, CheckCircle, ChevronRight, PlayerStop, Robot, Terminal } from '../../icons';
-import { DisclosureRow } from '../../common/Disclosure';
+import { DisclosureRow } from '@tingly/ui/components/Disclosure';
 import { useNotify } from '../../../hooks/useNotify';
 import { formatDuration, useNow } from '../../workdir/BackgroundTasksPanel';
 import type { BackgroundTaskRow } from '../../workdir/backgroundTasks';

@@ -6,3 +6,7 @@ Design logic: hosts plug theirs in through props and slots.
 
 What the core offers, its extension points, its strings and the "only add"
 rule for its interface: [.design/composer-package.md](../../../.design/composer-package.md).
+
+**Attachment fields are a contract.** `ComposerAttachment`'s `{ name, path }` goes
+unchanged into the conversation record (`TranscriptAttachment`): don't rename
+these two fields.

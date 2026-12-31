@@ -22,7 +22,7 @@ import ClampedText from './ClampedText';
 import Markdown from './Markdown';
 import QuestionCard from './QuestionCard';
 import {serverNow} from '../utils/serverClock';
-import {DisclosureChevron, DisclosureRow} from '../components/common/Disclosure';
+import {DisclosureChevron, DisclosureRow} from '@tingly/ui/components/Disclosure';
 import {HoverPreview, PreviewHint, PreviewSection, clip} from './HoverPreview';
 import {citedIds, threadToolSections} from './threadToolPreview';
 import { radius } from '@tingly/ui/theme/radius';

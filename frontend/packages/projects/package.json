@@ -11,7 +11,6 @@
     "./locales/ru": "./src/i18n/ru.ts",
     "./im-hint": "./src/utils/imHint.ts",
     "./shared-events": "./src/client/sharedEvents.ts",
-    "./disclosure": "./src/components/common/Disclosure.tsx",
     "./pages/ProjectsHomePage": "./src/pages/ProjectsHomePage.tsx",
     "./pages/ProjectsPage": "./src/pages/ProjectsPage.tsx",
     "./pages/ProjectPage": "./src/pages/ProjectPage.tsx",

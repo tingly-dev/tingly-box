@@ -13,7 +13,7 @@ import { useThreadRequests, useThreadRequestsContext, type PendingRequest } from
 import { useNotify } from '../../../hooks/useNotify';
 import { PendingRequestCard, TranscriptHostProvider, approvalSubject, askQuestions, type Respond } from '../../../transcript';
 import { Info, OpenInNew } from '../../icons';
-import { DisclosureRow } from '../../common/Disclosure';
+import { DisclosureRow } from '@tingly/ui/components/Disclosure';
 import { ThreadStateMark, ThreadSubtitle } from './threadStatus';
 import type { Translate } from '@tingly/ui/utils/translate';
 import { iconSize } from '@tingly/ui/theme/iconSize';

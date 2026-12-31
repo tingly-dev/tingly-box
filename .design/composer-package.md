@@ -68,5 +68,10 @@ keys). The host app loads it lazily like `projects` (`src/i18n/index.ts`,
 ## Dependency direction
 
 `@tingly/composer` depends on MUI, `@tingly/ui` and react-i18next only. Projects
-depends on it; it never imports Projects. Its sizes live in `src/tokens.ts`, and
+depends on it; it never imports Projects. Primitives Projects uses elsewhere too
+(`ControlTooltip`, `DisclosureChevron`) live in `@tingly/ui`, not here, so a future
+transcript package does not depend on the composer. Its sizes live in `src/tokens.ts`, and
 Projects' `chatTokens` reads the composer's entries from there.
+
+`ComposerAttachment`'s `{ name, path }` goes unchanged into the conversation record
+(`TranscriptAttachment`); the two field names are a contract.
