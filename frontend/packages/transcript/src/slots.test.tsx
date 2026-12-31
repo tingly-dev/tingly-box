@@ -40,3 +40,31 @@ describe('host slots', () => {
         expect(container.querySelectorAll('[data-host-link]')).toHaveLength(1);
     });
 });
+
+// A message sent into a running turn says where it stands.
+describe('delivery', () => {
+    const sent = (extra: Partial<TranscriptEntry>): TranscriptEntry => ({role: 'user', content: 'also check mobile', timestamp: '2026-12-31T08:00:00Z', ...extra});
+    const view = (entry: TranscriptEntry) => render(<Transcript blocks={buildTranscript([entry])} working onRespond={vi.fn()}/>);
+
+    it.each([
+        ['queued', 'Waits for the next turn'],
+        ['read', 'Read in this turn'],
+        ['failed', 'Didn’t reach the agent'],
+    ] as const)('%s reads as one quiet line', (delivery, label) => {
+        const {container} = view(sent({delivery}));
+        expect(container.querySelector(`[data-delivery="${delivery}"]`)).toHaveTextContent(label);
+    });
+
+    it('a pending message without a delivery reads as sent, with the host\'s Send now', () => {
+        const stop = vi.fn();
+        render(<Transcript blocks={buildTranscript([sent({pending: true})])} working onRespond={vi.fn()} onStopPending={stop}/>);
+        fireEvent.click(screen.getByRole('button', {name: 'Send now'}));
+        expect(stop).toHaveBeenCalled();
+        expect(document.querySelector('[data-delivery="sent"]')).not.toBeNull();
+    });
+
+    it('an ordinary message has no delivery line', () => {
+        const {container} = view(sent({}));
+        expect(container.querySelector('[data-delivery]')).toBeNull();
+    });
+});

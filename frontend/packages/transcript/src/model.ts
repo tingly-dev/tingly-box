@@ -33,6 +33,11 @@ export interface TranscriptEntry {
     attachments?: TranscriptAttachment[];
     // A user message added to a running turn that Claude has not read yet.
     pending?: boolean;
+    // Where a message sent into a running turn stands: queued for the next
+    // turn (the agent could not take it now), sent into this one, read (the
+    // agent took it up), or failed to reach the agent. Unset for an ordinary
+    // message; a pending one without it reads as sent.
+    delivery?: Delivery;
     // A question that answers itself with its suggestion at this time
     // unless the user answers first (ask_request).
     autoAt?: string;
@@ -43,6 +48,8 @@ export interface TranscriptEntry {
     clipped?: boolean;
     timestamp: string;
 }
+
+export type Delivery = 'queued' | 'sent' | 'read' | 'failed';
 
 export interface TranscriptAttachment {
     name: string;

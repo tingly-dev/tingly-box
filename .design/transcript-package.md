@@ -72,6 +72,22 @@ TD's backends decode the same stream-json (core `decodeClaude`, one copy run
 by Node and by Go through Goja) into its `Turn`, and map a turn to entries
 before rendering; fields only TD has go to `renderCustom` entries.
 
+### Delivery and session boundaries (2026-12-31)
+
+Two parts of the protocol came from TD's chat and now show in both apps:
+
+- `delivery` on a user message sent into a running turn: `queued` (waits for
+  the next turn), `sent` (in this turn, not read yet — the long-standing
+  `pending` note, with "Send now" where the host offers it), `read` (the agent
+  took it up), `failed` (it never reached the agent). A `pending` message
+  without `delivery` reads as `sent`. Projects sets `sent` and `read`; it keeps
+  queued messages above the composer, so it never sends `queued`.
+- A new agent session is the `command` entry `clear` (older: `new`) with
+  `state: 'ok'`. Settled, it is drawn as a rule across the record ("New session
+  started", `data-session-divider`): nothing above it is in the agent's
+  context. Starting and failed ones stay cards. TD maps a turn that began a new
+  conversation (`continued === false`) to this entry.
+
 ## Strings
 
 The package reads `projects.transcript.*` from the host's **default**
