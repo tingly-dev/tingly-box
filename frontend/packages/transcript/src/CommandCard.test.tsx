@@ -41,10 +41,13 @@ describe('command card', () => {
         expect(status).not.toHaveTextContent('tokens');
     });
 
-    it.each(['clear', 'new'])('shows a %s session boundary distinctly from compaction', (name) => {
+    it.each(['clear', 'new'])('shows a %s session boundary as a rule across the record, not a card', (name) => {
         show(card({name, state: 'ok'}));
-        expect(screen.getByRole('status')).toHaveTextContent('New session started');
-        expect(screen.getByRole('status')).not.toHaveTextContent('compact');
+        const rule = document.querySelector('[data-session-divider]');
+        expect(rule).toHaveAttribute('role', 'separator');
+        expect(rule).toHaveTextContent('New session started');
+        expect(rule).toHaveAttribute('data-command', name);
+        expect(screen.queryByRole('status')).toBeNull();
     });
 
     it('shows a failed new session with its reason', () => {

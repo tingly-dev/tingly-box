@@ -117,12 +117,15 @@ describe('threadTranscript attachments', () => {
         const pending = threadTranscript(running, true, author).entries;
         expect(pending.map((e) => e.content)).toEqual(['Bash', 'also add tests']);
         expect(pending[1].pending).toBe(true);
+        expect(pending[1].delivery).toBe('sent');
 
         const read = threadTranscript([...running, ev('tool_result', 'ok')], true, author).entries;
         expect(read[1].pending).toBe(false);
+        expect(read[1].delivery).toBe('read');
         // A subagent's step is not Claude's next step.
         const sub = threadTranscript([...running, ev('tool_result', 'ok', { parent: 'call-1' })], true, author).entries;
         expect(sub[1].pending).toBe(true);
+        expect(sub[1].delivery).toBe('sent');
         // Nothing runs any more: nothing is waiting to be read.
         expect(threadTranscript(running, false, author).entries[1].pending).toBe(false);
     });

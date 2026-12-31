@@ -5,7 +5,7 @@
 // default namespace) ship in ./locales; the host merges them into its i18n
 // bundle (import @tingly/transcript/locales/<lang>). See README.md.
 
-export type { TaskEvent, TaskState, TranscriptAttachment, TranscriptEntry } from './model';
+export type { Delivery, TaskEvent, TaskState, TranscriptAttachment, TranscriptEntry } from './model';
 export {
     approvalSubject, askQuestions, blockAttachments, buildTranscript, foldTasks,
     formatTokens, todoGroups, toolSummary,

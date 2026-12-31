@@ -58,7 +58,10 @@ export function threadTranscript(events: ThreadEvent[], running: boolean, author
     // read them.
     let unread: TranscriptEntry[] = [];
     const markRead = () => {
-        for (const m of unread) m.pending = false;
+        for (const m of unread) {
+            m.pending = false;
+            m.delivery = 'read';
+        }
         unread = [];
     };
 
@@ -74,6 +77,7 @@ export function threadTranscript(events: ThreadEvent[], running: boolean, author
                 }
                 if (pl?.injected) {
                     entry.pending = true;
+                    entry.delivery = 'sent';
                     unread.push(entry);
                 }
                 entries.push(entry);

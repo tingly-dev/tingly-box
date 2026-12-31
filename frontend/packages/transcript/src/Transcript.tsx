@@ -90,7 +90,6 @@ const preBox = {
 } as const;
 
 const UserBubble = ({message, phone = false}: {message: TranscriptEntry; phone?: boolean}) => {
-    const {t} = useTranslation();
     const {attachments: Attachments, stopPending} = useTranscriptHost();
     const files = message.attachments ?? [];
     // The user's words the system quoted under a message to a thread show
@@ -112,21 +111,45 @@ const UserBubble = ({message, phone = false}: {message: TranscriptEntry; phone?:
                     {quotes.length > 0 && <Box sx={{mt: 1}}><CitedQuotes ids={quotes.map((q) => q.id)} quoted={quotes}/></Box>}
                 </Box>
             )}
-            {message.pending && (
-                <Box sx={{display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25}}>
-                    <Typography sx={{color: 'text.secondary', fontSize: fontSizes.sm}}>
-                        {t('projects.transcript.readsNext', {defaultValue: 'In the current turn — read at its next step (cannot be withdrawn)'})}
-                    </Typography>
-                    {stopPending && (
-                        <Tooltip title={t('projects.transcript.stopPendingHint', {defaultValue: 'Send now: Stop only, no resend — the CLI reads this current-turn message in the new turn it starts afterwards. The current output is interrupted, but what was already produced and its tool results are kept. This is approximate — it depends on this note still showing.'})}>
-                            <Button size="small" color="error" aria-label={t('projects.transcript.stopPending', {defaultValue: 'Send now'})} onClick={() => stopPending(message)} sx={{minWidth: 0, px: 0.5, py: 0, fontSize: fontSizes.sm, lineHeight: chatLeading.meta}}>
-                                {t('projects.transcript.stopPending', {defaultValue: 'Send now'})}
-                            </Button>
-                        </Tooltip>
-                    )}
-                </Box>
-            )}
+            <DeliveryLine message={message} stopPending={stopPending}/>
         </Box>
+    );
+};
+
+// DeliveryLine says where a message sent into a running turn stands. Sent is
+// the long-standing pending note (with "Send now" where the host offers it);
+// queued, read and failed are one quiet line each.
+const DeliveryLine = ({message, stopPending}: {message: TranscriptEntry; stopPending?: (message: TranscriptEntry) => void}) => {
+    const {t} = useTranslation();
+    const state = message.delivery ?? (message.pending ? 'sent' : undefined);
+    if (!state) return null;
+    if (state === 'sent') {
+        return (
+            <Box data-delivery="sent" sx={{display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25}}>
+                <Typography sx={{color: 'text.secondary', fontSize: fontSizes.sm}}>
+                    {t('projects.transcript.readsNext', {defaultValue: 'In the current turn — read at its next step (cannot be withdrawn)'})}
+                </Typography>
+                {stopPending && message.pending && (
+                    <Tooltip title={t('projects.transcript.stopPendingHint', {defaultValue: 'Send now: Stop only, no resend — the CLI reads this current-turn message in the new turn it starts afterwards. The current output is interrupted, but what was already produced and its tool results are kept. This is approximate — it depends on this note still showing.'})}>
+                        <Button size="small" color="error" aria-label={t('projects.transcript.stopPending', {defaultValue: 'Send now'})} onClick={() => stopPending(message)} sx={{minWidth: 0, px: 0.5, py: 0, fontSize: fontSizes.sm, lineHeight: chatLeading.meta}}>
+                            {t('projects.transcript.stopPending', {defaultValue: 'Send now'})}
+                        </Button>
+                    </Tooltip>
+                )}
+            </Box>
+        );
+    }
+    const label = state === 'read'
+        ? t('projects.transcript.deliveryRead', {defaultValue: 'Read in this turn'})
+        : state === 'queued'
+            ? t('projects.transcript.deliveryQueued', {defaultValue: 'Waits for the next turn'})
+            : t('projects.transcript.deliveryFailed', {defaultValue: 'Didn’t reach the agent'});
+    return (
+        <Stack data-delivery={state} direction="row" spacing={0.5} sx={{alignItems: 'center', mt: 0.25, color: state === 'failed' ? (theme) => getReadableAccent(theme, 'error') : 'text.secondary'}}>
+            {state === 'read' && <Check sx={{fontSize: iconSize.xs}}/>}
+            {state === 'failed' && <ErrorOutline sx={{fontSize: iconSize.xs}}/>}
+            <Typography sx={{color: 'inherit', fontSize: fontSizes.sm}}>{label}</Typography>
+        </Stack>
     );
 };
 
@@ -1091,6 +1114,9 @@ export const CommandCard = ({message}: {message: TranscriptEntry}) => {
     const failed = pl.state === 'failed';
     const stopped = pl.state === 'stopped';
     const isNew = pl.name === 'clear' || pl.name === 'new'; // Older session boundaries used /new.
+    // A new session that started is a boundary, not an event: a rule across the
+    // record says the agent remembers nothing above it.
+    if (isNew && pl.state === 'ok') return <SessionDivider name={pl.name}/>;
     const parts: string[] = [];
     if (!isNew && pl.state === 'ok') {
         if (pl.tokens_reported) {
@@ -1136,6 +1162,19 @@ export const CommandCard = ({message}: {message: TranscriptEntry}) => {
             </Stack>
             {!isNew && pl.summary && <Collapse in={open} unmountOnExit><Box component="pre" sx={{...preBox, mt: 1}}>{pl.summary}</Box></Collapse>}
         </Box>
+    );
+};
+
+// SessionDivider is where a new agent session began (/clear, or a host's
+// fresh conversation): what is above it is no longer in the agent's context.
+const SessionDivider = ({name}: {name: string}) => {
+    const {t} = useTranslation();
+    return (
+        <Stack role="separator" data-command={name} data-session-divider direction="row" spacing={1} sx={{alignItems: 'center', color: 'text.secondary'}}>
+            <Box sx={{flex: 1, borderTop: 1, borderColor: 'divider'}}/>
+            <Typography variant="caption" sx={{color: 'inherit', fontWeight: fontWeights.medium}}>{t('projects.transcript.newStarted', {defaultValue: 'New session started'})}</Typography>
+            <Box sx={{flex: 1, borderTop: 1, borderColor: 'divider'}}/>
+        </Stack>
     );
 };
 
