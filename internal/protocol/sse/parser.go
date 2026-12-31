@@ -2,6 +2,7 @@ package sse
 
 import (
 	"encoding/json"
+	"sort"
 	"strings"
 )
 
@@ -318,7 +319,15 @@ func AssembleOpenAIResponsesStream(events []string) *ParsedResult {
 // AssembleAnthropicStream assembles a ParsedResult from Anthropic SSE event lines.
 func AssembleAnthropicStream(events []string) *ParsedResult {
 	r := &ParsedResult{Role: "assistant"}
-	var content strings.Builder
+	// Deltas for different open blocks may interleave. The final message text
+	// follows block index order, matching the SDK accumulator, not arrival order.
+	textBlocks := map[int]*strings.Builder{}
+	appendText := func(index int, text string) {
+		if textBlocks[index] == nil {
+			textBlocks[index] = &strings.Builder{}
+		}
+		textBlocks[index].WriteString(text)
+	}
 	var thinking strings.Builder
 	for _, event := range events {
 		data, ok := ParseSSEDataPayload(event)
@@ -335,12 +344,19 @@ func AssembleAnthropicStream(events []string) *ParsedResult {
 			if msg != nil {
 				r.Model, _ = msg["model"].(string)
 				mergeAnthropicUsage(r, msg["usage"])
+				blocks, _ := msg["content"].([]interface{})
+				for index, value := range blocks {
+					if initial, ok := value.(map[string]interface{}); ok && initial["type"] == "text" {
+						text, _ := initial["text"].(string)
+						appendText(index, text)
+					}
+				}
 			}
 		case "content_block_start":
 			cb, _ := m["content_block"].(map[string]interface{})
 			if cb != nil && cb["type"] == "text" {
 				text, _ := cb["text"].(string)
-				content.WriteString(text)
+				appendText(parsedToInt(m["index"]), text)
 			}
 			if cb != nil && cb["type"] == "tool_use" {
 				id, _ := cb["id"].(string)
@@ -355,7 +371,7 @@ func AssembleAnthropicStream(events []string) *ParsedResult {
 			switch delta["type"] {
 			case "text_delta":
 				if text, ok := delta["text"].(string); ok {
-					content.WriteString(text)
+					appendText(parsedToInt(m["index"]), text)
 				}
 			case "thinking_delta":
 				if text, ok := delta["thinking"].(string); ok {
@@ -373,6 +389,15 @@ func AssembleAnthropicStream(events []string) *ParsedResult {
 			}
 			mergeAnthropicUsage(r, m["usage"])
 		}
+	}
+	indices := make([]int, 0, len(textBlocks))
+	for index := range textBlocks {
+		indices = append(indices, index)
+	}
+	sort.Ints(indices)
+	var content strings.Builder
+	for _, index := range indices {
+		content.WriteString(textBlocks[index].String())
 	}
 	r.Content = content.String()
 	r.ThinkingContent = thinking.String()
