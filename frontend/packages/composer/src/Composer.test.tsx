@@ -131,4 +131,13 @@ describe('the composer core', () => {
         render(<Composer placeholder="Ask" onSend={vi.fn()} attach={attach} attachSeed={[{ name: 'c.txt', path: 'uploads/c.txt' }]} />);
         expect(document.querySelector('.attach-chip .name')).toHaveTextContent('c.txt');
     });
+
+    it('names a chip by what the host stored once it is stored (a pasted image has no name of its own)', async () => {
+        const attach = vi.fn(async (): Promise<ComposerAttachment[]> => [{ name: 'Pasted image.png', path: 'uploads/pasted-1.png' }]);
+        render(<Composer placeholder="Ask" onSend={vi.fn()} attach={attach} />);
+        URL.createObjectURL ??= () => 'blob:x';
+        URL.revokeObjectURL ??= () => {};
+        await act(async () => fireEvent.change(screen.getByTestId('composer-file-input'), { target: { files: [new File(['x'], '', { type: 'image/png' })] } }));
+        expect(document.querySelector('.attach-chip .name')).toHaveTextContent('Pasted image.png');
+    });
 });

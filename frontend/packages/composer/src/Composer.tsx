@@ -683,7 +683,7 @@ export function Composer<A extends ComposerAttachment = ComposerAttachment>({
                                 ? <Box component="img" src={f.preview} alt="" sx={{ width: composerTokens.thumb, height: composerTokens.thumb, borderRadius: radius.chip, objectFit: 'cover' }} />
                                 : <Description fontSize="small" sx={{ color: 'text.secondary', flexShrink: 0 }} />}
                             <Typography variant="caption" noWrap className="name" sx={{ minWidth: 0 }}>
-                                {f.lines !== undefined ? t('pastedText', { count: f.lines }) : f.name}
+                                {f.lines !== undefined ? t('pastedText', { count: f.lines }) : f.done?.name ?? f.name}
                             </Typography>
                             {f.done
                                 ? <IconButton size="small" className="x" onClick={() => removeFile(f.key)} aria-label={t('removeAttachment', { name: f.name })} sx={{ p: iconButtonPadding.inline }}><Close sx={{ fontSize: iconSize.xs }} /></IconButton>
