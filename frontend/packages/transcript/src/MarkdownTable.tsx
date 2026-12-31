@@ -17,13 +17,13 @@ export const TableBlock = memo(function TableBlock({ children }: { children?: Re
     const { t } = useTranslation();
     const { copied, failed, copy } = useCopyFeedback();
     const table = useRef<HTMLTableElement>(null);
-    const label = t('projects.transcript.copyTable');
-    const done = t('projects.transcript.codeCopied');
-    const error = t('projects.transcript.copyFailed');
+    const label = t('projects.transcript.copyTable', {defaultValue: 'Copy table'});
+    const done = t('projects.transcript.codeCopied', {defaultValue: 'Copied'});
+    const error = t('projects.transcript.copyFailed', {defaultValue: 'Could not copy'});
     return (
         <Box sx={{ position: 'relative', my: 1.5, border: 1, borderColor: 'divider', borderRadius: radius.row, overflow: 'hidden' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 1.5, py: 0.25, bgcolor: 'action.hover', fontSize: fontSizes.sm, color: 'text.secondary' }}>
-                <span>{t('projects.transcript.table')}</span>
+                <span>{t('projects.transcript.table', {defaultValue: 'Table'})}</span>
                 <Tooltip title={copied ? done : failed ? error : label}>
                     <IconButton
                         size="small"
