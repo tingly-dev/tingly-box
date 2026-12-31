@@ -568,3 +568,157 @@ func parseSSEEvents(body string) map[string]map[string]interface{} {
 
 	return events
 }
+
+// anthropicEventPayload renders a converted stream event as the JSON object an
+// Anthropic SSE client receives.
+func anthropicEventPayload(t *testing.T, event AnthropicEvent) map[string]any {
+	t.Helper()
+	var payload map[string]any
+	require.NoError(t, json.Unmarshal([]byte(event.RawJSON()), &payload))
+	require.Equal(t, event.Type, payload["type"])
+	return payload
+}
+
+// TestOpenAIChatToAnthropicPreservesReasoningSpellings pins #1863: thinking
+// text sent as reasoning_content (DeepSeek), reasoning or reasoning_details
+// (OpenRouter) must become an Anthropic thinking block in both the V1 and Beta
+// stream converters, with the ExtractReasoningText precedence, and none of
+// those fields may leak into message_delta extras.
+func TestOpenAIChatToAnthropicPreservesReasoningSpellings(t *testing.T) {
+	cases := []struct {
+		name         string
+		chunks       []string
+		wantThinking string
+	}{
+		{
+			name: "reasoning_content",
+			chunks: []string{
+				`{"choices":[{"index":0,"delta":{"reasoning_content":"deepseek thought","provider_extra":"kept"}}]}`,
+				`{"choices":[{"index":0,"delta":{"content":"answer"},"finish_reason":"stop"}]}`,
+			},
+			wantThinking: "deepseek thought",
+		},
+		{
+			name: "reasoning",
+			chunks: []string{
+				`{"choices":[{"index":0,"delta":{"reasoning":"openrouter thought","provider_extra":"kept"}}]}`,
+				`{"choices":[{"index":0,"delta":{"content":"answer"},"finish_reason":"stop"}]}`,
+			},
+			wantThinking: "openrouter thought",
+		},
+		{
+			name: "reasoning_details concatenates text entries",
+			chunks: []string{
+				`{"choices":[{"index":0,"delta":{"reasoning_details":[{"type":"reasoning.text","text":"part one "},{"type":"reasoning.summary","summary":"ignored"},{"type":"reasoning.text","text":"part two"}],"provider_extra":"kept"}}]}`,
+				`{"choices":[{"index":0,"delta":{"content":"answer"},"finish_reason":"stop"}]}`,
+			},
+			wantThinking: "part one part two",
+		},
+		{
+			name: "reasoning_details across chunks keeps one thinking block",
+			chunks: []string{
+				`{"choices":[{"index":0,"delta":{"reasoning_details":[{"type":"reasoning.text","text":"part one "}],"provider_extra":"kept"}}]}`,
+				`{"choices":[{"index":0,"delta":{"reasoning_details":[{"type":"reasoning.text","text":"part two"}]}}]}`,
+				`{"choices":[{"index":0,"delta":{"content":"answer"},"finish_reason":"stop"}]}`,
+			},
+			wantThinking: "part one part two",
+		},
+		{
+			name: "precedence reasoning_content over reasoning and reasoning_details",
+			chunks: []string{
+				`{"choices":[{"index":0,"delta":{"reasoning_content":"first","reasoning":"second","reasoning_details":[{"type":"reasoning.text","text":"third"}],"provider_extra":"kept"}}]}`,
+				`{"choices":[{"index":0,"delta":{"content":"answer"},"finish_reason":"stop"}]}`,
+			},
+			wantThinking: "first",
+		},
+		{
+			name: "precedence reasoning over reasoning_details",
+			chunks: []string{
+				`{"choices":[{"index":0,"delta":{"reasoning":"second","reasoning_details":[{"type":"reasoning.text","text":"third"}],"provider_extra":"kept"}}]}`,
+				`{"choices":[{"index":0,"delta":{"content":"answer"},"finish_reason":"stop"}]}`,
+			},
+			wantThinking: "second",
+		},
+		{
+			name: "reasoning_details without text entries is ignored",
+			chunks: []string{
+				`{"choices":[{"index":0,"delta":{"reasoning_details":[{"type":"reasoning.encrypted","data":"opaque"}],"provider_extra":"kept"}}]}`,
+				`{"choices":[{"index":0,"delta":{"content":"answer"},"finish_reason":"stop"}]}`,
+			},
+			wantThinking: "",
+		},
+		{
+			name: "non-string reasoning is ignored",
+			chunks: []string{
+				`{"choices":[{"index":0,"delta":{"reasoning":{"unexpected":"object"},"provider_extra":"kept"}}]}`,
+				`{"choices":[{"index":0,"delta":{"content":"answer"},"finish_reason":"stop"}]}`,
+			},
+			wantThinking: "",
+		},
+	}
+
+	converters := map[string]func(OpenAIChatStream) StreamConverter{
+		"v1": func(s OpenAIChatStream) StreamConverter {
+			return NewOpenAIChatToAnthropicV1Converter(s, "model", nil)
+		},
+		"beta": func(s OpenAIChatStream) StreamConverter {
+			return NewOpenAIChatToAnthropicBetaConverter(s, "model", nil)
+		},
+	}
+
+	for converterName, newConverter := range converters {
+		for _, tc := range cases {
+			t.Run(converterName+"/"+tc.name, func(t *testing.T) {
+				converter := newConverter(&openAIChatSliceStream{chunks: openAIChatChunks(t, tc.chunks...)})
+
+				var thinking, text strings.Builder
+				thinkingStarts := 0
+				var messageDelta map[string]any
+				for {
+					event, done, err := converter.Next()
+					require.NoError(t, err)
+					if done {
+						break
+					}
+					typed, ok := AsAnthropicEvent(event)
+					require.Truef(t, ok, "event type = %T", event)
+					switch typed.Type {
+					case eventTypeContentBlockStart:
+						payload := anthropicEventPayload(t, typed)
+						block := payload["content_block"].(map[string]any)
+						if block["type"] == blockTypeThinking {
+							thinkingStarts++
+							require.Equal(t, float64(0), payload["index"], "thinking must be the first block")
+						}
+					case eventTypeContentBlockDelta:
+						payload := anthropicEventPayload(t, typed)
+						delta := payload["delta"].(map[string]any)
+						if delta["type"] == deltaTypeThinkingDelta {
+							thinking.WriteString(delta["thinking"].(string))
+						}
+						if delta["type"] == deltaTypeTextDelta {
+							text.WriteString(delta["text"].(string))
+						}
+					case eventTypeMessageDelta:
+						messageDelta = anthropicEventPayload(t, typed)
+					}
+				}
+
+				assert.Equal(t, tc.wantThinking, thinking.String())
+				assert.Equal(t, "answer", text.String())
+				if tc.wantThinking == "" {
+					assert.Zero(t, thinkingStarts, "no thinking block without thinking text")
+				} else {
+					assert.Equal(t, 1, thinkingStarts, "thinking text must use a single thinking block")
+				}
+
+				require.NotNil(t, messageDelta)
+				delta := messageDelta["delta"].(map[string]any)
+				for _, field := range []string{"reasoning_content", "reasoning", "reasoning_details"} {
+					assert.NotContains(t, delta, field, "reasoning field %q must not leak into message_delta extras", field)
+				}
+				assert.Equal(t, "kept", delta["provider_extra"], "unrelated extras must still reach message_delta")
+			})
+		}
+	}
+}

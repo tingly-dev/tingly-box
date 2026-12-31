@@ -13,6 +13,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/token"
 	protocolusage "github.com/tingly-dev/tingly-box/internal/protocol/usage"
+	"github.com/tingly-dev/tingly-box/internal/protocol/wire"
 )
 
 // anthropicStreamEvent wraps a single Anthropic SSE event for the converter pipeline.
@@ -199,19 +200,23 @@ func (c *openAIToAnthropicConverter) processChunk(chunk *openai.ChatCompletionCh
 	// Collect extra fields
 	if extras := parseRawJSON(delta.RawJSON()); extras != nil {
 		extras = FilterOpenAIProtocolFields(extras)
+		// Thinking text arrives as reasoning_content (DeepSeek), reasoning or
+		// reasoning_details (OpenRouter); normalize all three into a thinking
+		// block with the passthrough precedence (#1863) and keep every
+		// reasoning spelling out of message_delta extras.
+		if thinkingText := ExtractReasoningText(extras); thinkingText != "" {
+			if c.state.thinkingBlockIndex == -1 {
+				c.state.thinkingBlockIndex = c.state.nextBlockIndex
+				c.state.nextBlockIndex++
+				c.state.thinkingBlocks[c.state.thinkingBlockIndex] = true
+				c.emitEnsureMessageStart()
+				c.emitContentBlockStart(c.state.thinkingBlockIndex, anthropicThinkingBlockStart())
+			}
+			c.emitEnsureMessageStart()
+			c.emitContentBlockDelta(c.state.thinkingBlockIndex, anthropicThinkingDelta(thinkingText))
+		}
 		for k, v := range extras {
-			if k == OpenaiFieldReasoningContent {
-				if c.state.thinkingBlockIndex == -1 {
-					c.state.thinkingBlockIndex = c.state.nextBlockIndex
-					c.state.nextBlockIndex++
-					c.state.thinkingBlocks[c.state.thinkingBlockIndex] = true
-					c.emitEnsureMessageStart()
-					c.emitContentBlockStart(c.state.thinkingBlockIndex, anthropicThinkingBlockStart())
-				}
-				if thinkingText := extractString(v); thinkingText != "" {
-					c.emitEnsureMessageStart()
-					c.emitContentBlockDelta(c.state.thinkingBlockIndex, anthropicThinkingDelta(thinkingText))
-				}
+			if wire.IsChatReasoningField(k) {
 				continue
 			}
 			c.state.deltaExtras[k] = v

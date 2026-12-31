@@ -83,10 +83,8 @@ func marshalOpenAIChatToAnthropic(chat *openai.ChatCompletion, model string) ([]
 		if choice.Message.Content != "" {
 			contentBlocks = append(contentBlocks, anthropic.NewTextBlock(choice.Message.Content))
 		}
-		if extra := choice.Message.JSON.ExtraFields; extra != nil {
-			if thinking, ok := extra["reasoning_content"]; ok {
-				contentBlocks = append(contentBlocks, anthropic.NewThinkingBlock("thinking-"+uuid.New().String()[0:6], fmt.Sprintf("%s", thinking.Raw())))
-			}
+		if thinkingText := chatMessageReasoningText(choice.Message); thinkingText != "" {
+			contentBlocks = append(contentBlocks, anthropic.NewThinkingBlock("thinking-"+uuid.New().String()[0:6], thinkingText))
 		}
 		for _, toolCall := range choice.Message.ToolCalls {
 			var input map[string]interface{}
@@ -109,6 +107,22 @@ func marshalOpenAIChatToAnthropic(chat *openai.ChatCompletion, model string) ([]
 		return nil, fmt.Errorf("encode Anthropic response: %w", err)
 	}
 	return jsonBytes, nil
+}
+
+// chatMessageReasoningText extracts thinking text from an OpenAI Chat message
+// response. Upstream providers spell it reasoning_content (DeepSeek),
+// reasoning or reasoning_details (OpenRouter); wire.ExtractReasoningText
+// applies the shared precedence so all three become a thinking block (#1863).
+func chatMessageReasoningText(msg openai.ChatCompletionMessage) string {
+	raw := msg.RawJSON()
+	if raw == "" {
+		return ""
+	}
+	var message map[string]interface{}
+	if err := json.Unmarshal([]byte(raw), &message); err != nil {
+		return ""
+	}
+	return wire.ExtractReasoningText(message)
 }
 
 // ConvertOpenAIChatToAnthropicBeta converts an OpenAI Chat completion to a
@@ -135,10 +149,8 @@ func ConvertOpenAIChatToAnthropicBeta(chat *openai.ChatCompletion, model string)
 		if choice.Message.Content != "" {
 			contentBlocks = append(contentBlocks, anthropic.NewBetaTextBlock(choice.Message.Content))
 		}
-		if extra := choice.Message.JSON.ExtraFields; extra != nil {
-			if thinking, ok := extra["reasoning_content"]; ok {
-				contentBlocks = append(contentBlocks, anthropic.NewBetaThinkingBlock("thinking-"+uuid.New().String()[0:6], fmt.Sprintf("%s", thinking.Raw())))
-			}
+		if thinkingText := chatMessageReasoningText(choice.Message); thinkingText != "" {
+			contentBlocks = append(contentBlocks, anthropic.NewBetaThinkingBlock("thinking-"+uuid.New().String()[0:6], thinkingText))
 		}
 		for _, toolCall := range choice.Message.ToolCalls {
 			var input map[string]interface{}
