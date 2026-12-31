@@ -109,7 +109,7 @@ script/ci/run frontend-lint go-projects --dry-run
   XDG 的 `~/.local/share` 撞在一起。
 
 用户随后定为 **`script/ci/`**（2026-12-06）。`script` 在 `.gitignore` 里同样是被忽略的（个人脚本放那里），
-所以只放开 `/script/ci/`，`script/` 下其他东西仍然不入库；`lib/` 也被 Python 模板忽略，所以公共函数是
+所以只放开 `/script/ci/`（以及手动维护的 `script/lint/` 和依赖升级的 `script/deps/`），`script/` 下其他东西仍然不入库；`lib/` 也被 Python 模板忽略，所以公共函数是
 `script/ci/lib.sh` 而不是 `lib/` 目录。没选的：Taskfile 目标（项目规则不随便加 Taskfile；Taskfile 的
 `{{` 转义让 shell 难读；runner 上也没有 `task`）；`.github/scripts/`（那里是只给 workflow 用的、依赖
 `gh`/npm/`GITHUB_*` 的脚本，保持不变）。
