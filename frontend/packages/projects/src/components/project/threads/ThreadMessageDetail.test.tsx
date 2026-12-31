@@ -110,5 +110,5 @@ it.each([false, true])('shows model and permission controls in the composer with
     expect(screen.getByRole('button', { name: 'Model control' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Effort control' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Permission control' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: /composer.settings/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /settings/ })).not.toBeInTheDocument();
 });

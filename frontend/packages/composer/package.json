@@ -1,0 +1,22 @@
+{
+  "name": "@tingly/composer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The message box: multi-line input, send / stop and send modes, attachments (pick, paste, drop) with upload progress, slash commands, the + menu, Up/Down history, a suggested next prompt and a side question. No Projects or Design logic: hosts plug theirs in through props and slots. Tingly Design copies it with its sync script.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./locales/en": "./src/locales/en.ts",
+    "./locales/zh": "./src/locales/zh.ts",
+    "./locales/ru": "./src/locales/ru.ts"
+  },
+  "types": "./src/index.ts",
+  "sideEffects": false,
+  "peerDependencies": {
+    "@mui/material": "^9.6.0",
+    "@tabler/icons-react": "^3.62.0",
+    "@tingly/ui": "workspace:*",
+    "react": "^19.3.1",
+    "react-i18next": "^18.0.3"
+  }
+}

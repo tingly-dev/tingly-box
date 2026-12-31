@@ -8,14 +8,14 @@ import { zh } from '../i18n/zh';
 
 const { mobile } = vi.hoisted(() => ({ mobile: { value: false } }));
 vi.mock('@mui/material', async (original) => ({ ...await original<typeof import('@mui/material')>(), useMediaQuery: () => mobile.value }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => ({ 'composer.sendShort': 'Send', 'composer.stop': 'Stop' })[key] ?? key }) }));
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => ({ 'sendShort': 'Send', 'stop': 'Stop' })[key] ?? key }) }));
 beforeEach(() => { mobile.value = false; });
 afterEach(cleanup);
 
 describe('Composer', () => {
     it('keeps secondary settings available without crowding the composer', () => {
         render(<Composer onSend={vi.fn()} contextCollapsible context={<span>Permission options</span>} />);
-        const toggle = screen.getByRole('button', { name: 'composer.settings' });
+        const toggle = screen.getByRole('button', { name: 'settings' });
         expect(toggle).toHaveAttribute('aria-expanded', 'false');
         expect(screen.queryByText('Permission options')).not.toBeInTheDocument();
         fireEvent.click(toggle);
@@ -120,8 +120,8 @@ describe('Composer send modes', () => {
 
     it('sends for the next turn from the menu', async () => {
         const send = running();
-        fireEvent.click(screen.getByRole('button', { name: 'composer.sendOptions' }));
-        await act(async () => fireEvent.click(screen.getByText('composer.sendNextTurnLabel')));
+        fireEvent.click(screen.getByRole('button', { name: 'sendOptions' }));
+        await act(async () => fireEvent.click(screen.getByText('sendNextTurnLabel')));
         expect(send).toHaveBeenCalledExactlyOnceWith('change course', [], 'next_turn');
     });
 
@@ -135,11 +135,11 @@ describe('Composer send modes', () => {
 
     it('offers exactly insert and next turn in the menu, and no way to stop-and-send', async () => {
         const send = running();
-        fireEvent.click(screen.getByRole('button', { name: 'composer.sendOptions' }));
-        expect(screen.getByText('composer.sendInsert')).toBeInTheDocument();
-        expect(screen.getByText('composer.sendNextTurnLabel')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'sendOptions' }));
+        expect(screen.getByText('sendInsert')).toBeInTheDocument();
+        expect(screen.getByText('sendNextTurnLabel')).toBeInTheDocument();
         expect(screen.queryByText('composer.sendStop')).not.toBeInTheDocument();
-        await act(async () => fireEvent.click(screen.getByText('composer.sendInsert')));
+        await act(async () => fireEvent.click(screen.getByText('sendInsert')));
         expect(send).toHaveBeenCalledExactlyOnceWith('change course', [], 'insert');
     });
 
@@ -152,17 +152,17 @@ describe('Composer send modes', () => {
         expect(send).toHaveBeenCalledExactlyOnceWith('later', [], 'next_turn');
         // Insert is still offered and usable — the server holds it for the next turn rather than the frontend locking it.
         fireEvent.change(screen.getByPlaceholderText('Reply'), { target: { value: 'again' } });
-        fireEvent.click(screen.getByRole('button', { name: 'composer.sendOptions' }));
-        const insert = screen.getByRole('menuitem', { name: /composer.sendInsert/ });
+        fireEvent.click(screen.getByRole('button', { name: 'sendOptions' }));
+        const insert = screen.getByRole('menuitem', { name: /sendInsert/ });
         expect(insert).not.toHaveAttribute('aria-disabled', 'true');
-        expect(screen.getByText('composer.sendInsertWillQueue')).toBeInTheDocument();
+        expect(screen.getByText('sendInsertWillQueue')).toBeInTheDocument();
         await act(async () => fireEvent.click(insert));
         expect(send).toHaveBeenLastCalledWith('again', [], 'insert');
     });
 
     it('shows no menu, and ignores Alt+Enter, when no turn runs or the host did not opt in', async () => {
         const send = running(undefined, false);
-        expect(screen.queryByRole('button', { name: 'composer.sendOptions' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'sendOptions' })).not.toBeInTheDocument();
         await act(async () => fireEvent.keyDown(screen.getByPlaceholderText('Reply'), { key: 'Enter', altKey: true }));
         expect(send).toHaveBeenCalledExactlyOnceWith('change course', []);
     });
@@ -219,7 +219,7 @@ describe('Composer attachments', () => {
     it('disables Attach with its hint and ignores dropped files until it is allowed', () => {
         const attach = vi.fn().mockResolvedValue([]);
         render(<Composer placeholder="Reply" onSend={vi.fn()} attach={attach} attachBlocked="Choose a folder first" />);
-        expect(screen.getByRole('button', { name: 'composer.add' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'add' })).toBeDisabled();
         fireEvent.change(screen.getByTestId('composer-file-input'), { target: { files: [new File(['x'], 'a.txt')] } });
         expect(attach).not.toHaveBeenCalled();
     });
@@ -376,7 +376,7 @@ describe('Composer slash menu', () => {
 
         it('opens the command list from the add button and inserts /name', () => {
             const { input } = setup({ commands: custom });
-            fireEvent.click(screen.getByRole('button', { name: 'composer.add' }));
+            fireEvent.click(screen.getByRole('button', { name: 'add' }));
             const row = screen.getByRole('menuitem', { name: /review/ });
             expect(row).toHaveTextContent('Review the working diff');
             fireEvent.click(row);
@@ -387,12 +387,12 @@ describe('Composer slash menu', () => {
             const attach = vi.fn().mockResolvedValue([]);
             const click = vi.spyOn(HTMLInputElement.prototype, 'click');
             setup({ commands: custom, attach });
-            expect(screen.queryByRole('button', { name: 'composer.attach' })).not.toBeInTheDocument();
-            fireEvent.click(screen.getByRole('button', { name: 'composer.add' }));
+            expect(screen.queryByRole('button', { name: 'attach' })).not.toBeInTheDocument();
+            fireEvent.click(screen.getByRole('button', { name: 'add' }));
             const items = screen.getAllByRole('menuitem');
             expect(items[0]).toHaveTextContent('/compact', { normalizeWhitespace: false });
-            expect(items.at(-1)).toHaveTextContent('composer.attach');
-            fireEvent.click(screen.getByRole('menuitem', { name: 'composer.attach' }));
+            expect(items.at(-1)).toHaveTextContent('attach');
+            fireEvent.click(screen.getByRole('menuitem', { name: 'attach' }));
             expect(click).toHaveBeenCalled();
             click.mockRestore();
         });
@@ -436,7 +436,7 @@ describe('Composer slash menu', () => {
             expect(input).toHaveValue('');
             const card = await screen.findByRole('status');
             expect(card).toHaveTextContent('because of Rayleigh scattering');
-            expect(card).toHaveTextContent('composer.btwLabel');
+            expect(card).toHaveTextContent('btwLabel');
         });
 
         it('asks while a turn is running, without waiting for it', async () => {
@@ -456,7 +456,7 @@ describe('Composer slash menu', () => {
             await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
             expect(btw).not.toHaveBeenCalled();
             expect(input).toHaveValue('/btw');
-            expect(screen.getByRole('status')).toHaveTextContent('composer.btwEmpty');
+            expect(screen.getByRole('status')).toHaveTextContent('btwEmpty');
         });
 
         it('closing the card cancels the question', async () => {
@@ -471,8 +471,8 @@ describe('Composer slash menu', () => {
             const input = screen.getByPlaceholderText('Reply');
             fireEvent.change(input, { target: { value: '/btw slow' } });
             await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
-            expect(screen.getByRole('status')).toHaveTextContent('composer.btwAsking');
-            fireEvent.click(screen.getByRole('button', { name: 'composer.btwClose' }));
+            expect(screen.getByRole('status')).toHaveTextContent('btwAsking');
+            fireEvent.click(screen.getByRole('button', { name: 'btwClose' }));
             expect(signal.aborted).toBe(true);
             await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
         });

@@ -76,7 +76,7 @@ describe('new folder session attachments', () => {
         finish([{ name: 'note.txt', path: 'uploads/123456789abc-note.txt', type: 'text/plain', size: 7 }]);
         await waitFor(() => expect(screen.getByText('note.txt')).toBeInTheDocument());
         expect(screen.getByRole('button', { name: 'session.folder: one' })).toBeDisabled();
-        fireEvent.click(screen.getByRole('button', { name: 'composer.removeAttachment' }));
+        fireEvent.click(screen.getByRole('button', { name: 'removeAttachment' }));
         expect(screen.getByRole('button', { name: 'session.folder: one' })).toBeEnabled();
     });
 });

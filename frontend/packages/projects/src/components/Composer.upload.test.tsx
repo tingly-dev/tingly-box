@@ -7,9 +7,9 @@ import { MAX_UPLOAD_BYTES } from '../utils/uploadLimit';
 // it is — not just that some alert appeared.
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({
-        t: (key: string, opts?: Record<string, unknown>) => key === 'composer.uploadTooLarge'
+        t: (key: string, opts?: Record<string, unknown>) => key === 'uploadTooLarge'
             ? `${opts?.name} is ${opts?.size}, over the ${opts?.limit} limit by ${opts?.over}`
-            : ({ 'composer.sendShort': 'Send', 'composer.stop': 'Stop' } as Record<string, string>)[key] ?? key,
+            : ({ 'sendShort': 'Send', 'stop': 'Stop' } as Record<string, string>)[key] ?? key,
     }),
 }));
 const { mediaQuery } = vi.hoisted(() => ({ mediaQuery: { mobile: false } }));

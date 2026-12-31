@@ -1,9 +1,9 @@
 # Composer `+` entry
 
 > Status: **implemented** (2026-12-16). One `+` button and one menu for every
-> message box. Code: `frontend/packages/projects/src/components/ComposerPlusMenu.tsx`
-> (button + menu), wired by `Composer.tsx`; regression tests in
-> `ComposerPlusMenu.test.tsx`. Related: [custom-composer-commands.md](./custom-composer-commands.md)
+> message box. Code: `frontend/packages/composer/src/ComposerPlusMenu.tsx`
+> (button + menu, in @tingly/composer, see [composer-package.md](./composer-package.md)), wired by its `Composer.tsx`;
+> regression tests in `frontend/packages/projects/src/components/ComposerPlusMenu.test.tsx`. Related: [custom-composer-commands.md](./custom-composer-commands.md)
 > (the commands in the menu), [projects-attachments.md](./projects-attachments.md) (what attaching does).
 
 ## Rule

@@ -1,3 +1,4 @@
+import { composerTokens } from '@tingly/composer';
 import { mobile } from '@tingly/ui/theme/mobile';
 
 // Chat tokens (`.design/chat-tokens.md`). Feature-level sizes the conversation
@@ -10,7 +11,7 @@ import { mobile } from '@tingly/ui/theme/mobile';
 /** Line heights unitless, one per kind of text. */
 export const chatLeading = {
     /** A message in prose: the user's words, a reply, Markdown, the composer's input. */
-    reading: 1.65,
+    reading: composerTokens.leading,
     /** Code, in a fenced block or the plain fallback. */
     code: 1.55,
     /** A one-line hint under or beside something (timestamp, menu sub-label). */
@@ -26,7 +27,7 @@ export const chatColumn = {
     /** The width of the "start" copy in an empty session. */
     welcome: 650,
     /** A composer attachment chip. */
-    attachmentChip: 240,
+    attachmentChip: composerTokens.attachmentChip,
 } as const;
 
 /** The user's bubble: its one square corner, in px. */
@@ -82,9 +83,9 @@ export const chatMark = {
     statusSlot: { width: 16, height: 20 },
     status: 12,
     /** A composer attachment's thumbnail. */
-    thumb: 28,
+    thumb: composerTokens.thumb,
     /** Spinners: in the send button, beside text. */
-    spinner: { button: 18, inline: 14 },
+    spinner: composerTokens.spinner,
     /** Ring width of an open checklist mark, in theme steps. */
     ring: 1.5,
 } as const;
@@ -103,7 +104,7 @@ export const chatOpacity = {
 /** Focus / highlight ring widths in px. */
 export const chatFocusRing = {
     /** The composer's paper while typing. */
-    composer: 3,
+    composer: composerTokens.focusRing,
     /** A card that was jumped to, or a row focused with the keyboard. */
     card: 2,
 } as const;
@@ -120,7 +121,7 @@ export const chatPicker = {
     /** Hidden controls wrapped under the strip. */
     stripWrap: 320,
     /** A command's name in the plus menu before it truncates. */
-    commandName: 200,
+    commandName: composerTokens.commandName,
 } as const;
 
 /** Hover preview card (a reference's peek): min width and the viewport-relative cap. */

@@ -1,6 +1,6 @@
 import { Box, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { ControlTooltip } from './ControlTooltip';
+import { ControlTooltip } from '@tingly/composer';
 import { TranscriptFontControl } from './TranscriptFontControl';
 import { pillSegments } from './project/pillStyle';
 import type { DetailSurface } from '../hooks/useMessageDetail';

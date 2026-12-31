@@ -21,7 +21,8 @@ import { sessionSlots } from './session/sessionSlots';
 // wait for it). A language switch fetches the new language's bundle first.
 // (The transcript inside the thread view uses projects.transcript.* in the
 // default namespace, which ships with Tingly Box's own bundles.)
-void i18n.loadNamespaces('projects');
+// The composer's strings (@tingly/composer) are a namespace of their own.
+void i18n.loadNamespaces(['projects', 'composer']);
 
 export const projectsHost: ProjectsHost = {
     fetch: projectsFetch,

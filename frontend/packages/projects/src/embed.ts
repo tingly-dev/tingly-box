@@ -17,7 +17,7 @@ export { chatKey, imDestination } from './components/im/useImBindings';
 // The browser-notification engine's strings and routes, from the host surface.
 export { NotificationsBridge } from './notifications/NotificationsBridge';
 export { ProjectsSidebar, type ProjectsSidebarSection } from './components/ProjectsSidebar';
-export { ControlTooltip } from './components/ControlTooltip';
+export { ControlTooltip } from '@tingly/composer';
 export { composerPickerMenuProps } from './components/composerPicker';
 export { TailText } from './components/TailText';
 export { groupHref, pickGroup } from './utils/folderGroups';
