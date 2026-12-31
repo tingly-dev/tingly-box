@@ -1,16 +1,14 @@
 package stream
 
 import (
-	"context"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/openai/openai-go/v4"
-	openaiOption "github.com/openai/openai-go/v4/option"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -19,28 +17,31 @@ import (
 )
 
 // TestHandleOpenAIChatToResponsesStream_TextOnly tests the Chat to Responses stream conversion
-// with text-only content (no tool calls)
+// with text-only content (no tool calls). The upstream stream is synthetic,
+// so the test runs offline through the real SDK decoder and handler path.
 func TestHandleOpenAIChatToResponsesStream_TextOnly(t *testing.T) {
-	apiKey := os.Getenv("OPENAI_API_KEY")
 	model := "gpt-4o-mini"
 
-	if apiKey == "" {
-		t.Skip("Skipping test: OPENAI_API_KEY must be set")
-	}
-
-	client := openai.NewClient(openaiOption.WithAPIKey(apiKey))
-
-	stream := client.Chat.Completions.NewStreaming(context.Background(), openai.ChatCompletionNewParams{
-		Model:     openai.ChatModel(model),
-		MaxTokens: openai.Opt[int64](100),
-		Messages: []openai.ChatCompletionMessageParamUnion{
-			openai.UserMessage("Say 'Hello, World!' in one sentence."),
+	stream := newChatChunkStream(chunkSSE(t, []map[string]any{
+		{
+			"id": "chatcmpl-test", "object": "chat.completion.chunk", "created": 1, "model": model,
+			"choices": []any{map[string]any{
+				"index": 0,
+				"delta": map[string]any{"role": "assistant", "content": "Hello, World!"},
+			}},
 		},
-	})
+		{
+			"choices": []any{map[string]any{
+				"index": 0, "delta": map[string]any{}, "finish_reason": "stop",
+			}},
+			"usage": map[string]any{"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+		},
+	}))
 
 	gin.SetMode(gin.TestMode)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
 
 	usage, err := HandleOpenAIChatToResponsesStream(protocol.NewHandleContext(c, model), stream, model)
 	require.NoError(t, err)
@@ -78,31 +79,43 @@ func TestHandleOpenAIChatToResponsesStream_TextOnly(t *testing.T) {
 }
 
 // TestHandleOpenAIChatToResponsesStream_WithToolCalls tests the Chat to Responses stream conversion
-// with tool calls
+// with tool calls. The upstream stream is synthetic, so the test runs offline
+// through the real SDK decoder and handler path.
 func TestHandleOpenAIChatToResponsesStream_WithToolCalls(t *testing.T) {
-	apiKey := os.Getenv("OPENAI_API_KEY")
 	model := "gpt-4o-mini"
 
-	if apiKey == "" {
-		t.Skip("Skipping test: OPENAI_API_KEY must be set")
-	}
-
-	client := openai.NewClient(openaiOption.WithAPIKey(apiKey))
-
-	stream := client.Chat.Completions.NewStreaming(context.Background(), openai.ChatCompletionNewParams{
-		Model:     openai.ChatModel(model),
-		MaxTokens: openai.Opt[int64](100),
-		Messages: []openai.ChatCompletionMessageParamUnion{
-			openai.UserMessage("What's the weather like in London, UK?"),
+	stream := newChatChunkStream(chunkSSE(t, []map[string]any{
+		{
+			"id": "chatcmpl-test", "object": "chat.completion.chunk", "created": 1, "model": model,
+			"choices": []any{map[string]any{
+				"index": 0,
+				"delta": map[string]any{"role": "assistant", "tool_calls": []any{map[string]any{
+					"index": 0, "id": "call_1", "type": "function",
+					"function": map[string]any{"name": "get_weather", "arguments": `{"location":`},
+				}}},
+			}},
 		},
-		Tools: []openai.ChatCompletionToolUnionParam{
-			NewExampleTool(),
+		{
+			"choices": []any{map[string]any{
+				"index": 0,
+				"delta": map[string]any{"tool_calls": []any{map[string]any{
+					"index":    0,
+					"function": map[string]any{"arguments": `"London, UK"}`},
+				}}},
+			}},
 		},
-	})
+		{
+			"choices": []any{map[string]any{
+				"index": 0, "delta": map[string]any{}, "finish_reason": "tool_calls",
+			}},
+			"usage": map[string]any{"prompt_tokens": 12, "completion_tokens": 8, "total_tokens": 20},
+		},
+	}))
 
 	gin.SetMode(gin.TestMode)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
 
 	usage, err := HandleOpenAIChatToResponsesStream(protocol.NewHandleContext(c, model), stream, model)
 	require.NoError(t, err)

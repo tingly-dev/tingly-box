@@ -692,7 +692,9 @@ func TestConvertOpenAIResponsesToChat_ReasoningEffort(t *testing.T) {
 			config := OpenAIConfigFromResponses(params)
 			assert.Equal(t, tc.wantThinking, config.HasThinking)
 			if tc.wantThinking {
-				assert.Equal(t, tc.effort, config.ReasoningEffort)
+				// The config carries the protocol's own effort type, while
+				// tc.effort is the SDK's enum; compare the effort strings.
+				assert.Equal(t, string(tc.effort), string(config.ReasoningEffort))
 			}
 		})
 	}
