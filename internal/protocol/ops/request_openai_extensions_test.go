@@ -71,7 +71,7 @@ func TestDefaultTransformCollapsesExtendedEffortForUnverifiedVendor(t *testing.T
 
 			ApplyProviderTransforms(req, "https://opencode.ai/zen/go/v1", string(req.Model), &protocol.OpenAIConfig{
 				HasThinking:     true,
-				ReasoningEffort: openai.ReasoningEffort(tt.ladderEffort),
+				ReasoningEffort: protocol.ReasoningEffort(tt.ladderEffort),
 			})
 
 			assert.Equal(t, tt.want, string(req.ReasoningEffort))

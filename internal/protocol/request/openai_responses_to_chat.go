@@ -87,7 +87,7 @@ func OpenAIConfigFromResponses(params *responses.ResponseNewParams) *protocol.Op
 	if effort == "" || effort == shared.ReasoningEffortNone {
 		return &protocol.OpenAIConfig{HasThinking: false, ReasoningEffort: "none"}
 	}
-	return &protocol.OpenAIConfig{HasThinking: true, ReasoningEffort: effort}
+	return &protocol.OpenAIConfig{HasThinking: true, ReasoningEffort: protocol.ReasoningEffort(effort)}
 }
 
 // pendingToolCall holds a single tool call during input-to-message conversion.
