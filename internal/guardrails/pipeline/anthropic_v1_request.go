@@ -32,7 +32,7 @@ func ProcessAnthropicV1Request(
 		guardrailsadapter.RefreshInputFromAnthropicV1Request,
 		EvaluateAnthropicV1ToolResultRequest,
 		func(mapping *spii.Mapping) (bool, bool) {
-			return guardrailsmutate.MaskAnthropicV1RequestSensitive(req, mapping)
+			return guardrailsmutate.MaskAnthropicV1RequestSensitive(req, runtime.Anonymizer(), mapping)
 		},
 	)
 }
