@@ -29,7 +29,7 @@ func MutateAnthropicV1BetaResponse(resp *anthropic.BetaMessage, evaluation guard
 	return true, blockMessage
 }
 
-// RestoreAnthropicV1BetaResponseSensitive restores every alias spii.Anonymize
+// RestoreAnthropicV1BetaResponseSensitive restores every alias (*spii.Anonymizer).Anonymize
 // produced back to its real value, using the same mapping the request side
 // built.
 func RestoreAnthropicV1BetaResponseSensitive(mapping *spii.Mapping, resp *anthropic.BetaMessage) bool {

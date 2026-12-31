@@ -67,7 +67,7 @@ func newBlockResponseContainingGuardrails(pattern string) *guardrails.Guardrails
 	}
 }
 
-// sensitiveAliasPattern matches one alias token spii.Anonymize produces, e.g.
+// sensitiveAliasPattern matches one alias token (*spii.Anonymizer).Anonymize produces, e.g.
 // "TINGLY_PII_EMAIL_AB12CD34EF56".
 var sensitiveAliasPattern = regexp.MustCompile(regexp.QuoteMeta(spii.AliasTokenPrefix) + `[A-Z0-9_]+`)
 
