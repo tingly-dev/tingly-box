@@ -122,7 +122,8 @@ func TestResponsesToAnthropicUsesCallIDForToolResultRoundTrip(t *testing.T) {
 		}},
 	}
 
-	beta := HandleResponsesToAnthropicBeta(resp, "public-model")
+	beta, err := HandleResponsesToAnthropicBeta(resp, "public-model")
+	require.NoError(t, err)
 	require.Len(t, beta.Content, 1)
 	assert.Equal(t, "tool_use", beta.Content[0].Type)
 	assert.Equal(t, "call_provider_1", beta.Content[0].ID)

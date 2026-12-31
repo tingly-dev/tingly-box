@@ -59,6 +59,96 @@ func TestAnthropicBetaToOpenAIResponsesComplete(t *testing.T) {
 	}
 }
 
+func TestAnthropicBetaToOpenAIResponsesEmptyIncompleteFails(t *testing.T) {
+	t.Parallel()
+
+	terminal := &memoryEndpoint{
+		api: protocol.TypeOpenAIResponses,
+		complete: func(_ context.Context, call stage.Call) (*stage.Response, error) {
+			return &stage.Response{
+				Value: decodeResponsesResponse(t, `{
+					"id":"resp_rejected","object":"response","model":"provider-model","status":"incomplete",
+					"incomplete_details":{"reason":"max_output_tokens"},
+					"usage":{"input_tokens":0,"output_tokens":0,"total_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens_details":{"reasoning_tokens":0}},
+					"output":[]
+				}`),
+			}, nil
+		},
+	}
+	adapted := mustAdapt(t, terminal, NewBetaToOpenAIResponses(ResponsesOptions{ResponseModel: "public-model"}))
+	result, err := adapted.Complete(context.Background(), stage.Call{Request: &anthropic.BetaMessageNewParams{
+		Model:     "provider-model",
+		MaxTokens: 321,
+		Messages:  []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock("hello"))},
+	}})
+	if err == nil {
+		t.Fatalf("Complete() error = nil, result = %#v", result)
+	}
+	if result != nil {
+		t.Fatalf("Complete() result = %#v, want nil", result)
+	}
+	if !strings.Contains(err.Error(), `"max_output_tokens"`) || !strings.Contains(err.Error(), "zero input/output usage") {
+		t.Fatalf("Complete() error = %v", err)
+	}
+}
+
+func TestAnthropicBetaToOpenAIResponsesStreamEmptyIncompleteIsError(t *testing.T) {
+	t.Parallel()
+
+	target := &memoryStream{
+		events: responsesStageEvents(t,
+			`{"type":"response.created","sequence_number":0,"response":{"id":"resp_rejected","object":"response","model":"provider-model","status":"in_progress","output":[]}}`,
+			`{"type":"response.incomplete","sequence_number":1,"response":{"id":"resp_rejected","object":"response","model":"provider-model","status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[],"usage":{"input_tokens":0,"output_tokens":0,"total_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens_details":{"reasoning_tokens":0}}}}`,
+		),
+	}
+	terminal := &memoryEndpoint{api: protocol.TypeOpenAIResponses, stream: func(context.Context, stage.Call) (stage.EventStream, error) {
+		return target, nil
+	}}
+	adapted := mustAdapt(t, terminal, NewBetaToOpenAIResponses(ResponsesOptions{ResponseModel: "public-stream-model"}))
+	stream, err := adapted.Stream(context.Background(), stage.Call{Request: &anthropic.BetaMessageNewParams{
+		Model:     "provider-model",
+		MaxTokens: 128,
+	}})
+	if err != nil {
+		t.Fatalf("Stream() error = %v", err)
+	}
+	defer stream.Close()
+
+	var eventTypes []string
+	var errorPayload map[string]any
+	for {
+		event, nextErr := stream.Next(context.Background())
+		if errors.Is(nextErr, io.EOF) {
+			break
+		}
+		if nextErr != nil {
+			t.Fatalf("Next() error = %v", nextErr)
+		}
+		anthropicEvent, ok := event.Value.(protocolstream.AnthropicEvent)
+		if !ok {
+			t.Fatalf("event type = %T", event.Value)
+		}
+		eventTypes = append(eventTypes, anthropicEvent.Type)
+		if anthropicEvent.Type == "error" {
+			encoded, _ := json.Marshal(anthropicEvent.Data)
+			if err := json.Unmarshal(encoded, &errorPayload); err != nil {
+				t.Fatalf("decode error event: %v", err)
+			}
+		}
+	}
+	if len(eventTypes) != 2 || eventTypes[0] != "message_start" || eventTypes[1] != "error" {
+		t.Fatalf("events = %v, want [message_start error]", eventTypes)
+	}
+	errorObj, ok := errorPayload["error"].(map[string]any)
+	if !ok || errorObj["type"] != "api_error" {
+		t.Fatalf("error event = %#v", errorPayload)
+	}
+	msg, _ := errorObj["message"].(string)
+	if !strings.Contains(msg, `"max_output_tokens"`) || !strings.Contains(msg, "zero input/output usage") {
+		t.Fatalf("error message = %q", msg)
+	}
+}
+
 func TestAnthropicBetaToOpenAIResponsesStream(t *testing.T) {
 	t.Parallel()
 

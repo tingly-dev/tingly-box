@@ -14,6 +14,7 @@ import (
 	"github.com/sirupsen/logrus"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
+	"github.com/tingly-dev/tingly-box/internal/protocol/nonstream"
 	"github.com/tingly-dev/tingly-box/internal/protocol/usage"
 )
 
@@ -412,12 +413,21 @@ func (r *responsesToAnthropicConverter) processEvent(currentEvent responses.Resp
 		// response.incomplete is a terminal Responses status (max_output_tokens,
 		// content_filter), not a transport error. Preserve the partial output and
 		// map to Anthropic's stop reason (max_tokens, or end_turn for content_filter).
+		// A terminal with zero usage and no output was rejected before the
+		// request was processed (e.g. the Codex backend refusing a tool schema),
+		// so surface it as an api_error carrying the upstream reason instead of
+		// a fabricated max_tokens stop reason.
 		incomplete := currentEvent.AsResponseIncomplete()
+		reason := incomplete.Response.IncompleteDetails.Reason
+		if reason != "content_filter" && r.state.nextBlockIndex == 0 && nonstream.IsEmptyResponsesIncomplete(&incomplete.Response) {
+			r.failEmptyIncomplete(reason)
+			return
+		}
 		stopReason := anthropicStopReasonMaxTokens
-		if incomplete.Response.IncompleteDetails.Reason == "content_filter" {
+		if reason == "content_filter" {
 			stopReason = anthropicStopReasonEndTurn
 		}
-		logrus.WithContext(r.ctx).Debugf("[ResponsesAPI] Response incomplete: reason=%s, stop_reason=%s", incomplete.Response.IncompleteDetails.Reason, stopReason)
+		logrus.WithContext(r.ctx).Debugf("[ResponsesAPI] Response incomplete: reason=%s, stop_reason=%s", reason, stopReason)
 		r.finalize(&incomplete.Response, stopReason)
 
 	case "response.output_text.annotation.added":
@@ -552,6 +562,24 @@ func (r *responsesToAnthropicConverter) processEvent(currentEvent responses.Resp
 	default:
 		logrus.WithContext(r.ctx).Debugf("Unhandled Responses API event type: %s", currentEvent.Type)
 	}
+}
+
+// failEmptyIncomplete reports an incomplete terminal that was rejected before
+// the request was processed (zero usage, no output) as an in-band Anthropic
+// api_error carrying the upstream reason, then ends the stream without a
+// message_delta/message_stop (the same shape as a response.failed terminal).
+func (r *responsesToAnthropicConverter) failEmptyIncomplete(reason string) {
+	errMsg := nonstream.EmptyResponsesIncompleteMessage(reason)
+	logrus.WithContext(r.ctx).Warnf("[ResponsesAPI] Response incomplete with zero usage and no output (reason=%s); emitting api_error instead of max_tokens", reason)
+	r.emitAnthropic(eventTypeError, map[string]interface{}{
+		"type": "error",
+		"error": map[string]interface{}{
+			"message": errMsg,
+			"type":    "api_error",
+		},
+	})
+	r.convErr = fmt.Errorf("%s", errMsg)
+	r.done = true
 }
 
 // finalize emits the terminal Anthropic events for a completed or incomplete
