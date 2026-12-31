@@ -118,5 +118,3 @@ require (
 	gvisor.dev/gvisor v0.0.0-20260413194555-9680d69bf798 // indirect
 	rsc.io/qr v0.2.0 // indirect
 )
-
-replace github.com/anthropics/anthropic-sdk-go/v2 => ../libs/anthropic-sdk-go

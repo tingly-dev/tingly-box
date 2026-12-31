@@ -4,8 +4,6 @@ go 1.26.0
 
 replace github.com/tingly-dev/tingly-box/imbot => ../imbot
 
-replace github.com/tingly-dev/tingly-box/sandbox => ../sandbox
-
 require (
 	github.com/sirupsen/logrus v1.10.2
 	github.com/stretchr/testify v1.12.1
@@ -33,5 +31,3 @@ require (
 	golang.org/x/term v0.49.0 // indirect
 	rsc.io/qr v0.2.0 // indirect
 )
-
-replace github.com/anthropics/anthropic-sdk-go/v2 => ../libs/anthropic-sdk-go

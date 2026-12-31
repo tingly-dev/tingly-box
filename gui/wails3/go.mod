@@ -2,12 +2,6 @@ module github.com/tingly-dev/tingly-box/gui/wails3
 
 go 1.26.0
 
-replace github.com/openai/openai-go/v4 => ./../../libs/openai-go
-
-replace github.com/anthropics/anthropic-sdk-go/v2 => ./../../libs/anthropic-sdk-go
-
-replace google.golang.org/genai => ./../../libs/go-genai
-
 replace github.com/tingly-dev/tingly-box => ../../
 
 replace github.com/tingly-dev/tingly-box/imbot => ../../imbot
