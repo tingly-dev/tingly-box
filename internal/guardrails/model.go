@@ -3,6 +3,7 @@ package guardrails
 import (
 	"context"
 	"errors"
+	"github.com/tingly-dev/spii"
 	"sync"
 	"time"
 
@@ -24,6 +25,7 @@ type Guardrails struct {
 	HasActivePolicies bool
 	History           *guardrailsutils.Store
 	Config            guardrailscore.Config
+	anonymizer        *spii.Anonymizer
 
 	mu sync.RWMutex
 }
@@ -135,4 +137,25 @@ func (g *Guardrails) AddHistory(input guardrailscore.Input, result guardrailscor
 		entry.CommandName = input.Content.Command.Name
 	}
 	history.Add(entry)
+}
+
+// Anonymizer returns the PII anonymizer configured for this runtime, or nil
+// when none was set (callers then fall back to random per-request aliases).
+func (g *Guardrails) Anonymizer() *spii.Anonymizer {
+	if g == nil {
+		return nil
+	}
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	return g.anonymizer
+}
+
+// SetAnonymizer installs the PII anonymizer (immutable, safe to share).
+func (g *Guardrails) SetAnonymizer(a *spii.Anonymizer) {
+	if g == nil {
+		return
+	}
+	g.mu.Lock()
+	g.anonymizer = a
+	g.mu.Unlock()
 }
