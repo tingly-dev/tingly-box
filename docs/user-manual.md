@@ -28,10 +28,14 @@ The binary for your platform is an npm package too (`@tingly-dev/tingly-box-linu
 needs.
 
 `tingly-box` and `tb` are the same CLI; running it with no arguments shows
-help. To update a global install: `npm install -g tingly-box@latest`, then
-`tb restart` to switch the running server to the new version. `restart` acts
-immediately — like `stop`, the command itself is the intent — so be aware it
-interrupts any in-flight AI requests.
+help. To update a global install, run `tb update` (alias `tb upgrade`): it
+installs the latest npm package and restarts the running server onto it —
+the same as `npm install -g tingly-box@latest` followed by `tb restart`, in
+one command. The restart acts immediately — like `stop`, the command itself
+is the intent — so be aware it interrupts any in-flight AI requests. If the
+server was not running, `tb update` only installs; `tb start` starts the new
+version. npx, Docker and standalone-binary installs are not updated by this
+command; it says which update to use instead.
 
 
 ### Method 2: Docker

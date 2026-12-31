@@ -37,6 +37,7 @@ type CLI struct {
 	Stop    command.StopCmdKong    `kong:"cmd,help='Stop the server'"`
 	Status  command.StatusCmdKong  `kong:"cmd,help='Show status'"`
 	Restart command.RestartCmdKong `kong:"cmd,help='Restart the server'"`
+	Update  command.UpdateCmdKong  `kong:"cmd,aliases='upgrade',help='Update a global npm install to the latest version and restart the running server onto it'"`
 	Open    command.OpenCmdKong    `kong:"cmd,help='Open web UI'"`
 	VModel  command.VModelCmdKong  `kong:"cmd,name='vmodel',help='Run a standalone virtual-model API from JSON/YAML definitions'"`
 
