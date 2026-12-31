@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ThreadEvent } from '../../../client';
-import { buildTranscript } from '../../../transcript';
+import { buildTranscript } from '@tingly/transcript';
 import { threadTranscript } from './threadTranscript';
 
 let n = 0;

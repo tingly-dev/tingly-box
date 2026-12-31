@@ -20,6 +20,12 @@ export interface ReferenceHost {
     linkCard?: (repo: string, number: number) => ReactNode;
     /** Shows a library file (library-relative path) in the Library; without it a library path is plain text. */
     openFile?: (path: string) => void;
+    /**
+     * A link the host opens itself (Tingly Design: a link to one of the
+     * project's pages): what a click on `href` does, or null for an ordinary
+     * link. Not asked in `safe` documents.
+     */
+    linkTarget?: (href: string) => { open: () => void; title?: string } | null;
 }
 
 const ReferenceContext = createContext<ReferenceHost>({ index: emptyIndex });
@@ -49,10 +55,18 @@ const SAFE_URL = /^(https?|mailto):/i;
 type LinkProps = { href?: string; title?: string; children?: ReactNode };
 
 function Link({ href, title, children, safe }: LinkProps & { safe: boolean }) {
-    const { index, linkCard, openFile } = useReferences();
+    const { index, linkCard, openFile, linkTarget } = useReferences();
     // A link to a library file opens it in the Library, not in a new tab.
     const file = !safe && href && index.library && openFile ? libraryPathOf(href, index.library) : null;
     if (file) return <FileLink path={file}>{children}</FileLink>;
+    const own = !safe && href && linkTarget ? linkTarget(href) : null;
+    if (own) {
+        const open = (e: MouseEvent) => {
+            e.preventDefault();
+            own.open();
+        };
+        return <Box component="a" href={href} onClick={open} title={own.title} data-host-link sx={threadSx}>{children}</Box>;
+    }
     if (!href || (safe && !SAFE_URL.test(href))) return <span>{children}</span>;
     const item = githubItem(href);
     const label = item && plainText(children) === href ? githubLabel(href, index) : undefined;

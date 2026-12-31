@@ -1,7 +1,7 @@
 import { Box, Stack, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { useTranslation } from 'react-i18next';
-import type { TranscriptEntry } from '../../../transcript';
+import type { TranscriptEntry } from '@tingly/transcript';
 
 interface GitHubNotePayload {
     github?: string;

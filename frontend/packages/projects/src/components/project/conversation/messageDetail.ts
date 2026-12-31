@@ -1,5 +1,5 @@
 import type { ThreadEvent } from '../../../client';
-import type { MessageDetail } from '../../../transcript/messageDetail';
+import type { MessageDetail } from '@tingly/transcript/messageDetail';
 
 /** Concise hides cross-thread text and finished-turn notifications, not the
  * thread cards themselves. Human input and actionable cards remain visible. */

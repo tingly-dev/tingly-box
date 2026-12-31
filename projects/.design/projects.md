@@ -249,7 +249,7 @@ Tingly Box 原来的 Desk 也驱动 Claude Code，回答的是另一个问题：
 1. 本仓库改边界，行为不变（tingly-project #4）。
 2. 统一视觉：tingly-box 抽出 `@tingly/ui`（#2038），复制接入并改用其原语（tingly-project #5）。
 3. 搬进 tingly-box：Go 部分进 `projects/`（go.work、Taskfile、CI）；前端进 `frontend/packages/projects`（`@tingly/projects`），删掉 `@tingly/ui` 的复制，`@/` 改成包内路径。
-4. 共享对话记录：Desk 和线程页共用 `@tingly/projects/transcript`。
+4. 共享对话记录：Desk 和线程页共用 `@tingly/transcript`。
 5. tingly-box 接入：Host 适配器、`projects` 开关、路由、导航入口、i18n。
 6. 数据迁移：已有 `~/.tingly-project` 时一键导入。
 

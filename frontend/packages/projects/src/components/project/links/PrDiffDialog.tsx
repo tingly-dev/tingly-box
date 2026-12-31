@@ -7,7 +7,7 @@ import { DiffIcon, Merge } from '../../icons';
 import { MergeDialog } from './MergeDialog';
 import { DiffView } from '../diff/DiffView';
 import { useLinkRef } from './linkView';
-import { useReferences } from '../../../transcript/ReferenceLink';
+import { useReferences } from '@tingly/transcript/ReferenceLink';
 
 const mono = { fontFamily: fontMono } as const;
 

@@ -14,7 +14,7 @@ import { transition } from '@tingly/ui/theme/motion';
 import { elevation } from '@tingly/ui/theme/elevation';
 import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 import { fontWeights } from '@tingly/ui/theme/text';
-import { chatMark } from '../transcript/chatTokens';
+import { chatMark } from '@tingly/transcript/chatTokens';
 
 type BookmarkToggle = NonNullable<ReturnType<typeof useBookmarkToggle>>;
 

@@ -5,7 +5,7 @@
 // remove a marker already shown. This is the one place that decides and
 // formats them; every host of the transcript gets them from here.
 
-import {serverNow} from '../utils/serverClock';
+import {serverNow} from './serverClock';
 
 /** Silence between two blocks that earns a marker. */
 export const GAP_MS = 60 * 60 * 1000;

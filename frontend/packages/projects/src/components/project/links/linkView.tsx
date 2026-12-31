@@ -2,7 +2,7 @@ import { keyframes, type Theme } from '@mui/material/styles';
 import { getReadableAccent, type StatusTone } from '@tingly/ui/theme/status';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import type { ThreadLink } from '../../../client';
-import { useReferences } from '../../../transcript/ReferenceLink';
+import { useReferences } from '@tingly/transcript/ReferenceLink';
 import { IssueOpened, Merge, PullRequest } from '../../icons';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 

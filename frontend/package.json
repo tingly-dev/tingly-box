@@ -31,6 +31,7 @@
     "@tingly/composer": "workspace:*",
     "@tingly/mannequin": "workspace:*",
     "@tingly/projects": "workspace:*",
+    "@tingly/transcript": "workspace:*",
     "@tingly/ui": "workspace:*",
     "@tingly/vision": "workspace:*",
     "date-fns": "^4.4.0",

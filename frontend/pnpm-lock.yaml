@@ -44,6 +44,9 @@ importers:
       '@tingly/projects':
         specifier: workspace:*
         version: link:packages/projects
+      '@tingly/transcript':
+        specifier: workspace:*
+        version: link:packages/transcript
       '@tingly/ui':
         specifier: workspace:*
         version: link:packages/ui
@@ -185,9 +188,6 @@ importers:
       openapi-fetch:
         specifier: ^0.17.0
         version: 0.17.0
-      prism-react-renderer:
-        specifier: ^2.4.1
-        version: 2.4.1(react@19.3.1)
     devDependencies:
       '@ant-design/x-markdown':
         specifier: ^2.10.0
@@ -213,6 +213,9 @@ importers:
       '@tingly/composer':
         specifier: workspace:*
         version: link:../composer
+      '@tingly/transcript':
+        specifier: workspace:*
+        version: link:../transcript
       '@tingly/ui':
         specifier: workspace:*
         version: link:../ui
@@ -261,6 +264,33 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.12)(jsdom@30.1.3)(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(typescript@5.9.3)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.27.4)))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.27.4))
+
+  packages/transcript:
+    dependencies:
+      '@ant-design/x-markdown':
+        specifier: ^2.10.0
+        version: 2.10.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@mui/material':
+        specifier: ^9.6.0
+        version: 9.6.0(@emotion/react@11.14.0(@types/react@19.3.4)(react@19.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.3.4)(react@19.3.1))(@types/react@19.3.4)(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tabler/icons-react':
+        specifier: ^3.62.0
+        version: 3.62.0(react@19.3.1)
+      '@tingly/ui':
+        specifier: workspace:*
+        version: link:../ui
+      i18next:
+        specifier: ^27.2.13
+        version: 27.2.13(typescript@5.9.3)
+      prism-react-renderer:
+        specifier: ^2.4.1
+        version: 2.4.1(react@19.3.1)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-i18next:
+        specifier: ^18.0.3
+        version: 18.0.3(@types/react@19.3.4)(i18next@27.2.13(typescript@5.9.3))(react@19.3.1)(typescript@5.9.3)
 
   packages/ui:
     dependencies:

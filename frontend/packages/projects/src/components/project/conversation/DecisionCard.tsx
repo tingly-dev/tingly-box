@@ -7,12 +7,12 @@ import { radius } from '@tingly/ui/theme/radius';
 import type { Thread } from '../../../client';
 import { ArrowForward, Check, ExpandMore, MoreHoriz } from '../../icons';
 import { decisionAutoAt, decisionClosedText, decisionSource, parsePayload, type DecisionAuto, type DecisionMessage, type DecisionPayload, type DismissReason } from './decision';
-import { CardHeader } from '../../../transcript';
+import { CardHeader } from '@tingly/transcript';
 import { iconSize } from '@tingly/ui/theme/iconSize';
 import { transition } from '@tingly/ui/theme/motion';
 import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 import { fontWeights } from '@tingly/ui/theme/text';
-import { chatFocusRing, chatOpacity } from '../../../transcript/chatTokens';
+import { chatFocusRing, chatOpacity } from '@tingly/transcript/chatTokens';
 
 /**
  * The thread and PR or issue a card is about, with the thread a link to open

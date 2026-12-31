@@ -11,7 +11,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import type { Thread } from '../../../client';
 import { useThreadRequests, useThreadRequestsContext, type PendingRequest } from '../../../hooks/threadRequests';
 import { useNotify } from '../../../hooks/useNotify';
-import { PendingRequestCard, TranscriptHostProvider, approvalSubject, askQuestions, type Respond } from '../../../transcript';
+import { PendingRequestCard, TranscriptHostProvider, approvalSubject, askQuestions, type Respond } from '@tingly/transcript';
 import { Info, OpenInNew } from '../../icons';
 import { DisclosureRow } from '@tingly/ui/components/Disclosure';
 import { ThreadStateMark, ThreadSubtitle } from './threadStatus';

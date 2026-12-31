@@ -8,7 +8,7 @@ The coordinator conversation, a thread's transcript and a folder session say "PR
 
 ## Rules
 
-All of them live in one module, `frontend/packages/projects/src/transcript/references.ts` (`linkify`, `githubLabel`), with its table tests in `references.test.ts`. A change of syntax (threads shown as `T13`, see thread-numbering.md stage 2) touches only that module.
+All of them live in one module, `frontend/packages/transcript/src/references.ts` (`linkify`, `githubLabel`), with its table tests in `references.test.ts`. A change of syntax (threads shown as `T13`, see thread-numbering.md stage 2) touches only that module.
 
 | Text | Links to | Only when |
 |---|---|---|

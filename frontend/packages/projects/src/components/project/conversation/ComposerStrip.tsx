@@ -9,7 +9,7 @@ import { useElementWidth } from '../../../hooks/useElementWidth';
 import { LinkPill } from '../links/LinkItem';
 import { MoreControls } from './MoreControls';
 import { pill } from '../pillStyle';
-import { chatPicker } from '../../../transcript/chatTokens';
+import { chatPicker } from '../../composerPicker';
 
 const ROW_H = 30;
 /** The row's gaps in px: between pills (spacing 0.5), and before the controls (spacing 1). */

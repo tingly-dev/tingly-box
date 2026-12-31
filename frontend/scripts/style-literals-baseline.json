@@ -79,7 +79,7 @@
   "packages/projects/src/layout/Sidebar.tsx": {
     "fontWeightLit": 5
   },
-  "packages/projects/src/transcript/conversationStyles.ts": {
+  "packages/transcript/src/conversationStyles.ts": {
     "lineHeightLit": 1
   },
   "packages/ui/src/components/cards/CollapsibleCard.tsx": {

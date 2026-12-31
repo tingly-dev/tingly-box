@@ -43,7 +43,7 @@ worktrees or merging.
 |---|---|---|
 | Session lifecycle: create, list, get, messages, send, respond, interrupt, archive | `internal/desk` on `remote/session` | **Projects**: same operations on the thread runtime (`Threads.Start/Send/Respond/Stop/Resolve`) |
 | Turn engine, resident processes, approvals, subagents, background tasks | `agentboot/engine` | already shared; nothing to move |
-| Transcript, composer, approval card, subagent cards | `@tingly/projects/transcript`, `Composer` | already shared |
+| Transcript, composer, approval card, subagent cards | `@tingly/transcript`, `Composer` | already shared |
 | Session list, shell | `PaneLayout`, `StatusGroups` | already shared |
 | Working folders: saved shortcuts (browser localStorage) + recent folders API | `useDeskProjects`, `/desk/folders/recent` | **Projects**, server-side `workdirs` (see below) |
 | Folder picker, new-session form | `FolderPicker`, `NewSessionView` | **library** (folder field already a picker in the message box, #2073) |

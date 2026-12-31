@@ -1,5 +1,5 @@
 // A thread's events as transcript entries, so a thread renders with the
-// shared transcript (@tingly/projects/transcript) instead of a view of its
+// shared transcript (@tingly/transcript) instead of a view of its
 // own. Threads record a little less than the engine's entries (no request id on a
 // tool call, a request's answer kept on the request itself), so this fills
 // the gaps: calls pair with their results in order, and a settled request
@@ -7,7 +7,7 @@
 // the request id, the parent of a subagent's steps, task events and usage,
 // which pass through as they are.
 import type { ThreadEvent } from '../../../client';
-import type { TranscriptEntry } from '../../../transcript';
+import type { TranscriptEntry } from '@tingly/transcript';
 
 interface RequestPayload {
     request_id: string;

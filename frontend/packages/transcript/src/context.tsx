@@ -49,6 +49,12 @@ export type CodeBlockComponent = ComponentType<{code: string; language: string}>
 // events (by path) are the events of sent files: each such file can be bookmarked.
 export type AttachmentsComponent = ComponentType<{items: {name: string; path: string; type: string; size: number}[]; align?: 'flex-start' | 'flex-end'; captions?: Record<string, string>; events?: Record<string, string>}>;
 
+// MessageActionComponent is a button the host adds beside a message's copy
+// button (Projects: its bookmark star). target is the message's host event id
+// (TranscriptEntry.id, for an entry marked bookmarkable); aliases are the ids
+// a folded report also answers to. Without one, a message has only copy.
+export type MessageActionComponent = ComponentType<{target: string; aliases?: string[]}>;
+
 /** Where a subagent's steps stand: not read yet, or read with or without older ones left. */
 export type AgentSteps = {loaded: false} | {loaded: true; more: boolean};
 
@@ -74,6 +80,7 @@ interface TranscriptHost {
     subagents?: SubagentSteps;
     codeBlock?: CodeBlockComponent;
     attachments?: AttachmentsComponent;
+    messageAction?: MessageActionComponent;
     rememberLabel?: (tool: string) => string;
     messageSource?: (message: TranscriptEntry) => ReactNode;
     // Renders the host's own entries the transcript doesn't know (a
@@ -90,12 +97,13 @@ interface TranscriptHost {
 
 const HostContext = createContext<TranscriptHost>({drafts: memoryDrafts, detail: 'detailed'});
 
-export const TranscriptHostProvider = ({detail = 'detailed', drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending, asker, children}: {
+export const TranscriptHostProvider = ({detail = 'detailed', drafts, subagents, codeBlock, attachments, messageAction, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending, asker, children}: {
     detail?: MessageDetail;
     drafts?: DraftStorage;
     subagents?: SubagentSteps;
     codeBlock?: CodeBlockComponent;
     attachments?: AttachmentsComponent;
+    messageAction?: MessageActionComponent;
     rememberLabel?: (tool: string) => string;
     messageSource?: (message: TranscriptEntry) => ReactNode;
     renderCustom?: (message: TranscriptEntry) => ReactNode;
@@ -104,7 +112,7 @@ export const TranscriptHostProvider = ({detail = 'detailed', drafts, subagents, 
     asker?: string;
     children: ReactNode;
 }) => {
-    const value = useMemo(() => ({detail, drafts: drafts ?? memoryDrafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending, asker}), [detail, drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending, asker]);
+    const value = useMemo(() => ({detail, drafts: drafts ?? memoryDrafts, subagents, codeBlock, attachments, messageAction, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending, asker}), [detail, drafts, subagents, codeBlock, attachments, messageAction, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending, asker]);
     return <HostContext.Provider value={value}>{children}</HostContext.Provider>;
 };
 
