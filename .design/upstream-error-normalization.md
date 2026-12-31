@@ -39,6 +39,22 @@ all of them (right status, body kept in the message). Sources of
    (`Upstream error: 401 Unauthorized: invalid api key`) instead of the SDK's
    bare `OpenAI API error: 401 Unauthorized`. Transport/internal errors keep
    their raw text.
+5. **In-stream SSE errors surface the upstream's status (#2052).** A relay
+   reporting a failure inside an HTTP 200 SSE stream (`data: {"error":
+   {"code":429,...}}`, or a flat `{"type":"stream_error",...}` event the SDK
+   decodes as an empty chunk) used to reach the client as a generic 500: the
+   SDK's `*ssestream.StreamError` carries no status and its text is the raw
+   JSON dump. `protocol.NormalizeInlineStreamError` (OpenAI Chat relay path,
+   `HandleOpenAIChatStream`) turns it into a typed `*openai.Error` wrapped with
+   the SDK's original text, so the pre-stream failure answers with the real
+   status plus a client-safe message, failover can retry on it, and a
+   mid-stream SSE error chunk keeps the provider's type/code. The status is
+   read from the error object (`code`/`status`/`status_code` as a number or
+   numeric string), an explicit "status NNN" / `"code":NNN` inside the
+   provider's message, or the standard OpenAI/Anthropic error names
+   (`rate_limit_error` → 429, `authentication_error` → 401, ...). `Error()`
+   keeps the provider detail (prefixed with the status) because usage records
+   store it as `error_code`.
 
 ## Tests
 
@@ -50,9 +66,21 @@ all of them (right status, body kept in the message). Sources of
 - `internal/servertest/team_probe_test.go`: probe through a Team rule whose
   upstream answers `{"error":"..."}` against the real gateway, via the prober
   and via `/api/v2/probe`.
+- `internal/protocol/inline_stream_error_test.go`: status/message extraction
+  for wrapped `error` objects (numeric code, status in message, error names),
+  error-string events, flat `stream_error` events, pass-through cases.
+- `internal/protocol/stream/openai_chat_inline_error_test.go`: mock 200 SSE
+  upstream feeding `HandleOpenAIChatStream`; stream-start answers with the
+  upstream status (429, 503, 401) instead of 500, mid-stream and flat
+  stream_error events end with an error chunk carrying the upstream detail.
+- `internal/protocolserver/usage_tracking_test.go`: normalized error keeps the
+  provider detail in `error_code` and classifies as `rate_limit`/`upstream_5xx`/
+  `auth_401`.
 
 ## Not covered
 
 `detail` / `message` / plain-text bodies keep only status + status text on the
-OpenAI SDK (no decode error). Mid-stream SSE `error` events and the Google
-(genai) client are untouched.
+OpenAI SDK (no decode error). In-stream SSE errors are normalized on the OpenAI
+Chat relay path only (`HandleOpenAIChatStream`); the Responses/Anthropic/Google
+stream handlers and the Google (genai) client still pass their SDK error text
+through unchanged.
