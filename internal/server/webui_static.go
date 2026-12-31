@@ -5,7 +5,6 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"io"
 	"io/fs"
 	"log"
@@ -102,43 +101,12 @@ func (w *webStatic) exists(name string) bool {
 	return err == nil && st.Mode().IsRegular()
 }
 
-// hasFile reports whether name is a file of the build, either stored as is or
-// only as its .gz sibling (a slim build, see build/slim-web-dist.sh, drops the
-// plain copy of every file that has a .gz one: it is the biggest part of the
-// embedded UI and only unencoded requests need it).
-func (w *webStatic) hasFile(name string) bool {
-	return w.exists(name) || (compressible[path.Ext(name)] && w.exists(name+".gz"))
-}
-
-// readFile returns name's bytes, gunzipping name.gz when the plain copy was
-// dropped from the build.
-func (w *webStatic) readFile(name string) ([]byte, error) {
-	data, err := fs.ReadFile(w.fsys, name)
-	if err == nil || !errors.Is(err, fs.ErrNotExist) {
-		return data, err
-	}
-	gz, gerr := fs.ReadFile(w.fsys, name+".gz")
-	if gerr != nil {
-		return nil, err
-	}
-	zr, zerr := gzip.NewReader(bytes.NewReader(gz))
-	if zerr != nil {
-		return nil, zerr
-	}
-	defer zr.Close()
-	return io.ReadAll(zr)
-}
-
 // open returns a seekable view of name (embedded files are seekable and not
 // copied; anything else is read into memory).
 func (w *webStatic) open(name string) (io.ReadSeeker, io.Closer, error) {
 	f, err := w.fsys.Open(name)
 	if err != nil {
-		data, rerr := w.readFile(name)
-		if rerr != nil {
-			return nil, nil, err
-		}
-		return bytes.NewReader(data), noClose, nil
+		return nil, nil, err
 	}
 	if rs, ok := f.(io.ReadSeeker); ok {
 		return rs, f, nil
@@ -156,7 +124,7 @@ func (w *webStatic) fileHash(name string) (string, error) {
 	if v, ok := w.etags.Load(name); ok {
 		return v.(string), nil
 	}
-	data, err := w.readFile(name)
+	data, err := fs.ReadFile(w.fsys, name)
 	if err != nil {
 		return "", err
 	}
@@ -233,7 +201,7 @@ func (w *webStatic) gzipOnce(name string) []byte {
 	v, _ := w.gzips.LoadOrStore(name, &gzipEntry{})
 	e := v.(*gzipEntry)
 	e.once.Do(func() {
-		raw, err := w.readFile(name)
+		raw, err := fs.ReadFile(w.fsys, name)
 		if err != nil || len(raw) < minCompressBytes {
 			return
 		}
@@ -285,7 +253,7 @@ func (w *webStatic) serve(c *gin.Context, name, cacheControl string) {
 }
 
 func (w *webStatic) serveIndex(c *gin.Context) {
-	if !w.hasFile("index.html") {
+	if !w.exists("index.html") {
 		c.Status(http.StatusInternalServerError)
 		return
 	}
@@ -296,7 +264,7 @@ func (w *webStatic) serveIndex(c *gin.Context) {
 
 func (w *webStatic) serveAsset(c *gin.Context) {
 	name := "assets" + c.Param("filepath")
-	if !fs.ValidPath(name) || !w.hasFile(name) || w.isVariant(name) {
+	if !fs.ValidPath(name) || !w.exists(name) || w.isVariant(name) {
 		c.Header("Cache-Control", "no-cache")
 		c.String(http.StatusNotFound, "not found")
 		return
@@ -312,7 +280,7 @@ func (w *webStatic) serveAsset(c *gin.Context) {
 // are an implementation detail of content negotiation, not addressable assets.
 func (w *webStatic) isVariant(name string) bool {
 	ext := path.Ext(name)
-	return (ext == ".br" || ext == ".gz") && w.hasFile(strings.TrimSuffix(name, ext))
+	return (ext == ".br" || ext == ".gz") && w.exists(strings.TrimSuffix(name, ext))
 }
 
 func UseWebStaticEndpoints(engine *gin.Engine) {

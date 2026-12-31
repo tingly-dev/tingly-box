@@ -21,9 +21,5 @@ if [[ ${CGO_ENABLED:-0} == 1 ]]; then
   esac
 fi
 
-# The CLI serves the web UI through content negotiation, so the plain copy of
-# files that also ship as .gz/.br is dead weight in the binary (~18 MB).
-build/slim-web-dist.sh
-
 build/cli-go.sh build -tags=sqlite_omit_load_extension,nomsgpack -ldflags="$flags" \
   -trimpath -o "dist/tingly-box$(go env GOEXE)" ./cli/tingly-box
