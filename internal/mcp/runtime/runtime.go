@@ -346,7 +346,7 @@ func (r *Runtime) CallTool(ctx context.Context, normalizedName string, arguments
 	// request only — global config stays untouched; authorization above already
 	// confirmed the rule selected this tool and it is ready.
 	allowDisabled := sourceID == mcptools.ServerWebtoolsSourceID && typ.GetRuleFlags(ctx).SelectsWebTool(toolName)
-	source, err := r.getOrCreateSourceAllow(ctx, sourceID, allowDisabled)
+	source, err := r.getOrCreateSourceAllow(ctx, sourceID, allowDisabled, toolName)
 	if err != nil {
 		return coretool.ToolResult{}, err
 	}
@@ -742,8 +742,16 @@ func (r *Runtime) IsClientToolAvailable(sourceID string, toolName string) bool {
 // isSourceToolConfigured shares environment resolution and transport/tool readiness
 // without changing each caller's source eligibility or policy checks.
 func (r *Runtime) isSourceToolConfigured(source typ.MCPSourceConfig, toolName string) bool {
-	source.Env = maps.Clone(source.Env)
-	expandSourceEnvInPlace(source.Env)
+	if isWebtoolSource(source.ID) && webtools.IsTool(toolName) {
+		env, blocking := toolScopedWebtoolEnv(source, toolName)
+		if len(blocking) > 0 {
+			return false
+		}
+		source.Env = env
+	} else {
+		source.Env = maps.Clone(source.Env)
+		expandSourceEnvInPlace(source.Env)
+	}
 	ts, err := r.toolSourceFactory.CreateToolSource(source)
 	if err != nil || !ts.IsConfigured() {
 		return false

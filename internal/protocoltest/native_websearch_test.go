@@ -6,7 +6,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -172,16 +174,23 @@ type nativeWebCase struct {
 }
 
 type nativeWebResult struct {
-	status   int
-	raw      string
-	header   http.Header
-	upstream string // the first upstream request body
+	status      int
+	raw         string
+	header      http.Header
+	upstream    string // the first upstream request body
+	fixtureHits int32  // requests the loopback web-tool fixture served
 }
 
 func runNativeWeb(t *testing.T, pair ProtocolPair, streaming bool, tc nativeWebCase) nativeWebResult {
 	t.Helper()
 	t.Setenv("SERPER_API_KEY", "")
+	if tc.key == "${SERPER_API_KEY}" {
+		// Reproduce a process restart where the referenced credential is gone.
+		require.NoError(t, os.Unsetenv("SERPER_API_KEY"))
+	}
+	var fixtureHits atomic.Int32
 	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fixtureHits.Add(1)
 		if tc.backend == "error" {
 			http.Error(w, `{"message":"invalid api key"}`, http.StatusUnauthorized)
 			return
@@ -250,7 +259,7 @@ func runNativeWeb(t *testing.T, pair ProtocolPair, streaming bool, tc nativeWebC
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
-	return nativeWebResult{status: resp.StatusCode, raw: string(raw), header: resp.Header, upstream: string(upstream)}
+	return nativeWebResult{status: resp.StatusCode, raw: string(raw), header: resp.Header, upstream: string(upstream), fixtureHits: fixtureHits.Load()}
 }
 
 var nativeWebPairs = []ProtocolPair{
@@ -342,6 +351,30 @@ func TestNativeWebSearch_NotReadyWebToolFailsTheCall(t *testing.T) {
 		require.Equal(t, http.StatusOK, res.status, res.raw)
 		require.Contains(t, res.raw, `"web_search_tool_result_error"`)
 	})
+}
+
+// An unresolved Search credential reference belongs to Search only: with
+// Search backend gated on a missing ${SERPER_API_KEY}, Fetch still injects and
+// runs end to end through the builtin subprocess.
+func TestNativeWebSearch_UnresolvedSearchKeyDoesNotBlockFetch(t *testing.T) {
+	for _, pair := range searchGatewayPairs {
+		for _, streaming := range []bool{false, true} {
+			t.Run(string(pair.Source)+"->"+string(pair.Target)+map[bool]string{true: "/stream"}[streaming], func(t *testing.T) {
+				res := runNativeWeb(t, pair, streaming, nativeWebCase{
+					tools: []string{"web_search", "web_fetch"}, selected: mcptools.BuiltinWebFetchToolName,
+					key:  "${SERPER_API_KEY}",
+					call: runtime.NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebFetchToolName),
+				})
+				require.Equal(t, http.StatusOK, res.status, res.raw)
+				require.Contains(t, res.raw, OwnedToolFinalText)
+				require.NotContains(t, res.raw, "web_fetch_tool_error")
+				require.NotContains(t, res.raw, `"error_code":"unavailable"`)
+				require.EqualValues(t, 1, res.fixtureHits, "Fetch must execute against the web-tool fixture")
+				require.Contains(t, res.upstream, `"name":"tingly_box_mcp__server-webtools__mcp_web_fetch"`, "Fetch replacement must be injected")
+				require.Contains(t, res.upstream, `"name":"web_search"`, "an unavailable Search replacement leaves the native definition offered")
+			})
+		}
+	}
 }
 
 func nativeSearchWireNameForTest() string {
