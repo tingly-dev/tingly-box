@@ -68,3 +68,13 @@ describe('delivery', () => {
         expect(container.querySelector('[data-delivery]')).toBeNull();
     });
 });
+
+describe('time marks', () => {
+    it('a host drawing the record in pieces can leave them out', () => {
+        const entries = [reply({timestamp: '2026-12-30T08:00:00Z'}), reply({content: 'Later.', timestamp: '2026-12-31T08:00:00Z'})];
+        const {container, rerender} = render(<Transcript blocks={buildTranscript(entries)} working={false} onRespond={vi.fn()}/>);
+        expect(container.querySelectorAll('[data-time-divider]').length).toBeGreaterThan(0);
+        rerender(<Transcript blocks={buildTranscript(entries)} working={false} onRespond={vi.fn()} timeMarked={false}/>);
+        expect(container.querySelectorAll('[data-time-divider]')).toHaveLength(0);
+    });
+});
