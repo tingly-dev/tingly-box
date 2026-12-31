@@ -9,7 +9,7 @@ import (
 
 // MaskAnthropicV1RequestSensitive is MaskAnthropicV1RequestCredentials' auto-
 // detected analogue: instead of substituting a fixed list of pre-registered
-// credentials, it runs spii.Detect over the request and aliases whatever it
+// credentials, it runs (*spii.Anonymizer).Detect over the request and aliases whatever it
 // finds, recording the mapping in mapping for later restoration.
 func MaskAnthropicV1RequestSensitive(
 	req *anthropic.MessageNewParams,

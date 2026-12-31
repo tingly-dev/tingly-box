@@ -165,7 +165,7 @@ func TestToolUseInputRoundTrip(t *testing.T) {
 	if !changed {
 		t.Fatal("not masked")
 	}
-	back, _ := spii.RestoreValue(out, m)
+	back, _ := an.RestoreValue(out, m)
 	if marshal(t, back) != marshal(t, map[string]any{"to": "bob@example.org", "n": 1}) {
 		t.Fatalf("round trip: %v", back)
 	}
