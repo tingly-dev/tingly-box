@@ -3,6 +3,7 @@ package transform
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	anthropic "github.com/anthropics/anthropic-sdk-go"
 	"github.com/openai/openai-go/v3"
@@ -473,4 +474,32 @@ func TestConsistencyTransform_LongToolCallIDsStayPairedAndDistinct(t *testing.T)
 	assert.Equal(t, callIDA, toolA.ToolCallID, "first assistant tool_call id and tool_call_id must match")
 	assert.Equal(t, callIDB, toolB.ToolCallID, "second assistant tool_call id and tool_call_id must match")
 	assert.NotEqual(t, callIDA, callIDB, "distinct long call IDs sharing a 40-char prefix must not collide")
+}
+
+func TestConsistencyTransform_LongToolCallIDUTF8Boundary(t *testing.T) {
+	nonASCII := "call_" + strings.Repeat("x", 25) + "\u00e9" + strings.Repeat("z", 20)
+
+	params := &responses.ResponseNewParams{
+		Model: "m",
+		Input: responses.ResponseNewParamsInputUnion{
+			OfInputItemList: responses.ResponseInputParam{
+				{OfFunctionCall: &responses.ResponseFunctionToolCallParam{CallID: nonASCII, Name: "shell", Arguments: `{}`}},
+				{OfFunctionCallOutput: &responses.ResponseInputItemFunctionCallOutputParam{
+					CallID: param.NewOpt(nonASCII),
+					Output: responses.ResponseInputItemFunctionCallOutputOutputUnionParam{OfString: param.NewOpt("out")},
+				}},
+			},
+		},
+	}
+
+	chat := request.ConvertOpenAIResponsesToChat(params, 1024)
+	require.NoError(t, NewConsistencyTransform(protocol.TypeOpenAIChat).Apply(&TransformContext{Request: chat}))
+	require.Len(t, chat.Messages, 2)
+
+	callID := *chat.Messages[0].OfAssistant.ToolCalls[0].GetID()
+	toolID := chat.Messages[1].OfTool.ToolCallID
+
+	assert.LessOrEqual(t, len(callID), maxToolCallIDLength)
+	assert.True(t, utf8.ValidString(callID), "shortened tool_call id must remain valid UTF-8")
+	assert.Equal(t, callID, toolID)
 }

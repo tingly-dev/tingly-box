@@ -170,6 +170,23 @@ func (t *ConsistencyTransform) normalizeMessages(req *openai.ChatCompletionNewPa
 
 	// Map every over-length ID consistently across assistant tool_calls and tool messages,
 	// avoiding collisions when multiple IDs share the same 40-char prefix.
+	truncateUTF8 := func(s string, maxBytes int) string {
+		if maxBytes <= 0 {
+			return ""
+		}
+		if len(s) <= maxBytes {
+			return s
+		}
+		end := 0
+		for i := range s {
+			if i > maxBytes {
+				break
+			}
+			end = i
+		}
+		return s[:end]
+	}
+
 	remapped := make(map[string]string)
 	shorten := func(id string) string {
 		if len(id) <= maxToolCallIDLength {
@@ -181,10 +198,10 @@ func (t *ConsistencyTransform) normalizeMessages(req *openai.ChatCompletionNewPa
 		sum := sha256.Sum256([]byte(id))
 		digest := hex.EncodeToString(sum[:4])
 		prefixLen := maxToolCallIDLength - 1 - len(digest)
-		cand := id[:prefixLen] + "_" + digest
+		cand := truncateUTF8(id, prefixLen) + "_" + digest
 		for suffix := 1; used[cand]; suffix++ {
 			tag := fmt.Sprintf("_%s_%d", digest, suffix)
-			cand = id[:maxToolCallIDLength-len(tag)] + tag
+			cand = truncateUTF8(id, maxToolCallIDLength-len(tag)) + tag
 		}
 		used[cand] = true
 		remapped[id] = cand
