@@ -342,3 +342,10 @@ links 的内容确实只和 GitHub 有关（线程开出的 issue 和 PR），�
 - **状态码不变**：`StoreError` 按 store 原来的方式返回（404/500），`ErrDirectoriesChanged` 是 409，`ErrResetNotActive` 是 403，其余是 400，错误文字也一样。
 - **类型移动**：`UpdateProjectRequest` 和 `ProjectView` 移进 runtime，openapi.json 不变。
 - **新增服务层测试**：覆盖各类错误，以及同一项目上两个并发编辑；把锁去掉后并发测试会失败。
+
+## 9 第四轮：省略号与只有测试用的符号（2026-12-26）
+
+- **Q3**：`relay.oneLine` 改用 `utils.Clip`（原来截断时写 "..."），删掉 `conversation.truncateRunes`（与 `utils.Clip` 重复）。现在所有截断都是 "…"。
+- **Q5**：§2.4 清单里同包测试才用的符号，原样搬进测试文件，不删测试：`ParseBtw`、`Coordinator.StopTurn`、`NormalizeScheduleTimezone`、`ValidateScheduleCadence`、`DefaultCardActions`、`Coordinator.RegisterCardAction`、`ToolOrigin.IMGroup`、`queuedPrompt`（project，进 `helpers_test.go`）和 `db.EventRole`（进 `db/testonly_test.go`）。
+- 没动：`Store.ClaimWorkerInput`、`CountMessages`、`db.DefaultProjectConfig`（别的包的测试在用，搬不了）；`toolListAgents`（和 `toolSendMessage` 同在一个 const 组，文档注释连着）；`Threads.Send`（26 个测试的入口，实为测试 API）。
+- §2.4 的零引用清单（`SaveConversation` 等五个）在此之前已经不在代码里。
