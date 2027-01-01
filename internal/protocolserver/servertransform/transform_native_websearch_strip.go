@@ -66,12 +66,16 @@ func (t *NativeWebSearchStripTransform) Apply(ctx *protocoltransform.TransformCo
 		if choice := req.ToolChoice.OfFunctionToolChoice; choice != nil {
 			stripSearch, stripFetch = retainSelectedNative(choice.Function.Name, stripSearch, stripFetch)
 		}
+		for _, name := range allowedToolChoiceNames(req.ToolChoice.OfAllowedTools) {
+			stripSearch, stripFetch = retainSelectedNative(name, stripSearch, stripFetch)
+		}
 		req.Tools = stripOpenAIWebTools(req.Tools, stripSearch, stripFetch)
 	case *anthropic.MessageNewParams:
 		stripSearch, stripFetch = replacementsPresent(extractAnthropicV1ToolNames(req.Tools), stripSearch, stripFetch)
 		if choice := req.ToolChoice.OfTool; choice != nil {
 			stripSearch, stripFetch = retainSelectedNative(choice.Name, stripSearch, stripFetch)
 		}
+		stripSearch, stripFetch = retainConstrainedAnthropicV1WebTools(req.Tools, stripSearch, stripFetch)
 		markNativeSearchReplaced(ctx, stripSearch && hasNativeSearchV1(req.Tools))
 		req.Tools = stripAnthropicV1WebTools(req.Tools, stripSearch, stripFetch)
 	case *anthropic.BetaMessageNewParams:
@@ -79,6 +83,7 @@ func (t *NativeWebSearchStripTransform) Apply(ctx *protocoltransform.TransformCo
 		if choice := req.ToolChoice.OfTool; choice != nil {
 			stripSearch, stripFetch = retainSelectedNative(choice.Name, stripSearch, stripFetch)
 		}
+		stripSearch, stripFetch = retainConstrainedAnthropicBetaWebTools(req.Tools, stripSearch, stripFetch)
 		markNativeSearchReplaced(ctx, stripSearch && hasNativeSearchBeta(req.Tools))
 		req.Tools = stripAnthropicBetaWebTools(req.Tools, stripSearch, stripFetch)
 	}
@@ -114,6 +119,101 @@ func retainSelectedNative(name string, search, fetch bool) (bool, bool) {
 	}
 	if isNativeWebToolName(name, false, true) {
 		fetch = false
+	}
+	return search, fetch
+}
+
+// allowedToolChoiceNames returns the names referenced by an OpenAI
+// tool_choice of type allowed_tools. Entries are tool definitions such as
+// {"type":"function","function":{"name":"web_search"}}.
+func allowedToolChoiceNames(choice *openai.ChatCompletionAllowedToolChoiceParam) []string {
+	if choice == nil {
+		return nil
+	}
+	names := make([]string, 0, len(choice.AllowedTools.Tools))
+	for _, tool := range choice.AllowedTools.Tools {
+		if fn, ok := tool["function"].(map[string]any); ok {
+			if name, ok := fn["name"].(string); ok && name != "" {
+				names = append(names, name)
+				continue
+			}
+		}
+		if name, ok := tool["name"].(string); ok && name != "" {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// A constrained native definition cannot be fully enforced by the generic
+// replacement (which ignores the caller's domain/usage limits), so retain it
+// rather than silently weakening the restrictions requested.
+func hasNativeWebRestrictions(allowedDomains, blockedDomains []string, maxUses bool) bool {
+	return len(allowedDomains) > 0 || len(blockedDomains) > 0 || maxUses
+}
+
+func retainConstrainedAnthropicV1WebTools(tools []anthropic.ToolUnionParam, search, fetch bool) (bool, bool) {
+	for _, tool := range tools {
+		switch {
+		case tool.OfWebSearchTool20250305 != nil:
+			v := tool.OfWebSearchTool20250305
+			if hasNativeWebRestrictions(v.AllowedDomains, v.BlockedDomains, v.MaxUses.Valid()) {
+				search = false
+			}
+		case tool.OfWebSearchTool20260209 != nil:
+			v := tool.OfWebSearchTool20260209
+			if hasNativeWebRestrictions(v.AllowedDomains, v.BlockedDomains, v.MaxUses.Valid()) {
+				search = false
+			}
+		case tool.OfWebFetchTool20250910 != nil:
+			v := tool.OfWebFetchTool20250910
+			if hasNativeWebRestrictions(v.AllowedDomains, v.BlockedDomains, v.MaxUses.Valid()) {
+				fetch = false
+			}
+		case tool.OfWebFetchTool20260209 != nil:
+			v := tool.OfWebFetchTool20260209
+			if hasNativeWebRestrictions(v.AllowedDomains, v.BlockedDomains, v.MaxUses.Valid()) {
+				fetch = false
+			}
+		case tool.OfWebFetchTool20260309 != nil:
+			v := tool.OfWebFetchTool20260309
+			if hasNativeWebRestrictions(v.AllowedDomains, v.BlockedDomains, v.MaxUses.Valid()) {
+				fetch = false
+			}
+		}
+	}
+	return search, fetch
+}
+
+func retainConstrainedAnthropicBetaWebTools(tools []anthropic.BetaToolUnionParam, search, fetch bool) (bool, bool) {
+	for _, tool := range tools {
+		switch {
+		case tool.OfWebSearchTool20250305 != nil:
+			v := tool.OfWebSearchTool20250305
+			if hasNativeWebRestrictions(v.AllowedDomains, v.BlockedDomains, v.MaxUses.Valid()) {
+				search = false
+			}
+		case tool.OfWebSearchTool20260209 != nil:
+			v := tool.OfWebSearchTool20260209
+			if hasNativeWebRestrictions(v.AllowedDomains, v.BlockedDomains, v.MaxUses.Valid()) {
+				search = false
+			}
+		case tool.OfWebFetchTool20250910 != nil:
+			v := tool.OfWebFetchTool20250910
+			if hasNativeWebRestrictions(v.AllowedDomains, v.BlockedDomains, v.MaxUses.Valid()) {
+				fetch = false
+			}
+		case tool.OfWebFetchTool20260209 != nil:
+			v := tool.OfWebFetchTool20260209
+			if hasNativeWebRestrictions(v.AllowedDomains, v.BlockedDomains, v.MaxUses.Valid()) {
+				fetch = false
+			}
+		case tool.OfWebFetchTool20260309 != nil:
+			v := tool.OfWebFetchTool20260309
+			if hasNativeWebRestrictions(v.AllowedDomains, v.BlockedDomains, v.MaxUses.Valid()) {
+				fetch = false
+			}
+		}
 	}
 	return search, fetch
 }

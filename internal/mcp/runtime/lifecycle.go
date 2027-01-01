@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/tingly-dev/tingly-box/internal/typ"
+	"github.com/tingly-dev/tingly-box/internal/webtools"
 )
 
 func connectionKey(source typ.MCPSourceConfig) string {
@@ -52,7 +53,7 @@ func (r *Runtime) detachSource(ctx context.Context, id string) {
 }
 
 func (r *Runtime) getOrCreateSource(ctx context.Context, id string) (ToolSource, error) {
-	return r.getOrCreateSourceAllow(ctx, id, false)
+	return r.getOrCreateSourceAllow(ctx, id, false, "")
 }
 
 // getOrCreateSourceAllow is getOrCreateSource with a request-scoped override
@@ -61,7 +62,7 @@ func (r *Runtime) getOrCreateSource(ctx context.Context, id string) (ToolSource,
 // (.design/rule-flags.md): the persisted config stays disabled — nothing is
 // flipped or saved — and authorization is re-checked per request, so the
 // connection is only ever used by requests whose rule selected the tool.
-func (r *Runtime) getOrCreateSourceAllow(ctx context.Context, id string, allowDisabled bool) (ToolSource, error) {
+func (r *Runtime) getOrCreateSourceAllow(ctx context.Context, id string, allowDisabled bool, toolName string) (ToolSource, error) {
 	lock := r.sourceLock(id)
 	lock.Lock()
 	defer lock.Unlock()
@@ -80,12 +81,26 @@ func (r *Runtime) getOrCreateSourceAllow(ctx context.Context, id string, allowDi
 		r.detachSource(ctx, id)
 		return nil, fmt.Errorf("MCP source %s is missing or disabled", id)
 	}
-	if issues := ValidateEnabledMCPSourceEnvRefs([]typ.MCPSourceConfig{*wanted}); len(issues) > 0 {
-		return nil, fmt.Errorf("source %s: missing environment variable %s", id, issues[0].VarName)
+	if isWebtoolSource(id) && webtools.IsTool(toolName) {
+		// Scope env validation to the tool being executed so an unresolved
+		// optional credential of the other web tool does not block this one.
+		env, blocking := toolScopedWebtoolEnv(*wanted, toolName)
+		if len(blocking) > 0 {
+			return nil, fmt.Errorf("source %s: missing environment variable %s", id, blocking[0].VarName)
+		}
+		scoped, issues := validateScopedSourceEnvRefs(*wanted, 0, env)
+		if len(issues) > 0 {
+			return nil, fmt.Errorf("source %s: missing environment variable %s", id, issues[0].VarName)
+		}
+		wanted = &scoped
+	} else {
+		if issues := ValidateEnabledMCPSourceEnvRefs([]typ.MCPSourceConfig{*wanted}); len(issues) > 0 {
+			return nil, fmt.Errorf("source %s: missing environment variable %s", id, issues[0].VarName)
+		}
+		expanded := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{*wanted}}
+		ExpandMCPRuntimeEnvRefs(expanded)
+		wanted = &expanded.Sources[0]
 	}
-	expanded := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{*wanted}}
-	ExpandMCPRuntimeEnvRefs(expanded)
-	wanted = &expanded.Sources[0]
 	r.sourcesMu.RLock()
 	source := r.activeSources[id]
 	closed := r.closed

@@ -146,6 +146,23 @@ func walkExpandValue(v reflect.Value, path, sourceID string, sourceEnv map[strin
 	}
 }
 
+// validateScopedSourceEnvRefs validates ${VAR} references in a source whose Env
+// has already been resolved and scoped for one tool: env values are not
+// re-expanded, while other string fields are expanded using that env as lookup.
+// It returns the source with those fields expanded.
+func validateScopedSourceEnvRefs(source typ.MCPSourceConfig, sourceIndex int, scopedEnv map[string]string) (typ.MCPSourceConfig, []EnvRefIssue) {
+	issues := make([]EnvRefIssue, 0)
+	sourceID := strings.TrimSpace(source.ID)
+	if sourceID == "" {
+		sourceID = "sources[" + strconv.Itoa(sourceIndex) + "]"
+	}
+	sourceCopy := source
+	sourceCopy.Env = nil
+	walkExpandValue(reflect.ValueOf(&sourceCopy).Elem(), "sources["+strconv.Itoa(sourceIndex)+"]", sourceID, scopedEnv, &issues)
+	sourceCopy.Env = scopedEnv
+	return sourceCopy, issues
+}
+
 func expandStringEnvRefs(input string, sourceEnv map[string]string, allowProcessEnv bool) (string, []string) {
 	if input == "" || !strings.ContainsRune(input, '$') {
 		return input, nil
