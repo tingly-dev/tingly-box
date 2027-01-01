@@ -3,44 +3,57 @@ package stream
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/openai/openai-go/v4"
 	openaiOption "github.com/openai/openai-go/v4/option"
+	"github.com/openai/openai-go/v4/packages/ssestream"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/wire"
+	"github.com/tingly-dev/tingly-box/vmodel/virtualserver"
 )
+
+// vmodelChatStream opens a streaming Chat Completions request against the
+// in-process vmodel virtual server, so these tests need no API key or network.
+func vmodelChatStream(t *testing.T, model, prompt string) *ssestream.Stream[openai.ChatCompletionChunk] {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	virtualserver.NewService().SetupOpenAIRoutes(engine.Group("/virtual/openai"))
+	upstream := httptest.NewServer(engine)
+	t.Cleanup(upstream.Close)
+
+	client := openai.NewClient(
+		openaiOption.WithAPIKey("test-key"),
+		openaiOption.WithBaseURL(upstream.URL+"/virtual/openai/v1/"),
+		openaiOption.WithUnsafeAllowHTTP(),
+	)
+	return client.Chat.Completions.NewStreaming(context.Background(), openai.ChatCompletionNewParams{
+		Model:    openai.ChatModel(model),
+		Messages: []openai.ChatCompletionMessageParamUnion{openai.UserMessage(prompt)},
+		StreamOptions: openai.ChatCompletionStreamOptionsParam{
+			IncludeUsage: openai.Opt(true),
+		},
+	})
+}
 
 // TestHandleOpenAIChatToResponsesStream_TextOnly tests the Chat to Responses stream conversion
 // with text-only content (no tool calls)
 func TestHandleOpenAIChatToResponsesStream_TextOnly(t *testing.T) {
-	apiKey := os.Getenv("OPENAI_API_KEY")
-	model := "gpt-4o-mini"
-
-	if apiKey == "" {
-		t.Skip("Skipping test: OPENAI_API_KEY must be set")
-	}
-
-	client := openai.NewClient(openaiOption.WithAPIKey(apiKey))
-
-	stream := client.Chat.Completions.NewStreaming(context.Background(), openai.ChatCompletionNewParams{
-		Model:     openai.ChatModel(model),
-		MaxTokens: openai.Opt[int64](100),
-		Messages: []openai.ChatCompletionMessageParamUnion{
-			openai.UserMessage("Say 'Hello, World!' in one sentence."),
-		},
-	})
+	model := "virtual-gpt-4"
+	stream := vmodelChatStream(t, model, "Say 'Hello, World!' in one sentence.")
 
 	gin.SetMode(gin.TestMode)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
 
 	usage, err := HandleOpenAIChatToResponsesStream(protocol.NewHandleContext(c, model), stream, model)
 	require.NoError(t, err)
@@ -80,29 +93,13 @@ func TestHandleOpenAIChatToResponsesStream_TextOnly(t *testing.T) {
 // TestHandleOpenAIChatToResponsesStream_WithToolCalls tests the Chat to Responses stream conversion
 // with tool calls
 func TestHandleOpenAIChatToResponsesStream_WithToolCalls(t *testing.T) {
-	apiKey := os.Getenv("OPENAI_API_KEY")
-	model := "gpt-4o-mini"
-
-	if apiKey == "" {
-		t.Skip("Skipping test: OPENAI_API_KEY must be set")
-	}
-
-	client := openai.NewClient(openaiOption.WithAPIKey(apiKey))
-
-	stream := client.Chat.Completions.NewStreaming(context.Background(), openai.ChatCompletionNewParams{
-		Model:     openai.ChatModel(model),
-		MaxTokens: openai.Opt[int64](100),
-		Messages: []openai.ChatCompletionMessageParamUnion{
-			openai.UserMessage("What's the weather like in London, UK?"),
-		},
-		Tools: []openai.ChatCompletionToolUnionParam{
-			NewExampleTool(),
-		},
-	})
+	model := "ask-user-question"
+	stream := vmodelChatStream(t, model, "Ask me a question.")
 
 	gin.SetMode(gin.TestMode)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
 
 	usage, err := HandleOpenAIChatToResponsesStream(protocol.NewHandleContext(c, model), stream, model)
 	require.NoError(t, err)
