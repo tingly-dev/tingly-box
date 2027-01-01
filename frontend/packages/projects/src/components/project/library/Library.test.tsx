@@ -277,6 +277,62 @@ it('searches the whole tree on the server and reveals a hit in an unexpanded fol
     expect(requestedPaths().filter((p) => p === '')).toHaveLength(1);
 });
 
+it('previews a root-level whole-tree hit without discarding the query', async () => {
+    m.fetch.mockImplementation((url: string) => {
+        const u = new URL(url, 'http://x');
+        if (u.pathname.endsWith('/library/search')) {
+            return Promise.resolve(json({ query: 'task', path: '', truncated: false, entries: [
+                { name: 'TASK_BUILD.md', path: 'TASK_BUILD.md', kind: 'file', size: 12, updated_at: '2026-10-22T00:00:00Z', origin: 'upload' },
+            ] }));
+        }
+        if (u.pathname.endsWith('/library/tree')) {
+            const path = u.searchParams.get('path') ?? '';
+            return Promise.resolve(json({ dir: '/lib', path, entries: tree[path] ?? [] }));
+        }
+        return Promise.resolve(new Response('# Task'));
+    });
+    render(<Library projectId="p1" refreshKey={0} />);
+    await screen.findByText('notes.md');
+    const search = screen.getByPlaceholderText('library.search');
+    fireEvent.change(search, { target: { value: 'task' } });
+    fireEvent.click(await screen.findByText('TASK_BUILD.md'));
+
+    await screen.findByRole('dialog');
+    expect(search).toHaveValue('task');
+    expect(screen.getByRole('list', { name: 'library.searchResults', hidden: true })).toBeInTheDocument();
+    expect(String(m.fetch.mock.calls.at(-1)![0])).toBe('/api/v1/projects/p1/library/file?path=TASK_BUILD.md');
+});
+
+it('downloads a file hit straight from the results without leaving the search', async () => {
+    const click = vi.fn();
+    const anchor = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(click);
+    m.fetch.mockImplementation((url: string) => {
+        const u = new URL(url, 'http://x');
+        if (u.pathname.endsWith('/library/search')) {
+            return Promise.resolve(json({ query: 'task', path: '', truncated: false, entries: [
+                { name: 'TASK_BUILD.md', path: 'TASK_BUILD.md', kind: 'file', size: 12, updated_at: '2026-10-22T00:00:00Z', origin: 'upload' },
+            ] }));
+        }
+        if (u.pathname.endsWith('/library/tree')) {
+            const path = u.searchParams.get('path') ?? '';
+            return Promise.resolve(json({ dir: '/lib', path, entries: tree[path] ?? [] }));
+        }
+        return Promise.resolve(new Response('data'));
+    });
+    render(<Library projectId="p1" refreshKey={0} />);
+    await screen.findByText('notes.md');
+    const search = screen.getByPlaceholderText('library.search');
+    fireEvent.change(search, { target: { value: 'task' } });
+    const row = await screen.findByRole('listitem', { name: 'TASK_BUILD.md' });
+    fireEvent.click(within(row).getByRole('button', { name: 'library.download' }));
+
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    expect(String(m.fetch.mock.calls.at(-1)![0])).toBe('/api/v1/projects/p1/library/file?path=TASK_BUILD.md');
+    expect(search).toHaveValue('task');
+    expect(screen.getByRole('listitem', { name: 'TASK_BUILD.md' })).toBeInTheDocument();
+    anchor.mockRestore();
+});
+
 it('opens a folder the filter shows without remembering it, so clearing the filter restores the tree', async () => {
     render(<Library projectId="p1" refreshKey={0} />);
     await screen.findByText('notes.md');
