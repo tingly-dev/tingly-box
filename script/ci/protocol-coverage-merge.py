@@ -17,7 +17,9 @@ def read(path):
             if line.startswith("mode:") or not line.strip():
                 continue
             key, stmts, count = line.rsplit(" ", 2)
-            blocks[key] = (int(stmts), int(count) > 0)
+            # `go test` over several packages repeats a block once per test binary (mostly with count 0):
+            # a block is covered if any occurrence is.
+            blocks[key] = (int(stmts), int(count) > 0 or blocks.get(key, (0, False))[1])
     return blocks
 
 

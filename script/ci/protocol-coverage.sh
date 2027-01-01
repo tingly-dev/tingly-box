@@ -3,7 +3,9 @@
 # A report, not a gate; not wired into CI. Run it once per checkout to compare a change with its base:
 #   script/ci/protocol-coverage.sh [--out DIR] [--skip-harness]
 # Scope: internal/protocol/..., internal/protocoltest, cli/harness. The harness is built with `go build -cover`
-# and run as `duo` (functional + usage + memory routes), `trio` and `routing` with GOCOVERDIR.
+# and run through its modes (the CI legs of harness-template.yml that need no Python/Node) with GOCOVERDIR;
+# the duo/trio child servers are the same binary and write their own counters on SIGTERM (duo_serve.go).
+# The main package (cli/harness) must be in -coverpkg, or the binary writes no coverage at all.
 . "$(dirname "$0")/lib.sh"
 go_workspace
 isolate_home
@@ -29,9 +31,11 @@ profiles=("$out/gotest.out")
 if [ -z "$skip_harness" ]; then
   x go build -cover -coverpkg="$pkgs" -o "$out/harness" ./cli/harness
   export GOCOVERDIR="$out/covdata"
-  x "$out/harness" duo --batch 15 --body-mb 1
-  x "$out/harness" trio --body-mb 0.25 --rounds 2 --per-worker 2 --load-routes all
-  x "$out/harness" routing
+  for mode in "matrix --mode=all" "matrix --mode=single --client=gosdk" "replay batch --upstream=vmodel" "lb --all" \
+    "duo --batch 15 --body-mb 1" "trio --body-mb 0.25 --rounds 2 --per-worker 2 --load-routes all" routing; do
+    # shellcheck disable=SC2086 # the mode string is a word list
+    x "$out/harness" $mode || warn "harness $mode failed; its coverage is still merged"
+  done
   unset GOCOVERDIR
   x go tool covdata textfmt -i="$out/covdata" -o="$out/harness.out"
   profiles+=("$out/harness.out")
