@@ -3,6 +3,7 @@ package servertransform
 import (
 	"context"
 	"encoding/json"
+	"maps"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/openai/openai-go/v4"
@@ -194,6 +195,13 @@ func stripOpenAIChatDisabledMCP(req *openai.ChatCompletionNewParams, enabled map
 		if err != nil {
 			out = append(out, msg)
 			continue
+		}
+		if msg.OfAssistant != nil && converted.OfAssistant != nil {
+			// SDK decoding drops variant extras. Keep extensions already accepted
+			// by ingress/transforms, without restoring the tool calls just filtered.
+			extras := maps.Clone(msg.OfAssistant.ExtraFields())
+			delete(extras, "tool_calls")
+			converted.OfAssistant.SetExtraFields(extras)
 		}
 		out = append(out, converted)
 		for _, rc := range removedCalls {
