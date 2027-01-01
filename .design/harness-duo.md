@@ -159,7 +159,7 @@ Per route, per instance (`DuoMemoryReport{TB1, TB2}`):
   checkpoint starts, but the instance may still be finishing that request
   (teardown, a Web Tool round's second upstream call); on a loaded 4-core
   box one 512 KB body was then still live at the first GC in 2 of 10 runs of
-  `TestDuoAnthropicMemoryRegression` (±90 KB/request on 8-request batches: a
+  the Anthropic memory routes (formerly `TestDuoAnthropicMemoryRegression`; ±90 KB/request on 8-request batches: a
   false LEAK, or a negative slope). The second sample never had it. A real
   pin is in both samples, so the lower one cannot hide a leak. Enlarging the
   batches would only divide that one body by more requests; the settle
@@ -192,7 +192,7 @@ bodies: `v1-to-anthropic` tb2 slope 2052 KB/request (one body per request),
 188 → 479 MB and 402 → 898 MB; `beta-to-chat` stays at ~4 KB/request. With the
 SpanStore clone (#2900) both drop under 10 KB/request and RSS stays near
 270 MB. The default memory routes now include both Anthropic routes, and
-`TestDuoAnthropicMemoryRegression` guards them.
+the scheduled `harness duo` memory phase guards them.
 
 **Case study — the memory-sink body pin.** The moment duo children gained
 production-faithful `WithMultiLogger` boot, tb2's slope jumped from ~0.5 to
@@ -441,7 +441,7 @@ suspected in a block-type-specific conversion branch.
 ./harness duo --mem-routes all         # slope on every fast route
 ./harness duo --skip-func --profile-dir /tmp -v
 ./harness duo --skip-func --skip-memory          # multi-hop usage only (§5b)
-go test ./internal/protocoltest/ -run 'TestDuoFunctional|TestDuoMemoryRegression|TestDuoAnthropicMemoryRegression|TestDuoBackpressure|TestDuoUsageChain' -v
+go test ./internal/protocoltest/ -run 'TestDuoFunctional|TestDuoUsageChain|TestDuoWriteTimeoutSurvivesClearedDeadline' -v
 ```
 
 Code map: `internal/protocoltest/duo.go` (parent: routes, spawning, request

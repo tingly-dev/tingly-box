@@ -143,8 +143,8 @@ routes), and `routing` — gated by a single required `Harness result` status ch
 Deliberate carve-outs:
 
 - The duo **memory phase** is not a leg here: it runs in its own nightly
-  workflow, [`memory.yml`](../../.github/workflows/memory.yml), with the duo
-  memory Go tests (see [Scheduled memory check](#scheduled-memory-check)).
+  workflow, [`memory.yml`](../../.github/workflows/memory.yml), together with the
+  trio memory phase (see [Scheduled memory check](#scheduled-memory-check)).
 - `--upstream real` stays **manual / nightly** — it needs `providers.yaml`
   with live credentials and is non-deterministic. This includes the Claude
   Code OAuth entry (below), the only live check that Anthropic accepts the
@@ -689,9 +689,8 @@ go tool pprof -top -inuse_space /tmp/duo-beta-to-chat-tb2-final.pb.gz
 ```
 
 The engine lives in `internal/protocoltest/duo*.go` and is shared with the
-`TestDuoFunctional` / `TestDuoMemoryRegression` /
-`TestDuoAnthropicMemoryRegression` / `TestDuoBackpressure` /
-`TestDuoUsageChain` Go tests (whose
+`TestDuoFunctional` / `TestDuoUsageChain` /
+`TestDuoWriteTimeoutSurvivesClearedDeadline` Go tests (whose
 `TestMain` re-executes the test binary as the child servers), so CI guards
 the same per-instance slope threshold.
 
@@ -708,7 +707,9 @@ minutes (half of it the build, ~3.7 minutes the four routes) and the test job
 | job | runs | fails when |
 |---|---|---|
 | Duo memory phase | `harness duo --skip-func --batch 30 --json --timeline-dir out --profile-dir out` over the default memory routes (2 MB bodies) | either instance's slope on any route > 32 KB/request |
-| Duo memory Go tests | `TestDuoMemoryRegression`, `TestDuoAnthropicMemoryRegression`, `TestDuoBackpressure` | same threshold, smaller bodies and batches |
+| Trio memory phase (same job, runs after) | `harness trio --skip-func --skip-load --timeline-dir out/trio --profile-dir out/trio` (beta-to-chat-to-chat and its `-slow` variant) | any of the three instances' slope > 32 KB/request |
+
+The former Duo memory Go tests (`TestDuoMemoryRegression`, `TestDuoAnthropicMemoryRegression`, `TestDuoBackpressure`) and `TestTrioMemoryRegression` were removed: the harness phases above cover the same routes with larger bodies and batches.
 
 Margins: healthy routes measure 0–10 KB/request (tb2) and the #2899 pin
 measured 2050 (`v1-to-anthropic`) and 4116 (`v1-to-anthropic-web`) KB/request,
