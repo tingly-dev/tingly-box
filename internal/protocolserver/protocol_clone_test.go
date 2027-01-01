@@ -115,3 +115,34 @@ func TestCloneResponsesParams_RoundTrip(t *testing.T) {
 		t.Fatal("clone aliases the original params")
 	}
 }
+
+func TestCloneOpenAIChatRequestPreservesReasoningHistory(t *testing.T) {
+	body := []byte(`{"model":"test-model","reasoning_effort":"high","messages":[{"role":"assistant","content":"","reasoning_content":"synthetic history","tool_calls":[{"id":"call_test","type":"function","function":{"name":"test","arguments":"{}"}}]},{"role":"tool","tool_call_id":"call_test","content":"ok"}]}`)
+	var original protocol.OpenAIChatCompletionRequest
+	if err := json.Unmarshal(body, &original); err != nil {
+		t.Fatal(err)
+	}
+	template, err := original.MarshalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	clone, err := CloneOpenAIChatRequest(template)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := clone.MarshalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]interface{}
+	if err = json.Unmarshal(encoded, &got); err != nil {
+		t.Fatal(err)
+	}
+	message := got["messages"].([]interface{})[0].(map[string]interface{})
+	if message["reasoning_content"] != "synthetic history" {
+		t.Fatal("failover clone lost reasoning history")
+	}
+	if got["reasoning_effort"] != "high" {
+		t.Fatal("failover clone changed effort")
+	}
+}
