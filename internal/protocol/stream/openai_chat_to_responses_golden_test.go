@@ -48,10 +48,6 @@ func newChatChunkStream(sse string) *ssestream.Stream[openai.ChatCompletionChunk
 // two chunks, then a terminal finish_reason+usage chunk) through the full
 // Next() iterator and asserts the exact ordered sequence of emitted Responses
 // API events plus key payload fields and final usage.
-//
-// Unlike TestHandleOpenAIChatToResponsesStream_* (which require a live
-// OPENAI_API_KEY and are skipped in CI), this test runs entirely offline and
-// therefore actually executes on every run.
 func TestChatToResponsesConverter_GoldenSequence(t *testing.T) {
 	chunks := []map[string]any{
 		{ // 1: role + first text delta -> created, item.added(text), text.delta
