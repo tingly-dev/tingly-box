@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -20,7 +21,7 @@ import (
 // The Design editor's own Agent panel runs here on Agent Boot instead of the
 // standalone app's `claude -p` (.design/image-workspace.md, #3241). The
 // Tingly-Design Go module keeps everything that is Design's: the routes, the
-// prompt, the project's kept conversation, the steps it shows. This side only
+// prompt, the project's kept conversation, the record it shows. This side only
 // runs one Claude Code turn in a project folder and streams it back.
 //
 // It implements the module's AgentRunner (Options.Agent).
@@ -42,12 +43,17 @@ var ErrNoRequest = errors.New("design agent: no such request")
 var (
 	// ErrAgentDir is a working directory that is not a Design project.
 	ErrAgentDir = errors.New("design agent: not a project folder")
-	// ErrAgentScope is a run without the module's file boundary.
-	ErrAgentScope = errors.New("design agent: the run has no file boundary")
+	// ErrAgentMode is a permission mode Claude Code does not have.
+	ErrAgentMode = errors.New("design agent: unknown permission mode")
 	// ErrAgentNotInjectable: the turn takes no input once started; the caller
 	// queues the message for the next turn.
 	ErrAgentNotInjectable = errors.New("design agent: the running turn takes no messages")
 )
+
+// permissionModes are Claude Code's --permission-mode values (TD core's
+// AGENT_PERMISSION_MODES; the request bar offers default, auto and
+// bypassPermissions).
+var permissionModes = []string{"default", "acceptEdits", "auto", "plan", "dontAsk", "bypassPermissions"}
 
 var sessionID = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
@@ -106,11 +112,16 @@ func (a *Agent) Start(ctx context.Context, run AgentRun) (AgentTurn, error) {
 	if !resume {
 		session = uuid.NewString()
 	}
-	// The module's file boundary (tingly-design .design/agent-scope.md) is
-	// passed on as given. A run that lacks it, or would widen it, does not
-	// start.
-	if run.SettingSources != "" || run.PermissionMode != "default" || len(run.Tools) == 0 {
-		return nil, ErrAgentScope
+	// As a Tingly Box Projects thread (tingly-design .design/agent-scope.md):
+	// the mode the request bar chose, the person's own Claude Code
+	// configuration (settings, CLAUDE.md, plugins, hooks, MCP) loaded, and no
+	// tool list or permission rules of the runner's own.
+	mode := run.PermissionMode
+	if mode == "" {
+		mode = "auto"
+	}
+	if !slices.Contains(permissionModes, mode) {
+		return nil, ErrAgentMode
 	}
 	for _, d := range run.AddDirs {
 		if !filepath.IsAbs(d) || filepath.Clean(d) != d {
@@ -121,25 +132,16 @@ func (a *Agent) Start(ctx context.Context, run AgentRun) (AgentTurn, error) {
 		SessionID: session, Resume: resume,
 		OutputFormat:       agentboot.OutputFormatStreamJSON,
 		AppendSystemPrompt: run.SystemPrompt,
-		// Anything outside these is asked of the person through the editor's
-		// request card (Respond below); the module refuses what reaches
-		// outside the project before anyone is asked.
-		PermissionMode:  run.PermissionMode,
-		Tools:           run.Tools,
-		AllowedTools:    run.AllowedTools,
-		DisallowedTools: run.DisallowedTools,
-		AddDirs:         run.AddDirs,
-		// No user or project settings file: their allow rules and hooks would
-		// widen the boundary. This also leaves out their MCP servers, memory
-		// files, skills and agents. The gateway and model are set below.
-		SettingSources: &run.SettingSources,
+		// What the mode asks about reaches the person through the editor's
+		// request card (Respond below).
+		PermissionMode: mode,
+		AddDirs:        run.AddDirs,
+		Entrypoint:     "tingly-box",
 	}
+	// The gateway and model, as Projects threads get them.
 	if a.env != nil {
 		opts.Env, opts.Model = a.env(ctx)
 	}
-	// Auto memory is not a setting source: it would still load, and it is a
-	// folder outside the project that the agent writes to.
-	opts.Env = append(opts.Env, "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1")
 	// ctx is the handler's: closing it ends the turn.
 	turnCtx, cancel := context.WithCancel(ctx)
 	h, err := a.svc.Execute(turnCtx, agentboot.AgentTypeClaude, dir, run.Prompt, opts)
