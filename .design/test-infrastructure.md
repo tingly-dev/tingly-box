@@ -117,6 +117,9 @@ Enforced by review (no lint yet; see [`protocol-test-cleanup-plan.md`](./protoco
 - **Load, memory and backpressure** regressions are not `go test` tests: `harness duo` / `harness trio` own them
   (`memory.yml` runs the memory phases on a schedule; `harness-trio` / `harness-duo-usage` run in the local CI).
   `go test` keeps only light smokes (`TestDuoFunctional`, `TestTrioSmoke`, …).
+- **Coverage is merged, not per package.** Moving a test from `go test` to a harness phase lowers the `go test`
+  number. `script/ci/protocol-coverage.sh` (report only, not in CI) merges `go test -coverpkg` with the harness
+  (`duo`, `trio`, `routing`, built with `go build -cover`); compare the merged figure before and after a change.
 - **Temp dirs:** `t.TempDir()`; the harness env nests the config dir under its own root so the server's
   `<config dir>-project` sibling is removed with it (`gatewayCore.rootDir`).
 
