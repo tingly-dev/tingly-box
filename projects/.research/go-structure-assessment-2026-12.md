@@ -343,7 +343,7 @@ links 的内容确实只和 GitHub 有关（线程开出的 issue 和 PR），�
 - **类型移动**：`UpdateProjectRequest` 和 `ProjectView` 移进 runtime，openapi.json 不变。
 - **新增服务层测试**：覆盖各类错误，以及同一项目上两个并发编辑；把锁去掉后并发测试会失败。
 
-## 9 第四轮：省略号与只有测试用的符号（2026-12-26）
+## 9 第四轮：省略号与只有测试用的符号（2027-01-01）
 
 - **Q3**：`relay.oneLine` 改用 `utils.Clip`（原来截断时写 "..."），删掉 `conversation.truncateRunes`（与 `utils.Clip` 重复）。现在所有截断都是 "…"。
 - **Q5**：§2.4 清单里同包测试才用的符号，原样搬进测试文件，不删测试：`ParseBtw`、`Coordinator.StopTurn`、`NormalizeScheduleTimezone`、`ValidateScheduleCadence`、`DefaultCardActions`、`Coordinator.RegisterCardAction`、`ToolOrigin.IMGroup`、`queuedPrompt`（project，进 `helpers_test.go`）和 `db.EventRole`（进 `db/testonly_test.go`）。
