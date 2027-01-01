@@ -15,7 +15,9 @@ package protocoltest
 import (
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/appconfig"
@@ -61,11 +63,28 @@ func MaybeRunDuoServe() {
 		fmt.Fprintf(os.Stderr, "duo-serve: %v\n", err)
 		os.Exit(1)
 	}
+	flushCoverageOnSIGTERM()
 	if err := runDuoServe(spec); err != nil {
 		fmt.Fprintf(os.Stderr, "duo-serve[%s]: %v\n", spec.Name, err)
 		os.Exit(1)
 	}
 	os.Exit(0)
+}
+
+// flushCoverageOnSIGTERM lets a `go build -cover` child write its coverage
+// counters when the parent stops it: a process killed by SIGTERM skips them,
+// os.Exit does not. Only active under GOCOVERDIR
+// (script/ci/protocol-coverage.sh), so normal runs keep their exit behaviour.
+func flushCoverageOnSIGTERM() {
+	if os.Getenv("GOCOVERDIR") == "" {
+		return
+	}
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGTERM)
+	go func() {
+		<-sig
+		os.Exit(0)
+	}()
 }
 
 func runDuoServe(spec duoInstanceSpec) error {
