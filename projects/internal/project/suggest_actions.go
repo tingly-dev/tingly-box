@@ -35,37 +35,11 @@ type CardAction struct {
 	Scope string `json:"scope,omitempty"`
 }
 
-// DefaultCardActions is the action set a card gets when its payload names
-// none: start or dismiss one proposal, and start or dismiss the rest.
-func DefaultCardActions() []CardAction {
-	return []CardAction{
-		{ID: ActionStart, Style: "primary", Scope: "item"},
-		{ID: ActionDismiss, Style: "default", Scope: "item"},
-		{ID: ActionStartAll, Style: "primary", Scope: "card"},
-		{ID: ActionDismissAll, Style: "default", Scope: "card"},
-	}
-}
-
 // CardActionHandler runs an action a service registered for its proposal
 // cards. It is given the project, the card's event id and the proposal
 // indexes the action applies to (empty for the whole card); it should update
 // the event itself when the action changes it.
 type CardActionHandler func(ctx context.Context, p *db.Project, eventID string, indexes []int, src Source) error
-
-// RegisterCardAction makes id an action services may put on a proposal card.
-// It replaces an earlier handler for the same idea. A nil handler removes it.
-func (c *Coordinator) RegisterCardAction(id string, h CardActionHandler) {
-	c.actionsMu.Lock()
-	defer c.actionsMu.Unlock()
-	if c.actions == nil {
-		c.actions = map[string]CardActionHandler{}
-	}
-	if h == nil {
-		delete(c.actions, id)
-		return
-	}
-	c.actions[id] = h
-}
 
 func (c *Coordinator) cardActionHandler(id string) CardActionHandler {
 	c.actionsMu.Lock()

@@ -3,6 +3,7 @@ package project
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -158,4 +159,94 @@ func claudeDisallowed(t *testing.T, opts agentboot.ExecutionOptions) []string {
 		}
 	}
 	return nil
+}
+
+// Moved here from non-test code: only tests use these.
+
+// ParseBtw reads a whole message "/btw <question>". ok is false for text that
+// is not a btw command; question may be empty.
+func ParseBtw(text string) (question string, ok bool) {
+	cmd := parseCommand(text)
+	return cmd.args, cmd.kind == cmdBtw
+}
+
+// StopTurn ends the project's running coordinator turn at the user's request,
+// as a thread's Stop does: the message and anything the turn already produced
+// stay in the conversation, the input counts as handled, and the queue moves
+// on to what is behind it — no recovery is asked for.
+func (c *Coordinator) StopTurn(projectID string) error {
+	if !c.live() {
+		return errNoSessions
+	}
+	main, err := c.mainOf(projectID)
+	if err != nil {
+		return err
+	}
+	if c.threads.Running(main) {
+		c.threads.Stop(main, Source{})
+	}
+	return nil
+}
+
+// NormalizeScheduleTimezone returns the stored name for tz (UTC when empty).
+func NormalizeScheduleTimezone(tz string) (string, error) {
+	loc, err := LoadScheduleLocation(tz)
+	if err != nil {
+		return "", err
+	}
+	return loc.String(), nil
+}
+
+// ValidateScheduleCadence refuses an expression that would run more often than
+// once a minute. Standard cron cannot, but the guard keeps the promise if a
+// finer syntax is added later.
+func ValidateScheduleCadence(expr, tz string, after time.Time) error {
+	runs, err := ScheduleNextRuns(expr, tz, after, 2)
+	if err != nil {
+		return err
+	}
+	if !ScheduleSpacingOK(runs[0], runs[1]) {
+		return fmt.Errorf("schedule must not run more often than once a minute")
+	}
+	return nil
+}
+
+// DefaultCardActions is the action set a card gets when its payload names
+// none: start or dismiss one proposal, and start or dismiss the rest.
+func DefaultCardActions() []CardAction {
+	return []CardAction{
+		{ID: ActionStart, Style: "primary", Scope: "item"},
+		{ID: ActionDismiss, Style: "default", Scope: "item"},
+		{ID: ActionStartAll, Style: "primary", Scope: "card"},
+		{ID: ActionDismissAll, Style: "default", Scope: "card"},
+	}
+}
+
+// RegisterCardAction makes id an action services may put on a proposal card.
+// It replaces an earlier handler for the same idea. A nil handler removes it.
+func (c *Coordinator) RegisterCardAction(id string, h CardActionHandler) {
+	c.actionsMu.Lock()
+	defer c.actionsMu.Unlock()
+	if c.actions == nil {
+		c.actions = map[string]CardActionHandler{}
+	}
+	if h == nil {
+		delete(c.actions, id)
+		return
+	}
+	c.actions[id] = h
+}
+
+// IMGroup reports whether this is an IM group chat, where writes that change
+// the project for everyone need a privileged sender.
+func (o ToolOrigin) IMGroup() bool { return o.Kind == db.SourceIM && o.Group }
+
+// queuedPrompt is the text a thread's turn starts with: the message, marked
+// when the coordinator relayed it, plus its attachments.
+func queuedPrompt(q queued, libraryDir string) string {
+	text := q.text
+	if q.relayed {
+		text = coordinatorNote + text
+	}
+	return withAttachments(literalPrompt(text), libraryDir, q.atts)
 }

@@ -269,24 +269,6 @@ func (c *Coordinator) stop(p *db.Project) {
 	}
 }
 
-// StopTurn ends the project's running coordinator turn at the user's request,
-// as a thread's Stop does: the message and anything the turn already produced
-// stay in the conversation, the input counts as handled, and the queue moves
-// on to what is behind it — no recovery is asked for.
-func (c *Coordinator) StopTurn(projectID string) error {
-	if !c.live() {
-		return errNoSessions
-	}
-	main, err := c.mainOf(projectID)
-	if err != nil {
-		return err
-	}
-	if c.threads.Running(main) {
-		c.threads.Stop(main, Source{})
-	}
-	return nil
-}
-
 // StopTurnWait is the Stop button's coordinator stop: it sends the running
 // turn an interrupt and returns once the agent ended it, or ctx expires with
 // it still ending. The process and its work survive; Restart closes it.

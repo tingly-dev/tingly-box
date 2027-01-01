@@ -95,10 +95,6 @@ type ToolOrigin struct {
 	SessionID string
 }
 
-// IMGroup reports whether this is an IM group chat, where writes that change
-// the project for everyone need a privileged sender.
-func (o ToolOrigin) IMGroup() bool { return o.Kind == db.SourceIM && o.Group }
-
 func textResult(text string, isErr bool) *mcp.CallToolResult {
 	return &mcp.CallToolResult{IsError: isErr, Content: []mcp.Content{&mcp.TextContent{Text: text}}}
 }
