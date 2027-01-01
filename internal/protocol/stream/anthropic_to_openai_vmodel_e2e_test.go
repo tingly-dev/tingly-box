@@ -123,3 +123,54 @@ func jsonNumber(m map[string]interface{}, key string) float64 {
 	}
 	return 0
 }
+
+// TestAnthropicToOpenAIStream_VModelEnvelope checks the OpenAI chunk envelope
+// ([DONE] marker, chunk shape, Content-Type). It replaces the key-gated
+// TestHandleAnthropicToOpenAIStreamResponse.
+func TestAnthropicToOpenAIStream_VModelEnvelope(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	virtualserver.NewService().SetupAnthropicRoutes(engine.Group("/virtual/anthropic"))
+	upstream := httptest.NewServer(engine)
+	defer upstream.Close()
+
+	client := anthropic.NewClient(
+		anthropicOption.WithAPIKey("test-key"),
+		anthropicOption.WithBaseURL(upstream.URL+"/virtual/anthropic/"),
+	)
+	const model = "virtual-claude-3"
+	stream := client.Beta.Messages.NewStreaming(context.Background(), anthropic.BetaMessageNewParams{
+		Model:     anthropic.Model(model),
+		MaxTokens: int64(64),
+		Messages:  []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock("hi"))},
+	})
+
+	w := &closeNotifyRecorder{httptest.NewRecorder()}
+	c, _ := gin.CreateTestContext(w)
+	c.Request, _ = http.NewRequestWithContext(context.Background(), http.MethodPost, "/v1/chat/completions", nil)
+
+	_, err := AnthropicToOpenAIStream(protocol.NewHandleContext(c, model), nil, stream, model, false)
+	require.NoError(t, err)
+
+	chunks, done := 0, false
+	for line := range strings.SplitSeq(w.Body.String(), "\n") {
+		data, ok := strings.CutPrefix(line, "data: ")
+		if !ok {
+			continue
+		}
+		if data == "[DONE]" {
+			done = true
+			continue
+		}
+		var chunk map[string]any
+		require.NoError(t, json.Unmarshal([]byte(data), &chunk))
+		assert.Equal(t, "chat.completion.chunk", chunk["object"])
+		for _, key := range []string{"id", "created", "model", "choices"} {
+			assert.Contains(t, chunk, key)
+		}
+		chunks++
+	}
+	assert.Positive(t, chunks)
+	assert.True(t, done, "stream must end with [DONE]")
+	assert.Contains(t, w.Header().Get("Content-Type"), "text/event-stream")
+}
