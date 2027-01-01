@@ -101,6 +101,20 @@ or runtime data. No-argument config constructors are therefore forbidden in
 tests; pass `config.WithConfigDir(t.TempDir())` instead. Local mock providers use
 a two-second timeout, and the e2e suite must run with an explicit Go test timeout.
 
+## Conventions for `internal/protocol/**` and `internal/protocoltest`
+
+Enforced by review (no lint yet; see [`protocol-test-cleanup-plan.md`](./protocol-test-cleanup-plan.md)):
+
+- **No live keys.** Tests never read provider API keys or skip on missing env. An upstream is a vmodel
+  (`virtualserver.NewService()` behind an `httptest` server, or `protocoltest.VirtualServer`).
+- **No build tags for tests** in these trees (the old `e2e` tag is gone; those tests run by default).
+- **Shared helpers live in `internal/protocoltest/testkit`** (standard library only): `ClosingRecorder`
+  for gin streaming writers, and `UpdateGolden`, the single `-update` flag for golden files. Do not declare
+  another `flag.Bool("update", …)` in a package that imports it.
+- **Goldens** live in the owning package's `testdata/`; regenerate with `go test <pkg> -update` and review the diff.
+- **Temp dirs:** `t.TempDir()`; the harness env nests the config dir under its own root so the server's
+  `<config dir>-project` sibling is removed with it (`gatewayCore.rootDir`).
+
 ## When to Use What
 
 | I want to... | Use |

@@ -1,6 +1,19 @@
 # Protocol test cleanup plan (`internal/protocol/...` + `internal/protocoltest/...`)
 
-Status: **revision 2 (user decisions folded in), no code changed.** Research done on `main` @ ba3e3d03d (2027-01-01).
+Status: **revision 3 — implementation in progress.** Decisions 3 and 7 approved as recommended (§4); lint and the
+`-short` gate change are **deferred** until after the three PRs are measured. Every change must stay human-reviewable:
+small mechanical edits, commits split by kind, new infrastructure as small as possible.
+
+Corrections found while implementing PR 1 (the earlier text above is otherwise kept as written):
+- `protocol/test/benchmark_test.go` holds real Go benchmarks, not an empty file; it stays.
+- The `*-project` temp-dir leak is already fixed on main (`gatewayCore.rootDir`); the ~1285 leftovers were from a stale
+  base. No `TempConfigDir` helper is needed.
+- `protocol/test/provider_model_e2e_test.go` did not compile with the `e2e` tag (SDK `Role`/`Content` fields gone) and
+  one case asserted stale behaviour (Haiku keeps thinking; the model has no thinking dialect). It is now
+  `transform/provider_models_test.go`, runs by default, and both are fixed.
+- Of the 5 live-key tests in `protocol`, the chat→responses ones were already ported by #3524; the rest are ported
+  as vmodel `*_VModelEnvelope` tests or deleted (no vmodel reasoning support, so the thinking live test has no replacement).
+- The three inline `stream/*_golden` cases are left inline in PR 1 (moving them is not a mechanical change). Research done on `main` @ ba3e3d03d (2027-01-01).
 Goal (from the user): re-examine all tests in both trees and reorganise / merge / delete /
 speed up, using **VModel** (`vmodel/`, `virtualserver.NewService()`) as the standard in-process upstream.
 
