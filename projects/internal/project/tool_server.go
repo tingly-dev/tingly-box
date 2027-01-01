@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/tingly-dev/tingly-box/mcphub/tool"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
@@ -89,84 +89,30 @@ func (f *sessionToolsMCP) buildFor(threadID string) (*mcp.Server, *coordinatorTo
 	return srv, turn, nil
 }
 
-// inputSchema is the schema the model sees for tool, and its resolved form for
-// validating a call.
-func inputSchema(tool Tool) (map[string]any, *jsonschema.Resolved, error) {
-	props := tool.Properties
-	if props == nil {
-		props = map[string]any{}
-	}
-	schema := map[string]any{"type": "object", "properties": props}
-	if len(tool.Required) != 0 {
-		schema["required"] = tool.Required
-	}
-	if tool.Strict {
-		schema["additionalProperties"] = false
-	}
-	data, err := json.Marshal(schema)
-	if err != nil {
-		return nil, nil, err
-	}
-	var parsed jsonschema.Schema
-	if err := json.Unmarshal(data, &parsed); err != nil {
-		return nil, nil, err
-	}
-	resolved, err := parsed.Resolve(nil)
-	if err != nil {
-		return nil, nil, fmt.Errorf("%s schema: %w", tool.Name, err)
-	}
-	return schema, resolved, nil
-}
-
-// register adds tool to srv. A call is validated against the schema, then run
-// through the turn's gate when there is one (the coordinator).
-func (f *sessionToolsMCP) register(srv *mcp.Server, tool Tool, threadID string, turn *coordinatorToolTurn) error {
-	if tool.Handle == nil {
-		return fmt.Errorf("tool %s has no handler", tool.Name)
-	}
-	schema, resolved, err := inputSchema(tool)
-	if err != nil {
-		return err
-	}
-	mt := &mcp.Tool{Name: tool.Name, Description: tool.Description, InputSchema: schema}
-	if tool.Output != nil {
-		mt.OutputSchema = tool.Output
-	}
-	if tool.ReadOnly {
-		mt.Annotations = &mcp.ToolAnnotations{ReadOnlyHint: true}
-	}
-	srv.AddTool(mt, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		args := req.Params.Arguments
-		if len(args) == 0 {
-			args = json.RawMessage(`{}`)
-		}
-		var input any
-		if err := json.Unmarshal(args, &input); err != nil {
-			return textResult("invalid input: "+err.Error(), true), nil
-		}
-		if err := resolved.Validate(input); err != nil {
-			return textResult("invalid input: "+err.Error(), true), nil
-		}
-		call := ToolCall{ThreadID: threadID, Input: args}
-		if turn == nil {
-			return finish(tool.Handle(ctx, call))
-		}
-		// Read the origin before run takes the turn's lock: the handler inside
-		// run must not lock it again.
-		origin := turn.toolOrigin()
-		return turn.run(f.service.Store, tool.Name, tool.EditsProject, func(current *db.Project) (*mcp.CallToolResult, error) {
-			call.Project = current
-			call.Origin = origin
-			return finish(tool.Handle(ctx, call))
-		})
+// register adds t to srv through mcphub's tool core, which validates a call
+// against the schema. The handler it hands over runs t through the turn's gate
+// when there is one (the coordinator).
+func (f *sessionToolsMCP) register(srv *mcp.Server, t Tool, threadID string, turn *coordinatorToolTurn) error {
+	_, err := tool.Register(srv, tool.Definition{
+		Name: t.Name, Description: t.Description, Properties: t.Properties, Required: t.Required,
+		Strict: t.Strict, ReadOnly: t.ReadOnly, Output: t.Output,
+		Handle: func(ctx context.Context, c tool.Call) (*mcp.CallToolResult, error) {
+			call := ToolCall{ThreadID: threadID, Input: c.Input}
+			if t.Handle == nil {
+				return nil, fmt.Errorf("tool %s has no handler", t.Name)
+			}
+			if turn == nil {
+				return t.Handle(ctx, call)
+			}
+			// Read the origin before run takes the turn's lock: the handler inside
+			// run must not lock it again.
+			origin := turn.toolOrigin()
+			return turn.run(f.service.Store, t.Name, t.EditsProject, func(current *db.Project) (*mcp.CallToolResult, error) {
+				call.Project = current
+				call.Origin = origin
+				return tool.Finish(t.Handle(ctx, call))
+			})
+		},
 	})
-	return nil
-}
-
-// finish turns a handler's error into a failed tool result the model reads.
-func finish(res *mcp.CallToolResult, err error) (*mcp.CallToolResult, error) {
-	if err != nil {
-		return textResult(err.Error(), true), nil
-	}
-	return res, nil
+	return err
 }

@@ -12,6 +12,8 @@ replace github.com/tingly-dev/tingly-box/swagger => ./swagger
 
 replace github.com/tingly-dev/tingly-box/projects => ./projects
 
+replace github.com/tingly-dev/tingly-box/mcphub => ./mcphub
+
 replace github.com/tingly-dev/tingly-box/remote => ./remote
 
 replace github.com/tingly-dev/tingly-box/agentskills => ./agentskills
@@ -52,6 +54,7 @@ require (
 	github.com/tingly-dev/tingly-box/ai v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/imbot v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/projects v0.0.0-00010101000000-000000000000
+	github.com/tingly-dev/tingly-box/mcphub v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/remote v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/swagger v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-design/go v0.8.0

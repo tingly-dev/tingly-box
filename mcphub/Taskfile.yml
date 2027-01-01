@@ -1,0 +1,23 @@
+version: '3'
+
+tasks:
+  default:
+    cmds:
+      - task --list
+
+  boundary:
+    desc: Fail if this module depends on Tingly Box's root module, Projects or Remote (they import mcphub, never the other way)
+    cmds:
+      - |
+        deps=$(go list -deps -f '{{"{{"}}with .Module{{"}}"}}{{"{{"}}.Path{{"}}"}}{{"{{"}}end{{"}}"}}' ./... | sort -u)
+        if echo "$deps" | grep -E '^github.com/tingly-dev/' | grep -vxE 'github.com/tingly-dev/tingly-box/mcphub' | grep -q .; then
+          echo "mcphub must not import any other Tingly module (it is the shared bottom layer): pass host data in through an interface" >&2
+          exit 1
+        fi
+
+  test:
+    desc: Vet, test and the boundary check of mcphub
+    cmds:
+      - task: boundary
+      - go vet ./...
+      - go test -race ./...

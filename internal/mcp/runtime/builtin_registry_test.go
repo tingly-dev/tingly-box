@@ -97,9 +97,9 @@ func TestRegisterBuiltinTools_RegistersWebtoolsSources(t *testing.T) {
 	)
 	require.NoError(t, err)
 	require.NotNil(t, saved)
-	// The two web-tool sources and the in-process Images and Advisor sources
+	// The two web-tool sources, the GitHub (gh) source and the in-process Images and Advisor sources
 	// are seeded.
-	require.Len(t, saved.Sources, 4)
+	require.Len(t, saved.Sources, 5)
 
 	var webtools, serverWebtools *typ.MCPSourceConfig
 	for i := range saved.Sources {
@@ -141,4 +141,62 @@ func TestRegisterBuiltinTools_ReplacesLegacyAdvisorRecord(t *testing.T) {
 	require.False(t, typ.IsMCPSourceEnabled(*advisor), "the old switch meant something else; start off")
 	require.Empty(t, advisor.ToolPolicies)
 	require.Equal(t, mcptools.BuiltinAdvisorSourceName, advisor.Name)
+}
+
+func registerOnce(t *testing.T, cfg *typ.MCPRuntimeConfig) *typ.MCPRuntimeConfig {
+	t.Helper()
+	var saved *typ.MCPRuntimeConfig
+	require.NoError(t, RegisterBuiltinTools(
+		func() *typ.MCPRuntimeConfig { return cfg },
+		func(_ string, config interface{}) error { saved = config.(*typ.MCPRuntimeConfig); return nil },
+	))
+	return saved
+}
+
+func findSource(cfg *typ.MCPRuntimeConfig, id string) *typ.MCPSourceConfig {
+	for i := range cfg.Sources {
+		if cfg.Sources[i].ID == id {
+			return &cfg.Sources[i]
+		}
+	}
+	return nil
+}
+
+// The built-in GitHub source runs `<this binary> mcp-github` over stdio, wears
+// the github preset (so the fixed subset and the repository scopes apply to it
+// as to the hosted server), and is off until the user turns it on.
+func TestRegisterBuiltinTools_GitHubSourceIsOffByDefaultAndPreset(t *testing.T) {
+	src := findSource(registerOnce(t, &typ.MCPRuntimeConfig{}), mcptools.BuiltinGitHubSourceID)
+	require.NotNil(t, src)
+	require.Equal(t, "stdio", src.Transport)
+	require.Equal(t, []string{"mcp-github"}, src.Args)
+	require.NotEmpty(t, src.Command)
+	require.Equal(t, mcptools.GitHubPreset, src.Preset)
+	require.Equal(t, "builtin", src.Origin)
+	require.NotNil(t, src.Enabled)
+	require.False(t, *src.Enabled)
+}
+
+// Whatever the user set on the source survives a restart, Env (GH_TOKEN,
+// GH_HOST) included; only the wiring is rewritten.
+func TestRegisterBuiltinTools_GitHubSourceKeepsUserChoices(t *testing.T) {
+	on := true
+	cfg := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{{
+		ID: mcptools.BuiltinGitHubSourceID, Name: "My GitHub", Transport: "stdio",
+		Command: "/old/path/tingly-box", Args: []string{"mcp-github"},
+		Enabled: &on, Visibility: typ.ToolVisibilityServer,
+		Env:          map[string]string{"GH_TOKEN": "t", "GH_HOST": "ghe.example.com"},
+		Tools:        []string{"get_me"},
+		ToolPolicies: map[string]typ.MCPToolPolicy{"get_me": {Enabled: typ.BoolPtr(false)}},
+	}}}
+	src := findSource(registerOnce(t, cfg), mcptools.BuiltinGitHubSourceID)
+	require.NotNil(t, src)
+	require.Equal(t, map[string]string{"GH_TOKEN": "t", "GH_HOST": "ghe.example.com"}, src.Env)
+	require.True(t, *src.Enabled)
+	require.Equal(t, typ.ToolVisibilityServer, src.Visibility)
+	require.Equal(t, "My GitHub", src.Name)
+	require.Equal(t, []string{"get_me"}, src.Tools)
+	require.Contains(t, src.ToolPolicies, "get_me")
+	require.NotEqual(t, "/old/path/tingly-box", src.Command, "the wiring follows the running binary")
+	require.Equal(t, mcptools.GitHubPreset, src.Preset)
 }

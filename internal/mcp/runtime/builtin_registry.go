@@ -140,6 +140,7 @@ func RegisterBuiltinTools(getConfig func() *typ.MCPRuntimeConfig, setConfig func
 		cfg.Sources = append(cfg.Sources, server)
 	}
 
+	cfg.Sources = registerBuiltinGitHub(cfg.Sources, currentExecPath)
 	cfg.Sources = registerBuiltinImages(cfg.Sources)
 	cfg.Sources = registerBuiltinAdvisor(cfg.Sources)
 
@@ -198,5 +199,47 @@ func registerBuiltinInProcess(sources []typ.MCPSourceConfig, id, name string, on
 		return sources
 	}
 	logrus.WithField("source", id).Info("mcp: registered builtin in-process source")
+	return append(sources, source)
+}
+
+// registerBuiltinGitHub seeds the built-in GitHub source (.design/github-mcp.md):
+// `<this binary> mcp-github` over stdio, the official github-mcp-server's tool
+// names served from the host's own gh. It wears the github preset, so the fixed
+// subset and the profile's repository scope apply to it as to the hosted
+// server, and it is off until the user turns it on. Only the wiring is managed
+// here and rewritten on every boot; the user's switch, name, visibility, tool
+// choices and Env (GH_TOKEN, GH_HOST) are kept as they are.
+func registerBuiltinGitHub(sources []typ.MCPSourceConfig, execPath string) []typ.MCPSourceConfig {
+	source := typ.MCPSourceConfig{
+		ID: mcptools.BuiltinGitHubSourceID, Name: mcptools.BuiltinGitHubSourceName,
+		Enabled: typ.BoolPtr(false), Visibility: typ.ToolVisibilityClient,
+	}
+	index := -1
+	for i := range sources {
+		if sources[i].ID == mcptools.BuiltinGitHubSourceID {
+			index, source = i, sources[i]
+			break
+		}
+	}
+	source.Origin = "builtin"
+	source.Transport = "stdio"
+	source.Command = execPath
+	source.Args = []string{"mcp-github"}
+	source.Endpoint = ""
+	source.Preset = mcptools.GitHubPreset
+	if source.Name == "" {
+		source.Name = mcptools.BuiltinGitHubSourceName
+	}
+	if source.Env == nil {
+		source.Env = map[string]string{}
+	}
+	if source.ToolPolicies == nil {
+		source.ToolPolicies = map[string]typ.MCPToolPolicy{}
+	}
+	if index >= 0 {
+		sources[index] = source
+		return sources
+	}
+	logrus.Info("mcp: registered builtin GitHub source")
 	return append(sources, source)
 }

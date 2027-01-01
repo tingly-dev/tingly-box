@@ -8,6 +8,8 @@ replace github.com/tingly-dev/tingly-box/swagger => ../swagger
 
 replace github.com/tingly-dev/tingly-box/imbot => ../imbot
 
+replace github.com/tingly-dev/tingly-box/mcphub => ../mcphub
+
 replace github.com/tingly-dev/tingly-box/remote => ../remote
 
 replace github.com/tingly-dev/tingly-box/sandbox => ../sandbox
@@ -28,6 +30,7 @@ require (
 	github.com/tingly-dev/puresqlite v0.3.0
 	github.com/tingly-dev/puresqlite/gorm/sqlite v0.3.0
 	github.com/tingly-dev/tingly-box/agentskills v0.0.0-00010101000000-000000000000
+	github.com/tingly-dev/tingly-box/mcphub v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/remote v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/sandbox v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/swagger v0.0.0-00010101000000-000000000000
