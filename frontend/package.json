@@ -27,7 +27,7 @@
     "@lobehub/icons-static-svg": "^1.107.0",
     "@mui/material": "^9.6.0",
     "@tabler/icons-react": "^3.62.0",
-    "@tingly-dev/tingly-design": "0.261230.1601",
+    "@tingly-dev/tingly-design": "0.270101.0",
     "@tingly/composer": "workspace:*",
     "@tingly/mannequin": "workspace:*",
     "@tingly/projects": "workspace:*",
