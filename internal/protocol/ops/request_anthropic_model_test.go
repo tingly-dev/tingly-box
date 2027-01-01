@@ -331,102 +331,43 @@ func TestApplyAnthropicModelTransform_Beta_Opus47_BudgetConvertsToAdaptive(t *te
 		"a 4K budget tiers to effort=low")
 }
 
-func TestApplyAnthropicModelTransform_V1_Opus46_Adaptive(t *testing.T) {
-	// Test case: Opus 4.6 model with adaptive thinking should keep thinking
-	req := &anthropic.MessageNewParams{
-		Model:     anthropic.Model("claude-opus-4-6"),
-		MaxTokens: int64(4096),
-		Thinking: anthropic.ThinkingConfigParamUnion{
-			OfAdaptive: &anthropic.ThinkingConfigAdaptiveParam{},
-		},
-		Messages: []anthropic.MessageParam{
-			anthropic.NewUserMessage(anthropic.NewTextBlock("Hello")),
-		},
+// Adaptive thinking is kept only on models that have that dialect (4.6+).
+func TestApplyAnthropicModelTransform_V1_Adaptive(t *testing.T) {
+	tests := []struct {
+		name  string
+		model string
+		keep  bool
+	}{
+		{"Opus46", "claude-opus-4-6", true},
+		{"Sonnet46", "claude-sonnet-4-6", true},
+		{"Haiku", "claude-3-5-haiku-20241022", false},
+		{"Sonnet35", "claude-3-5-sonnet-20241022", false},
+		{"Opus37", "claude-3-7-opus-20250214", false},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := &anthropic.MessageNewParams{
+				Model:     anthropic.Model(tt.model),
+				MaxTokens: int64(4096),
+				Thinking: anthropic.ThinkingConfigParamUnion{
+					OfAdaptive: &anthropic.ThinkingConfigAdaptiveParam{},
+				},
+				Messages: []anthropic.MessageParam{
+					anthropic.NewUserMessage(anthropic.NewTextBlock("Hello")),
+				},
+			}
 
-	result := ApplyAnthropicV1ModelTransform(req, "claude-opus-4-6")
+			result := ApplyAnthropicV1ModelTransform(req, tt.model)
 
-	assert.NotNil(t, result)
-	assert.NotNil(t, result.Thinking.OfAdaptive, "Thinking.OfAdaptive should be preserved for Opus 4.6")
-}
-
-func TestApplyAnthropicModelTransform_V1_Sonnet46_Adaptive(t *testing.T) {
-	// Test case: Sonnet 4.6 model with adaptive thinking should keep thinking
-	req := &anthropic.MessageNewParams{
-		Model:     anthropic.Model("claude-sonnet-4-6"),
-		MaxTokens: int64(4096),
-		Thinking: anthropic.ThinkingConfigParamUnion{
-			OfAdaptive: &anthropic.ThinkingConfigAdaptiveParam{},
-		},
-		Messages: []anthropic.MessageParam{
-			anthropic.NewUserMessage(anthropic.NewTextBlock("Hello")),
-		},
+			assert.NotNil(t, result)
+			if tt.keep {
+				assert.NotNil(t, result.Thinking.OfAdaptive, "Thinking.OfAdaptive should be preserved for %s", tt.model)
+				return
+			}
+			assert.Nil(t, result.Thinking.OfAdaptive, "Thinking.OfAdaptive should be nil for %s", tt.model)
+			assert.Nil(t, result.Thinking.OfEnabled, "Thinking.OfEnabled should be nil for %s", tt.model)
+		})
 	}
-
-	result := ApplyAnthropicV1ModelTransform(req, "claude-sonnet-4-6")
-
-	assert.NotNil(t, result)
-	assert.NotNil(t, result.Thinking.OfAdaptive, "Thinking.OfAdaptive should be preserved for Sonnet 4.6")
-}
-
-func TestApplyAnthropicModelTransform_V1_Haiku_Adaptive(t *testing.T) {
-	// Test case: Haiku model with adaptive thinking should remove thinking
-	req := &anthropic.MessageNewParams{
-		Model:     anthropic.Model("claude-3-5-haiku-20241022"),
-		MaxTokens: int64(4096),
-		Thinking: anthropic.ThinkingConfigParamUnion{
-			OfAdaptive: &anthropic.ThinkingConfigAdaptiveParam{},
-		},
-		Messages: []anthropic.MessageParam{
-			anthropic.NewUserMessage(anthropic.NewTextBlock("Hello")),
-		},
-	}
-
-	result := ApplyAnthropicV1ModelTransform(req, "claude-3-5-haiku-20241022")
-
-	assert.NotNil(t, result)
-	assert.True(t, result.Thinking.OfAdaptive == nil, "Thinking.OfAdaptive should be nil for Haiku")
-	assert.True(t, result.Thinking.OfEnabled == nil, "Thinking.OfEnabled should be nil for Haiku")
-}
-
-func TestApplyAnthropicModelTransform_V1_Sonnet35_Adaptive(t *testing.T) {
-	// Test case: Sonnet 3.5 model with adaptive thinking should remove thinking (not 4.6)
-	req := &anthropic.MessageNewParams{
-		Model:     anthropic.Model("claude-3-5-sonnet-20241022"),
-		MaxTokens: int64(4096),
-		Thinking: anthropic.ThinkingConfigParamUnion{
-			OfAdaptive: &anthropic.ThinkingConfigAdaptiveParam{},
-		},
-		Messages: []anthropic.MessageParam{
-			anthropic.NewUserMessage(anthropic.NewTextBlock("Hello")),
-		},
-	}
-
-	result := ApplyAnthropicV1ModelTransform(req, "claude-3-5-sonnet-20241022")
-
-	assert.NotNil(t, result)
-	assert.True(t, result.Thinking.OfAdaptive == nil, "Thinking.OfAdaptive should be nil for Sonnet 3.5")
-	assert.True(t, result.Thinking.OfEnabled == nil, "Thinking.OfEnabled should be nil for Sonnet 3.5")
-}
-
-func TestApplyAnthropicModelTransform_V1_Opus37_Adaptive(t *testing.T) {
-	// Test case: Opus 3.7 model with adaptive thinking should remove thinking (not 4.6)
-	req := &anthropic.MessageNewParams{
-		Model:     anthropic.Model("claude-3-7-opus-20250214"),
-		MaxTokens: int64(4096),
-		Thinking: anthropic.ThinkingConfigParamUnion{
-			OfAdaptive: &anthropic.ThinkingConfigAdaptiveParam{},
-		},
-		Messages: []anthropic.MessageParam{
-			anthropic.NewUserMessage(anthropic.NewTextBlock("Hello")),
-		},
-	}
-
-	result := ApplyAnthropicV1ModelTransform(req, "claude-3-7-opus-20250214")
-
-	assert.NotNil(t, result)
-	assert.True(t, result.Thinking.OfAdaptive == nil, "Thinking.OfAdaptive should be nil for Opus 3.7")
-	assert.True(t, result.Thinking.OfEnabled == nil, "Thinking.OfEnabled should be nil for Opus 3.7")
 }
 
 func TestApplyAnthropicModelTransform_V1_Haiku45_Enabled(t *testing.T) {
