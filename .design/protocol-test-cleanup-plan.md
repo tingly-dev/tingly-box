@@ -1,6 +1,6 @@
 # Protocol test cleanup plan (`internal/protocol/...` + `internal/protocoltest/...`)
 
-Status: **proposal, no code changed.** Research done on `main` @ ba3e3d03d (2027-01-01).
+Status: **revision 2 (user decisions folded in), no code changed.** Research done on `main` @ ba3e3d03d (2027-01-01).
 Goal (from the user): re-examine all tests in both trees and reorganise / merge / delete /
 speed up, using **VModel** (`vmodel/`, `virtualserver.NewService()`) as the standard in-process upstream.
 
@@ -139,68 +139,144 @@ Gaps to fill (each must be added *outside* `RegisterDefaults`, per the README re
    ordering for Responses, Anthropic `message_delta` usage — make these named vmodel behaviours, not test-local code.
 5. **Deterministic clock/ids** option, so goldens need no scrubbing.
 
-## 4. Target structure
+## 4. Two design discussions
+
+### 4.1 Single in-process upstream: `virtualserver.Service` vs `benchmark.Server`
+
+Facts (read from code): `benchmark.Server` (`vmodel/benchmark/server.go`, `scenario_responder.go`, `capture.go`) is a
+test bench: pluggable responders, **request capture + per-endpoint hit counters**, serves Anthropic/Chat/Responses/**Google**,
+driven by `scenario.Scenario` (which already implements `vmodel.VirtualModel`). `benchmark.LocalServer` already wraps
+`virtualserver.Service`. `virtualserver.Service` is the production `/virtual/*` handler set (`handler.go` 725 lines,
+`handler_responses.go`, errors/sequences/decisions) with **no capture and no Google**; it imports `internal/protocol`,
+`internal/typ`, `internal/decision` (i.e. it *is* production code).
+
+| | `virtualserver.Service` | `benchmark.Server` |
+|---|---|---|
+| Wire fidelity | best: same code users hit; fixes land once | scenario-driven builders; fidelity depends on `MockResponseBuilder`s (905 lines of builtins) |
+| Capabilities | models, errors, sequences, scripts, decisions, Responses surface | scenarios, Google, capture, hit counts, in-process transport |
+| Request capture | none (tests only see the response) | yes — needed by every gateway e2e test (“what did the gateway forward?”) |
+| Coupling to prod | tied to prod handler; a prod change can move a test (arguably good: drift is caught) | none |
+| Migration cost | adding capture = a small middleware; adding Google = one more handler | protocoltest already on it (cost 0); `stream/`, `stage/upstream` tests must move |
+
+**Recommendation: one helper, layered — not either/or.** `vmodeltest.NewUpstream(t, opts...)` = `virtualserver` handlers
+(canonical wire behaviour, incl. the new Google routes) behind a **capture/hit-count middleware** (lifted from
+`benchmark/capture.go`, which stays the implementation), serving `scenario.Scenario` and named vmodels from the same registry.
+`benchmark.Server` keeps only load/bench use (`benchmark/bench.go`, `client.go`). Reasons: wire fidelity has a single owner;
+capture is cheap to add as middleware and is the only thing `benchmark` has that `virtualserver` lacks; `Scenario` is already a
+`VirtualModel`, so no scenario rewrite. Risk: prod handler behaviour drifting under tests — mitigated by the matrix
+running both directions (it is what already catches #1255-style regressions). Decide-by-measurement fallback: if adapting
+scenario mocks onto `virtualserver` needs >~300 lines of glue, stop and keep `benchmark.Server` as the upstream and only
+share the helper API (`NewUpstream` signature is the same either way).
+
+### 4.2 Where the scenario library lives
+
+Correction to revision 1: it is **already** in `vmodel/benchmark/scenario` (`scenario.go` 401 + `builtins.go` 905 lines,
+depends only on `vmodel` + `benchmark/check`); `protocoltest/aliases.go` just re-exports it, and `vmodel/spec`
+(`catalog.go`, `definition.go`, `runtime.go`) already imports it. So the real options are:
+
+| | `vmodel/spec` | `protocoltest` | stay in `vmodel/benchmark/scenario` (recommended) |
+|---|---|---|---|
+| Dependency direction | spec imports scenario today → moving scenarios into spec inverts/loops | harness CLI, vmodel YAML and `spec` would import an `internal` package that pulls in the whole gateway (`internal/server`, config, guardrails) | scenario → vmodel+check only; everyone (spec, protocoltest, cli/harness, `stream/` tests) depends downward |
+| Harness CLI / YAML reuse | good for data | poor (heavy import, cycles with `cli/harness`) | good; YAML reuses via `spec.Definition` already |
+| Test-only vs shipped | spec is shipped (tb vmodel) — Go assertion closures don’t belong | test-only, correct | already mixed: `builtins` is test-only data but in a shipped module; acceptable since linker drops it, but assertions stay out of spec |
+| Go assertions | can’t be YAML | fine | fine |
+
+**Recommendation: do not move it.** Keep the library in `vmodel/benchmark/scenario`; split by content: response *data*
+(text/tool/thinking/usage/error shapes) is expressible as `spec.Definition` and is the part the harness/YAML share;
+*assertions* stay Go next to the scenario. New scenarios (parallel tools, truncation, mid-stream error, Google tool loop)
+are added there. `protocoltest` keeps only gateway-specific scenarios (web tools, guardrails). If the user wants a clearer
+name, `git mv` to `vmodel/scenario` is a possible follow-up, not part of this work.
+
+## 5. Target structure (after all PRs)
 
 ```
-internal/protocol/**            unit tests only: pure functions, hand-built inputs, table-driven.
-                                NO network, NO env, NO skip. Uses protocoltest/testkit (below).
-internal/protocol/stream/...    converters tested via vmodeltest.NewUpstream + real SDK client (few, high value);
-                                everything else via hand iterators.
-internal/protocoltest/          e2e only: TestEnv(gateway)+upstream. Layout by concern:
-   matrix_*                     ONE pair × scenario × stream matrix driven by vmodel scenario library (replaces
-                                bridge_matrix / ir_roundtrip / bridge_equivalence / most of roundtrip).
-   feature_*                    named-feature wire tests (web tools, cache, thinking, failover, usage) — table tests.
-   load_* (tag or TB_LOAD=1)    Duo/Trio memory/load/backpressure — moved out of `go test ./...`, run by harness jobs only.
-   live_* (tag `live`)          real claude/codex/keys — explicit tag, documented, never skipped-by-env silently.
-internal/protocoltest/testkit   shared helpers: NewUpstream, ClosingRecorder (one closeNotifyRecorder),
-                                Golden (one -update flag), temp config dirs incl. the `-project` sibling cleanup.
-testdata/                       one policy (below).
+internal/protocol/**          unit tests only: hand-built inputs, table-driven; no network, env, or skip.
+internal/protocoltest/        e2e only: TestEnv (gateway) + vmodeltest.NewUpstream.
+   matrix_*                   one pair x scenario x stream matrix (absorbs bridge_matrix, bridge_equivalence,
+                              ir_roundtrip, most of roundtrip). -short = core scenarios {text, tool, error} x all pairs.
+   feature_*                  named wire features (web tools, cache, thinking, failover, usage), table tests.
+   (live)  //go:build live    real claude/codex/key tests. The only place env-gated tests may live.
+   Duo/Trio load+memory       no longer `go test`: run by `cli/harness` (duo/trio modes) + existing harness-* CI checks.
+internal/protocoltest/testkit  ClosingRecorder, Golden (single -update flag), TempConfigDir (cleans `-project` sibling).
+vmodel/vmodeltest             NewUpstream (virtualserver + capture + Google + deterministic ids/clock).
+vmodel/benchmark/scenario     scenario library (unchanged location).
 ```
 
-**Golden policy**: goldens only for *wire output* (SSE/JSON) where a human diff matters; one `testkit.Golden(t, name, got)`
-with a single `-update` flag and `UPDATE_GOLDEN=1`; files under the owning package's `testdata/`, never inline Go
-strings longer than ~20 lines; nondeterminism removed by vmodel deterministic ids/clock, not ad-hoc scrubbing.
-README in each `testdata/` says the one regen command.
+Golden policy: goldens only for wire output (SSE/JSON); one `testkit.Golden(t, name, got)`, one `-update` flag (plus
+`UPDATE_GOLDEN=1`), files in the owning package’s `testdata/` with a README naming the regen command; no inline goldens >20 lines.
 
-**-short policy**: `-short` = everything in `internal/protocol/**` + `protocoltest` matrix at *reduced* breadth
-(all pairs × core scenarios {text, tool, error}, streaming both) + feature tests. Full = adds the extended scenario
-set (flag_paths, thinking_limits). Load/memory tests never in `go test ./...`; they keep their harness jobs
-(so no coverage is lost; they stop running twice). The go-root PR gate then runs a strict superset of today's
-(`-race -short`) plus the matrix subset that today only runs in harness workflows — must be benchmarked first.
+## 6. Delivery: 3 PRs (order matters; each independently mergeable and green)
 
-**Impact estimate (rough guesses, not measured)**:
-- Lines: delete ≈ 3–4k lines of tests (dead live-key tests ≈ 0.8k, `protocol/test` ≈ 1.3k, `roundtrip`/`bridge_*` dedupe
-  ≈ 0.6k, table-test compaction in `request/ops/transform` ≈ 1.5–2.5k); add ≈ 1k (testkit + scenario library).
-  Net ≈ −2.5k to −3k of the 42k test lines (~7 %). The larger win is harness code (23.7k lines) once the
-  two mock-server stacks are unified — needs its own estimate after phase 3.
-- Runtime: `go test` on protocoltest full: 157 s → ~45 s (load tests moved out); `-race` 445 s → ~130 s estimated
-  (same ≈2.8× factor). `-short` gate likely +10–20 s when the matrix subset joins it. `protocol/...` unchanged (≈7 s).
+### PR 1 — Foundations, dead-test removal, conventions lint  (low risk)
+Scope
+- `testkit`: `ClosingRecorder` (replaces the 4 copies), `Golden` (replaces 3 `-update` flags; move the 3 inline `stream/*_golden`
+  cases to `testdata/`), `TempConfigDir` that also removes the `<dir>-project` sibling (+ `TestMain` leak check in `protocoltest`).
+- Live-key tests: port those with unique assertions to vmodel (candidates from reading: chat→responses stream tests,
+  anthropic→openai stream; pattern = #3524); delete the rest. Delete `protocol/test/manual_test.go` and empty `benchmark_test.go`;
+  move `provider_model_e2e_test.go` + `transform/e2e_test.go` into `transform/` as normal tests (drop the `e2e` tag and the
+  Taskfile `-tags=e2e` line), deduping against `vendor_test`/`fullchain_test`.
+- New check `script/ci/checks/go-test-conventions.sh` (+ entry in `script/ci/README.md`, `.design/ci.md`, path filter) — rules in §7.
+- Docs: `.design/test-infrastructure.md` (fix stale VirtualServer text, testing conventions section), this doc status.
+Verification: case-name + per-package coverage diff vs a baseline recorded first (`go test -json`, `-coverprofile`; stored in `.research/`);
+`script/ci/run changed`; after a full `protocoltest` run no `*-project` leftovers in TMPDIR (was ~1285).
+Impact: −~2.3k lines (dead live tests ≈0.8k, `protocol/test` ≈1.3k, dedupe), +~0.4k (testkit, lint). Runtime ≈ unchanged.
 
-## 5. Phased plan (each phase = one small PR, independently mergeable)
+### PR 2 — vmodel as the standard upstream + matrix merge  (highest risk)
+Scope
+- `vmodeltest.NewUpstream` on `virtualserver` + capture middleware; **Google routes added to `virtualserver`** (user-approved);
+  deterministic id/clock option. Fallback rule in §4.1 if glue is too large.
+- `protocoltest.VirtualServer` becomes a thin wrapper (API kept for `cli/harness` and harness CI scripts), then migrate
+  `stream/*_vmodel_e2e_test.go` and `stage/upstream` onto `NewUpstream`.
+- Merge `bridge_matrix` / `bridge_equivalence` / `ir_roundtrip` / most of `roundtrip` into the one matrix; add missing scenarios
+  (parallel tools, truncation, mid-stream error per pair, Google tool loop, Google in Duo routing) to `vmodel/benchmark/scenario`.
+- Tighten lint: httptest-stub rule goes from warn to error, with an allowlist file for tests that need hand stubs on purpose.
+- Docs: `.design/vmodel.md` (“standard test upstream”), `vmodel/README.md` (Google routes, registration discipline unchanged —
+  test-only fixtures stay out of `RegisterDefaults`).
+Verification: `go run ./cli/harness matrix` report before/after identical for existing cases; every removed case mapped to a matrix case
+(listed in the PR); `script/ci/run changed` incl. harness checks; `-short` PR-gate time measured.
+Impact: −~0.8k lines tests, +~0.8k (upstream, scenarios) ⇒ ≈0 net; harness code shrinks later (two mock stacks → one).
+Runtime: matrix subset joins `-short`: +10–20 s expected (decision 5 default below); full `protocoltest` ≈ unchanged.
 
-| # | PR | scope | risk | verification |
-|---|---|---|---|---|
-| 0 | Baseline + coverage tooling | record per-package `-coverprofile` and the case-name list (`go test -json`) into `.research/`; add nothing to code | none | rerunnable script; used by all later PRs as the "no coverage lost" check |
-| 1 | Delete dead tests | remove the 8 never-running live-key tests and `protocol/test/manual_test.go`, `benchmark_test.go`; convert the ones with real value (chat→responses stream, anthropic→openai stream) to vmodel (pattern: #3524) | low | `go test ./internal/protocol/...`; coverage of converters ≥ before |
-| 2 | Decide fate of `e2e`-tag tests | move `provider_model_e2e` + `transform/e2e_test` into `transform/` as normal tests (drop tag, drop name "e2e"), dedupe against `vendor_test`/`fullchain_test`; remove Taskfile `-tags=e2e` line | low | case-name diff from phase 0; the tests now run in go-root |
-| 3 | `testkit` helpers | one `ClosingRecorder`, one `Golden` with a single `-update` flag, temp-config-dir helper that also removes the `-project` sibling (fixes ~1285 leftovers); migrate callers mechanically | low–med (mechanical, many files) | `go vet`, full tests, `ls $TMPDIR` after run shows no leftovers; `script/ci/run changed` |
-| 4 | Golden unification | move the 3 inline `stream/*_golden` cases to `testdata/` with `testkit.Golden`; write one `.design` section + per-testdata README; cursor_compat golden onto same helper | low | regenerate with `-update`, `git diff` empty |
-| 5 | vmodel upstream unification | add `vmodeltest.NewUpstream`; add Google to `virtualserver`; make `protocoltest.VirtualServer` a wrapper over it (or delete it) while keeping the public API the harness uses; add deterministic id/clock | **med–high** (touches shared harness + CLI + CI checks) | `go run ./cli/harness matrix` before/after identical report; `harness-pr` config; full `protocoltest` |
-| 6 | Scenario library in vmodel | move `AllScenarios()` to `spec.Definition`s; add missing scenarios (parallel tools, truncation, mid-stream error per pair, Google tool-loop) | med | matrix case count up, no new red; known-gap registry updated |
-| 7 | Merge in-memory matrices | fold `bridge_matrix`, `bridge_equivalence`, `ir_roundtrip`, `roundtrip` into the one matrix (or keep the in-memory variant as a mode of it) | med | case-name diff; removed cases each mapped to a matrix case |
-| 8 | Split load tests | move Duo/Trio memory/load/backpressure behind tag `load` (run by harness jobs, which already run them); keep one functional Duo + Trio smoke in default | med (CI wiring; risk of silently losing a regression guard) | harness-duo-usage / harness-trio still green; `go test ./internal/protocoltest` time; `-race` time re-measured |
-| 9 | Table-test compaction | `request/`, `ops/request_openai_*`, `transform/vendor*` — one package per PR | low each, but many | per-package coverage ≥ before; line count |
-| 10 | Docs | update `test-infrastructure.md`, `vmodel.md` (add "standard upstream" section), this doc's status | none | — |
+### PR 3 — Load tests to harness, table-test compaction, final docs  (medium risk)
+Scope
+- Remove Duo/Trio memory/load/backpressure from `go test` (drop the `testing.Short` skip dance; the tests’ logic stays in
+  `protocoltest` non-test code which `cli/harness` already calls); keep one cheap functional Duo + Trio smoke in default `go test`.
+  Confirm `harness-trio.sh` / `harness-duo-usage.sh` (and the workflows) cover every test removed — add a harness mode for any that
+  are not (e.g. Anthropic memory regression #2899, write-timeout, backpressure).
+- Table-test compaction, one package at a time inside this PR (commits per package): `request/`, `ops/request_openai_*`,
+  `transform/vendor*`, `transform/{chain,fullchain,consistency}` shared context helper.
+- Add per-test runtime budget check (no test >5 s in `-short` without allowlist) to the conventions lint.
+- Docs: `.design/test-infrastructure.md` final, CI docs for the harness ownership of load tests.
+Verification: per-package coverage ≥ baseline; case-name diff; harness jobs green on the PR; timings re-measured (`-race` too).
+Impact: −~1.5–2.5k lines. Runtime: full `protocoltest` 157 s → ~45 s; `-race` ≈ 445 s → ~130 s (estimate from the 2.8× ratio, re-measure).
 
-**Verification rule (all phases):** diff the set of executed test-case names and the package coverage against the phase-0
-baseline; any removed case must be mapped to a kept one in the PR description. `script/ci/run changed` green.
+Whole effort: ≈ −3k to −4k lines of tests (7–9 %), −~110 s non-race runtime, one mock-upstream stack.
 
-## 6. Decisions for the user
+## 7. Convention lint (`script/ci/checks/go-test-conventions.sh`)
 
-1. **Delete vs. convert live-key tests** (phase 1): delete all, or port the 3–4 with real value to vmodel? (recommend: port what has unique assertions, delete the rest.)
-2. **Load/memory tests out of `go test`** (phase 8): OK to make them tag-gated and covered only by harness CI jobs? This shrinks local/PR runtime most but changes what "go test passes" means.
-3. **Unify on `virtualserver.Service` vs keep `benchmark.Server`** (phase 5): which is the canonical in-process upstream? (recommend: one `vmodeltest.NewUpstream` on top of `virtualserver`, `benchmark` keeps only load/bench.)
-4. **Add Google endpoint to `virtualserver`** (production endpoint surface grows?) or keep it test-only in `vmodeltest`. README discipline suggests test-only.
-5. **PR-gate budget**: may the `-short` gate grow by ~10–20 s so the core matrix runs on every PR?
-6. **Scope of table-test compaction** (phase 9): do it opportunistically only when touching files, or as a dedicated sweep?
-7. **Where scenarios live**: `vmodel/spec` (shared with CLI/harness) vs `protocoltest`. (recommend `vmodel/spec`.)
+Scope: `internal/protocol/**`, `internal/protocoltest/**` (extend to `vmodel/**` later). Failing rules, each with a one-line message
+pointing to this doc; an allowlist file `script/ci/test-conventions.allow` for justified exceptions (each with a reason).
+1. **No live keys outside `live`:** `_test.go` files that read `*_API_KEY`/`*_MODEL`/`TB_REAL_*`/`TINGLY_*_BIN` via `os.Getenv`/`LookupEnv`,
+   or `t.Skip` on an env var, must carry `//go:build live`. (`live` tests never run in default CI; they are listed by a `task` entry.)
+2. **Only allowed build tags:** `live` (and `load` if PR 3 needs one); `e2e` and other tags are errors.
+3. **Goldens via testkit:** `flag.Bool("update"` allowed only in `testkit`; `testdata/` dirs must have a README with the regen command.
+4. **Shared helpers:** no `type closeNotifyRecorder`, no duplicated `newTestContext`-style helpers defined outside `testkit` (name denylist).
+5. **vmodel upstream:** `httptest.NewServer` in those trees must use `vmodeltest.NewUpstream`, or the file is in the allowlist (warn in PR 1, error in PR 2).
+6. **No temp-dir leaks:** no `os.MkdirTemp`/`os.TempDir`/literal `/tmp` in tests (use `t.TempDir()` / `testkit.TempConfigDir`);
+   `protocoltest` `TestMain` fails if `*-project` siblings remain.
+7. **Runtime budget (PR 3):** `go test -short -json` run on the two trees; a single test >5 s without an allowlist entry fails.
+8. **No skip-forever tests:** `t.Skip` unconditional or on a constant-empty variable (e.g. `model := ""`) is an error.
+Implementation: grep/awk checks in the script (fast, no Go parse needed); rule 6’s leak check and rule 7’s budget run as part of
+the existing Go test pass. Registered in `script/ci/run` and `.design/ci.md` like the other checks, following `script/ci/README.md`.
+
+## 8. Decisions (recorded)
+
+| # | decision | source |
+|---|---|---|
+| 1 | port live-key tests with unique assertions to vmodel, delete the rest | user |
+| 2 | Duo/Trio load/memory out of `go test`; `cli/harness` owns them | user |
+| 3 | layered upstream: `virtualserver` handlers + capture (recommended §4.1) | **pending user** |
+| 4 | Google endpoints added to `virtualserver` | user |
+| 5 | PR-gate `-short` may grow **≤20 s** to include core matrix (default proposed by me; user did not answer — if PR 2 measures more, shrink the subset rather than exceed) | **default, unconfirmed** |
+| 6 | table-test compaction included (PR 3) | user |
+| 7 | scenario library stays in `vmodel/benchmark/scenario` (recommended §4.2) | **pending user** |
