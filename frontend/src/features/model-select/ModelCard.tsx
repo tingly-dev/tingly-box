@@ -9,7 +9,7 @@ import { ProbeDialog } from '@/features/probe/ProbeDialog';
 import { useModelTestProbe } from '@/features/probe/useModelTestProbe';
 import { ControlBar } from './ControlBar';
 import { ModelCopyButton } from './ModelCopyButton';
-import { getModelCardActiveColor, getModelCardStateStyles, modelCardTransition, PHONE_ROW_MIN_HEIGHT, phoneRowCheckSx, phoneRowContentSx } from './cardStyles';
+import { getModelCardActiveColor, getModelCardStateStyles, modelCardDescriptionSx, modelCardTransition, PHONE_ROW_MIN_HEIGHT, phoneRowCheckSx, phoneRowContentSx } from './cardStyles';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
@@ -141,21 +141,7 @@ export default function ModelCard({
                             </Typography>
                         </Tooltip>
                         {description && (
-                            <Typography
-                                variant="caption"
-                                sx={{
-                                    fontSize: fontSizes.micro,
-                                    lineHeight: 1.1,
-                                    color: 'text.secondary',
-                                    textAlign: phone ? 'left' : 'center',
-                                    display: '-webkit-box',
-                                    WebkitLineClamp: 2,
-                                    WebkitBoxOrient: 'vertical',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    width: '100%',
-                                }}
-                            >
+                            <Typography variant="caption" sx={modelCardDescriptionSx(phone)}>
                                 {description}
                             </Typography>
                         )}

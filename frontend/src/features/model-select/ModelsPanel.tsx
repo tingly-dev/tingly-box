@@ -34,6 +34,9 @@ import { refreshQuota as refreshQuotaApi } from '@/services/quotaApi';
 import AddCustomModelCard from './AddCustomModelCard';
 import CustomModelCard from './CustomModelCard';
 import ModelCard from './ModelCard';
+import InferModelCard from './InferModelCard';
+import InferCustomModelCard from './InferCustomModelCard';
+import { useInferCatalog } from '@/features/infer/useInferCatalog';
 import RecentModelsSection from './RecentModelsSection';
 import NewModelsSection from './NewModelsSection';
 import { fontMono } from '@tingly/ui/theme/fonts';
@@ -123,6 +126,12 @@ export function ModelsPanel({
     const { newModels, clearNewModels } = useNewModels();
     const { getDescription } = useModelDescriptions();
     const theme = useTheme();
+    // A builtin Infer provider (local models): catalog cards open the install
+    // dialog, custom models are looked up on this machine, and it has no
+    // credential to edit and no quota (.design/infer-extension.md §0.1, §0.6).
+    const isInfer = provider.auth_type === 'infer';
+    const inferCatalog = useInferCatalog(isInfer);
+    const editProvider = isInfer ? undefined : onProviderEdit;
 
     // Quota refresh state
     const [isRefreshingQuota, setIsRefreshingQuota] = useState(false);
@@ -307,8 +316,8 @@ export function ModelsPanel({
                         >
                             {isRefreshing ? <CircularProgress size={18} /> : <RefreshIcon />}
                         </IconButton>
-                        {onProviderEdit && (
-                            <IconButton onClick={() => onProviderEdit(provider)} aria-label="Edit Provider">
+                        {editProvider && (
+                            <IconButton onClick={() => editProvider(provider)} aria-label="Edit Provider">
                                 <EditIcon />
                             </IconButton>
                         )}
@@ -351,12 +360,12 @@ export function ModelsPanel({
                         >
                             {isRefreshing ? 'Refreshing models…' : 'Refresh models'}
                         </Button>
-                        {onProviderEdit && (
+                        {editProvider && (
                             <Button
                                 variant="outlined"
                                 size="small"
                                 startIcon={<EditIcon />}
-                                onClick={() => onProviderEdit(provider)}
+                                onClick={() => editProvider(provider)}
                                 sx={{ minWidth: buttonMinWidth }}
                             >
                                 Edit Provider
@@ -424,7 +433,7 @@ export function ModelsPanel({
                 </Typography>
 
                 {/* New Models Section */}
-                {!searchTerm && newModels[provider.uuid]?.newModels && newModels[provider.uuid].newModels.length > 0 && (
+                {!isInfer && !searchTerm && newModels[provider.uuid]?.newModels && newModels[provider.uuid].newModels.length > 0 && (
                     <NewModelsSection
                         provider={provider}
                         newModels={newModels[provider.uuid].newModels}
@@ -437,7 +446,7 @@ export function ModelsPanel({
                 )}
 
                 {/* Recent Models Section */}
-                {!searchTerm && recentModels[provider.uuid]?.length > 0 && (
+                {!isInfer && !searchTerm && recentModels[provider.uuid]?.length > 0 && (
                     <RecentModelsSection
                         provider={provider}
                         recentModels={recentModels[provider.uuid]}
@@ -449,7 +458,7 @@ export function ModelsPanel({
                 )}
 
                 {/* Star Models Section */}
-                {!searchTerm && providerModels?.[provider.uuid]?.star_models && providerModels[provider.uuid].star_models!.length > 0 && (
+                {!isInfer && !searchTerm && providerModels?.[provider.uuid]?.star_models && providerModels[provider.uuid].star_models!.length > 0 && (
                     <Box>
                         <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
                             Starred Models
@@ -487,6 +496,31 @@ export function ModelsPanel({
                                     variant = 'selected';
                                 }
 
+                                if (isInfer) {
+                                    // A catalog name typed as a custom model is the catalog card.
+                                    const entry = inferCatalog.entries.get(model);
+                                    return entry ? (
+                                        <InferModelCard
+                                            key={`${provider.uuid}:${model}`}
+                                            model={model}
+                                            provider={provider}
+                                            entry={entry}
+                                            isSelected={modelSelected}
+                                            onClick={() => selectModel(model)}
+                                        />
+                                    ) : (
+                                        <InferCustomModelCard
+                                            key={`${provider.uuid}:${model}`}
+                                            model={model}
+                                            provider={provider}
+                                            isSelected={modelSelected}
+                                            onEdit={() => onCustomModelEdit(provider, model)}
+                                            onDelete={() => onCustomModelDelete(provider, model)}
+                                            onSelect={() => selectModel(model)}
+                                            variant={variant}
+                                        />
+                                    );
+                                }
                                 return (
                                     <CustomModelCard
                                         key={`${provider.uuid}:${model}`}
@@ -497,6 +531,17 @@ export function ModelsPanel({
                                         onDelete={() => onCustomModelDelete(provider, model)}
                                         onSelect={() => selectModel(model)}
                                         variant={variant}
+                                    />
+                                );
+                            } else if (isInfer) {
+                                return (
+                                    <InferModelCard
+                                        key={`${provider.uuid}:${model}`}
+                                        model={model}
+                                        provider={provider}
+                                        entry={inferCatalog.entries.get(model)}
+                                        isSelected={modelSelected}
+                                        onClick={() => selectModel(model)}
                                     />
                                 );
                             } else {

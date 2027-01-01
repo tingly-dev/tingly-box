@@ -13,6 +13,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/server/module/configapply"
 	debugmodule "github.com/tingly-dev/tingly-box/internal/server/module/debug"
 	"github.com/tingly-dev/tingly-box/internal/server/module/imbot"
+	infermodule "github.com/tingly-dev/tingly-box/internal/server/module/infer"
 	limitsmodule "github.com/tingly-dev/tingly-box/internal/server/module/limits"
 	mcpmodule "github.com/tingly-dev/tingly-box/internal/server/module/mcp"
 	notifymodule "github.com/tingly-dev/tingly-box/internal/server/module/notify"
@@ -254,6 +255,13 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 			// (.design/team-remote-hosts.md §3).
 			teamAPI.SetGateway(rh.TeamGateway)
 		}
+	}
+	// Infer (.design/infer-extension.md): /api/v1/infer/... behind the
+	// `_global.infer` switch; schema generation registers it with no service.
+	if schema || s.infer == nil {
+		mods = append(mods, infermodule.NewHandler(nil, nil))
+	} else {
+		mods = append(mods, infermodule.NewHandler(s.infer, s.inferEnabled))
 	}
 	return mods
 }

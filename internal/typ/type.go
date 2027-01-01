@@ -526,6 +526,7 @@ const (
 	AuthTypeAPIKey    = ai.AuthTypeAPIKey
 	AuthTypeOAuth     = ai.AuthTypeOAuth
 	AuthTypeVirtual   = ai.AuthTypeVirtual
+	AuthTypeInfer     = ai.AuthTypeInfer
 	AuthTypeAWSSigV4  = ai.AuthTypeAWSSigV4
 	AuthTypeAzureKey  = ai.AuthTypeAzureKey
 	AuthTypeGCPVertex = ai.AuthTypeGCPVertex

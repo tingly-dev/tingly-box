@@ -109,6 +109,7 @@ const (
 	ModelCacheSourceAPI      ModelCacheSource = "api"
 	ModelCacheSourceTemplate ModelCacheSource = "template"
 	ModelCacheSourceVModel   ModelCacheSource = "vmodel"
+	ModelCacheSourceInfer    ModelCacheSource = "infer"
 )
 
 // ProviderModelInfo represents model information for a specific provider.

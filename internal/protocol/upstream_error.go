@@ -16,6 +16,30 @@ type UpstreamFailure struct {
 	Message string
 }
 
+// HTTPStatusError is a provider-side failure that carries an HTTP status
+// without an SDK HTTP response. In-process backends such as the local
+// tingly-infer provider use it so TB's error mapping sees the same status.
+type HTTPStatusError struct {
+	Status  int
+	Message string
+	Cause   error
+}
+
+func (e *HTTPStatusError) Error() string {
+	if e == nil {
+		return ""
+	}
+	return e.Message
+}
+
+// Unwrap keeps the underlying backend error available to errors.Is.
+func (e *HTTPStatusError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Cause
+}
+
 // ClassifyUpstreamFailure classifies err once into both the HTTP status to
 // answer the client with and a client-safe message — the status and message
 // rules are documented on UpstreamStatus and UpstreamMessage respectively.
@@ -25,6 +49,13 @@ type UpstreamFailure struct {
 func ClassifyUpstreamFailure(err error, fallbackStatus int) UpstreamFailure {
 	if err == nil {
 		return UpstreamFailure{Status: fallbackStatus}
+	}
+
+	// An in-process backend (for example the local tingly-infer provider)
+	// reports its own HTTP status without an SDK HTTP response.
+	var statusErr *HTTPStatusError
+	if errors.As(err, &statusErr) {
+		return withSDKStatus(fallbackStatus, statusErr.Status, statusErr.Message)
 	}
 
 	// An upstream that answered with nothing usable failed as a gateway

@@ -153,6 +153,11 @@ func (h *Handler) CreateProvider(c *gin.Context) {
 		badRequest(c, "Unsupported auth_type %q", req.AuthType)
 		return
 	}
+	// Infer providers are builtin: the Infer switch creates them.
+	if authType == typ.AuthTypeInfer {
+		badRequest(c, "auth_type %q is reserved for the builtin Infer providers", req.AuthType)
+		return
+	}
 
 	// Default api_style after the auth type is known: cloud auth types with a
 	// single routable style get that style, everything else keeps "openai".
@@ -469,7 +474,7 @@ func modelListExpiry(resolved config.ResolvedModels) time.Time {
 		return now.Add(15 * time.Second)
 	}
 	switch resolved.Source {
-	case config.ModelListSourceVModel:
+	case config.ModelListSourceVModel, config.ModelListSourceInfer:
 		const neverExpires = 20 * 365 * 24 * time.Hour
 		return now.Add(neverExpires)
 	case config.ModelListSourceCache, config.ModelListSourceAPI:

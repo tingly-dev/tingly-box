@@ -22,6 +22,7 @@ import { mcpHandlers } from './mcpHandlers'
 import { teamHandlers } from './teamHandlers'
 import { usageHandlers } from './usageHandlers'
 import { botHandlers } from './botHandlers'
+import { inferHandlers } from './inferHandlers'
 
 // Newcomer profile: nothing has run through the gateway yet. These come first
 // in the handler list, and MSW answers with the first match, so they shadow
@@ -60,6 +61,8 @@ export const handlers: RequestHandler[] = [
     ...teamHandlers,
     ...usageHandlers,
     ...botHandlers,
+    // Before the wider gateway mocks: the Infer page's Test request.
+    ...inferHandlers,
     // Before Projects': a remote host's ids and the merged lists (D14).
     ...remoteGatewayHandlers,
     // Projects' profile API (.design/remote-hosts.md D15): Tingly Box answers

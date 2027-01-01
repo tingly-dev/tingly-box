@@ -245,12 +245,6 @@
   "src/features/guardrails/FragmentExportDialog.tsx": {
     "fontWeightLit": 1
   },
-  "src/features/guardrails/GroupsPage.tsx": {
-    "fontWeightLit": 2
-  },
-  "src/features/guardrails/GuardrailsPage.tsx": {
-    "fontWeightLit": 1
-  },
   "src/features/guardrails/rules/PolicyEditorDialog.tsx": {
     "fontWeightLit": 3
   },
@@ -337,7 +331,7 @@
   },
   "src/features/model-select/ModelCard.tsx": {
     "fontWeightLit": 2,
-    "lineHeightLit": 2
+    "lineHeightLit": 1
   },
   "src/features/model-select/ModelPickerDialog.tsx": {
     "fontWeightLit": 1

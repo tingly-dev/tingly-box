@@ -9,7 +9,7 @@ import { ProbeDialog } from '@/features/probe/ProbeDialog';
 import { useModelTestProbe } from '@/features/probe/useModelTestProbe';
 import { ControlBar } from './ControlBar';
 import { ModelCopyButton } from './ModelCopyButton';
-import { getModelCardActiveColor, getModelCardStateStyles, modelCardTransition, PHONE_ROW_MIN_HEIGHT, phoneRowCheckSx, phoneRowContentSx } from './cardStyles';
+import { getModelCardActiveColor, getModelCardStateStyles, modelCardDescriptionSx, modelCardTransition, PHONE_ROW_MIN_HEIGHT, phoneRowCheckSx, phoneRowContentSx } from './cardStyles';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import ConfirmPopover from '@tingly/ui/components/ConfirmPopover';
 import { fontSizes } from '@tingly/ui/theme/fonts';
@@ -26,6 +26,8 @@ interface CustomModelCardProps {
     onSelect: () => void;
     variant: 'localStorage' | 'backend' | 'selected';
     loading?: boolean;
+    /** A second line under the name, as on ModelCard (e.g. a local model's state). */
+    description?: string;
 }
 
 export default function CustomModelCard({
@@ -37,6 +39,7 @@ export default function CustomModelCard({
     onSelect,
     variant,
     loading = false,
+    description,
 }: CustomModelCardProps) {
     const [deleteAnchor, setDeleteAnchor] = useState<HTMLElement | null>(null);
     const probe = useModelTestProbe();
@@ -120,6 +123,7 @@ export default function CustomModelCard({
                     {loading ? (
                         <CircularProgress size={20} />
                     ) : (
+                        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: phone ? 'flex-start' : 'center', maxWidth: '100%' }}>
                         <Tooltip title={phone ? '' : model} arrow disableInteractive>
                             <Typography
                                 variant="body2"
@@ -140,6 +144,12 @@ export default function CustomModelCard({
                                 {model}
                             </Typography>
                         </Tooltip>
+                        {description && (
+                            <Typography variant="caption" sx={modelCardDescriptionSx(phone)}>
+                                {description}
+                            </Typography>
+                        )}
+                        </Box>
                     )}
                 </Box>
 
