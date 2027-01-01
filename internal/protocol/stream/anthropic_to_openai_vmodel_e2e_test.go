@@ -51,7 +51,7 @@ func TestAnthropicToOpenAIStream_VModelFullUsage(t *testing.T) {
 				},
 			})
 
-			w := &closeNotifyRecorder{httptest.NewRecorder()}
+			w := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder()}
 			c, _ := gin.CreateTestContext(w)
 			c.Request, _ = http.NewRequestWithContext(context.Background(), http.MethodPost, "/v1/chat/completions", nil)
 
@@ -145,7 +145,7 @@ func TestAnthropicToOpenAIStream_VModelEnvelope(t *testing.T) {
 		Messages:  []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock("hi"))},
 	})
 
-	w := &closeNotifyRecorder{httptest.NewRecorder()}
+	w := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder()}
 	c, _ := gin.CreateTestContext(w)
 	c.Request, _ = http.NewRequestWithContext(context.Background(), http.MethodPost, "/v1/chat/completions", nil)
 

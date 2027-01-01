@@ -10,15 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/tingly-dev/tingly-box/internal/constant"
+	"github.com/tingly-dev/tingly-box/internal/protocoltest/testkit"
 )
 
-// closeNotifyRecorder adds CloseNotify to httptest.ResponseRecorder so it can
-// back a gin.ResponseWriter driven by RunLoop.
-type closeNotifyRecorder struct {
-	*httptest.ResponseRecorder
-}
-
-func (r *closeNotifyRecorder) CloseNotify() <-chan bool { return make(chan bool) }
+// closeNotifyRecorder backs a gin.ResponseWriter driven by RunLoop.
+type closeNotifyRecorder = testkit.ClosingRecorder
 
 // TestMarkFirstToken_RecordsOnceEarliestWins verifies the single source of
 // truth is idempotent: the first signal wins and later calls never overwrite.
@@ -54,7 +50,7 @@ func TestCommitFirstChunk_DoesNotRecordFirstToken(t *testing.T) {
 // record TTFT on the first chunk; it sees raw bytes, not content events.
 func TestRunLoop_DoesNotRecordFirstTokenOnFirstChunk(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	w := &closeNotifyRecorder{httptest.NewRecorder()}
+	w := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder()}
 	c, _ := gin.CreateTestContext(w)
 
 	_, exists := c.Get(constant.CtxKeyFirstTokenTime)

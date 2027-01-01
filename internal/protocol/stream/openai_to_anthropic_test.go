@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
+	"github.com/tingly-dev/tingly-box/internal/protocoltest/testkit"
 )
 
 type failingOpenAIChatStream struct {
@@ -141,13 +142,7 @@ func TestOpenAIChatToAnthropicPropagatesMidStreamError(t *testing.T) {
 	}
 }
 
-type closeNotifyRecorder struct {
-	*httptest.ResponseRecorder
-}
-
-func (r *closeNotifyRecorder) CloseNotify() <-chan bool {
-	return make(chan bool) // never closed — client stays connected for the duration of the test
-}
+type closeNotifyRecorder = testkit.ClosingRecorder
 
 // TestSendAnthropicStreamEvent tests the helper function
 func TestSendAnthropicStreamEvent(t *testing.T) {

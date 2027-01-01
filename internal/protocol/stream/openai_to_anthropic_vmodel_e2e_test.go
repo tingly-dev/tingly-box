@@ -52,7 +52,7 @@ func TestOpenAIToAnthropicStream_VModelUsage(t *testing.T) {
 		},
 	})
 
-	w := &closeNotifyRecorder{httptest.NewRecorder()}
+	w := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder()}
 	c, _ := gin.CreateTestContext(w)
 	c.Request, _ = http.NewRequestWithContext(context.Background(), http.MethodPost, "/v1/messages", nil)
 
@@ -130,7 +130,7 @@ func TestOpenAIToAnthropicStream_VModelFullUsage(t *testing.T) {
 				},
 			})
 
-			w := &closeNotifyRecorder{httptest.NewRecorder()}
+			w := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder()}
 			c, _ := gin.CreateTestContext(w)
 			c.Request, _ = http.NewRequestWithContext(context.Background(), http.MethodPost, "/v1/messages", nil)
 
@@ -205,7 +205,7 @@ func TestOpenAIToAnthropicStream_VModelEnvelope(t *testing.T) {
 	} {
 		t.Run(tc.model, func(t *testing.T) {
 			stream := vmodelChatStream(t, tc.model, "hello")
-			w := &closeNotifyRecorder{httptest.NewRecorder()}
+			w := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder()}
 			c, _ := gin.CreateTestContext(w)
 			c.Request, _ = http.NewRequestWithContext(context.Background(), http.MethodPost, "/v1/messages", nil)
 
