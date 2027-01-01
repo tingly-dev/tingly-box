@@ -15,7 +15,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/tingly-dev/tingly-box/agentboot/claude"
+	"github.com/tingly-dev/agentboot/claude"
 	anthropicvm "github.com/tingly-dev/tingly-box/vmodel/anthropic"
 	"github.com/tingly-dev/tingly-box/vmodel/virtualserver"
 )
