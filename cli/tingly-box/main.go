@@ -76,6 +76,9 @@ type CLI struct {
 	// MCP builtin (hidden)
 	MCPBuiltin command.MCPBuiltinCmdKong `kong:"cmd,name='mcp-builtin',hidden,help='Start the builtin MCP server (internal use)'"`
 
+	// MCP built-in GitHub source (hidden)
+	MCPGithub command.MCPGithubCmdKong `kong:"cmd,name='mcp-github',hidden,help='Start the built-in GitHub MCP server over gh (internal use)'"`
+
 	// Version
 	Version command.VersionCmdKong `kong:"cmd,help='Show version'"`
 }

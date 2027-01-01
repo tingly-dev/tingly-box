@@ -7,19 +7,16 @@
 package github
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/url"
 	"os"
 	"os/exec"
-	"regexp"
 	"strings"
 	"time"
 
+	"github.com/tingly-dev/tingly-box/mcphub/gh"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
@@ -128,73 +125,20 @@ type CLI struct {
 	Bin string
 }
 
-const ghTimeout = 60 * time.Second
-
-// tokenShapes are the strings that must never leave this process: GitHub's
-// token formats, bearer headers and credentials inside URLs.
-var tokenShapes = []*regexp.Regexp{
-	regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b`),
-	regexp.MustCompile(`(?i)\b(authorization:?\s*(?:bearer|token)\s+)[^\s"']+`),
-	regexp.MustCompile(`(?i)\b((?:gh|github)_token\s*[=:]\s*)[^\s"']+`),
-	regexp.MustCompile(`(https?://)[^/@\s:]+(?::[^/@\s]*)?@`),
-}
+// tokenShapes live in mcphub/gh, the one place Projects and Tingly Box sign in
+// to GitHub as the user.
 
 // Redact removes anything that looks like a credential from text that is about
 // to become an error, a log line or a tool result.
-func Redact(s string) string {
-	s = tokenShapes[0].ReplaceAllString(s, "[redacted]")
-	s = tokenShapes[1].ReplaceAllString(s, "${1}[redacted]")
-	s = tokenShapes[2].ReplaceAllString(s, "${1}[redacted]")
-	return tokenShapes[3].ReplaceAllString(s, "${1}")
-}
+func Redact(s string) string { return gh.Redact(s) }
 
 // ErrUnavailable is gh missing or not signed in: the user's to fix, not
 // the model's.
-var ErrUnavailable = errors.New("GitHub is not available: gh is missing or not signed in on this machine (the user can run `gh auth login`)")
+var ErrUnavailable = gh.ErrUnavailable
 
 // api runs one `gh api` request and decodes the JSON answer into out.
-func (g CLI) api(ctx context.Context, r Repo, method, path string, body any, out any) error {
-	ctx, cancel := context.WithTimeout(ctx, ghTimeout)
-	defer cancel()
-	bin := g.Bin
-	if bin == "" {
-		bin = "gh"
-	}
-	args := []string{"api", "-X", method}
-	var in bytes.Buffer
-	if body != nil {
-		args = append(args, "--input", "-")
-		if err := json.NewEncoder(&in).Encode(body); err != nil {
-			return err
-		}
-	}
-	args = append(args, path)
-	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.Stdin = &in
-	// gh must never wait for a person.
-	cmd.Env = append(os.Environ(), "GH_PROMPT_DISABLED=1", "NO_COLOR=1", "GH_NO_UPDATE_NOTIFIER=1")
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
-		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) {
-			return ErrUnavailable
-		}
-		msg := Redact(strings.TrimSpace(stderr.String() + " " + stdout.String()))
-		if strings.Contains(msg, "gh auth login") || strings.Contains(msg, "HTTP 401") {
-			return ErrUnavailable
-		}
-		if msg == "" {
-			msg = err.Error()
-		}
-		return fmt.Errorf("GitHub %s %s: %s", method, path, utils.Clip(msg, 600))
-	}
-	if out == nil {
-		return nil
-	}
-	if err := json.Unmarshal(stdout.Bytes(), out); err != nil {
-		return fmt.Errorf("GitHub %s %s: unreadable answer", method, path)
-	}
-	return nil
+func (g CLI) api(ctx context.Context, _ Repo, method, path string, body any, out any) error {
+	return gh.Runner{Bin: g.Bin}.API(ctx, method, path, body, out)
 }
 
 type ghIssue struct {
@@ -267,7 +211,7 @@ func mergeState(p ghPull) string {
 
 // Credential is the token gh is signed in with for github.com.
 func (g CLI) Credential(ctx context.Context, _ Repo) (Credential, error) {
-	ctx, cancel := context.WithTimeout(ctx, ghTimeout)
+	ctx, cancel := context.WithTimeout(ctx, gh.Timeout)
 	defer cancel()
 	bin := g.Bin
 	if bin == "" {

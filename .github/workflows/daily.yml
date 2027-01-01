@@ -13,6 +13,7 @@ run-name: 🌙 Daily (${{ github.event_name }}) ${{ github.sha }}
 #   test-projects     boundary check, go vet and go test -race of projects/,
 #                     and the harness coverage report (job summary, not a gate)
 #   test-remote       boundary check, go vet and go test -race of remote/
+#   test-mcphub       boundary check, go vet and go test -race of mcphub/
 #   test-sandbox      boundary check, go vet and go test -race of sandbox/, with
 #                     bubblewrap installed so its conformance suite runs
 #   test-imbot-module boundary check, go vet and go test -race of imbot/
@@ -238,6 +239,32 @@ jobs:
 
       - name: Vet and test
         run: script/ci/checks/go-remote.sh
+
+  test-mcphub:
+    name: Test mcphub
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          cache-dependency-path: '**/go.sum'
+
+      # mcphub is the shared bottom layer (the MCP tool core, the loopback
+      # server, the gh runner and the built-in GitHub toolset): Tingly Box,
+      # Projects and Remote import it, it imports no other Tingly module.
+      - name: Boundary
+        run: script/ci/checks/boundary-mcphub.sh
+
+      - name: Vet and test
+        run: script/ci/checks/go-mcphub.sh
 
   test-sandbox:
     name: Test sandbox

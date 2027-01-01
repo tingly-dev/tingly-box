@@ -318,3 +318,14 @@ Each its own change; any that closes, merges or deletes needs the explicit appro
 - Continue work on an existing PR's branch (`start_thread` with a PR number), the intent `mcp-tools.md` kept for the PR-awareness design.
 - Other hosts (GitLab) behind the same `GitHub` interface.
 - A transcript line when a linked PR merges or its CI turns red.
+
+## Shared with Tingly Box: `mcphub`
+
+The transport under this design is shared, the tools are not. `CLI.api` runs
+through `mcphub/gh` (one `gh api` runner, one credential redaction list,
+`ErrUnavailable`), and the session tool server is built on `mcphub/tool`
+(schema, validation, results) and `mcphub/loopback` (capability URLs, temp
+config files). The client interface, `db.LinkChecks`, links, `Auth`/`Credential`,
+`Remote` and the approval gate stay here: they need Projects' database or its
+permission model. Tingly Box's built-in GitHub MCP source uses a separate, smaller
+toolset from `mcphub/github`. See `../../.design/github-mcp.md`, "Module boundary".

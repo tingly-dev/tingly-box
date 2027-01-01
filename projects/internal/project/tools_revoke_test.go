@@ -17,9 +17,7 @@ import (
 // 404 once nothing is served at its path.
 func answers(t *testing.T, tools *sessionToolsMCP, threadID string) (status int, url string) {
 	t.Helper()
-	tools.mu.Lock()
-	url = tools.urls[threadID]
-	tools.mu.Unlock()
+	url = tools.server().URL(threadID)
 	require.NotEmpty(t, url, "the thread has a tool URL")
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
 	require.NoError(t, err)
@@ -95,16 +93,12 @@ func TestResolveAndArchiveRevokeAThreadsTools(t *testing.T) {
 
 	_, err = svc.Threads.Resolve(worker.ID)
 	require.NoError(t, err)
-	tools.mu.Lock()
-	_, kept := tools.urls[worker.ID]
-	tools.mu.Unlock()
+	kept := tools.server().URL(worker.ID) != ""
 	assert.False(t, kept, "a resolved thread has no tool URL")
 
 	_, err = svc.Threads.ArchiveSession(session.ID)
 	require.NoError(t, err)
-	tools.mu.Lock()
-	_, kept = tools.urls[session.ID]
-	tools.mu.Unlock()
+	kept = tools.server().URL(session.ID) != ""
 	assert.False(t, kept, "an archived session has no tool URL")
 
 	// Reopened, a thread runs again with a fresh URL.
@@ -150,10 +144,8 @@ func TestPausingOrArchivingAProjectEndsItsThreadsToolsButNotTheCoordinators(t *t
 			p, err := f.store.GetProject(f.project.ID)
 			require.NoError(t, err)
 			require.NoError(t, c.stop(svc, p))
-			tools.mu.Lock()
-			_, workerURL := tools.urls[worker.ID]
-			_, mainURL := tools.urls[f.project.MainThreadID]
-			tools.mu.Unlock()
+			workerURL := tools.server().URL(worker.ID) != ""
+			mainURL := tools.server().URL(f.project.MainThreadID) != ""
 			assert.False(t, workerURL, "the project's thread has no tool URL")
 			assert.True(t, mainURL, "the coordinator's is left alone: its tools already refuse the project")
 
@@ -163,9 +155,7 @@ func TestPausingOrArchivingAProjectEndsItsThreadsToolsButNotTheCoordinators(t *t
 			<-started
 			waitStatus(t, f.store, worker.ID, db.ThreadIdle)
 			require.Eventually(t, func() bool {
-				tools.mu.Lock()
-				defer tools.mu.Unlock()
-				return tools.urls[worker.ID] != ""
+				return tools.server().URL(worker.ID) != ""
 			}, 2*time.Second, 10*time.Millisecond)
 			status, _ = answers(t, tools, worker.ID)
 			assert.NotEqual(t, http.StatusNotFound, status)

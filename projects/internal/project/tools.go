@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/tingly-dev/tingly-box/mcphub/tool"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
 )
@@ -95,11 +96,7 @@ type ToolOrigin struct {
 	SessionID string
 }
 
-func textResult(text string, isErr bool) *mcp.CallToolResult {
-	return &mcp.CallToolResult{IsError: isErr, Content: []mcp.Content{&mcp.TextContent{Text: text}}}
-}
+func textResult(text string, isErr bool) *mcp.CallToolResult { return tool.TextResult(text, isErr) }
 
 // strProp is the schema of a string property.
-func strProp(desc string) map[string]any {
-	return map[string]any{"type": "string", "description": desc}
-}
+func strProp(desc string) map[string]any { return tool.StrProp(desc) }

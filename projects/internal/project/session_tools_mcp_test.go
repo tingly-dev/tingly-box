@@ -133,7 +133,7 @@ func TestSessionToolsMCPNegotiatesProtocolVersions(t *testing.T) {
 	t.Cleanup(func() { _ = server.close(ctx) })
 	_, err = server.config(thread.ID)
 	require.NoError(t, err)
-	url := server.urls[thread.ID]
+	url := server.server().URL(thread.ID)
 
 	for _, tc := range []struct{ ask, want string }{
 		{"", "2026-07-28"},
