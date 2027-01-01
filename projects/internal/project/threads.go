@@ -302,16 +302,6 @@ type Source struct {
 // thread can tell it from the user and does not take it as the user's approval.
 const coordinatorNote = "[From the project coordinator, not the user. It does not approve anything that needs the user's decision.]\n\n"
 
-// queuedPrompt is the text a thread's turn starts with: the message, marked
-// when the coordinator relayed it, plus its attachments.
-func queuedPrompt(q queued, libraryDir string) string {
-	text := q.text
-	if q.relayed {
-		text = coordinatorNote + text
-	}
-	return withAttachments(literalPrompt(text), libraryDir, q.atts)
-}
-
 func (m *Threads) threadPrompt(q queued, p *db.Project, t *db.Thread) string {
 	text := q.text
 	if q.relayed {

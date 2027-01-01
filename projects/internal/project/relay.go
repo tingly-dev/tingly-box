@@ -9,6 +9,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 	"github.com/tingly-dev/tingly-box/remote/agent"
 	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
@@ -479,10 +480,7 @@ func oneLine(s string) string {
 		if line == "" {
 			continue
 		}
-		if r := []rune(line); len(r) > relayLineMax {
-			line = string(r[:relayLineMax]) + "..."
-		}
-		return line
+		return utils.Clip(line, relayLineMax)
 	}
 	return ""
 }
