@@ -2,14 +2,14 @@ package protocoltest
 
 // Regression tests over the Duo two-process environment — topology and
 // route matrix are documented on the engine in duo.go. TestDuoFunctional
-// covers every route; TestDuoMemoryRegression guards the #1255 class of leak
-// per instance (numbers with the threshold below); TestDuoBackpressure runs
-// the slow-stream + slow-reader variant; TestDuoWriteTimeoutSurvivesClearedDeadline
-// proves the #1384 WriteTimeout fix under a real per-process http.Server, not
-// just the isolated middleware unit test. Heap profiles are written when
-// OOM_PROFILE_DIR is set:
+// covers every route; TestDuoWriteTimeoutSurvivesClearedDeadline proves the
+// #1384 WriteTimeout fix under a real per-process http.Server, not just the
+// isolated middleware unit test.
 //
-//	OOM_PROFILE_DIR=/tmp go test ./internal/protocoltest/ -run TestDuo -v
+// The memory-retention and backpressure regressions (#1255, #2899) are not
+// `go test` tests: `harness duo --skip-func --skip-usage` and
+// `harness trio --skip-func --skip-load` own them, run on a schedule by
+// .github/workflows/memory.yml.
 //
 // TestMain re-executes this test binary as the duo child servers (see
 // MaybeRunDuoServe), so each tb runs as a real, separately-observable
@@ -27,26 +27,6 @@ func TestMain(m *testing.M) {
 	MaybeRunWebtoolsFixture()
 	MaybeRunDuoServe()
 	os.Exit(m.Run())
-}
-
-// The threshold is DuoDefaultMaxSlopeKB (shared with the CLI), applied to
-// each instance separately: tb2 guards the gateway/conversion path, tb1 the
-// vmodel serving path.
-func assertDuoSlopes(t *testing.T, report *DuoMemoryReport) {
-	t.Helper()
-	for _, im := range report.Instances() {
-		t.Logf("%s | route %s | baseline %.2f MB | slope %.1f KB/request | churn %.2f MB/request | burst peak %.2f MB (post-GC %+.2f MB) | goroutines %d→%d",
-			im.Instance, report.Route, im.BaselineHeapMB, im.SlopeKBPerRequest,
-			im.ChurnMBPerRequest, im.PeakHeapMB, im.PostBurstDeltaMB,
-			im.BaselineGoroutines, im.FinalGoroutines)
-		if im.BaselineProfile != "" {
-			t.Logf("%s profiles: %s %s", im.Instance, im.BaselineProfile, im.FinalProfile)
-		}
-		if im.SlopeKBPerRequest > DuoDefaultMaxSlopeKB {
-			t.Errorf("%s post-GC retention slope %.1f KB/request exceeds %.0f KB/request — a per-request memory pin (see #1255)",
-				im.Instance, im.SlopeKBPerRequest, DuoDefaultMaxSlopeKB)
-		}
-	}
 }
 
 func TestDuoFunctional(t *testing.T) {
@@ -72,65 +52,6 @@ func TestDuoFunctional(t *testing.T) {
 					t.Logf("check %s ok %s", c.Name, c.Detail)
 				}
 			}
-		})
-	}
-}
-
-func TestDuoMemoryRegression(t *testing.T) {
-	if testing.Short() {
-		t.Skip("duo e2e is not a -short test")
-	}
-	env, err := NewDuoEnv(DuoEnvConfig{})
-	if err != nil {
-		t.Fatalf("boot duo env: %v", err)
-	}
-	defer env.Close()
-
-	report, err := env.RunMemoryPhase(DuoMemoryConfig{
-		ProfileDir: os.Getenv("OOM_PROFILE_DIR"),
-		Progress:   t.Logf,
-	})
-	if err != nil {
-		t.Fatalf("memory phase: %v", err)
-	}
-	assertDuoSlopes(t, report)
-}
-
-// TestDuoAnthropicMemoryRegression guards the #2899 class: a store kept past
-// the request (the OTel SpanStore) holding strings that alias the request
-// body the Anthropic SDK upstream parsed. The plain route pins one body per
-// request, the Web Tool route one per upstream call (two per request), and
-// neither touches the OpenAI routes TestDuoMemoryRegression drives.
-func TestDuoAnthropicMemoryRegression(t *testing.T) {
-	if testing.Short() {
-		t.Skip("duo e2e is not a -short test")
-	}
-	env, err := NewDuoEnv(DuoEnvConfig{})
-	if err != nil {
-		t.Fatalf("boot duo env: %v", err)
-	}
-	defer env.Close()
-
-	for _, name := range []string{"v1-to-anthropic", "v1-to-anthropic-web"} {
-		t.Run(name, func(t *testing.T) {
-			route, _ := FindDuoRoute(name)
-			webCalls := env.WebToolCalls()
-			report, err := env.RunMemoryPhase(DuoMemoryConfig{
-				Route:      &route,
-				BodyBytes:  512 * 1024,
-				Batch:      8,
-				Workers:    3,
-				PerWorker:  3,
-				ProfileDir: os.Getenv("OOM_PROFILE_DIR"),
-				Progress:   t.Logf,
-			})
-			if err != nil {
-				t.Fatalf("memory phase: %v", err)
-			}
-			if route.Web && env.WebToolCalls() == webCalls {
-				t.Fatal("no Web Tool round reached the backend fixture")
-			}
-			assertDuoSlopes(t, report)
 		})
 	}
 }
@@ -164,39 +85,6 @@ func TestDuoRouting(t *testing.T) {
 			}
 		})
 	}
-}
-
-// TestDuoBackpressure runs the slow-stream + slow-reader variant of the
-// Claude Code hot path: tb1 streams a large response slowly while the client
-// reads slowly, so buffering under real TCP backpressure is on the measured
-// path. Parameters are kept small to bound test wall time.
-func TestDuoBackpressure(t *testing.T) {
-	if testing.Short() {
-		t.Skip("duo e2e is not a -short test")
-	}
-	env, err := NewDuoEnv(DuoEnvConfig{
-		Upstream: DuoUpstreamConfig{Stream: DuoStreamShape{SizeKB: 64, Delay: 150 * time.Millisecond}},
-	})
-	if err != nil {
-		t.Fatalf("boot duo env: %v", err)
-	}
-	defer env.Close()
-
-	route := DuoDefaultRoute.SlowVariant()
-	report, err := env.RunMemoryPhase(DuoMemoryConfig{
-		Route:      &route,
-		BodyBytes:  512 * 1024,
-		Batch:      6,
-		Workers:    3,
-		PerWorker:  3,
-		ReadDelay:  10 * time.Millisecond,
-		ProfileDir: os.Getenv("OOM_PROFILE_DIR"),
-		Progress:   t.Logf,
-	})
-	if err != nil {
-		t.Fatalf("memory phase: %v", err)
-	}
-	assertDuoSlopes(t, report)
 }
 
 // TestDuoWriteTimeoutSurvivesClearedDeadline is the full-stack regression
