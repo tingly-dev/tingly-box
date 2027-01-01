@@ -620,6 +620,12 @@ func TestEmbeddedGatewayProtocolEndpoints(t *testing.T) {
 			anthropicBaseURL:       "https://cloudgpu.app",
 			supportsModelsEndpoint: true,
 		},
+		{
+			id:                     "trustedrouter-com",
+			openAIBaseURL:          "https://api.trustedrouter.com/v1",
+			anthropicBaseURL:       "https://api.trustedrouter.com",
+			supportsModelsEndpoint: true,
+		},
 	}
 
 	for _, tt := range tests {
