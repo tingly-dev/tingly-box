@@ -35,7 +35,7 @@ func TestApplyClaudeCodeRules_PreservesSplitSubagent(t *testing.T) {
 
 	_, updated, err := NewAgentApply(cfg, cfg.LocalBaseURL()).createOrUpdateClaudeCodeRules(provider, "big")
 	require.NoError(t, err)
-	assert.Equal(t, 5, updated, "the main rule and every slot rule but the split subagent")
+	assert.Equal(t, 6, updated, "the main rule and every slot rule (incl. classifier) but the split subagent")
 
 	main := cfg.GetRuleByUUID(serverconfig.RuleUUIDCC)
 	assert.Equal(t, "big", main.Services[0].Model)
@@ -47,6 +47,10 @@ func TestApplyClaudeCodeRules_PreservesSplitSubagent(t *testing.T) {
 func TestApplyClaudeCodeRules_AllSlotsSplitKeepsEveryModel(t *testing.T) {
 	cfg, provider := newApplyTestConfig(t)
 	require.NoError(t, cfg.SetAllClaudeCodeSlots(typ.ScenarioClaudeCode, true))
+	assert.False(t, cfg.GetRuleByUUID(serverconfig.RuleUUIDCCClassifier).Active, "split all leaves the classifier following the default")
+	require.NoError(t, cfg.SetAllClaudeCodeSlots(typ.ScenarioClaudeCode, true))
+	_, err0 := cfg.SetClaudeCodeSlot(typ.ScenarioClaudeCode, "classifier", true)
+	require.NoError(t, err0)
 	for _, slot := range serverconfig.CCSlots {
 		r := cfg.GetRuleByUUID(cfg.ClaudeCodeRuleUUID(typ.ScenarioClaudeCode, slot))
 		r.Services = []*loadbalance.Service{{Provider: "cheap", Model: "own-" + slot, Active: true}}

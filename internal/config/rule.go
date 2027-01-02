@@ -385,6 +385,7 @@ var ccFixedRequestNames = map[string]string{
 	"tingly/cc-subagent": "subagent",
 	"fable":              "fable",
 	"tingly/cc-fable":    "fable",
+	"classifier":         "classifier",
 }
 
 // ccFixedNameOwnerLocked returns the slot a fixed Claude Code name belongs to

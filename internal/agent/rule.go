@@ -17,6 +17,7 @@ var ClaudeCodeRequestModels = []string{
 	"opus",
 	"subagent",
 	"fable",
+	"classifier",
 }
 
 // OpenCodeRequestModels defines all request models for OpenCode scenario
@@ -39,7 +40,7 @@ var DshRequestModels = []string{
 }
 
 // claudeCodeSlotRules are the built-in rules behind the single model slots.
-var claudeCodeSlotRules = []string{"haiku", "sonnet", "opus", "subagent", "fable"}
+var claudeCodeSlotRules = []string{"haiku", "sonnet", "opus", "subagent", "fable", "classifier"}
 
 // createOrUpdateClaudeCodeRules points the Claude Code rules at one provider +
 // model: the default slot rule is switched on, a slot rule that is on (a slot

@@ -48,6 +48,23 @@ server. The user's choice always wins over the default. Where the default is set
 - `agentboot/claude` `buildCleanEnv`, covering `@cc` and Projects threads
   (an exported variable, `CustomEnv`, `opts.Env` or a settings file override)
 
+### Classifier model (`CLAUDE_CODE_AUTO_MODE_MODEL`)
+
+> **Expiry: the local classifier stops working on 2027-02-16 18:00 UTC**, when
+> Claude Code ignores `CLAUDE_CODE_AUTO_MODE_SERVER=0`. From then on the
+> classifier model setting below is moot until tb implements the server side.
+
+Since Claude Code 2.1.302 `CLAUDE_CODE_AUTO_MODE_MODEL` picks the classifier's
+model (otherwise `claude-sonnet-5`, falling back to the session model). tb
+sets it by default through the slot mechanism (`claude-code-slots.md`): a
+`classifier` slot with rule `builtin:<scenario>:classifier`, request model
+`classifier`. While that rule is off or missing (every existing config) the
+env is the default slot's request model (`cc`), so the classifier routes
+exactly like the main route. Turning the slot on copies the default routing;
+the user then edits provider/model. Env key set by `ClaudeCodeSlotModels`
+(settings file, default env, Projects) and `ClaudeCodePrefs` (`Extra`/profile
+override wins).
+
 Claude Code calls the variable temporary and may remove it; revisit when it
 does.
 
