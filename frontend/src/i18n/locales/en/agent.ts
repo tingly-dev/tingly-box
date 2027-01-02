@@ -240,6 +240,34 @@ export default {
     "apply": "Apply Config"
   },
   "claudeCode": {
+    "backupRestore": {
+      "button": "View & Restore Backups",
+      "title": "Configuration backups",
+      "subtitle": "Quick Apply backs up each config file before changing it. Restoring a backup first backs up the current config, so the restore can be undone.",
+      "configTypes": {
+        "claude_settings": "Claude Code settings",
+        "claude_onboarding": "Claude Code onboarding",
+        "opencode": "OpenCode config"
+      },
+      "savedAt": "Saved {{timestamp}}",
+      "restore": "Restore",
+      "delete": "Delete",
+      "restoreLabel": "Restore backup saved {{timestamp}}",
+      "deleteLabel": "Delete backup saved {{timestamp}}",
+      "noBackups": "No backups yet. Quick Apply saves one each time it changes this file.",
+      "loading": "Loading backups…",
+      "loadFailed": "Could not load backups: {{error}}",
+      "notRestorable": "Not valid JSON — cannot be restored",
+      "confirmRestoreTitle": "Restore this configuration?",
+      "confirmRestoreBody": "Restore {{path}} from the backup saved {{timestamp}}? The current configuration is backed up first.",
+      "confirmDeleteTitle": "Delete this backup?",
+      "confirmDeleteBody": "Delete the backup of {{path}} saved {{timestamp}}? This cannot be undone.",
+      "restored": "Restored {{path}} from the backup saved {{timestamp}}.",
+      "restoreFailed": "Restore failed: {{error}}",
+      "deleted": "Backup deleted.",
+      "deleteFailed": "Delete failed: {{error}}",
+      "safetyBackup": "The previous config was backed up to {{path}}."
+    },
     "slots": {
       "label": "Slots",
       "defaultRule": "the main rule; every slot without its own rule uses it",

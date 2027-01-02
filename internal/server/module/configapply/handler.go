@@ -362,12 +362,6 @@ func (h *Handler) RestoreClaudeConfig(c *gin.Context) {
 	h.restoreAgent(c, aiagent.AgentTypeClaudeCode)
 }
 
-// RestoreOpenCodeConfig rolls back OpenCode config files to their most
-// recent backup. Mirrors the CLI 'agent restore opencode' flow.
-func (h *Handler) RestoreOpenCodeConfig(c *gin.Context) {
-	h.restoreAgent(c, aiagent.AgentTypeOpenCode)
-}
-
 // restoreAgent runs the shared restore flow for the given agent type and
 // writes the appropriate JSON response.
 func (h *Handler) restoreAgent(c *gin.Context, agentType aiagent.AgentType) {

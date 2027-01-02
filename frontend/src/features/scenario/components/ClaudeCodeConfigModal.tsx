@@ -4,12 +4,14 @@ import { Close as CloseIcon } from '@/components/icons';
 import { InfoOutlined as InfoOutlinedIcon } from '@/components/icons';
 import { VisibilityOutlined as VisibilityOutlinedIcon } from '@/components/icons';
 import { RestartAlt as RestartAltIcon } from '@/components/icons';
+import { History as HistoryIcon } from '@/components/icons';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { resolveLanguage } from '@/i18n';
 import CodeBlock from '@/components/CodeBlock';
 import { shouldIgnoreDialogClose } from './dialogClose';
 import { ManualFileSection, type ManualFileTab } from './config/ManualFileSection';
+import BackupRestoreDialog from './BackupRestoreDialog';
 import ClaudeCodeQuickConfig, { CLAUDE_CODE_DEFAULT_CO_AUTHORED_BY, CLAUDE_CODE_DEFAULT_SHOW_THINKING_SUMMARIES, coAuthoredBySettings } from './ClaudeCodeQuickConfig';
 import type { ClaudeCodeDefaultMode, ClaudeCodePrefs } from './ClaudeCodeQuickConfig';
 import type { AgentApplyResult } from './agentSetup';
@@ -131,6 +133,9 @@ const ClaudeCodeConfigModal: React.FC<ClaudeCodeConfigModalProps> = ({
     const modalText = MODAL_TEXT[resolveLanguage(i18n.language)];
     const [mainTab, setMainTab] = React.useState<MainTab>('quick');
     const [previewOpen, setPreviewOpen] = React.useState(false);
+    const [backupDialogOpen, setBackupDialogOpen] = React.useState(false);
+    // Bumped after a restore so the dialog re-reads what is applied now.
+    const [configReloadKey, setConfigReloadKey] = React.useState(0);
     const [applyResult, setApplyResult] = React.useState<AgentApplyResult | null>(null);
     const [installStatusLine, setInstallStatusLine] = React.useState(true);
     const [defaultMode, setDefaultMode] = React.useState<ClaudeCodeDefaultMode>('auto');
@@ -154,6 +159,7 @@ const ClaudeCodeConfigModal: React.FC<ClaudeCodeConfigModalProps> = ({
             setInstallStatusLine(true);
             setApplyResult(null);
             setIsConfigLoading(false);
+            setBackupDialogOpen(false);
             return;
         }
 
@@ -189,7 +195,7 @@ const ClaudeCodeConfigModal: React.FC<ClaudeCodeConfigModalProps> = ({
         return () => {
             active = false;
         };
-    }, [open]);
+    }, [open, configReloadKey]);
 
     // Editing prefs after a previous Apply invalidates the success state —
     // hide the old alert so the user can tell their next Apply hasn't run yet.
@@ -683,14 +689,24 @@ node -e '${nodeCode.replace(/'/g, "'\\''")}'`;
                 </DialogContent>
 
                 <DialogActions sx={{ px: 3, pb: 2, pt: 1, gap: 1, justifyContent: 'space-between' }}>
-                    <Button
-                        onClick={() => setPreviewOpen(true)}
-                        size="small"
-                        startIcon={<VisibilityOutlinedIcon />}
-                        sx={{ textTransform: 'none', color: 'text.secondary' }}
-                    >
-                        {modalText.previewButton}
-                    </Button>
+                    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                        <Button
+                            onClick={() => setPreviewOpen(true)}
+                            size="small"
+                            startIcon={<VisibilityOutlinedIcon />}
+                            sx={{ textTransform: 'none', color: 'text.secondary' }}
+                        >
+                            {modalText.previewButton}
+                        </Button>
+                        <Button
+                            onClick={() => setBackupDialogOpen(true)}
+                            size="small"
+                            startIcon={<HistoryIcon />}
+                            sx={{ textTransform: 'none', color: 'text.secondary' }}
+                        >
+                            {t('claudeCode.backupRestore.button')}
+                        </Button>
+                    </Box>
                     <Box sx={{ display: 'flex', gap: 1 }}>
                         <Button onClick={onClose} color="inherit">
                             Close
@@ -738,6 +754,13 @@ node -e '${nodeCode.replace(/'/g, "'\\''")}'`;
                     <Button onClick={() => setPreviewOpen(false)}>{t('common.close')}</Button>
                 </DialogActions>
             </Dialog>
+            {/* Backups of ~/.claude/settings.json and ~/.claude.json saved by Quick Apply */}
+            <BackupRestoreDialog
+                open={backupDialogOpen}
+                onClose={() => setBackupDialogOpen(false)}
+                configTypes={['claude_settings', 'claude_onboarding']}
+                onRestored={() => setConfigReloadKey(k => k + 1)}
+            />
         </>
     );
 };

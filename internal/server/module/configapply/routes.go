@@ -168,4 +168,32 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 		swagger.WithTags("config"),
 		swagger.WithResponseModel(RestoreConfigResponse{}),
 	)
+
+	// Backup restore endpoints for a single restorable config file
+	// (configType: claude_settings, claude_onboarding or opencode).
+	router.GET("/config/backups/:configType", h.ListConfigBackups,
+		swagger.WithDescription("List the backups of a config file (claude_settings, claude_onboarding or opencode), newest first"),
+		swagger.WithTags("config"),
+		swagger.WithPathParam("configType", "string", "Config file to list backups for: claude_settings, claude_onboarding or opencode"),
+		swagger.WithResponseModel(ConfigBackupsResponse{}),
+	)
+
+	router.DELETE("/config/backups/:configType", h.DeleteConfigBackup,
+		swagger.WithDescription("Delete one backup of a config file (claude_settings, claude_onboarding or opencode)"),
+		swagger.WithTags("config"),
+		swagger.WithPathParam("configType", "string", "Config file the backup belongs to: claude_settings, claude_onboarding or opencode"),
+		swagger.WithQueryRequired("backupPath", "string", "Backup file to delete, as listed by GET /config/backups/:configType"),
+		swagger.WithResponseModel(DeleteConfigBackupResponse{}),
+	)
+
+	// Static /config/restore/{claude,opencode,codex,workbuddy,dsh} routes above
+	// take precedence over this parameterised one; opencode (also a config
+	// type) handles backupPath in RestoreOpenCodeConfig.
+	router.POST("/config/restore/:configType", h.RestoreConfigBackup,
+		swagger.WithDescription("Restore a config file (claude_settings, claude_onboarding or opencode) from a specific backup; the current config is backed up first"),
+		swagger.WithTags("config"),
+		swagger.WithPathParam("configType", "string", "Config file to restore: claude_settings, claude_onboarding or opencode"),
+		swagger.WithRequestModel(RestoreBackupRequest{}),
+		swagger.WithResponseModel(RestoreBackupResponse{}),
+	)
 }
