@@ -431,16 +431,22 @@ func TestUpstreamAnthropicV1RefusesBetaOnly(t *testing.T) {
 	fake := newFakeProvider(t, scenario.TextScenario())
 	endpoint, err := NewAnthropic(fake.config(protocol.APIStyleAnthropic), AnthropicWireV1)
 	require.NoError(t, err)
-	var req anthropic.BetaMessageNewParams
-	require.NoError(t, json.Unmarshal([]byte(`{"model":"provider-model","max_tokens":64,
+	for body, want := range map[string]string{
+		`{"model":"provider-model","max_tokens":64,
 		"messages":[{"role":"user","content":"hi"}],
-		"context_management":{"edits":[{"type":"clear_tool_uses_20250919"}]}}`), &req))
+		"context_management":{"edits":[{"type":"clear_tool_uses_20250919"}]}}`: "context_management",
+		`{"model":"provider-model","max_tokens":64,"messages":[{"role":"user","content":"hi"},
+		{"role":"assistant","content":[{"type":"mcp_tool_use","id":"m1","name":"search","server_name":"s","input":{}}]}]}`: `messages[1].content[0] (type "mcp_tool_use")`,
+	} {
+		var req anthropic.BetaMessageNewParams
+		require.NoError(t, json.Unmarshal([]byte(body), &req))
 
-	_, err = endpoint.Complete(context.Background(), stage.Call{Request: &req})
-	require.ErrorContains(t, err, "context_management")
-	_, err = endpoint.Stream(context.Background(), stage.Call{Request: &req})
-	require.ErrorContains(t, err, "context_management")
-	require.Empty(t, fake.take())
+		_, err = endpoint.Complete(context.Background(), stage.Call{Request: &req})
+		require.ErrorContains(t, err, want)
+		_, err = endpoint.Stream(context.Background(), stage.Call{Request: &req})
+		require.ErrorContains(t, err, want)
+		require.Empty(t, fake.take())
+	}
 }
 
 func TestUpstreamRejectsForeignRequests(t *testing.T) {
