@@ -159,6 +159,8 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
         // Hidden agents stay in the list, flagged: the sidebar's edit mode
         // shows them (to un-hide), and drops them otherwise (see
         // withoutHidden in Layout).
+        // One definition: Gateway → API lists it, and Design repeats it at the top for quick tuning.
+        const imageApiNav: NavItemBase = { path: '/image/api', label: t('layout.nav.useImageGen', { defaultValue: 'Image API' }), icon: <IconPlug /> };
         type HideableScenario = { id: string; nav: NavItemBase };
         const hintOf = (id: string) => {
             const s = SCENARIOS.find(x => x.id === (id === 'image-api' ? 'imagegen' : id));
@@ -189,7 +191,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
             { id: 'openai', nav: { path: '/agent/openai', label: t('layout.nav.useOpenAI', { defaultValue: 'OpenAI' }), icon: <OpenAI size={20} /> } },
             { id: 'anthropic', nav: { path: '/agent/anthropic', label: t('layout.nav.useAnthropic', { defaultValue: 'Anthropic' }), icon: <Anthropic size={20} /> } },
             // Image API has its own visibility preference, separate from the drawing workspace.
-            { id: 'image-api', nav: { path: '/image/api', label: t('layout.nav.useImageGen', { defaultValue: 'Image API' }), icon: <IconPlug /> } },
+            { id: 'image-api', nav: imageApiNav },
             { id: 'embed', nav: { path: '/agent/embed', label: t('layout.nav.useEmbed', { defaultValue: 'Embedding' }), icon: <IconEmbedding sx={{ fontSize: iconSize.lg }} /> } },
             { id: 'decisions', nav: { path: '/agent/decisions', label: t('layout.nav.useDecisions', { defaultValue: 'Decisions' }), icon: <IconDecisions sx={{ fontSize: iconSize.lg }} /> } },
         ]);
@@ -304,6 +306,8 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                 railGroup: workspaceGroup,
                 defaultPath: '/image/playground',
                 children: [
+                    imageApiNav,
+                    { type: 'divider' },
                     { path: '/image/playground', label: t('imageProfile.new'), sectionActionFor: t('imageProfile.recent'), icon: <IconPlus sx={{ fontSize: iconSize.md }} /> },
                     ...[...imageProfiles].reverse().map((profile): NavItem => ({
                         path: `/image/profile/${profile.id}`,

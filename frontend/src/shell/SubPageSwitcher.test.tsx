@@ -59,7 +59,7 @@ describe('phone sub-pages', () => {
         const item = activities().find((activity) => activity.key === key)!;
         const paths = pathsOf(item);
         render(
-            <MemoryRouter initialEntries={[paths[0]]}>
+            <MemoryRouter initialEntries={[paths.find((path) => path !== '/image/api')!]}>
                 <Routes><Route element={<MobileShell />}><Route path="*" element={<p>page</p>} /></Route></Routes>
             </MemoryRouter>,
         );
@@ -177,29 +177,32 @@ describe('Gateway navigation', () => {
         expect(sheet.getByRole('link', { name: 'Cursor' })).toBeInTheDocument();
     });
 
-    it('places Image API only in Gateway and keeps drawings under Design', () => {
+    it('lists Image API in Gateway and at the top of Design, both to the same page', () => {
         const items = activities();
         const gateway = items.find(item => item.key === 'scenario')!;
         const image = items.find(item => item.key === 'design')!;
-        expect(pathsOf(image)).not.toContain('/image/api');
+        expect(pathsOf(image)[0]).toBe('/image/api');
         expect(pathsOf(gateway)).toContain('/image/api');
         expect(resolveActiveActivity(items, '/image/api', 'image')).toBe('scenario');
         expect(resolveActiveActivity(items, '/image/playground', 'scenario')).toBe('design');
         const sheet = openSheet('/image/api');
         expect(sheet.getByRole('button', { name: 'API', expanded: true })).toBeInTheDocument();
         expect(sheet.getByRole('link', { name: 'Image API' })).toHaveAttribute('aria-current', 'page');
+        expect(subPageGroups(image, '/image/api')[0].map(p => [p.path, p.label, p.active])).toEqual([['/image/api', 'Image API', true]]);
+        expect(subPageGroups(image, '/image/playground')[0][0].active).toBe(false);
     });
 
     it('keeps the prompt assistant and the asset library in the Image group, lit on their routes', () => {
         const design = activities().find(item => item.key === 'design')!;
         // The phone sheet splits at the same rules: drawings, then the assistant and the library, then Design.
-        const [drawings, tools, designGroup, ...rest] = subPageGroups(design, '/image/to-prompt');
+        const [apiGroup, drawings, tools, designGroup, ...rest] = subPageGroups(design, '/image/to-prompt');
+        expect(apiGroup.map(p => p.path)).toEqual(['/image/api']);
         expect(drawings.map(p => p.path)).toEqual(['/image/playground', '/image/profile/i1']);
         expect(tools.map(p => p.path)).toEqual(['/image/idea-to-prompt', '/image/library']);
         expect(designGroup.map(p => p.path)).toEqual(['/design/new/blank', '/design', '/design/trash/list']);
         expect(rest).toEqual([]);
         expect(tools.filter(p => p.active).map(p => p.path)).toEqual(['/image/idea-to-prompt']);
-        expect(subPageGroups(design, '/image/library')[1].filter(p => p.active).map(p => p.path)).toEqual(['/image/library']);
+        expect(subPageGroups(design, '/image/library')[2].filter(p => p.active).map(p => p.path)).toEqual(['/image/library']);
         expect(openSheet('/image/to-prompt').getByRole('link', { current: 'page' })).toHaveAttribute('href', '/image/idea-to-prompt');
     });
 
@@ -208,6 +211,7 @@ describe('Gateway navigation', () => {
         const items = activities();
         expect(items.find(item => item.key === 'design')?.defaultPath).toBe('/image/playground');
         expect(pathsOf(items.find(item => item.key === 'scenario')!)).not.toContain('/image/api');
+        expect(pathsOf(items.find(item => item.key === 'design')!)[0]).toBe('/image/api');
         expect(openSheet('/image/library').getByRole('link', { current: 'page' })).toHaveAttribute('href', '/image/library');
     });
 

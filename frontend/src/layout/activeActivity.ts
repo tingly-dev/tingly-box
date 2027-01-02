@@ -8,7 +8,8 @@ import type { ActivityItem } from './types';
 export function resolveActiveActivity(items: ActivityItem[], pathname: string, saved: string | null): string {
     // Team and MCP links belong to Gateway even while the lists are loading.
     if (/^\/(mcp|agent\/team)(?:\/|$)/.test(pathname)) return 'scenario';
-    if (pathname === '/image/api') return 'scenario';
+    // Image API is listed under Gateway and at the top of Design: arriving from Design keeps you there.
+    if (pathname === '/image/api') return saved === 'design' ? 'design' : 'scenario';
     if (pathname === '/image' || pathname.startsWith('/image/')) return 'design';
     if (pathname === '/help') return 'help';
     const isActive = (path: string) => pathname === path;
