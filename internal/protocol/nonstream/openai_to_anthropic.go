@@ -167,8 +167,11 @@ func ConvertOpenAIChatToAnthropicBeta(chat *openai.ChatCompletion, model string)
 	return &msg, nil
 }
 
-// HandleResponsesToAnthropicBeta converts OpenAI Responses API response to Anthropic beta format
-func HandleResponsesToAnthropicBeta(rs *responses.Response, model string) anthropic.BetaMessage {
+// HandleResponsesToAnthropicBeta converts OpenAI Responses API response to Anthropic beta format.
+// An empty zero-usage incomplete response was rejected before the request was
+// processed, so it returns an error carrying the upstream reason instead of a
+// fabricated max_tokens stop reason.
+func HandleResponsesToAnthropicBeta(rs *responses.Response, model string) (anthropic.BetaMessage, error) {
 	wire := wire.AnthropicMsgWire{
 		ID:         rs.ID,
 		Type:       "message",
@@ -206,7 +209,11 @@ func HandleResponsesToAnthropicBeta(rs *responses.Response, model string) anthro
 		}
 	}
 	if rs.Status == "incomplete" {
-		if rs.IncompleteDetails.Reason == "content_filter" {
+		reason := rs.IncompleteDetails.Reason
+		if reason != "content_filter" && IsEmptyResponsesIncomplete(rs) {
+			return anthropic.BetaMessage{}, fmt.Errorf("%s", EmptyResponsesIncompleteMessage(reason))
+		}
+		if reason == "content_filter" {
 			wire.StopReason = string(anthropic.BetaStopReasonRefusal)
 		} else {
 			wire.StopReason = string(anthropic.BetaStopReasonMaxTokens)
@@ -227,7 +234,7 @@ func HandleResponsesToAnthropicBeta(rs *responses.Response, model string) anthro
 	jsonBytes, _ := json.Marshal(wire)
 	var msg anthropic.BetaMessage
 	json.Unmarshal(jsonBytes, &msg)
-	return msg
+	return msg, nil
 }
 
 func responsesToolCallID(output responses.ResponseOutputItemUnion) string {

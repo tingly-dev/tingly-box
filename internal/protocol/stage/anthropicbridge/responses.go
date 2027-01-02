@@ -73,7 +73,10 @@ func (s *responsesSession) ConvertComplete(_ context.Context, response *stage.Re
 	if err != nil {
 		return nil, err
 	}
-	message := nonstream.HandleResponsesToAnthropicBeta(value, s.sourceModel)
+	message, err := nonstream.HandleResponsesToAnthropicBeta(value, s.sourceModel)
+	if err != nil {
+		return nil, err
+	}
 	usage := protocolusage.FromOpenAIResponses(value.Usage)
 	if !usage.HasUsage() {
 		usage = nil
