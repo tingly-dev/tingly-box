@@ -1,3 +1,5 @@
+//go:build live
+
 package protocolserver
 
 import (
@@ -25,7 +27,7 @@ import (
 // only reaches the internet through a proxy (the transport pool never
 // inherits HTTP(S)_PROXY — see NewOpenAIClient).
 //
-// Run with: go test -v ./internal/protocolserver -run TestE2E_OpenCodeModelTable
+// Run with: go test -v -tags live ./internal/protocolserver -run TestE2E_OpenCodeModelTable
 func TestE2E_OpenCodeModelTable_MatchesLiveUpstream(t *testing.T) {
 	apiKey := os.Getenv("OPENCODE_API_KEY")
 	if apiKey == "" {
