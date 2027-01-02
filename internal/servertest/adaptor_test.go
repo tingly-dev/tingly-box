@@ -288,7 +288,7 @@ func TestAdaptorFeature(t *testing.T) {
 
 		// For streaming, we expect either 200 with event-stream content type or an error
 		if w.Code == 200 {
-			assert.Equal(t, "text/event-stream", w.Header().Get("Content-Type"))
+			assert.Contains(t, w.Header().Get("Content-Type"), "text/event-stream") // a charset parameter is allowed
 			t.Logf("Streaming response length: %d bytes", len(w.Body.Bytes()))
 		} else {
 			// Streaming might fail, but it shouldn't crash the server
