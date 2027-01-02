@@ -1,20 +1,19 @@
 package protocolserver
 
 import (
-	_ "embed"
 	"encoding/json"
-	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/msgparam"
 )
-
-//go:embed anthropic_test.txt
-var rawBody []byte
 
 func TestAnthropicBetaMessagesRequest_UnmarshalJSON(t *testing.T) {
 	dict := map[string]interface{}{
@@ -38,170 +37,43 @@ func TestAnthropicBetaMessagesRequest_UnmarshalJSON(t *testing.T) {
 	assert.NotNil(t, req.Thinking.OfAdaptive, "Failed to deserialize thinking into BetaMessageNewParams")
 }
 
-func TestBetaDecode(t *testing.T) {
-	if string(rawBody) == "\"\"" || len(rawBody) == 0 {
-		t.Skip("anthropic_test.txt fixture is empty")
-	}
-	var jsonString string
-	if err := json.Unmarshal(rawBody, &jsonString); err != nil {
-		panic(fmt.Sprintf("first decoding failed: %v", err))
-	}
+// TestDecodeClaudeCodeCapture decodes the request bodies of real Claude Code
+// runs (vmodel/examples/capture: one as a gateway sees it, one as sent to
+// api.anthropic.com) into the request types the gateway uses: the beta and
+// V1 SDK params and protocol.AnthropicBetaMessagesRequest. It replaces the
+// TestBetaDecode/TestDecode pair that read an empty fixture and skipped.
+func TestDecodeClaudeCodeCapture(t *testing.T) {
+	for _, cell := range []string{"oauth-proxy", "oauth-direct"} {
+		raw, err := os.ReadFile(filepath.Join("..", "..", "vmodel", "examples", "capture", "claude-code-2.1.329", cell, "raw", "conn-0001.in"))
+		require.NoError(t, err)
+		_, body, ok := strings.Cut(string(raw), "\r\n\r\n")
+		require.True(t, ok, "no head/body separator in %s", cell)
 
-	// Test that rawBody (a JSON string) can be deserialized into BetaMessageNewParams
-	var req anthropic.BetaMessageNewParams
-	if err := json.Unmarshal([]byte(jsonString), &req); err != nil {
-		t.Fatalf("Failed to deserialize rawBody into BetaMessageNewParams: %v", err)
-	}
-
-	d, _ := json.MarshalIndent(req, "", "    ")
-	fmt.Println(string(d))
-
-	// Print messages for debugging
-	t.Logf("Model: %s", req.Model)
-	t.Logf("Messages count: %d", len(req.Messages))
-	for i, msg := range req.Messages {
-		blocks := msgparam.BetaContent(msg)
-		t.Logf("Message[%d] Role: %s", i, msgparam.BetaRole(msg))
-		t.Logf("Message[%d] Content blocks: %d", i, len(blocks))
-		for j, block := range blocks {
-			// Handle different block types
-			if block.OfText != nil {
-				contentStr := fmt.Sprintf("%v", block.OfText.Text)
-				const maxLen = 200
-				if len(contentStr) > maxLen {
-					contentStr = contentStr[:maxLen] + "..."
-				}
-				t.Logf("  Content[%d] (text): %s", j, contentStr)
-			} else if block.OfToolResult != nil {
-				// Tool result block - check what fields are available
-				t.Logf("  Content[%d] (tool_result) ToolUseID: %s", j, block.OfToolResult.ToolUseID)
-				t.Logf("  Content[%d] (tool_result) IsError: %v", j, block.OfToolResult.IsError)
-				// Content is an array of BetaToolResultBlockParamContentUnion
-				t.Logf("  Content[%d] (tool_result) Content blocks: %d", j, len(block.OfToolResult.Content))
-				for k, contentBlock := range block.OfToolResult.Content {
-					if contentBlock.OfText != nil {
-						contentStr := fmt.Sprintf("%v", contentBlock.OfText.Text)
-						const maxLen = 200
-						if len(contentStr) > maxLen {
-							contentStr = contentStr[:maxLen] + "..."
-						}
-						t.Logf("    Content[%d][%d] (text): %s", j, k, contentStr)
-					} else if contentBlock.OfImage != nil {
-						t.Logf("    Content[%d][%d] (image)", j, k)
-					} else {
-						d, _ := json.MarshalIndent(contentBlock, "", "    ")
-						t.Logf("    Content[%d][%d] (other): %s", j, k, string(d))
-					}
-				}
-			} else {
-				d, _ := json.MarshalIndent(block, "", "    ")
-				t.Logf("  Content[%d] (other): %s", j, string(d))
-			}
-		}
-	}
-
-	// Verify basic fields
-	if req.Model != "tingly/cc" {
-		t.Errorf("Expected model 'tingly/cc', got '%s'", req.Model)
-	}
-
-	// Verify messages exist
-	if len(req.Messages) == 0 {
-		t.Fatal("Expected at least one message, got none")
-	}
-
-	// Verify first message is from user
-	firstMsg := req.Messages[0]
-	if msgparam.BetaRole(firstMsg) != "user" {
-		t.Errorf("Expected first message role 'user', got '%s'", msgparam.BetaRole(firstMsg))
-	}
-
-	// Verify content blocks exist in first message
-	if len(msgparam.BetaContent(firstMsg)) == 0 {
-		t.Fatal("Expected at least one content block in first message, got none")
-	}
-}
-
-func TestDecode(t *testing.T) {
-	if string(rawBody) == "\"\"" || len(rawBody) == 0 {
-		t.Skip("anthropic_test.txt fixture is empty")
-	}
-	var jsonString string
-	if err := json.Unmarshal(rawBody, &jsonString); err != nil {
-		panic(fmt.Sprintf("first decoding failed: %v", err))
-	}
-
-	// Test that rawBody (a JSON string) can be deserialized into BetaMessageNewParams
-	var req anthropic.MessageNewParams
-	if err := json.Unmarshal([]byte(jsonString), &req); err != nil {
-		t.Fatalf("Failed to deserialize rawBody into BetaMessageNewParams: %v", err)
-	}
-
-	d, _ := json.MarshalIndent(req, "", "    ")
-	fmt.Println(string(d))
-
-	// Print messages for debugging
-	t.Logf("Model: %s", req.Model)
-	t.Logf("Messages count: %d", len(req.Messages))
-	for i, msg := range req.Messages {
-		blocks := msgparam.Content(msg)
-		t.Logf("Message[%d] Role: %s", i, msgparam.Role(msg))
-		t.Logf("Message[%d] Content blocks: %d", i, len(blocks))
-		for j, block := range blocks {
-			// Handle different block types
-			if block.OfText != nil {
-				contentStr := fmt.Sprintf("%v", block.OfText.Text)
-				const maxLen = 200
-				if len(contentStr) > maxLen {
-					contentStr = contentStr[:maxLen] + "..."
-				}
-				t.Logf("  Content[%d] (text): %s", j, contentStr)
-			} else if block.OfToolResult != nil {
-				// Tool result block - check what fields are available
-				t.Logf("  Content[%d] (tool_result) ToolUseID: %s", j, block.OfToolResult.ToolUseID)
-				t.Logf("  Content[%d] (tool_result) IsError: %v", j, block.OfToolResult.IsError)
-				// Content is an array of BetaToolResultBlockParamContentUnion
-				t.Logf("  Content[%d] (tool_result) Content blocks: %d", j, len(block.OfToolResult.Content))
-				for k, contentBlock := range block.OfToolResult.Content {
-					if contentBlock.OfText != nil {
-						contentStr := fmt.Sprintf("%v", contentBlock.OfText.Text)
-						const maxLen = 200
-						if len(contentStr) > maxLen {
-							contentStr = contentStr[:maxLen] + "..."
-						}
-						t.Logf("    Content[%d][%d] (text): %s", j, k, contentStr)
-					} else if contentBlock.OfImage != nil {
-						t.Logf("    Content[%d][%d] (image)", j, k)
-					} else {
-						d, _ := json.MarshalIndent(contentBlock, "", "    ")
-						t.Logf("    Content[%d][%d] (other): %s", j, k, string(d))
-					}
-				}
-			} else {
-				d, _ := json.MarshalIndent(block, "", "    ")
-				t.Logf("  Content[%d] (other): %s", j, string(d))
-			}
-		}
-	}
-
-	// Verify basic fields
-	if req.Model != "tingly/cc" {
-		t.Errorf("Expected model 'tingly/cc', got '%s'", req.Model)
-	}
-
-	// Verify messages exist
-	if len(req.Messages) == 0 {
-		t.Fatal("Expected at least one message, got none")
-	}
-
-	// Verify first message is from user
-	firstMsg := req.Messages[0]
-	if msgparam.Role(firstMsg) != "user" {
-		t.Errorf("Expected first message role 'user', got '%s'", msgparam.Role(firstMsg))
-	}
-
-	// Verify content blocks exist in first message
-	if len(msgparam.Content(firstMsg)) == 0 {
-		t.Fatal("Expected at least one content block in first message, got none")
+		t.Run(cell+"/beta", func(t *testing.T) {
+			var req anthropic.BetaMessageNewParams
+			require.NoError(t, json.Unmarshal([]byte(body), &req))
+			assert.Equal(t, "claude-sonnet-4-6", string(req.Model))
+			assert.NotNil(t, req.Thinking.OfAdaptive)
+			assert.NotEmpty(t, req.System)
+			assert.Len(t, req.Tools, 12)
+			require.Len(t, req.Messages, 1)
+			assert.Equal(t, "user", msgparam.BetaRole(req.Messages[0]))
+			assert.NotEmpty(t, msgparam.BetaContent(req.Messages[0]))
+		})
+		t.Run(cell+"/v1", func(t *testing.T) {
+			var req anthropic.MessageNewParams
+			require.NoError(t, json.Unmarshal([]byte(body), &req))
+			assert.Equal(t, "claude-sonnet-4-6", string(req.Model))
+			assert.NotEmpty(t, req.System)
+			require.Len(t, req.Messages, 1)
+			assert.Equal(t, "user", msgparam.Role(req.Messages[0]))
+			assert.NotEmpty(t, msgparam.Content(req.Messages[0]))
+		})
+		t.Run(cell+"/gateway-request", func(t *testing.T) {
+			var req protocol.AnthropicBetaMessagesRequest
+			require.NoError(t, json.Unmarshal([]byte(body), &req))
+			assert.True(t, req.Stream)
+			assert.NotNil(t, req.Thinking.OfAdaptive)
+		})
 	}
 }

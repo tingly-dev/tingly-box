@@ -26,6 +26,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/protocol/stage"
 	"github.com/tingly-dev/tingly-box/internal/protocol/stage/toolround"
 	"github.com/tingly-dev/tingly-box/internal/protocol/stage/upstream"
+	"github.com/tingly-dev/tingly-box/internal/protocoltest/testkit"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 	"github.com/tingly-dev/tingly-box/vmodel/benchmark/scenario"
 )
@@ -191,7 +192,7 @@ func runStageAnthropic(t *testing.T, s scenario.Scenario, clientProtocol protoco
 	}
 
 	gin.SetMode(gin.TestMode)
-	recorder := &closeNotifyRecorder{httptest.NewRecorder()}
+	recorder := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder()}
 	c, _ := gin.CreateTestContext(recorder)
 	c.Request = httptest.NewRequest(http.MethodPost, "/tingly/anthropic/v1/messages", nil)
 	// The route puts the Anthropic error conventions in front of every
@@ -247,9 +248,7 @@ func TestStageAnthropicAdapterMatchesGoldenV1(t *testing.T) {
 
 // closeNotifyRecorder adds the CloseNotifier the stream loop expects of a
 // real connection.
-type closeNotifyRecorder struct{ *httptest.ResponseRecorder }
-
-func (*closeNotifyRecorder) CloseNotify() <-chan bool { return make(chan bool) }
+type closeNotifyRecorder = testkit.ClosingRecorder
 
 // failingEndpoint fails every call with err.
 type failingEndpoint struct{ err error }
@@ -281,7 +280,7 @@ func TestStageAnthropicAdapterHoldsFailoverAfterSideEffects(t *testing.T) {
 		for _, committed := range []bool{false, true} {
 			t.Run(fmt.Sprintf("stream=%v/committed=%v", streaming, committed), func(t *testing.T) {
 				gin.SetMode(gin.TestMode)
-				recorder := &closeNotifyRecorder{httptest.NewRecorder()}
+				recorder := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder()}
 				c, _ := gin.CreateTestContext(recorder)
 				c.Request = httptest.NewRequest(http.MethodPost, "/tingly/anthropic/v1/messages", nil)
 				gate := newFirstChunkGate(c.Writer)
@@ -318,7 +317,7 @@ func (betaOnlyEndpoint) Stream(context.Context, stage.Call) (stage.EventStream, 
 // ran, so it must not fail over.
 func TestStageAnthropicAdapterHoldsFailoverAfterCompletion(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	recorder := &closeNotifyRecorder{httptest.NewRecorder()}
+	recorder := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder()}
 	c, _ := gin.CreateTestContext(recorder)
 	c.Request = httptest.NewRequest(http.MethodPost, "/tingly/anthropic/v1/messages", nil)
 	gate := newFirstChunkGate(c.Writer)

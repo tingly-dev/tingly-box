@@ -109,7 +109,7 @@ Enforced by review (no lint yet; see [`protocol-test-cleanup-plan.md`](./protoco
   `vmodel/benchmark`: `NewModelServer()` (real vmodel models, wire bytes from `virtualserver`; request capture and
   endpoint hit counts) or `NewScenarioServer()` (byte-exact scenario fixtures in all four formats incl. Google;
   `protocoltest.VirtualServer` wraps it). Use a hand-written `httptest` stub only when the test pins exact wire bytes.
-- **No build tags for tests** in these trees (the old `e2e` tag is gone; those tests run by default).
+- **Build tags:** tests that need a live service or key carry `//go:build live` and are run with `-tags live`; no other tag (`e2e` is gone; what it hid ran as plain unit tests).
 - **Shared helpers live in `internal/protocoltest/testkit`** (standard library only): `ClosingRecorder`
   for gin streaming writers, and `UpdateGolden`, the single `-update` flag for golden files. Do not declare
   another `flag.Bool("update", …)` in a package that imports it.

@@ -23,18 +23,13 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/transform"
 	"github.com/tingly-dev/tingly-box/internal/protocolserver"
+	"github.com/tingly-dev/tingly-box/internal/protocoltest/testkit"
 	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
 // closeNotifyRecorder wraps httptest.ResponseRecorder to implement CloseNotifier
-type closeNotifyRecorder struct {
-	*httptest.ResponseRecorder
-}
-
-func (r *closeNotifyRecorder) CloseNotify() <-chan bool {
-	return make(chan bool)
-}
+type closeNotifyRecorder = testkit.ClosingRecorder
 
 type pathProbe struct {
 	mu sync.Mutex
@@ -288,7 +283,7 @@ func runDispatch(
 	reqCtx.RuleFlags = typ.RuleFlags{WebTool: "mcp_web_search"}
 
 	rule := &typ.Rule{Scenario: typ.ScenarioOpenAI}
-	w := &closeNotifyRecorder{httptest.NewRecorder()}
+	w := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder()}
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/test", strings.NewReader("{}"))
 	c.Request = c.Request.WithContext(typ.WithRuleFlags(c.Request.Context(), reqCtx.RuleFlags))
