@@ -40,6 +40,8 @@ export interface ProjectsSidebarRow {
     /** Paused: the row dims until hovered and shows a pause mark instead of the dots. */
     paused?: boolean;
     /** Trailing content: a count, a status mark. */
+    /** Quiet "· N" right after the name; it is the first thing to clip when the row is narrow. */
+    count?: number;
     end?: ReactNode;
     /**
      * A star control, beside the row rather than in its link (a button cannot
@@ -240,7 +242,7 @@ function SidebarRow({ row, onNavigate }: { row: ProjectsSidebarRow; onNavigate?:
                 {icon}
             </ListItemIcon>
             <ListItemText
-                primary={row.label}
+                primary={row.count == null ? row.label : <>{row.label}<Box component="span" sx={{ color: 'text.disabled', ml: 0.75 }}>· {row.count}</Box></>}
                 secondary={row.subtitle}
                 slotProps={navRowTextSlotProps(!!row.selected)}
                 sx={{ minWidth: 0, my: 0 }}
@@ -523,9 +525,8 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
             key: 'im',
             label: imRow?.label ?? t('im.title'),
             icon: imRow?.icon ?? <ChatBubble />,
-            // Just the number, quiet and right after the label (a few px, so the name keeps its width);
-            // the full "N bots" wording stays in the hover title.
-            end: botCount == null ? undefined : <Typography component="span" sx={{ fontSize: fontSizes.micro, color: 'text.disabled' }}>{botCount}</Typography>,
+            // "IM Bots · 2": the number follows the name inline; the full "N bots" wording stays in the hover title.
+            count: botCount ?? undefined,
             title: botCount == null ? undefined : t('im.bots', { count: botCount }),
             to: paths.im,
             selected: imRow?.selected ?? location.pathname === paths.im,
