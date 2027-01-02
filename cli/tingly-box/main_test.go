@@ -5,12 +5,14 @@ package main
 import (
 	"bytes"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/alecthomas/kong"
+	"github.com/sirupsen/logrus"
 
 	"github.com/tingly-dev/tingly-box/internal/command"
 	"github.com/tingly-dev/tingly-box/internal/constant"
@@ -35,6 +37,10 @@ func TestCommandsThatMustNotOpenTheDatabase(t *testing.T) {
 		{"stop (not running)", []string{"stop"}},
 		{"log --once (not running)", []string{"log", "--once"}},
 		{"vmodel (invalid port)", []string{"vmodel", "--port=-1"}},
+		// swagger only describes routes: it must not open the database even
+		// when the config dir exists. See TestSwaggerCommandLeavesHomeUntouched
+		// for the HOME-fallback case.
+		{"swagger --dry-run", []string{"swagger", "--dry-run"}},
 		// `open` on a running server is the interesting case, but it needs
 		// a live lock holder and a browser; its not-running branch starts
 		// the server, which legitimately opens the database.
@@ -255,6 +261,86 @@ func TestSwaggerCommandIsHidden(t *testing.T) {
 	// swagger command should parse
 	if _, err := parser.Parse([]string{"swagger", "--help"}); err != nil && !isHelpErr(err) {
 		t.Fatalf("swagger should parse: %v", err)
+	}
+}
+
+// TestSwaggerCommandLeavesHomeUntouched pins the 2026-12-14 guarantee at the
+// CLI boundary, where it was broken: `swagger` used to build AppConfig (and
+// with it tingly.db, its migrations and keys) and an imbot BotManager that
+// started every enabled bot from the real ~/.tingly-box. This runs the same
+// parser, default AppManager and dispatch as main(), with HOME pointing at a
+// config that contains a sentinel database: if the command ever falls back to
+// the default home, the sentinels change and this fails.
+func TestSwaggerCommandLeavesHomeUntouched(t *testing.T) {
+	home := t.TempDir()
+	confDir := filepath.Join(home, ".tingly-box")
+	dbDir := filepath.Join(confDir, "db")
+	if err := os.MkdirAll(dbDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	configPath, dbPath := filepath.Join(confDir, "config.json"), filepath.Join(dbDir, "tingly.db")
+	const config, database = "{}", "sentinel-db"
+	for path, data := range map[string]string{configPath: config, dbPath: database} {
+		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, k := range []string{"HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"} {
+		t.Setenv(k, home)
+	}
+	t.Setenv("TINGLY_PROJECT_HOME", filepath.Join(home, "projects"))
+	t.Setenv("TMPDIR", t.TempDir())
+	t.Chdir(t.TempDir())
+
+	var logs bytes.Buffer
+	prevLogrus, prevLog := logrus.StandardLogger().Out, log.Writer()
+	logrus.SetOutput(&logs)
+	log.SetOutput(&logs)
+	defer func() {
+		logrus.SetOutput(prevLogrus)
+		log.SetOutput(prevLog)
+	}()
+
+	outDir := t.TempDir()
+	out := filepath.Join(outDir, "openapi.json")
+	_, parser := newTestParser(t)
+	ctx, err := parser.Parse([]string{"swagger", "--output", out})
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	// An empty config dir means the default (HOME-based) one, the same
+	// fallback the real command would use.
+	am, err := newAppManager("")
+	if err != nil {
+		t.Fatalf("newAppManager: %v", err)
+	}
+	captureStdout(t, func() {
+		if err := ctx.Run(am, command.LaunchSource("")); err != nil {
+			t.Fatalf("swagger: %v", err)
+		}
+	})
+
+	if am.Initialized() {
+		t.Fatal("swagger built AppConfig: it opened the database at the default home")
+	}
+	if got, err := os.ReadFile(configPath); err != nil || string(got) != config {
+		t.Errorf("swagger touched %s (err=%v): %q", configPath, err, got)
+	}
+	if got, err := os.ReadFile(dbPath); err != nil || string(got) != database {
+		t.Errorf("swagger touched %s (err=%v): %q", dbPath, err, got)
+	}
+	for _, bad := range []string{"BotManager", "Bot started", "Skill api initialized", "Migration", "Connecting to"} {
+		if strings.Contains(logs.String(), bad) {
+			t.Errorf("swagger logged %q; it started a service:\n%s", bad, logs.String())
+		}
+	}
+	entries, err := os.ReadDir(outDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "openapi.json" {
+		t.Errorf("output dir has %d entries, want only openapi.json", len(entries))
 	}
 }
 
