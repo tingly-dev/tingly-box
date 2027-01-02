@@ -30,7 +30,8 @@ Skipped on a plain run: `TestBetaDecode`, `TestDecode` (protocolserver, fixture 
 Cleanup and rationalisation first, not new coverage: track B is deferred. Work goes straight onto this PR, `server` and
 `protocol`-related modules first (`protocolserver`, `server`, `servertest`), commits split by kind.
 
-Done on this PR: deleted the two empty-fixture decode tests and the fixture; OpenCode live e2e now `-tags live`;
+Done on this PR: the two empty-fixture decode tests and their fixture are replaced by `TestDecodeClaudeCodeCapture`, which
+decodes the real Claude Code captures in `vmodel/examples/capture` into the beta/V1/gateway request types; OpenCode live e2e now `-tags live`;
 `closeNotifyRecorder` in `protocolserver` and `server` is `testkit.ClosingRecorder`; the `e2e` tag on `server/module/imbot`
 `wechat_qr_test.go` dropped (24 plain unit tests were never running). #3537 fixes the `servertest` SSE Content-Type failure.
 Left on purpose: `TestDesignAgentBrowserServer` (a dev fixture server, not referenced from any script — needs a decision),
