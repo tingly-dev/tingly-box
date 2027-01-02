@@ -75,6 +75,11 @@ func reportEnterpriseRateLimitEvent(ctx context.Context, keyPrefix, providerID, 
 //   - outputTokens: Number of output/completion tokens consumed
 //   - err: Error if request failed, nil for success (context.Canceled maps to "canceled" status)
 func (ph *ProtocolHandler) trackUsageFromContext(c *gin.Context, inputTokens, outputTokens int, err error) {
+	logOutputTokenLimitDiagnostics(c, outputTokenUsage{
+		inputTokens:  inputTokens,
+		outputTokens: outputTokens,
+		reported:     inputTokens > 0 || outputTokens > 0,
+	})
 	rule, provider, model, requestModel, scenario, streamed, startTime := GetTrackingContext(c)
 
 	if rule == nil || provider == nil || model == "" {
@@ -192,6 +197,10 @@ func (ph *ProtocolHandler) trackUsageWithTokenUsage(c *gin.Context, usage *proto
 		"has_error":    err != nil,
 		"model":        model,
 	}).Trace("[trackUsage] trackUsageWithTokenUsage called")
+
+	// Output-token-limit terminations are logged once per request with the
+	// structured budget/termination fields, before any early return (#2915).
+	logOutputTokenLimitDiagnostics(c, outputTokenUsageFrom(usage))
 
 	if rule == nil || provider == nil || model == "" || usage == nil {
 		return

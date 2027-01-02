@@ -432,6 +432,12 @@ func (i *GenericStreamInterceptor) accumulateOpenAIChunk(chunk openai.ChatComple
 
 	if choice.FinishReason != "" {
 		i.roundOpenAI.Choices[0].FinishReason = choice.FinishReason
+		// Chat client on a Chat upstream: the finish_reason is both the raw
+		// upstream and the translated termination (#2915).
+		if i.c != nil {
+			protocol.RecordUpstreamTerminationFromGin(i.c, string(choice.FinishReason))
+			protocol.RecordTranslatedStopReason(i.c, string(choice.FinishReason))
+		}
 	}
 }
 

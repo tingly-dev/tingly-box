@@ -20,9 +20,19 @@ type responsesToChatNonStreamState struct {
 // HandleResponsesToOpenAIChat writes a Responses API response as OpenAI Chat format.
 // Corresponds to stream.HandleResponsesToOpenAIChatStream.
 func HandleResponsesToOpenAIChat(hc *protocol.HandleContext, rs *responses.Response) (map[string]any, *protocol.TokenUsage, error) {
-	chatResp := BuildOpenAIChatPayloadFromResponses(rs, hc.ResponseModel)
+	wireResp := ConvertResponsesToOpenAIChat(rs, hc.ResponseModel)
+	chatResp := wireResp.ToMap()
 	if hc.StripUsage {
 		delete(chatResp, "usage")
+	}
+	// Record the raw Responses termination and the translated Chat
+	// finish_reason for the output-token diagnostics (#2915).
+	if rs != nil {
+		protocol.RecordUpstreamTerminationFromGin(hc.GinContext, protocol.ResponsesTerminationReason(
+			rs.IncompleteDetails.Reason, string(rs.Status)))
+	}
+	if len(wireResp.Choices) > 0 {
+		protocol.RecordTranslatedStopReason(hc.GinContext, wireResp.Choices[0].FinishReason)
 	}
 	hc.GinContext.JSON(http.StatusOK, chatResp)
 	return chatResp, usageconv.FromOpenAIResponses(rs.Usage), nil

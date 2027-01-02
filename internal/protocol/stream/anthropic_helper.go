@@ -144,6 +144,9 @@ func sendAnthropicStreamEvent(c *gin.Context, eventType string, eventData any, f
 	if isAnthropicContentDeltaEvent(eventType) {
 		protocol.MarkFirstToken(c)
 	}
+	if eventType == eventTypeMessageDelta {
+		recordAnthropicMessageDeltaStopReason(c, eventData)
+	}
 
 	eventJSON, err := json.Marshal(eventData)
 	if err != nil {
@@ -154,6 +157,23 @@ func sendAnthropicStreamEvent(c *gin.Context, eventType string, eventData any, f
 	// Anthropic SSE format: event: <type>\ndata: <json>\n\n
 	c.SSEvent(eventType, string(eventJSON))
 	flusher.Flush()
+}
+
+// recordAnthropicMessageDeltaStopReason records the stop reason an Anthropic
+// message_delta event delivers to the client for the output-token diagnostics
+// (#2915).
+func recordAnthropicMessageDeltaStopReason(c *gin.Context, eventData any) {
+	m, ok := eventData.(map[string]interface{})
+	if !ok {
+		return
+	}
+	delta, ok := m["delta"].(map[string]interface{})
+	if !ok {
+		return
+	}
+	if reason, ok := delta["stop_reason"].(string); ok {
+		protocol.RecordTranslatedStopReason(c, reason)
+	}
 }
 
 // sendThinkingSignature sends a signature_delta for a thinking block before it is stopped.

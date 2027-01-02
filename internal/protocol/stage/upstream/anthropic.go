@@ -85,6 +85,8 @@ func (e *anthropicEndpoint) Complete(ctx context.Context, call stage.Call) (*sta
 		}
 		usage = protocolusage.FromAnthropicBetaMessage(message.Usage)
 	}
+	// Record the raw upstream stop reason for the output-token diagnostics (#2915).
+	protocol.RecordUpstreamTermination(ctx, string(message.StopReason))
 	return &stage.Response{Value: message, Usage: usage}, nil
 }
 
@@ -183,6 +185,7 @@ func (s *anthropicStream) Next(ctx context.Context) (stage.Event, error) {
 		if err := json.Unmarshal(anthropicRaw(v1.RawJSON(), v1), &event); err != nil {
 			return stage.Event{}, fmt.Errorf("upgrade Anthropic v1 stream event to Beta: %w", err)
 		}
+		protocol.RecordUpstreamTermination(ctx, string(event.Delta.StopReason))
 		return stage.Event{Value: event}, nil
 	}
 	if !s.beta.Next() {
@@ -190,6 +193,8 @@ func (s *anthropicStream) Next(ctx context.Context) (stage.Event, error) {
 	}
 	event := s.beta.Current()
 	s.usage.ConsumeBeta(&event)
+	// Record the raw upstream stop reason for the output-token diagnostics (#2915).
+	protocol.RecordUpstreamTermination(ctx, string(event.Delta.StopReason))
 	return stage.Event{Value: event}, nil
 }
 

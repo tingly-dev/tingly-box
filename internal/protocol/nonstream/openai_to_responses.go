@@ -17,17 +17,39 @@ import (
 // HandleOpenAIChatToResponses writes an OpenAI Chat response as Responses API format.
 // Corresponds to stream.HandleOpenAIChatToResponsesStream.
 func HandleOpenAIChatToResponses(hc *protocol.HandleContext, resp *openai.ChatCompletion, requestModel string) (*protocol.TokenUsage, error) {
-	payload := BuildResponsesPayloadFromChat(resp, hc.ResponseModel, requestModel, hc.Namespaces)
-	hc.GinContext.JSON(http.StatusOK, payload)
+	wireResp := ConvertChatToResponsesWire(resp, hc.ResponseModel, requestModel, hc.Namespaces)
+	// Record both the raw Chat finish_reason and the translated Responses
+	// termination for the output-token diagnostics (#2915).
+	if resp != nil && len(resp.Choices) > 0 {
+		protocol.RecordUpstreamTerminationFromGin(hc.GinContext, string(resp.Choices[0].FinishReason))
+	}
+	protocol.RecordTranslatedStopReason(hc.GinContext, responsesWireTerminationReason(wireResp))
+	hc.GinContext.JSON(http.StatusOK, wireResp.ToMap())
 	return usage.FromOpenAIChatCompletion(resp.Usage), nil
 }
 
 // HandleAnthropicBetaToResponses writes an Anthropic Beta response as Responses API format.
 // Corresponds to stream.HandleAnthropicBetaToOpenAIResponsesStream.
 func HandleAnthropicBetaToResponses(hc *protocol.HandleContext, resp *anthropic.BetaMessage, requestModel string) (*protocol.TokenUsage, error) {
-	payload := BuildResponsesPayloadFromAnthropicBeta(resp, hc.ResponseModel, requestModel, hc.Namespaces)
-	hc.GinContext.JSON(http.StatusOK, payload)
+	wireResp := ConvertAnthropicBetaToResponsesWire(resp, hc.ResponseModel, requestModel, hc.Namespaces)
+	// Record the upstream stop_reason (this path reaches an Anthropic provider
+	// directly) and the translated Responses termination (#2915).
+	if resp != nil {
+		protocol.RecordUpstreamTerminationFromGin(hc.GinContext, string(resp.StopReason))
+	}
+	protocol.RecordTranslatedStopReason(hc.GinContext, responsesWireTerminationReason(wireResp))
+	hc.GinContext.JSON(http.StatusOK, wireResp.ToMap())
 	return usage.FromAnthropicBetaMessage(resp.Usage), nil
+}
+
+// responsesWireTerminationReason folds a Responses wire response's status and
+// incomplete_details into the single translated termination reason (#2915).
+func responsesWireTerminationReason(resp wire.ResponsesWireResponse) string {
+	incompleteReason := ""
+	if resp.IncompleteDetails != nil {
+		incompleteReason = resp.IncompleteDetails.Reason
+	}
+	return protocol.ResponsesTerminationReason(incompleteReason, resp.Status)
 }
 
 // BuildResponsesPayloadFromChat converts a Chat completion response to Responses API format.

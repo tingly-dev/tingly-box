@@ -20,17 +20,20 @@ type responsesToChatConverter struct {
 	disableUsage  bool
 
 	// state
-	chatID          string
-	createdAt       int64
-	accumulated     strings.Builder
-	usage           *protocol.TokenUsage
-	totalTokens     int64
-	hasSentCreated  bool
-	serviceTier     *string // stamped on every chunk; refined at completion
-	hasToolCalls    bool
-	completed       bool
-	toolCallIndexes map[string]int
-	toolCalls       map[int]*responsesToChatToolCall
+	chatID         string
+	createdAt      int64
+	accumulated    strings.Builder
+	usage          *protocol.TokenUsage
+	totalTokens    int64
+	hasSentCreated bool
+	serviceTier    *string // stamped on every chunk; refined at completion
+	hasToolCalls   bool
+	completed      bool
+	// upstreamTerminationReason is the raw termination reason of the terminal
+	// Responses event, kept for the output-token diagnostics (#2915).
+	upstreamTerminationReason string
+	toolCallIndexes           map[string]int
+	toolCalls                 map[int]*responsesToChatToolCall
 
 	// internal event queue
 	pending []interface{}
@@ -193,6 +196,8 @@ func (c *responsesToChatConverter) processEvent(evt *responses.ResponseStreamEve
 		// response.completed so the terminal chunk preserves output + usage
 		// rather than falling through to the post-loop usage=0 fallback.
 		c.usage = protocolusage.FromOpenAIResponses(evt.Response.Usage)
+		c.upstreamTerminationReason = protocol.ResponsesTerminationReason(
+			evt.Response.IncompleteDetails.Reason, string(evt.Response.Status))
 		// Override total_tokens with the value the upstream Responses stream
 		// actually reported (per .design/usage-tracking.md — cover one
 		// key, do not fork the constructor), falling back to the computed

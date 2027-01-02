@@ -81,6 +81,9 @@ func (ph *ProtocolHandler) completeStageOpenAI(c *gin.Context, endpoint stage.En
 	if usage == nil {
 		usage = usagepkg.FromAnthropicBetaMessage(message.Usage)
 	}
+	// Record the client-visible termination before usage tracking logs the
+	// output-token diagnostics (#2915).
+	protocol.RecordTranslatedStopReason(c, translatedStopReasonFromAnthropic(anthropicStopReason(message), attempt.Client))
 	ph.trackUsageWithTokenUsage(c, usage, nil)
 
 	if attempt.Client == protocol.TypeOpenAIResponses {

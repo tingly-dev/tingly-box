@@ -51,7 +51,7 @@ type targetTransformEndpoint struct {
 func (e *targetTransformEndpoint) Protocol() protocol.APIType { return e.stage.target }
 
 func (e *targetTransformEndpoint) Complete(ctx context.Context, call stage.Call) (*stage.Response, error) {
-	call, err := e.prepare(call)
+	call, err := e.prepare(ctx, call)
 	if err != nil {
 		return nil, err
 	}
@@ -59,14 +59,14 @@ func (e *targetTransformEndpoint) Complete(ctx context.Context, call stage.Call)
 }
 
 func (e *targetTransformEndpoint) Stream(ctx context.Context, call stage.Call) (stage.EventStream, error) {
-	call, err := e.prepare(call)
+	call, err := e.prepare(ctx, call)
 	if err != nil {
 		return nil, err
 	}
 	return e.next.Stream(ctx, call)
 }
 
-func (e *targetTransformEndpoint) prepare(call stage.Call) (stage.Call, error) {
+func (e *targetTransformEndpoint) prepare(ctx context.Context, call stage.Call) (stage.Call, error) {
 	tctx := e.stage.base
 	tctx.Request = call.Request
 	tctx.OriginalRequest = call.Request
@@ -95,6 +95,12 @@ func (e *targetTransformEndpoint) prepare(call stage.Call) (stage.Call, error) {
 		return call, fmt.Errorf("provider transforms produced no request")
 	}
 	call.Request = final.Request
+	// The provider-bound request is final here; record its output budget and
+	// reasoning effort for the output-token diagnostics (#2915). A tool round
+	// prepares again for each call, so the last call wins.
+	if diag := protocol.OutputTokenDiagnosticsFromContext(ctx); diag != nil {
+		diag.SetUpstreamRequest(protocol.OutputBudgetOfRequest(final.Request), protocol.ReasoningEffortOfRequest(final.Request))
+	}
 	return call, nil
 }
 
