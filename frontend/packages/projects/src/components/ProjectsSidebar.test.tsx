@@ -379,7 +379,9 @@ describe('ProjectsSidebar', () => {
         const row = await screen.findByRole('link', { name: /im\.title/ });
         expect(row).toHaveAttribute('href', '/im');
         expect(row).toHaveAttribute('aria-current', 'page');
-        await waitFor(() => expect(row.textContent).toContain('im.bots'));
+        await waitFor(() => expect(row).toHaveAttribute('title', expect.stringContaining('im.bots')));
+        expect(row.textContent).not.toContain('im.bots');
+        expect(row.textContent).toMatch(/· 2$/);
         // The IM row leads the sidebar, above Projects.
         const projects = screen.getByRole('region', { name: 'nav.projects' });
         expect(row.compareDocumentPosition(projects) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
