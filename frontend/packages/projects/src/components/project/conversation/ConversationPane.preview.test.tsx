@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PREVIEW_OPEN_DELAY } from '../../../transcript/HoverPreview';
+import { PREVIEW_OPEN_DELAY } from '@tingly/transcript/HoverPreview';
 import { ThreadUpdateRow } from './ConversationPane';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'en' }, t: (key: string, opts?: { defaultValue?: string }) => opts?.defaultValue ?? key }) }));

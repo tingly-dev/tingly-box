@@ -1,6 +1,6 @@
 # 聊天与 Composer Token
 
-会话内容区（Transcript、消息气泡、Markdown、代码块、工具/思考卡片、决策与提问卡片、附件）、会话页头部、Chat 页和输入区（Composer、加号菜单、模型 / 模式选择、附件预览）的尺寸常量集中在 `frontend/packages/projects/src/transcript/chatTokens.ts`。间距、文字、圆角、图标、动效、阴影和断点仍用全局 token（`space`、`textRole` / `fontWeights`、`radius`、`iconSize`、`motion`、`elevation`、`responsive`），颜色走 palette；这里只放聊天自己的行高档、阅读宽度、滚动上限、小标记和触摸行高。全局 token 的语义不改；严格守卫 `scripts/check-style-literals.mjs` 照常覆盖。会话呈现的总原则见 [conversation-surface.md](./conversation-surface.md)。
+会话内容区（Transcript、消息气泡、Markdown、代码块、工具/思考卡片、决策与提问卡片、附件）、会话页头部、Chat 页和输入区（Composer、加号菜单、模型 / 模式选择、附件预览）的尺寸常量集中在 `frontend/packages/transcript/src/chatTokens.ts`。间距、文字、圆角、图标、动效、阴影和断点仍用全局 token（`space`、`textRole` / `fontWeights`、`radius`、`iconSize`、`motion`、`elevation`、`responsive`），颜色走 palette；这里只放聊天自己的行高档、阅读宽度、滚动上限、小标记和触摸行高。全局 token 的语义不改；严格守卫 `scripts/check-style-literals.mjs` 照常覆盖。会话呈现的总原则见 [conversation-surface.md](./conversation-surface.md)。
 
 ## 盘点结论
 
@@ -17,8 +17,8 @@
 | 小标记 | 打字点 7、编号徽标 22、清单状态槽 16×20、标记 12、环线 1.5、附件缩略图 28、转圈 18 / 14 | `chatMark` |
 | 折叠渐隐 | `26px`（代码）、`30px`（折叠文本） | `chatFade` |
 | 淡出 | `0.4`（时间标记线）、`0.55`（已回答 / 过期选项） | `chatOpacity`（disabled 仍用颜色，不用 opacity） |
-| 聚焦环 | Composer `3px`、跳转高亮的卡片 `2px` | `chatFocusRing.composer / card` |
-| 选择器与菜单宽度 | 模型 320 / 280 / 420、自动回答 340、更多 240、折叠条 320、命令名 200、悬浮预览 240 + 640 | `chatPicker`、`chatPreview` |
+| 聚焦环 | 跳转高亮的卡片 `2px`（Composer 的 `3px` 在 `@tingly/composer` 的 `composerTokens.focusRing`） | `chatFocusRing.card` |
+| 选择器与菜单宽度 | 模型 320 / 280 / 420、自动回答 340、更多 240、折叠条 320、命令名 200（Projects 自己的 `components/composerPicker.ts`）；悬浮预览 240 + 640 | `chatPicker`、`chatPreview` |
 | 字重 | `fontWeight: 600 / 500` 字面量 | `fontWeights.semibold / medium` |
 
 ## 不属于聊天 token 的
@@ -33,3 +33,8 @@ Markdown 标题、段落、列表的 `mt/mb` 在 `conversationMarkdown`，已走
 ## 例外
 
 标题行高 `1.35`（`conversationMarkdown`）、斜杠命令名的 `maxWidth: '40%'`、Chat 页标题的 `maxWidth { xs: 200, md: 420 }` 是各自一处的局部值，不抽档；`chatPicker.modelLabel` 同时给按钮标签和面板内容用，若两者要分开再拆。动画 `pulse` 的 keyframes、`contain: 'inline-size'`、`calc(100vw - 32px)` 这类相对视口的上限留在原处；`messageSpacing = 3` 沿用 `conversationStyles.ts`。
+
+## 包的边界（2026-12-31）
+
+`chatTokens.ts` 随 transcript 一起进了 `@tingly/transcript`（`.design/transcript-package.md`）。它不再读 `@tingly/composer`：两包平级、互不依赖。两边共用的只有正文行高 1.65（`chatLeading.reading` 与 `composerTokens.leading`），Projects 的 `components/chatTokens.test.ts` 检查两者相等。只服务于 Projects 输入条的 `chatPicker` 移到 `packages/projects/src/components/composerPicker.ts`；没人用的 `chatColumn.attachmentChip`、`chatMark.thumb / spinner`、`chatFocusRing.composer` 删掉（composer 用自己的 `composerTokens`）。
+

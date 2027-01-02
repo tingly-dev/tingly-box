@@ -4,9 +4,10 @@ import { initReactI18next } from 'react-i18next';
 import { en } from './en';
 import { ru } from './ru';
 import { zh } from './zh';
-import transcriptEn from '../transcript/locales/en';
-import transcriptRu from '../transcript/locales/ru';
-import transcriptZh from '../transcript/locales/zh';
+import { COMPOSER_NS, composerLocales } from '@tingly/composer';
+import transcriptEn from '@tingly/transcript/locales/en';
+import transcriptRu from '@tingly/transcript/locales/ru';
+import transcriptZh from '@tingly/transcript/locales/zh';
 
 export const LANGUAGES = [
     { code: 'en', label: 'English' },
@@ -23,11 +24,11 @@ void i18n
         // shared transcript reads the host's default namespace
         // (projects.transcript.*), so the standalone app puts it there too.
         resources: {
-            en: { projects: en, translation: transcriptEn },
-            zh: { projects: zh, translation: transcriptZh },
-            ru: { projects: ru, translation: transcriptRu },
+            en: { projects: en, translation: transcriptEn, [COMPOSER_NS]: composerLocales.en },
+            zh: { projects: zh, translation: transcriptZh, [COMPOSER_NS]: composerLocales.zh },
+            ru: { projects: ru, translation: transcriptRu, [COMPOSER_NS]: composerLocales.ru },
         },
-        ns: ['projects', 'translation'],
+        ns: ['projects', 'translation', COMPOSER_NS],
         defaultNS: 'projects',
         // The transcript reads the default namespace (it names none).
         fallbackNS: 'translation',

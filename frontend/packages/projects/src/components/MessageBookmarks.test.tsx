@@ -3,10 +3,10 @@ import { useRef } from 'react';
 import { Link, MemoryRouter, useSearchParams } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ThreadEvent } from '../client';
-import { buildTranscript, Transcript } from '../transcript';
-import { MessageBookmarks } from './MessageBookmarks';
+import { buildTranscript, Transcript } from '@tingly/transcript';
+import { BookmarkButton, MessageBookmarks } from './MessageBookmarks';
 import { AttachmentChips } from './attachments';
-import type { AttachmentsComponent } from '../transcript';
+import type { AttachmentsComponent } from '@tingly/transcript';
 import { threadTranscript } from './project/conversation/threadTranscript';
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() }));
@@ -27,7 +27,7 @@ function Pane({ events }: { events: ThreadEvent[] }) {
         <Link to="?bookmark=report">Jump</Link>
         <Link to="?bookmark=side">Side</Link>
         <MessageBookmarks project="p" thread="t" target={params.get('bookmark') ?? undefined} ready scroller={ref} prepare={() => {}}>
-            <div ref={ref}><Transcript blocks={blocks} working={false} onRespond={vi.fn()} /></div>
+            <div ref={ref}><Transcript blocks={blocks} working={false} onRespond={vi.fn()} messageAction={BookmarkButton} /></div>
         </MessageBookmarks>
     </>;
 }
@@ -81,7 +81,7 @@ it('bookmarks a sent file from its chip menu, marks a saved copy, and stars a me
     const blocks = buildTranscript(threadTranscript(events, false, () => undefined).entries);
     const ref = { current: null };
     render(<MemoryRouter><MessageBookmarks project="p" thread="t" ready scroller={ref} prepare={() => {}}>
-        <Transcript blocks={blocks} working={false} onRespond={vi.fn()} attachments={Chips} />
+        <Transcript blocks={blocks} working={false} onRespond={vi.fn()} attachments={Chips} messageAction={BookmarkButton} />
     </MessageBookmarks></MemoryRouter>);
     // The copy is saved as its thread's original.
     expect(await screen.findByRole('img', { name: 'bookmarks.fileSaved' })).toBeVisible();

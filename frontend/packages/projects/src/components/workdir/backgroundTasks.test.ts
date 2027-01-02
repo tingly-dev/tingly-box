@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { TranscriptEntry } from '../../transcript';
+import type { TranscriptEntry } from '@tingly/transcript';
 import { backgroundTasks } from './backgroundTasks';
 
 const at = (s: number) => new Date(Date.UTC(2026, 9, 16, 10, 0, s)).toISOString();

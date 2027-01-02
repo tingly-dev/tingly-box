@@ -7,9 +7,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Thread, ThreadEvent } from '../../../client';
 import { Markdown } from '../../Markdown';
-import ThreadMarkdown from '../../../transcript/Markdown';
-import Transcript from '../../../transcript/Transcript';
-import type { TranscriptBlock } from '../../../transcript/model';
+import ThreadMarkdown from '@tingly/transcript/Markdown';
+import Transcript from '@tingly/transcript/Transcript';
+import type { TranscriptBlock } from '@tingly/transcript/model';
 import { ConversationPane } from './ConversationPane';
 import { ProjectsHostProvider } from '../../../host/ProjectsHost';
 import { writeLocal } from '../../../utils/storage';
@@ -125,7 +125,7 @@ describe('conversation presentation', () => {
         expect(screen.getByRole('link', { name: 'Docs' })).toHaveAttribute('target', '_blank');
         expect(screen.getByRole('link', { name: 'Docs' })).toHaveAttribute('rel', 'noopener noreferrer');
         expect(view.container.querySelector('script')).toBeNull();
-        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'common.copy' })));
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'projects.transcript.codeCopy' })));
         expect(writeText).toHaveBeenCalledWith('const value = 1;');
     });
 
@@ -134,7 +134,7 @@ describe('conversation presentation', () => {
         vi.stubGlobal('isSecureContext', true);
         Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
         show(props([event('assistant', '```go\nfmt.Println("x")\n```')]));
-        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'common.copy' })));
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'projects.transcript.codeCopy' })));
         expect(writeText).toHaveBeenCalledWith('fmt.Println("x")');
     });
 

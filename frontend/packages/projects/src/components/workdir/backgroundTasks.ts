@@ -2,7 +2,7 @@
 // commands and subagents started with run_in_background, the work that
 // outlives the turn that started it.
 import type { BackgroundTask as LiveTask } from '../../client';
-import { foldTasks, toolSummary, type TaskEvent, type TaskState, type TranscriptEntry } from '../../transcript';
+import { foldTasks, toolSummary, type TaskEvent, type TaskState, type TranscriptEntry } from '@tingly/transcript';
 
 /** One row of the background tasks panel. */
 export interface BackgroundTaskRow extends TaskState {

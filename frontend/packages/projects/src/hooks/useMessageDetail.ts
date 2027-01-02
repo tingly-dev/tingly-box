@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { MessageDetail } from '../transcript/messageDetail';
+import type { MessageDetail } from '@tingly/transcript/messageDetail';
 import { readLocal, writeLocal } from '../utils/storage';
 
 export type DetailSurface = 'conversation' | 'thread';

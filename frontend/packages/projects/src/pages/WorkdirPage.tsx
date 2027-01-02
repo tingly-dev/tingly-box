@@ -31,7 +31,7 @@ import { MachineProvider, useRemoteResume } from '../host/machine';
 import { useTranscript } from '../hooks/useTranscript';
 import { useProjectsHost, type SessionLaunch } from '../host/ProjectsHost';
 import { useProjectReferences } from '../components/project/useProjectReferences';
-import { ReferenceProvider } from '../transcript/ReferenceLink';
+import { ReferenceProvider } from '@tingly/transcript/ReferenceLink';
 import { folderName } from '../utils/format';
 import { groupHref, groupName, pickGroup, samePath } from '../utils/folderGroups';
 import { RenameDialog } from '../components/RenameDialog';

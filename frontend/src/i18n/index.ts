@@ -63,12 +63,21 @@ const projectsLocaleLoaders: Record<AppLanguage, () => Promise<{ default: object
     ru: () => import('@tingly/projects/locales/ru').then((m) => ({ default: m.ru })),
 };
 
+// The composer Projects writes in (@tingly/composer) has its own `composer`
+// namespace, loaded the same way.
+const composerLocaleLoaders: Record<AppLanguage, () => Promise<{ default: object }>> = {
+    en: () => import('@tingly/composer/locales/en').then((m) => ({ default: m.en })),
+    zh: () => import('@tingly/composer/locales/zh').then((m) => ({ default: m.zh })),
+    ru: () => import('@tingly/composer/locales/ru').then((m) => ({ default: m.ru })),
+};
+
 const lazyLocales: BackendModule = {
     type: 'backend',
     init: () => {},
     read: (language, namespace, callback) => {
         const load = namespace === 'projects'
             ? projectsLocaleLoaders[language as AppLanguage]
+            : namespace === 'composer' ? composerLocaleLoaders[language as AppLanguage]
             : namespace === 'translation' ? localeLoaders[language as keyof typeof localeLoaders] : undefined;
         if (!load) {
             callback(null, {});

@@ -49,12 +49,12 @@ func (t *RuleThinkingTransform) syncConfig(ctx *TransformContext) {
 			ctx.Config.OpenAIConfig = &protocol.OpenAIConfig{}
 		}
 		ctx.Config.OpenAIConfig.HasThinking = t.Effort != typ.ThinkingEffortOff
-		ctx.Config.OpenAIConfig.ReasoningEffort = req.ReasoningEffort
+		ctx.Config.OpenAIConfig.ReasoningEffort = protocol.ReasoningEffort(req.ReasoningEffort)
 	case *responses.ResponseNewParams:
 		if ctx.Config.ResponsesConfig == nil {
 			ctx.Config.ResponsesConfig = &protocol.OpenAIConfig{}
 		}
 		ctx.Config.ResponsesConfig.HasThinking = t.Effort != typ.ThinkingEffortOff
-		ctx.Config.ResponsesConfig.ReasoningEffort = req.Reasoning.Effort
+		ctx.Config.ResponsesConfig.ReasoningEffort = protocol.ReasoningEffort(req.Reasoning.Effort)
 	}
 }

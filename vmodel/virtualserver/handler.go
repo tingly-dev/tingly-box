@@ -10,6 +10,7 @@
 package virtualserver
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -20,6 +21,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/openai/openai-go/v4"
 	"github.com/sirupsen/logrus"
+	"github.com/tingly-dev/tingly-box/internal/autoclassify"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/token"
 	"github.com/tingly-dev/tingly-box/vmodel"
@@ -153,6 +155,14 @@ func (h *Handler) ChatCompletions(c *gin.Context) {
 // request shape.
 func (h *Handler) Messages(c *gin.Context) {
 	var req AnthropicMessageRequest
+	// Keep the raw body: `safeguards` (auto mode's server-side review request)
+	// is not part of the typed request.
+	if raw, err := io.ReadAll(c.Request.Body); err == nil {
+		c.Request.Body = io.NopCloser(bytes.NewReader(raw))
+		if _, ok := autoclassify.HasSafeguards(raw); ok {
+			c.Set(safeguardsRequestedKey, true)
+		}
+	}
 	if c.Query("beta") == "true" {
 		if err := c.ShouldBindJSON(&req); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"type": "error", "error": gin.H{
@@ -231,13 +241,19 @@ func (h *Handler) handleAnthropicNonStreaming(c *gin.Context, req *AnthropicMess
 
 	content := vmodelContentToAnthropic(resp)
 
+	var results json.RawMessage
+	if rv, ok := vm.(anthropicvm.SafeguardReviewer); ok && c.GetBool(safeguardsRequestedKey) {
+		results = rv.SafeguardResults(toolUsesOf(content))
+	}
+
 	c.JSON(http.StatusOK, AnthropicMessageResponse{
-		ID:         fmt.Sprintf("msg_virtual_%d", time.Now().Unix()),
-		Type:       "message",
-		Role:       "assistant",
-		Model:      req.Model,
-		StopReason: anthropicStopReason(string(resp.StopReason)),
-		Content:    content,
+		SafeguardResults: results,
+		ID:               fmt.Sprintf("msg_virtual_%d", time.Now().Unix()),
+		Type:             "message",
+		Role:             "assistant",
+		Model:            req.Model,
+		StopReason:       anthropicStopReason(string(resp.StopReason)),
+		Content:          content,
 		Usage: AnthropicUsage{
 			InputTokens:  token.EstimateBetaAnthropicTokens(req.Messages),
 			OutputTokens: token.EstimateTokensString(vmodelTextContent(resp)),
@@ -283,6 +299,7 @@ func (h *Handler) handleAnthropicStreaming(c *gin.Context, req *AnthropicMessage
 		// on message_start, output on message_delta); models without an explicit
 		// UsageEvent get the same estimate the non-streaming handler uses.
 		var streamedBytes int
+		var streamedTools []autoclassify.ToolUse
 		estimatedInput := token.EstimateBetaAnthropicTokens(req.Messages)
 
 		// Track which content-block indices have an open content_block_start so
@@ -372,6 +389,7 @@ func (h *Handler) handleAnthropicStreaming(c *gin.Context, req *AnthropicMessage
 				})
 				fmt.Fprintf(w, "event: content_block_delta\ndata: %s\n\n", data)
 			case anthropicvm.ToolUseEvent:
+				streamedTools = append(streamedTools, autoclassify.ToolUse{ID: e.ID, Name: e.Name, Input: e.Input})
 				startedBlocks[e.Index] = true
 				startOrder = append(startOrder, e.Index)
 				data, _ := json.Marshal(map[string]interface{}{
@@ -426,6 +444,10 @@ func (h *Handler) handleAnthropicStreaming(c *gin.Context, req *AnthropicMessage
 					usageMap["output_tokens"] = int64((streamedBytes + 3) / 4)
 				}
 				deltaPayload["usage"] = usageMap
+				if rv, ok := vm.(anthropicvm.SafeguardReviewer); ok && c.GetBool(safeguardsRequestedKey) {
+					// The review rides in `delta`, like the real API.
+					deltaPayload["delta"].(map[string]interface{})["safeguard_results"] = rv.SafeguardResults(streamedTools)
+				}
 				data, _ := json.Marshal(deltaPayload)
 				fmt.Fprintf(w, "event: message_delta\ndata: %s\n\n", data)
 
@@ -722,4 +744,17 @@ func vmodelToolCallsToOpenAI(calls []openaivm.VToolCall) []openai.ChatCompletion
 		})
 	}
 	return out
+}
+
+// safeguardsRequestedKey marks a request that carries auto mode's `safeguards`.
+const safeguardsRequestedKey = "vmodel.safeguards_requested"
+
+func toolUsesOf(content []AnthropicContent) []autoclassify.ToolUse {
+	var uses []autoclassify.ToolUse
+	for _, b := range content {
+		if b.Type == "tool_use" {
+			uses = append(uses, autoclassify.ToolUse{ID: b.ID, Name: b.Name, Input: b.Input})
+		}
+	}
+	return uses
 }

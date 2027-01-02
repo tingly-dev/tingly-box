@@ -48,6 +48,7 @@ func init() {
 		ccRule(RuleUUIDCCSonnet, "sonnet", "Claude Code - Sonnet model - model to use for sonnet , or for opusplan when Plan Mode is not active.", false),
 		ccRule(RuleUUIDCCOpus, "opus", "Claude Code - Opus model - to use for opus , or for opusplan when Plan Mode is active.", false),
 		ccRule(RuleUUIDCCSubagent, "subagent", "Claude Code - Subagent model - model to use for subagents", false),
+		ccRule(RuleUUIDCCClassifier, "classifier", "Claude Code - Auto mode classifier model - model the local auto-mode classifier uses (CLAUDE_CODE_AUTO_MODE_MODEL); follows the default rule while off", false),
 		ccRule(RuleUUIDCCFable, "fable", "Claude Code - Fable model - model to use for the fable alias", false),
 		{
 			UUID:          RuleUUIDOpenCode,

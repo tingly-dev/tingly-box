@@ -4,6 +4,7 @@ import (
 	"sync"
 
 	"github.com/sirupsen/logrus"
+	"github.com/tingly-dev/spii"
 
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/guardrails"
@@ -23,7 +24,8 @@ import (
 // Those functions take the current runtime snapshot as an explicit parameter
 // (via Current() below) rather than reaching into shared state directly.
 type GuardrailsState struct {
-	cfg *config.Config
+	cfg        *config.Config
+	anonymizer *spii.Anonymizer
 
 	runtime *guardrails.Guardrails
 	mu      sync.RWMutex
@@ -31,8 +33,28 @@ type GuardrailsState struct {
 
 // NewGuardrailsState builds the guardrails runtime holder for cfg. The
 // runtime pointer starts nil; call Set (or the host's init path) to activate.
+//
+// It builds one immutable spii.Anonymizer keyed with cfg.PIIAliasKey and
+// injects it into every runtime it holds. A keyed anonymizer gives the same
+// PII value the same alias token in every request and after every restart, so
+// re-masking a re-sent conversation is byte-identical and the upstream prompt
+// cache is not invalidated. The key is per-state, not process-global.
 func NewGuardrailsState(cfg *config.Config) *GuardrailsState {
-	return &GuardrailsState{cfg: cfg}
+	return &GuardrailsState{cfg: cfg, anonymizer: newPIIAnonymizer(cfg)}
+}
+
+// newPIIAnonymizer returns a keyed anonymizer, or nil (random per-request
+// aliases) when the config has no alias key.
+func newPIIAnonymizer(cfg *config.Config) *spii.Anonymizer {
+	if cfg == nil || cfg.PIIAliasKey == "" {
+		return nil
+	}
+	an, err := spii.New(spii.WithKey([]byte(cfg.PIIAliasKey)))
+	if err != nil {
+		logrus.WithError(err).Warn("Guardrails: keyed PII aliases unavailable, using random aliases")
+		return nil
+	}
+	return an
 }
 
 // Current returns the active runtime snapshot (nil when guardrails are off).
@@ -50,6 +72,9 @@ func (g *GuardrailsState) SetRef(runtime *guardrails.Guardrails) {
 	if g == nil {
 		return
 	}
+	if runtime != nil && runtime.Anonymizer() == nil {
+		runtime.SetAnonymizer(g.anonymizer)
+	}
 	g.mu.Lock()
 	g.runtime = runtime
 	g.mu.Unlock()
@@ -62,6 +87,7 @@ func cloneGuardrailsRuntime(src *guardrails.Guardrails) *guardrails.Guardrails {
 	cloned := &guardrails.Guardrails{}
 	cloned.SetPolicyEngine(src.PolicyEngine())
 	cloned.SetHistoryStore(src.HistoryStore())
+	cloned.SetAnonymizer(src.Anonymizer())
 	cloned.SetActivation(src.ConfigSnapshot(), src.IsActive())
 	return cloned
 }

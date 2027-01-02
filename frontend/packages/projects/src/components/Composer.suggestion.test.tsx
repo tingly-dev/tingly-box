@@ -15,13 +15,13 @@ describe('Composer next-prompt suggestion', () => {
         const send = vi.fn();
         render(<Composer placeholder="Reply" suggestion="run the tests" onSend={send} />);
         expect(box()).toHaveAttribute('placeholder', 'run the tests');
-        expect(screen.getByText('composer.suggestionKey')).toBeInTheDocument();
+        expect(screen.getByText('suggestionKey')).toBeInTheDocument();
         const ev = fireEvent.keyDown(box(), { key: 'Tab' });
         expect(ev).toBe(false); // handled: focus stays in the box
         expect(box()).toHaveValue('run the tests');
         expect(send).not.toHaveBeenCalled();
         // Accepted: the box holds it, the ghost is gone.
-        expect(screen.queryByText('composer.suggestionKey')).not.toBeInTheDocument();
+        expect(screen.queryByText('suggestionKey')).not.toBeInTheDocument();
     });
 
     it('accepts with the right arrow too', () => {
@@ -51,7 +51,7 @@ describe('Composer next-prompt suggestion', () => {
 
     it('hides while the + menu is open, while a turn runs, and when disabled', () => {
         render(<Composer placeholder="Reply" slashCommands suggestion="run the tests" onSend={vi.fn()} />);
-        fireEvent.click(screen.getByRole('button', { name: 'composer.add' }));
+        fireEvent.click(screen.getByRole('button', { name: 'add' }));
         expect(box()).toHaveAttribute('placeholder', 'Reply');
         expect(fireEvent.keyDown(box(), { key: 'Tab' })).toBe(true);
         cleanup();
@@ -65,25 +65,25 @@ describe('Composer next-prompt suggestion', () => {
         render(<Composer placeholder="Reply" slashCommands suggestion="run the tests" onSend={vi.fn()} />);
         fireEvent.change(box(), { target: { value: '/' } });
         expect(screen.getByRole('listbox')).toBeInTheDocument();
-        expect(screen.queryByText('composer.suggestionKey')).not.toBeInTheDocument();
+        expect(screen.queryByText('suggestionKey')).not.toBeInTheDocument();
     });
 
     it('offers a chip to tap on a touch screen, which fills the box', () => {
         mobile.value = true;
         const send = vi.fn();
         render(<Composer placeholder="Reply" suggestion="run the tests" onSend={send} />);
-        fireEvent.click(screen.getByRole('button', { name: 'composer.suggestionUse:run the tests' }));
+        fireEvent.click(screen.getByRole('button', { name: 'suggestionUse:run the tests' }));
         expect(box()).toHaveValue('run the tests');
         expect(send).not.toHaveBeenCalled();
-        expect(screen.queryByRole('button', { name: 'composer.suggestionUse:run the tests' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'suggestionUse:run the tests' })).not.toBeInTheDocument();
     });
 
     it('hides while Up recalls an earlier message, and Tab then leaves the recalled text alone', () => {
         render(<Composer placeholder="Reply" suggestion="run the tests" history={['earlier message']} onSend={vi.fn()} />);
-        expect(screen.getByText('composer.suggestionKey')).toBeInTheDocument();
+        expect(screen.getByText('suggestionKey')).toBeInTheDocument();
         fireEvent.keyDown(box(), { key: 'ArrowUp' });
         expect(box()).toHaveValue('earlier message');
-        expect(screen.queryByText('composer.suggestionKey')).not.toBeInTheDocument();
+        expect(screen.queryByText('suggestionKey')).not.toBeInTheDocument();
         expect(box()).toHaveAttribute('placeholder', 'Reply');
         const ev = fireEvent.keyDown(box(), { key: 'Tab' });
         expect(ev).toBe(true); // not taken: the ghost is not on screen
@@ -91,6 +91,6 @@ describe('Composer next-prompt suggestion', () => {
         // Down past the newest entry brings back the empty draft, and the ghost with it.
         fireEvent.keyDown(box(), { key: 'ArrowDown' });
         expect(box()).toHaveValue('');
-        expect(screen.getByText('composer.suggestionKey')).toBeInTheDocument();
+        expect(screen.getByText('suggestionKey')).toBeInTheDocument();
     });
 });

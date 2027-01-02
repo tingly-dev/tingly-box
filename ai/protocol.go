@@ -3,10 +3,6 @@
 // accounting (including cross-protocol usage-map conversion).
 package ai
 
-import (
-	"github.com/openai/openai-go/v4/shared"
-)
-
 // APIStyle represents the API style/version for a provider
 type APIStyle string
 
@@ -45,6 +41,20 @@ type Client interface {
 	Close() error
 }
 
+// ReasoningEffort is the reasoning effort level for OpenAI-compatible APIs.
+// It is a plain string so this package needs no OpenAI SDK dependency.
+type ReasoningEffort string
+
+const (
+	ReasoningEffortNone    ReasoningEffort = "none"
+	ReasoningEffortMinimal ReasoningEffort = "minimal"
+	ReasoningEffortLow     ReasoningEffort = "low"
+	ReasoningEffortMedium  ReasoningEffort = "medium"
+	ReasoningEffortHigh    ReasoningEffort = "high"
+	ReasoningEffortXhigh   ReasoningEffort = "xhigh"
+	ReasoningEffortMax     ReasoningEffort = "max"
+)
+
 // OpenAIConfig contains additional metadata that may be used by provider transforms
 type OpenAIConfig struct {
 	// HasThinking indicates whether the request contains thinking content
@@ -52,9 +62,9 @@ type OpenAIConfig struct {
 	HasThinking bool
 
 	// ReasoningEffort specifies the reasoning effort level for OpenAI-compatible APIs
-	// Valid values: "none", "minimal", "low", "medium", "high", "xhigh"
+	// Valid values: "none", "minimal", "low", "medium", "high", "xhigh", "max"
 	// Defaults to "low" when HasThinking is true
-	ReasoningEffort shared.ReasoningEffort
+	ReasoningEffort ReasoningEffort
 
 	// Future fields can be added here as needed for provider-specific transformations
 }

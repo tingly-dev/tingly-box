@@ -5,8 +5,8 @@ import SelectWithCustom from '@tingly/ui/components/SelectWithCustom';
 import { formatDurationShort } from '@tingly/ui/utils/duration';
 import type { Thread } from '../../../client';
 import { AutoFixHigh, ExpandMore } from '../../icons';
-import { composerPickerLabelSx, composerPickerMenuProps, composerPickerSx } from '../../composerPicker';
-import { chatLeading, chatPicker } from '../../../transcript/chatTokens';
+import { chatPicker, composerPickerLabelSx, composerPickerMenuProps, composerPickerSx } from '../../composerPicker';
+import { chatLeading } from '@tingly/transcript/chatTokens';
 
 /** off, delay (the default wait), now, or `delay:<minutes>` (1 to 60) for a wait of the user's own. */
 export type AutoAnswer = string;

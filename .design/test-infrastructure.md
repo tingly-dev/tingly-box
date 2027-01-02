@@ -101,6 +101,28 @@ or runtime data. No-argument config constructors are therefore forbidden in
 tests; pass `config.WithConfigDir(t.TempDir())` instead. Local mock providers use
 a two-second timeout, and the e2e suite must run with an explicit Go test timeout.
 
+## Conventions for `internal/protocol/**` and `internal/protocoltest`
+
+Enforced by review (no lint yet; see [`protocol-test-cleanup-plan.md`](./protocol-test-cleanup-plan.md)):
+
+- **No live keys.** Tests never read provider API keys or skip on missing env. The standard upstream is
+  `vmodel/benchmark`: `NewModelServer()` (real vmodel models, wire bytes from `virtualserver`; request capture and
+  endpoint hit counts) or `NewScenarioServer()` (byte-exact scenario fixtures in all four formats incl. Google;
+  `protocoltest.VirtualServer` wraps it). Use a hand-written `httptest` stub only when the test pins exact wire bytes.
+- **No build tags for tests** in these trees (the old `e2e` tag is gone; those tests run by default).
+- **Shared helpers live in `internal/protocoltest/testkit`** (standard library only): `ClosingRecorder`
+  for gin streaming writers, and `UpdateGolden`, the single `-update` flag for golden files. Do not declare
+  another `flag.Bool("update", …)` in a package that imports it.
+- **Goldens** live in the owning package's `testdata/`; regenerate with `go test <pkg> -update` and review the diff.
+- **Load, memory and backpressure** regressions are not `go test` tests: `harness duo` / `harness trio` own them
+  (`memory.yml` runs the memory phases on a schedule; `harness-trio` / `harness-duo-usage` run in the local CI).
+  `go test` keeps only light smokes (`TestDuoFunctional`, `TestTrioSmoke`, …).
+- **Coverage is merged, not per package.** Moving a test from `go test` to a harness phase lowers the `go test`
+  number. `script/ci/protocol-coverage.sh` (report only, not in CI) merges `go test -coverpkg` with the harness
+  (`duo`, `trio`, `routing`, built with `go build -cover`); compare the merged figure before and after a change.
+- **Temp dirs:** `t.TempDir()`; the harness env nests the config dir under its own root so the server's
+  `<config dir>-project` sibling is removed with it (`gatewayCore.rootDir`).
+
 ## When to Use What
 
 | I want to... | Use |

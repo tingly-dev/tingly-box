@@ -6,7 +6,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import { ExpandMore, MoreHoriz } from '../../icons';
 import { pill } from '../pillStyle';
 import { fontWeights } from '@tingly/ui/theme/text';
-import { chatPicker } from '../../../transcript/chatTokens';
+import { chatPicker } from '../../composerPicker';
 
 /**
  * The controls that did not fit a composer's one-row toolbar, behind one

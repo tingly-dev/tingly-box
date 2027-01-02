@@ -37,11 +37,12 @@ type ruleFlagTransport struct {
 	// applyExtraHeaders is the api_key release gate, decided once at wrap time
 	// (the provider is fixed for the transport's lifetime).
 	applyExtraHeaders bool
-	// forwardAnthropicHeaders replays the inbound x-app header and allowlisted
-	// anthropic-beta values (typ.GetAnthropicInboundHeaders, attached only for
-	// Anthropic-protocol inbound). Set only by the generic Anthropic client's
-	// api_key chain; OpenAI/Google chains and the Claude OAuth chain never see it.
-	forwardAnthropicHeaders bool
+	// forwardBetas, when non-nil, replays the inbound x-app header and the
+	// inbound anthropic-beta values it allows (typ.GetAnthropicInboundHeaders,
+	// attached only for Anthropic-protocol inbound). Set only by the generic
+	// Anthropic client's api_key chain (forwardableBetas); OpenAI/Google chains
+	// and the Claude OAuth chain never see it.
+	forwardBetas map[string]struct{}
 }
 
 // forwardedAnthropicBetas is the allowlist of inbound anthropic-beta values the
@@ -68,20 +69,52 @@ var forwardedAnthropicBetas = map[string]struct{}{
 	"structured-outputs-2025-12-15":   {},
 }
 
-// allowlistedBetas returns the inbound values the generic api_key chain forwards.
-func allowlistedBetas(inbound []string) []string {
+// officialAnthropicBetas are forwarded in addition only when the upstream is
+// Anthropic's own API (isOfficialAnthropicHost). Third-party compatible
+// upstreams reject them, and the body member each one enables
+// (claudeCodeBodyExtraBetas) is dropped together with it there:
+//
+//   - dangerous-tool-use-2026-09-03: server-side auto-mode review (`safeguards`).
+var officialAnthropicBetas = map[string]struct{}{
+	betaDangerousToolUse: {},
+}
+
+// forwardableBetas is the inbound anthropic-beta allowlist of provider's
+// generic Anthropic chain, or nil when the chain forwards none (not api_key).
+// Both the transport, which writes the header, and the body gate, which keeps a
+// member only with its beta (AnthropicClient.withForwardedBetas), read it, so
+// the two cannot disagree.
+func forwardableBetas(provider *typ.Provider) map[string]struct{} {
+	if provider == nil || !provider.IsAPIKey() {
+		return nil
+	}
+	if !isOfficialAnthropicHost(provider.APIBase) {
+		return forwardedAnthropicBetas
+	}
+	out := make(map[string]struct{}, len(forwardedAnthropicBetas)+len(officialAnthropicBetas))
+	for b := range forwardedAnthropicBetas {
+		out[b] = struct{}{}
+	}
+	for b := range officialAnthropicBetas {
+		out[b] = struct{}{}
+	}
+	return out
+}
+
+// allowlistedBetas returns the inbound values in allow, in inbound order.
+func allowlistedBetas(inbound []string, allow map[string]struct{}) []string {
 	var out []string
 	for _, b := range inbound {
-		if _, ok := forwardedAnthropicBetas[b]; ok {
+		if _, ok := allow[b]; ok {
 			out = append(out, b)
 		}
 	}
 	return out
 }
 
-// mergeBetas adds the allowlisted inbound betas to the request's existing
+// mergeBetas adds the allowed inbound betas to the request's existing
 // anthropic-beta values (e.g. context-1m added by the SDK), deduplicated.
-func mergeBetas(req *http.Request, inbound []string) {
+func mergeBetas(req *http.Request, inbound []string, allow map[string]struct{}) {
 	seen := map[string]struct{}{}
 	var merged []string
 	for _, v := range req.Header.Values("anthropic-beta") {
@@ -94,7 +127,7 @@ func mergeBetas(req *http.Request, inbound []string) {
 			}
 		}
 	}
-	for _, b := range allowlistedBetas(inbound) {
+	for _, b := range allowlistedBetas(inbound, allow) {
 		if _, dup := seen[b]; !dup {
 			seen[b] = struct{}{}
 			merged = append(merged, b)
@@ -152,7 +185,7 @@ func (t *ruleFlagTransport) RoundTrip(req *http.Request) (*http.Response, error)
 	}
 
 	var fwd typ.AnthropicInboundHeaders
-	if t.forwardAnthropicHeaders {
+	if t.forwardBetas != nil {
 		fwd = typ.GetAnthropicInboundHeaders(ctx)
 	}
 
@@ -173,7 +206,7 @@ func (t *ruleFlagTransport) RoundTrip(req *http.Request) (*http.Response, error)
 		req.Header.Set("x-app", fwd.XApp)
 	}
 	if len(fwd.Betas) > 0 {
-		mergeBetas(req, fwd.Betas)
+		mergeBetas(req, fwd.Betas, t.forwardBetas)
 	}
 	for name, value := range extra {
 		req.Header.Set(name, value)

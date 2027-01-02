@@ -5,6 +5,9 @@ import zh from './zh';
 import { en as projectsEn } from '@tingly/projects/locales/en';
 import { ru as projectsRu } from '@tingly/projects/locales/ru';
 import { zh as projectsZh } from '@tingly/projects/locales/zh';
+import { en as composerEn } from '@tingly/composer/locales/en';
+import { ru as composerRu } from '@tingly/composer/locales/ru';
+import { zh as composerZh } from '@tingly/composer/locales/zh';
 
 type Bundle = Record<string, unknown>;
 
@@ -31,13 +34,13 @@ const stems = (bundle: Bundle, prefix = '', out = new Set<string>()): Set<string
 // Read the sources through Vite rather than node:fs so the suite needs no
 // @types/node (the project deliberately does not depend on it).
 // The workspace packages the app renders (packages/*) take their strings
-// from these bundles too. Of @tingly/projects only the transcript does: the
-// rest is Projects' own app, with its own bundle (packages/projects/src/i18n)
-// in the `projects` namespace, checked separately below.
+// from these bundles too, @tingly/transcript among them. @tingly/projects is
+// Projects' own app, with its own bundle (packages/projects/src/i18n) in the
+// `projects` namespace, and @tingly/composer reads `composer`; both are
+// checked separately below.
 const SOURCES = import.meta.glob([
     '/src/**/*.{ts,tsx}',
-    '/packages/!(projects)/src/**/*.{ts,tsx}',
-    '/packages/projects/src/transcript/**/*.{ts,tsx}',
+    '/packages/!(projects|composer)/src/**/*.{ts,tsx}',
 ], {
     query: '?raw',
     import: 'default',
@@ -71,12 +74,11 @@ describe('t() key coverage', () => {
     });
 });
 
-// Projects' pages (everything in @tingly/projects but the transcript) read the
+// Projects' pages (everything in @tingly/projects) read the
 // `projects` namespace, which Tingly Box loads from the package's en, zh and ru
 // bundles when a Projects route opens (the i18n backend in src/i18n).
 const PROJECTS_SOURCES = import.meta.glob([
     '/packages/projects/src/**/*.{ts,tsx}',
-    '!/packages/projects/src/transcript/**',
 ], {
     query: '?raw',
     import: 'default',
@@ -110,6 +112,44 @@ describe('t() key coverage, projects namespace', () => {
     it.each(PROJECTS_BUNDLES)('%s defines every key the Projects pages pass to t()', (_name, bundle) => {
         const have = stems(bundle);
         const missing = [...referenced].filter((key) => key.includes('.') && !have.has(key)).sort();
+        expect(missing).toEqual([]);
+    });
+});
+
+// The composer (@tingly/composer) reads its own `composer` namespace, whose
+// keys have no dots, so every literal key counts.
+const COMPOSER_SOURCES = import.meta.glob('/packages/composer/src/**/*.{ts,tsx}', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+}) as Record<string, string>;
+
+const COMPOSER_BUNDLES: Array<[string, Bundle]> = [
+    ['en', composerEn as unknown as Bundle],
+    ['zh', composerZh as unknown as Bundle],
+    ['ru', composerRu as unknown as Bundle],
+];
+
+describe('t() key coverage, composer namespace', () => {
+    const referenced = new Set<string>();
+    const wrongNamespace: string[] = [];
+    for (const [path, source] of Object.entries(COMPOSER_SOURCES)) {
+        if (/\.(test|spec)\.tsx?$/.test(path)) continue;
+        if (/useTranslation\((?!'composer'\))/.test(source)) wrongNamespace.push(path);
+        for (const match of source.matchAll(T_CALL)) referenced.add(match[1]);
+    }
+
+    it('reads the composer namespace explicitly', () => {
+        expect(wrongNamespace).toEqual([]);
+    });
+
+    it('finds t() calls to check', () => {
+        expect(referenced.size).toBeGreaterThan(20);
+    });
+
+    it.each(COMPOSER_BUNDLES)('%s defines every key the composer passes to t()', (_name, bundle) => {
+        const have = stems(bundle);
+        const missing = [...referenced].filter((key) => !have.has(key)).sort();
         expect(missing).toEqual([]);
     });
 });

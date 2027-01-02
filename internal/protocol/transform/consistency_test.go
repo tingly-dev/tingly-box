@@ -252,41 +252,34 @@ func TestConsistencyTransform_validateChat(t *testing.T) {
 }
 
 func TestConsistencyTransform_applyScenarioFlags_SkipUsage(t *testing.T) {
-	ct := NewConsistencyTransform(protocol.TypeOpenAIChat)
-
-	req := newOpenAIRequest("gpt-4", 1024)
-	req.StreamOptions = openai.ChatCompletionStreamOptionsParam{
-		IncludeUsage: param.Opt[bool]{Value: true},
+	tests := []struct {
+		name        string
+		isStreaming bool
+		wantUsage   bool // include_usage after Apply; true = left untouched
+	}{
+		{"streaming clears include_usage", true, false},
+		{"non-streaming leaves it untouched", false, true},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ct := NewConsistencyTransform(protocol.TypeOpenAIChat)
 
-	ctx := &TransformContext{
-		Request:       req,
-		ScenarioFlags: &typ.ScenarioFlags{SkipUsage: true},
-		IsStreaming:   true,
+			req := newOpenAIRequest("gpt-4", 1024)
+			req.StreamOptions = openai.ChatCompletionStreamOptionsParam{
+				IncludeUsage: param.Opt[bool]{Value: true},
+			}
+
+			ctx := &TransformContext{
+				Request:       req,
+				ScenarioFlags: &typ.ScenarioFlags{SkipUsage: true},
+				IsStreaming:   tt.isStreaming,
+			}
+
+			err := ct.Apply(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantUsage, req.StreamOptions.IncludeUsage.Value)
+		})
 	}
-
-	err := ct.Apply(ctx)
-	require.NoError(t, err)
-	assert.False(t, req.StreamOptions.IncludeUsage.Value)
-}
-
-func TestConsistencyTransform_applyScenarioFlags_NonStreaming(t *testing.T) {
-	ct := NewConsistencyTransform(protocol.TypeOpenAIChat)
-
-	req := newOpenAIRequest("gpt-4", 1024)
-	req.StreamOptions = openai.ChatCompletionStreamOptionsParam{
-		IncludeUsage: param.Opt[bool]{Value: true},
-	}
-
-	ctx := &TransformContext{
-		Request:       req,
-		ScenarioFlags: &typ.ScenarioFlags{SkipUsage: true},
-		IsStreaming:   false,
-	}
-
-	err := ct.Apply(ctx)
-	require.NoError(t, err)
-	assert.True(t, req.StreamOptions.IncludeUsage.Value) // Should not modify
 }
 
 // A streaming Chat request always asks for usage, whatever the client sent:

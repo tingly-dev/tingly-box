@@ -17,8 +17,8 @@ import { formatTokens } from '../utils/format';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { transition } from '@tingly/ui/theme/motion';
 import { fontWeights } from '@tingly/ui/theme/text';
-import { conversationText, userBubble } from '../transcript/conversationStyles';
-import { chatColumn, chatMark, chatRow } from '../transcript/chatTokens';
+import { conversationText, userBubble } from '@tingly/transcript/conversationStyles';
+import { chatColumn, chatMark, chatRow } from '@tingly/transcript/chatTokens';
 
 const COLUMN = { maxWidth: chatColumn.page, mx: 'auto', width: '100%', px: { xs: 2, md: 3 } } as const;
 

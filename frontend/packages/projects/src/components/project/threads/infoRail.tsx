@@ -6,7 +6,7 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import type { Thread } from '../../../client';
 import { Check } from '../../icons';
-import { DisclosureRow } from '../../common/Disclosure';
+import { DisclosureRow } from '@tingly/ui/components/Disclosure';
 import { useCopyFeedback } from '@tingly/ui';
 import { ThreadStateMark } from './threadStatus';
 import { formatTokens, timeAgo } from '../../../utils/format';

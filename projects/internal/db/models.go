@@ -570,18 +570,6 @@ type ChannelBinding struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
-// EventRole is the role a conversation event plays in the coordinator's
-// history (what a project message's role used to say).
-func EventRole(kind string) string {
-	switch kind {
-	case EvUser:
-		return RoleUser
-	case EvThreadUpdate:
-		return RoleSystem
-	}
-	return RoleAssistant
-}
-
 // Usage is what one turn spent, as it lands on a thread.
 type Usage struct {
 	// Input counts every prompt token, cached ones included.

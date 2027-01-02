@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api, unwrap, type Subagent, type ThreadEvent } from '../client';
-import type { SubagentSteps } from '../transcript';
+import type { SubagentSteps } from '@tingly/transcript';
 
 /**
  * How many of the latest events a thread opens with; older ones load on

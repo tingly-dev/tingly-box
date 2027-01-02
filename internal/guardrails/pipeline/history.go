@@ -25,7 +25,7 @@ func recordGuardrailsMaskHistory(
 	}
 
 	aliasSet := make(map[string]struct{})
-	for alias := range mapping.AliasToReal {
+	for alias := range mapping.Aliases() {
 		if alias != "" {
 			aliasSet[alias] = struct{}{}
 		}

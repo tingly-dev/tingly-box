@@ -26,7 +26,7 @@
 |---|---|---|
 | `verify-frontend.yml` | PR：`frontend/**`（不含 md）、`openapi.json`、`setup-frontend`、自身 | 在用 |
 | `daily.yml` | 定时 + 手动 | 在用 |
-| `memory.yml` | 定时（04:47 UTC+8）+ 手动；PR 只在改到它自己或 `.github/scripts/duo-memory-*.sh` 时 | 在用：duo 内存阶段 + duo 内存 Go 测试，失败时开 / 更新一个跟踪 issue，转绿时关闭 |
+| `memory.yml` | 定时（04:47 UTC+8）+ 手动；PR 只在改到它自己或 `.github/scripts/duo-memory-*.sh` 时 | 在用：duo 内存阶段 + trio 内存阶段（harness），失败时开 / 更新一个跟踪 issue，转绿时关闭 |
 | `release.yml` | tag `v*` + 手动 | 在用，不要改名 |
 | `release-cli.yml`、`release-gui.yml`、`build-frontend.yml`、`harness-template.yml` | `workflow_call`（`release-*` 也可手动） | 在用 |
 | `verify-release-cli.yml`、`verify-release-gui.yml` | release 之后 / 手动 | 在用 |
@@ -109,7 +109,7 @@ script/ci/run frontend-lint go-projects --dry-run
   XDG 的 `~/.local/share` 撞在一起。
 
 用户随后定为 **`script/ci/`**（2026-12-06）。`script` 在 `.gitignore` 里同样是被忽略的（个人脚本放那里），
-所以只放开 `/script/ci/`，`script/` 下其他东西仍然不入库；`lib/` 也被 Python 模板忽略，所以公共函数是
+所以只放开 `/script/ci/`（以及手动维护的 `script/lint/` 和依赖升级的 `script/deps/`），`script/` 下其他东西仍然不入库；`lib/` 也被 Python 模板忽略，所以公共函数是
 `script/ci/lib.sh` 而不是 `lib/` 目录。没选的：Taskfile 目标（项目规则不随便加 Taskfile；Taskfile 的
 `{{` 转义让 shell 难读；runner 上也没有 `task`）；`.github/scripts/`（那里是只给 workflow 用的、依赖
 `gh`/npm/`GITHUB_*` 的脚本，保持不变）。
@@ -157,7 +157,7 @@ script/ci/run frontend-lint go-projects --dry-run
 | `harness-template`（每日 + 发版门禁） | 21 条 harness leg（matrix / replay / lb / duo / routing） | — | 以后 | 预编译二进制 artifact、matrix、Python/Node 驱动工具链。本地直接 `go run ./cli/harness <leg 的 cmd>` 已可复现 |
 | `harness-template` 的 duo-functional leg（`duo --skip-memory` 含多跳 usage 阶段） | 多跳 usage（3 个 tb 串联 + mock provider，每跳记录的 usage 含 cache 读写） | `harness-duo-usage`（只跑 usage 阶段） | 本地现在；CI 仍是 leg | — |
 | `harness-template` 的 trio-functional-load leg | client TB → mid TB → upstream TB，18 条功能路径 + 两轮校验响应的并发负载 | `harness-trio` | 本地现在；CI 仍是 leg | 不对共享 runner 的延迟或内存设门槛 |
-| `memory` duo-memory / go-test | duo 内存阶段、三条内存回归 Go 测试 | — | 以后 | artifact、step summary、跟踪 issue（`duo-memory-issue.sh`） |
+| `memory` duo-memory | duo 内存阶段、trio 内存阶段（内存回归不再有 Go 测试） | — | 以后 | artifact、step summary、跟踪 issue（`duo-memory-issue.sh`） |
 | `verify-release-cli` / `-gui` | 校验和、二进制格式、npx shim 测试 | 已在 `.github/scripts/verify-binary.sh`、`build/npx/test-shim.sh` | 不动 | 下载 release 资产 |
 | `release-cli` / `release-gui` / `npm` / `harness-npm` / `docker-source` | 交叉编译、打包、签名、发布 | — | 不动 | secrets、OIDC、`production` 环境、多 OS matrix、artifact |
 | `verify-imbot-projects`、`harness-pr`、`harness-matrix` | 已被 `daily` 取代、应停用 | — | 不动 | — |

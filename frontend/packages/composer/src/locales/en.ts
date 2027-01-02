@@ -1,0 +1,42 @@
+// The composer's own strings, in the `composer` namespace. `en` is the key
+// source of truth; zh and ru mirror it (ComposerStrings).
+
+export const en = {
+    add: 'Add to the message',
+    settings: 'Session settings',
+    placeholder: 'Write a message…',
+    send: 'Send (Enter)',
+    sendShort: 'Send',
+    stop: 'Stop',
+    stopTurn: 'Stop the current turn',
+    attach: 'Attach files',
+    attachHint: 'Attach files (up to {{limit}} each)',
+    uploadTooLarge: '{{name}} is {{size}} — over the {{limit}} limit by {{over}}',
+    tooMany: 'A message takes at most {{count}} files',
+    pastedText: 'Pasted text · {{count}} lines',
+    removeAttachment: 'Remove {{name}}',
+    attachFailed: 'Could not attach the file',
+    keys: 'Enter to send · Shift+Enter for a new line',
+    sendOptions: 'How to send',
+    insert: 'Insert into this turn (Enter)',
+    sendNextTurn: 'Send after this turn (Enter)',
+    sendInsert: 'Insert now',
+    sendInsertHint: 'Claude reads it at its next step, without stopping (Enter)',
+    sendInsertWillQueue: 'This agent reads messages only between turns — it will be sent after this turn',
+    sendNextTurnLabel: 'Send after this turn',
+    sendNextTurnHint: 'Holds it until Claude is done (Alt+Enter)',
+    commands: 'Commands',
+    suggestionKey: 'Tab',
+    suggestionHint: 'Suggested next prompt: {{text}}. Press Tab to use it.',
+    suggestionUse: 'Use the suggestion: {{text}}',
+    btwLabel: 'btw · not added to the conversation',
+    btwEmpty: 'Type a question after /btw.',
+    btwAsking: 'Asking beside the conversation…',
+    btwCancel: 'Cancel',
+    btwClose: 'Close the side answer',
+    btwFailed: 'The side question failed.',
+    btwSynthetic: 'The agent could not answer directly.',
+    btwSend: 'Ask beside the conversation (Enter)',
+};
+
+export type ComposerStrings = typeof en;

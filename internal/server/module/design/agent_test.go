@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/tingly-dev/agentboot"
+	"github.com/tingly-dev/agentboot/claude"
 	"github.com/tingly-dev/agentboot/engine/enginetest"
 	sdk "github.com/tingly-dev/tingly-design/go"
 )
@@ -39,9 +40,9 @@ func agentFixture(t *testing.T, script func(*enginetest.Turn) error) (*Agent, *e
 	return a, fake, root
 }
 
-// bounded is run with the boundary the module sends.
+// bounded is run with the permission mode the module sends by default.
 func bounded(run AgentRun) AgentRun {
-	run.PermissionMode, run.Tools = "default", []string{"Read", "Edit", "Write", "Glob", "Grep"}
+	run.PermissionMode = "auto"
 	return run
 }
 
@@ -76,7 +77,7 @@ func TestAgentRunsInProjectFolderAndStreams(t *testing.T) {
 		return nil
 	})
 	session := "3f2c3c0e-6a4f-4d8e-9b1a-2f6c1d1e5a7b"
-	turn, err := a.Start(context.Background(), bounded(AgentRun{Dir: filepath.Join(root, "one"), Prompt: "Change the heading", SystemPrompt: "design rules", Resume: session, AllowedTools: []string{"Edit(//p/**)"}, DisallowedTools: []string{"Edit(//d/**)"}}))
+	turn, err := a.Start(context.Background(), bounded(AgentRun{Dir: filepath.Join(root, "one"), Prompt: "Change the heading", SystemPrompt: "design rules", Resume: session}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,10 +111,14 @@ func TestAgentRunsInProjectFolderAndStreams(t *testing.T) {
 		t.Fatalf("cwd %q, want %q", opts.ProjectPath, want)
 	case opts.SessionID != session || !opts.Resume:
 		t.Fatalf("did not continue the project's session: %q resume=%v", opts.SessionID, opts.Resume)
-	case opts.AppendSystemPrompt != "design rules" || strings.Join(opts.AllowedTools, ",") != "Edit(//p/**)" || strings.Join(opts.DisallowedTools, ",") != "Edit(//d/**)":
+	case opts.AppendSystemPrompt != "design rules":
 		t.Fatal("system prompt not passed")
-	case opts.PermissionMode != "default" || strings.Join(opts.Tools, ",") != "Read,Edit,Write,Glob,Grep" || !slices.Contains(opts.Env, "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1") || opts.SettingSources == nil || *opts.SettingSources != "":
+	case opts.PermissionMode != "auto":
 		t.Fatalf("permission mode %q", opts.PermissionMode)
+	// As a Projects thread: the person's own Claude Code configuration loads,
+	// and the runner adds no tool list or rules of its own (TD agent-scope.md).
+	case opts.SettingSources != nil || opts.SettingsPath != "" || len(opts.Tools) != 0 || len(opts.AllowedTools) != 0 || len(opts.DisallowedTools) != 0 || slices.Contains(opts.Env, "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1"):
+		t.Fatalf("the launch narrows Claude Code: %+v", opts)
 	case opts.Model != "tb-model" || len(opts.Env) == 0 || opts.Env[0] != "ANTHROPIC_BASE_URL=http://gateway":
 		t.Fatal("not routed through the TB gateway")
 	}
@@ -340,13 +345,9 @@ func TestAgentSendQueuesForTheNextTurn(t *testing.T) {
 	drain(t, turn)
 }
 
-func TestAgentPassesAddDirsAndNeedsTheBoundary(t *testing.T) {
+func TestAgentPassesAddDirsAndThePermissionMode(t *testing.T) {
 	skills := t.TempDir()
-	var opts agentboot.ExecutionOptions
-	a, fake, root := agentFixture(t, func(turn *enginetest.Turn) error {
-		opts = turn.Opts
-		return nil
-	})
+	a, fake, root := agentFixture(t, func(turn *enginetest.Turn) error { return nil })
 	dir := filepath.Join(root, "one")
 	turn, err := a.Start(context.Background(), bounded(AgentRun{Dir: dir, Prompt: "hi", AddDirs: []string{skills}}))
 	if err != nil {
@@ -356,22 +357,31 @@ func TestAgentPassesAddDirsAndNeedsTheBoundary(t *testing.T) {
 	if err := turn.Wait(); err != nil {
 		t.Fatal(err)
 	}
-	if len(opts.AddDirs) != 1 || opts.AddDirs[0] != skills || opts.SettingsPath != "" {
+	if opts := fake.Launches()[0]; len(opts.AddDirs) != 1 || opts.AddDirs[0] != skills {
 		t.Fatalf("added directories: %+v", opts)
 	}
 	if _, err := a.Start(context.Background(), bounded(AgentRun{Dir: dir, Prompt: "hi", AddDirs: []string{"relative"}})); err == nil {
 		t.Fatal("accepted a relative directory")
 	}
-	wide := bounded(AgentRun{Dir: dir, Prompt: "hi"})
-	wide.PermissionMode = "acceptEdits"
-	loose := bounded(AgentRun{Dir: dir, Prompt: "hi"})
-	loose.SettingSources = "user"
-	for _, run := range []AgentRun{{Dir: dir, Prompt: "hi"}, wide, loose} {
-		if _, err := a.Start(context.Background(), run); !errors.Is(err, ErrAgentScope) {
-			t.Fatalf("started without the boundary: %v", err)
+	// Each mode the request bar offers goes on as chosen; none named is auto.
+	for _, mode := range []string{"default", "bypassPermissions", "acceptEdits", ""} {
+		turn, err := a.Start(context.Background(), AgentRun{Dir: dir, Prompt: "hi", PermissionMode: mode})
+		if err != nil {
+			t.Fatalf("%q: %v", mode, err)
+		}
+		drain(t, turn)
+		want := mode
+		if want == "" {
+			want = "auto"
+		}
+		if got := fake.Launches()[len(fake.Launches())-1].PermissionMode; got != want {
+			t.Fatalf("mode %q launched as %q", mode, got)
 		}
 	}
-	if got := len(fake.Launches()); got != 1 {
+	if _, err := a.Start(context.Background(), AgentRun{Dir: dir, Prompt: "hi", PermissionMode: "--dangerously-skip-permissions"}); err == nil {
+		t.Fatal("accepted an unknown permission mode")
+	}
+	if got := len(fake.Launches()); got != 5 {
 		t.Fatalf("launches: %d", got)
 	}
 }
@@ -467,5 +477,36 @@ func TestWorkspaceAgent(t *testing.T) {
 	}
 	if second := fake.Launches()[1]; !second.Resume || second.SessionID != fake.Launches()[0].SessionID {
 		t.Fatalf("the project's conversation was not continued: %+v", second)
+	}
+}
+
+// The record TD draws (@tingly/transcript entries) shows Claude's thinking
+// and each tool's input: the line handed on must keep both as Claude Code
+// wrote them.
+func TestStreamLineKeepsThinkingAndToolInput(t *testing.T) {
+	raw := `{"type":"assistant","session_id":"s","uuid":"u","message":{"id":"m","type":"message","role":"assistant","model":"cc","content":[` +
+		`{"type":"thinking","thinking":"Weigh two subtitles first.","signature":"sig"},` +
+		`{"type":"tool_use","id":"tu1","name":"Bash","input":{"command":"ls"}}],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":1}}}`
+	var msg claude.AssistantMessage
+	if err := json.Unmarshal([]byte(raw), &msg); err != nil {
+		t.Fatal(err)
+	}
+	b, err := streamLine(&msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var line struct {
+		Type    string `json:"type"`
+		Message struct {
+			Content []map[string]any `json:"content"`
+		} `json:"message"`
+	}
+	if err := json.Unmarshal(b, &line); err != nil {
+		t.Fatal(err)
+	}
+	c := line.Message.Content
+	if line.Type != "assistant" || len(c) != 2 || c[0]["type"] != "thinking" || c[0]["thinking"] != "Weigh two subtitles first." ||
+		c[1]["type"] != "tool_use" || c[1]["input"].(map[string]any)["command"] != "ls" {
+		t.Fatalf("line handed on: %s", b)
 	}
 }

@@ -63,6 +63,11 @@ const (
 	RuleUUIDCCSubagent = "builtin:claude_code:subagent"
 	RuleUUIDCCFable    = "builtin:claude_code:fable"
 
+	// RuleUUIDCCClassifier is the rule behind CLAUDE_CODE_AUTO_MODE_MODEL (auto
+	// mode's local classifier). Seeded off: until a user gives it routing it
+	// follows the default rule, so existing configs keep their behavior.
+	RuleUUIDCCClassifier = "builtin:claude_code:classifier"
+
 	// Claude Desktop built-in rules (locked, using builtin: prefix)
 	RuleUUIDBuiltinClaudeDesktopSonnet46 = "builtin:claude_desktop:claude-sonnet-4-6"
 	RuleUUIDBuiltinClaudeDesktopOpus46   = "builtin:claude_desktop:claude-opus-4-6"
@@ -129,13 +134,14 @@ func BuiltinRuleUUID(scenario typ.RuleScenario, model string) string {
 // Profile rules with any other request model are user-customized and keep
 // whatever UUID they have.
 var ccProfileTiers = map[string]bool{
-	"cc":       true,
-	"default":  true,
-	"haiku":    true,
-	"sonnet":   true,
-	"opus":     true,
-	"subagent": true,
-	"fable":    true,
+	"cc":         true,
+	"default":    true,
+	"haiku":      true,
+	"sonnet":     true,
+	"opus":       true,
+	"subagent":   true,
+	"fable":      true,
+	"classifier": true,
 }
 
 var claudeCodeUnifiedRuleUUIDs = map[string]bool{
@@ -150,6 +156,7 @@ var claudeCodeSeparateRuleUUIDs = map[string]bool{
 	RuleUUIDCCOpus:            true,
 	RuleUUIDCCSubagent:        true,
 	RuleUUIDCCFable:           true,
+	RuleUUIDCCClassifier:      true,
 	RuleUUIDBuiltinCCDefault:  true,
 	RuleUUIDBuiltinCCHaiku:    true,
 	RuleUUIDBuiltinCCSonnet:   true,

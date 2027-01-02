@@ -14,20 +14,9 @@ import { transition } from '@tingly/ui/theme/motion';
 import { elevation } from '@tingly/ui/theme/elevation';
 import { iconButtonPadding } from '@tingly/ui/theme/buttons';
 import { fontWeights } from '@tingly/ui/theme/text';
-import { chatMark } from '../transcript/chatTokens';
+import { chatMark } from '@tingly/transcript/chatTokens';
 
 type BookmarkToggle = NonNullable<ReturnType<typeof useBookmarkToggle>>;
-
-/** A paste longer than this becomes a file instead of filling the box. */
-export const PASTE_AS_FILE_CHARS = 4000;
-export const PASTE_AS_FILE_LINES = 40;
-
-export const lineCount = (text: string): number => text.split('\n').length;
-
-export const isLongText = (text: string): boolean => text.length > PASTE_AS_FILE_CHARS || lineCount(text) > PASTE_AS_FILE_LINES;
-
-/** The text file a long paste is stored as. */
-export const pastedTextFile = (text: string): File => new File([text], 'pasted-text.txt', { type: 'text/plain' });
 
 export const formatSize = (n: number): string => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : n >= 1 << 10 ? `${Math.round(n / (1 << 10))} KB` : `${n} B`);
 

@@ -68,15 +68,6 @@ func LoadScheduleLocation(tz string) (*time.Location, error) {
 	return loc, nil
 }
 
-// NormalizeScheduleTimezone returns the stored name for tz (UTC when empty).
-func NormalizeScheduleTimezone(tz string) (string, error) {
-	loc, err := LoadScheduleLocation(tz)
-	if err != nil {
-		return "", err
-	}
-	return loc.String(), nil
-}
-
 // scheduleNext is cron.Schedule.Next, refusing an expression that never fires
 // (robfig returns the zero time after its year limit) instead of storing a row
 // that silently never runs.
@@ -202,20 +193,6 @@ func CountScheduleMissed(expr, tz string, nextRun, now time.Time) int {
 // MinScheduleInterval apart.
 func ScheduleSpacingOK(first, second time.Time) bool {
 	return !second.Before(first.Add(MinScheduleInterval))
-}
-
-// ValidateScheduleCadence refuses an expression that would run more often than
-// once a minute. Standard cron cannot, but the guard keeps the promise if a
-// finer syntax is added later.
-func ValidateScheduleCadence(expr, tz string, after time.Time) error {
-	runs, err := ScheduleNextRuns(expr, tz, after, 2)
-	if err != nil {
-		return err
-	}
-	if !ScheduleSpacingOK(runs[0], runs[1]) {
-		return fmt.Errorf("schedule must not run more often than once a minute")
-	}
-	return nil
 }
 
 // ValidateSchedulePrompt checks a prompt's length. The limit counts

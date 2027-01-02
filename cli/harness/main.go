@@ -36,6 +36,7 @@ type CLI struct {
 	Trio       TrioCmd       `kong:"cmd,help='Three-instance e2e: client TB → mid TB → upstream TB (function, load and memory)'"`
 	Duo        DuoCmd        `kong:"cmd,help='Two-instance e2e verification: tb2 gateway routed to tb1 vmodel (function + memory)'"`
 	Routing    RoutingCmd    `kong:"cmd,help='Smart-routing e2e scenarios on the duo topology (rules via API, wire + trace assertions)'"`
+	Automode   AutomodeCmd   `kong:"cmd,help='Check Claude Code auto-mode server-side review (safeguard_results) against vmodel fixtures'"`
 	Catalog    CatalogCmd    `kong:"cmd,help='Check the validity of the provider / model catalogs'"`
 	InitConfig InitConfigCmd `kong:"cmd,name='init-config',help='Create a providers config file template for agent --providers'"`
 }

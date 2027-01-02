@@ -17,7 +17,7 @@ import (
 //     other unmodelled member must be replayed from those bytes;
 //   - a replayed member follows its anthropic-beta: it is forwarded only when
 //     the header the gateway sends carries the beta that enables it;
-//   - gateway-only members (tags, safeguards) never reach any upstream;
+//   - gateway-only members (tags) never reach any upstream;
 //   - typed members the SDK does model keep surviving.
 //
 // Each case boots the full gateway over HTTP (real decode, rule dispatch,
@@ -36,7 +36,38 @@ const (
 	// ptBetaRequestTags is the beta the CLI pairs with tags; both are addressed
 	// to the gateway, so neither may be forwarded.
 	ptBetaRequestTags = "request-tags-2026-08-21"
+	// ptBetaDangerousToolUse pairs with safeguards (auto-mode server review).
+	ptBetaDangerousToolUse = "dangerous-tool-use-2026-09-03"
+	ptToolUseID            = "toolu_01AbC-xyz_123"
 )
+
+// safeguards as Claude Code 2.1.358 sends it (classifier_context trimmed) and
+// as older clients sent it.
+var (
+	ptSafeguardsCurrent = []map[string]any{{"type": "dangerous_tool_use", "classifier_context": map[string]any{"v": 1, "permission_mode": "auto"}}}
+	ptSafeguardsLegacy  = []map[string]any{{"type": "auto_mode"}}
+)
+
+// ptSafeguardsExtra is a safeguards request with one prior tool round, so the
+// case can also check the tool-use id reaches the upstream untouched.
+func ptSafeguardsExtra(safeguards []map[string]any) map[string]any {
+	return map[string]any{
+		"safeguards": safeguards,
+		"tools":      []map[string]any{{"name": "Bash", "input_schema": map[string]any{"type": "object"}}},
+		"messages": []map[string]any{
+			{"role": "user", "content": []map[string]any{{"type": "text", "text": "run it"}}},
+			{"role": "assistant", "content": []map[string]any{{"type": "tool_use", "id": ptToolUseID, "name": "Bash", "input": map[string]any{"command": "ls"}}}},
+			{"role": "user", "content": []map[string]any{{"type": "tool_result", "tool_use_id": ptToolUseID, "content": "a.txt"}}},
+		},
+	}
+}
+
+// ptWantToolUseIDs asserts the ptSafeguardsExtra tool round kept its id.
+func ptWantToolUseIDs(t flagTB, up *CapturedRequest) {
+	t.Helper()
+	ptWantString(t, up, "messages.1.content.0.id", ptToolUseID)
+	ptWantString(t, up, "messages.2.content.0.tool_use_id", ptToolUseID)
+}
 
 // claudePassthroughKind selects the upstream chain a case drives: the native
 // Claude Code profile (OAuth provider, claude_code rule, composed header) or
@@ -220,31 +251,82 @@ func claudePassthroughCases() []recorderCase {
 
 		// Gateway-only members: never upstream, with or without their beta.
 		{
-			name: "gateway_only/tags-safeguards/native",
-			kind: claudePassthroughNative,
-			extra: map[string]any{
-				"tags":       map[string]any{"team": "a"},
-				"safeguards": []map[string]any{{"type": "auto_mode"}},
-			},
+			name:  "gateway_only/tags/native",
+			kind:  claudePassthroughNative,
+			extra: map[string]any{"tags": map[string]any{"team": "a"}},
 			betas: []string{ptBetaRequestTags},
 			check: func(t flagTB, up *CapturedRequest) {
 				ptWantAbsent(t, up, "tags")
-				ptWantAbsent(t, up, "safeguards")
 				ptWantBeta(t, up, ptBetaRequestTags, false)
 			},
 		},
 		{
-			name: "gateway_only/tags-safeguards/api-key",
-			kind: claudePassthroughGeneric,
-			extra: map[string]any{
-				"tags":       map[string]any{"team": "a"},
-				"safeguards": []map[string]any{{"type": "auto_mode"}},
-			},
+			name:  "gateway_only/tags/api-key",
+			kind:  claudePassthroughGeneric,
+			extra: map[string]any{"tags": map[string]any{"team": "a"}},
 			betas: []string{ptBetaRequestTags},
 			check: func(t flagTB, up *CapturedRequest) {
 				ptWantAbsent(t, up, "tags")
-				ptWantAbsent(t, up, "safeguards")
 				ptWantBeta(t, up, ptBetaRequestTags, false)
+			},
+		},
+
+		// safeguards (auto-mode server review): follows dangerous-tool-use like
+		// any other paired member, in both the 2.1.358 and the legacy shape.
+		// The generic upstream here is not Anthropic's own host, so the beta is
+		// not forwarded and the member goes with it. Tool-use ids are never
+		// rewritten.
+		{
+			name:  "safeguards/native/with-beta",
+			kind:  claudePassthroughNative,
+			extra: ptSafeguardsExtra(ptSafeguardsCurrent),
+			betas: []string{ptBetaDangerousToolUse},
+			check: func(t flagTB, up *CapturedRequest) {
+				ptWantString(t, up, "safeguards.0.type", "dangerous_tool_use")
+				ptWantString(t, up, "safeguards.0.classifier_context.permission_mode", "auto")
+				ptWantBeta(t, up, ptBetaDangerousToolUse, true)
+				ptWantToolUseIDs(t, up)
+			},
+		},
+		{
+			name:  "safeguards/native/legacy-shape",
+			kind:  claudePassthroughNative,
+			extra: ptSafeguardsExtra(ptSafeguardsLegacy),
+			betas: []string{ptBetaDangerousToolUse},
+			check: func(t flagTB, up *CapturedRequest) {
+				ptWantString(t, up, "safeguards.0.type", "auto_mode")
+				ptWantBeta(t, up, ptBetaDangerousToolUse, true)
+			},
+		},
+		{
+			name:  "safeguards/native/without-beta",
+			kind:  claudePassthroughNative,
+			extra: ptSafeguardsExtra(ptSafeguardsCurrent),
+			check: func(t flagTB, up *CapturedRequest) {
+				ptWantAbsent(t, up, "safeguards")
+				ptWantBeta(t, up, ptBetaDangerousToolUse, false)
+				ptWantToolUseIDs(t, up)
+			},
+		},
+		{
+			name:  "safeguards/api-key/third-party",
+			kind:  claudePassthroughGeneric,
+			extra: ptSafeguardsExtra(ptSafeguardsCurrent),
+			betas: []string{ptBetaDangerousToolUse},
+			check: func(t flagTB, up *CapturedRequest) {
+				ptWantAbsent(t, up, "safeguards")
+				ptWantBeta(t, up, ptBetaDangerousToolUse, false)
+				ptWantToolUseIDs(t, up)
+			},
+		},
+		{
+			name:  "safeguards/api-key/third-party/legacy-shape",
+			kind:  claudePassthroughGeneric,
+			extra: ptSafeguardsExtra(ptSafeguardsLegacy),
+			betas: []string{ptBetaDangerousToolUse},
+			check: func(t flagTB, up *CapturedRequest) {
+				ptWantAbsent(t, up, "safeguards")
+				ptWantBeta(t, up, ptBetaDangerousToolUse, false)
 			},
 		},
 		{

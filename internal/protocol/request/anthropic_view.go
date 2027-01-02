@@ -347,7 +347,7 @@ func convertAnthropicViewToOpenAIRequest(view anthropicRequestView, isStreaming 
 
 	// thinking
 	effort, hasThinking := anthropicViewReasoningEffort(view)
-	config := &protocol.OpenAIConfig{HasThinking: hasThinking, ReasoningEffort: effort}
+	config := &protocol.OpenAIConfig{HasThinking: hasThinking, ReasoningEffort: protocol.ReasoningEffort(effort)}
 
 	// Only set stream_options for streaming requests (per OpenAI API spec)
 	if isStreaming && !disableStreamUsage {

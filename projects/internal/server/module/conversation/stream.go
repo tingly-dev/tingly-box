@@ -14,6 +14,7 @@ import (
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/llm"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module/apierr"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // SendMessageRequest sends one user message.
@@ -228,7 +229,7 @@ func (h *Handler) makeTitle(client llm.Client, model string, history []db.Messag
 			break
 		}
 	}
-	fallback := truncateRunes(strings.Join(strings.Fields(first), " "), 50)
+	fallback := utils.Clip(strings.Join(strings.Fields(first), " "), 50)
 	if fallback == "" {
 		fallback = "New chat"
 	}
@@ -236,7 +237,7 @@ func (h *Handler) makeTitle(client llm.Client, model string, history []db.Messag
 	defer cancel()
 	res, err := llm.Complete(ctx, client, llm.Request{
 		Model:     model,
-		Messages:  []llm.Message{{Role: db.RoleUser, Content: fmt.Sprintf(titlePrompt, truncateRunes(first, 2000))}},
+		Messages:  []llm.Message{{Role: db.RoleUser, Content: fmt.Sprintf(titlePrompt, utils.Clip(first, 2000))}},
 		MaxTokens: 32,
 	})
 	if err != nil {
@@ -248,15 +249,7 @@ func (h *Handler) makeTitle(client llm.Client, model string, history []db.Messag
 	if title == "" {
 		return fallback
 	}
-	return truncateRunes(title, 80)
-}
-
-func truncateRunes(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-	return strings.TrimSpace(string(r[:n])) + "…"
+	return utils.Clip(title, 80)
 }
 
 // sse writes server-sent events, one JSON object per data line.

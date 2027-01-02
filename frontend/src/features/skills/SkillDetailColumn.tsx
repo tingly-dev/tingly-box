@@ -9,7 +9,7 @@ import {
     Typography,
 } from '@mui/material';
 import XMarkdown from '@ant-design/x-markdown';
-import {breaksConfig} from '@tingly/projects/transcript';
+import {breaksConfig} from '@tingly/transcript';
 import { type Skill, type SkillLocation } from '@/types/prompt';
 import { formatFileSize, getTwoLevelDisplayName } from './skillGrouping';
 import SkillColumnShell from './SkillColumnShell';

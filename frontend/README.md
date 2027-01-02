@@ -11,6 +11,8 @@ the host client types from `../openapi.json`. Start the app with `pnpm dev` or u
 | `src/features/<domain>/` | Host pages, components, hooks and API calls for one business domain. Each domain's `index.ts` lists its public modules. |
 | `src/routes/`, `src/layout/` | Route loading, navigation and the host frame. |
 | `packages/projects/` | Standalone Projects app and the views embedded by the host. Host integration lives in `src/features/projects/`. |
+| `packages/composer/` | The message box Projects and Tingly Design share (`@tingly/composer`, [design](../.design/composer-package.md)). |
+| `packages/transcript/` | The session record Projects and Tingly Design share (`@tingly/transcript`, [design](../.design/transcript-package.md)). |
 | `packages/ui/` | Shared MUI theme, icons, primitives and hooks. |
 | `packages/vision/` | Browser image, video, GIF and archive processing. |
 | `packages/mannequin/` | Pose library, rig and WebGL renderer. |

@@ -19653,6 +19653,10 @@
             "type": "string",
             "description": "Field CLAUDE_CODE_AUTO_COMPACT_WINDOW"
           },
+          "CLAUDE_CODE_AUTO_MODE_MODEL": {
+            "type": "string",
+            "description": "Field CLAUDE_CODE_AUTO_MODE_MODEL"
+          },
           "CLAUDE_CODE_AUTO_MODE_SERVER": {
             "type": "string",
             "description": "Field CLAUDE_CODE_AUTO_MODE_SERVER"

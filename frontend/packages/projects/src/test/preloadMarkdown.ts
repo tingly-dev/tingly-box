@@ -13,5 +13,5 @@ beforeAll(async () => {
             // The file mocks the module away; nothing of it to load.
         }
     };
-    await Promise.all([preload(() => import('../components/Markdown')), preload(() => import('../transcript/Markdown'))]);
+    await Promise.all([preload(() => import('../components/Markdown')), preload(() => import('@tingly/transcript/Markdown'))]);
 });

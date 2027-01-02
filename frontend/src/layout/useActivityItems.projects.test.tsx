@@ -65,15 +65,16 @@ describe('Projects rail item', () => {
 
 it('lists drawings in reverse insertion order regardless of edits and keeps both assistant routes under one entry', () => {
     const image = renderHook(() => useActivityItems()).result.current.find((i) => i.key === 'design')!;
-    const rows = image.children!.filter(item => item.type !== 'divider').filter(item => item.path.startsWith('/image/'));
+    const rows = image.children!.filter(item => item.type !== 'divider').filter(item => item.path.startsWith('/image/') && item.path !== '/image/api');
     expect(rows.slice(0, 5).map(row => row.path)).toEqual([
         '/image/playground', '/image/profile/newer', '/image/profile/old',
         '/image/idea-to-prompt', '/image/library',
     ]);
     expect(image.defaultPath).toBe('/image/playground');
     // Drawings, a rule inside the group, then the assistant and the library; with Design off nothing follows.
-    expect(image.children!.map(item => item.type === 'divider' ? (item.sub ? 'sub' : 'divider') : item.path)).toEqual([
-        '/image/playground', '/image/profile/newer', '/image/profile/old', 'sub', '/image/idea-to-prompt', '/image/library',
+    expect((image.children![0] as { path: string }).path).toBe('/image/api');
+    expect(image.children!.slice(1).map(item => item.type === 'divider' ? (item.sub ? 'sub' : 'divider') : item.path)).toEqual([
+        'divider', '/image/playground', '/image/profile/newer', '/image/profile/old', 'sub', '/image/idea-to-prompt', '/image/library',
     ]);
     expect(rows[0].sectionActionFor).toBe('imageProfile.recent');
     expect(rows[3].match?.('/image/to-prompt')).toBe(true);
@@ -107,7 +108,9 @@ it.each(['true','false'])('unifies creation and deep links under Design with SDK
         for (const path of ['/image', '/image/profile/not-loaded', '/image/library', '/image/to-prompt']) {
             expect(resolveActiveActivity(items, path, 'projects')).toBe('design');
         }
-        expect(resolveActiveActivity(items, '/image/api', 'design')).toBe('scenario');
+        expect(resolveActiveActivity(items, '/image/api', 'design')).toBe('design');
+        expect(resolveActiveActivity(items, '/image/api', 'scenario')).toBe('scenario');
+        expect(resolveActiveActivity(items, '/image/api', null)).toBe('scenario');
         expect(rows.filter(row => row.path.startsWith('/design')).map(row => row.path)).toEqual(
             enabled === 'true' ? ['/design/new/blank'] : []);
         // Image ends with the assistant and the library; Design (no recent designs, so no inner rule) with All designs; Trash is a header button.
@@ -115,9 +118,11 @@ it.each(['true','false'])('unifies creation and deep links under Design with SDK
         const shape = blocks.map(b => b.kind === 'group'
             ? [b.header.path, ...b.items.map(i => i.type === 'divider' ? 'sub' : i.path)]
             : b.item.type === 'divider' ? 'divider' : b.item.path);
-        expect(shape[0]).toEqual(['/image/playground', '/image/profile/newer', '/image/profile/old', 'sub', '/image/idea-to-prompt', '/image/library']);
+        expect(shape[0]).toBe('/image/api');
+        expect(shape[1]).toBe('divider');
+        expect(shape[2]).toEqual(['/image/playground', '/image/profile/newer', '/image/profile/old', 'sub', '/image/idea-to-prompt', '/image/library']);
         // Off (the user turned it off in System → Experimental): no Design rows at all.
-        expect(shape.slice(1)).toEqual(enabled === 'true' ? ['divider', ['/design/new/blank']] : []);
+        expect(shape.slice(3)).toEqual(enabled === 'true' ? ['divider', ['/design/new/blank']] : []);
     } finally { enableDesign = false; }
 });
 

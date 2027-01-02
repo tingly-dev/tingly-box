@@ -3,7 +3,7 @@ import {useTheme} from '@mui/material/styles';
 import {Box, Tooltip, Typography, type SxProps, type Theme} from '@mui/material';
 import type {ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
-import {formatTokens} from '@tingly/projects/transcript';
+import {formatTokens} from '@tingly/transcript';
 import {cacheHitPct, type SessionUsage} from './sessionUsage';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import {NOT_CURRENT_OPACITY, isQuotaCurrent} from '@/features/credential/quotaFreshness';

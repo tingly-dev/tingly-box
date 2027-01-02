@@ -13,8 +13,9 @@
 ## Problem
 
 The Projects composer offers three slash commands — `/compact`, `/clear`,
-`/btw` — and they are **hard-coded**: `SLASH_COMMANDS` in
-`frontend/packages/projects/src/components/Composer.tsx` mirrors the
+`/btw` — and they are **hard-coded**: the built-in list in
+`frontend/packages/projects/src/components/Composer.tsx` (Projects' wrapper of
+@tingly/composer, see [composer-package.md](./composer-package.md)) mirrors the
 `parseCommand` switch in `projects/internal/project/commands.go`. A user who
 wants `/review`, `/test`, `/explain` or a project-specific `/deploy-check`
 has no way to add one without editing the source.

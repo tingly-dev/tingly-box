@@ -519,13 +519,6 @@ var (
 	ErrBtwNotMessage = errors.New("/btw is answered beside the conversation, not sent as a message; ask it in the btw box")
 )
 
-// ParseBtw reads a whole message "/btw <question>". ok is false for text that
-// is not a btw command; question may be empty.
-func ParseBtw(text string) (question string, ok bool) {
-	cmd := parseCommand(text)
-	return cmd.args, cmd.kind == cmdBtw
-}
-
 // checkBtwQuestion validates a side question.
 func checkBtwQuestion(question string) (string, error) {
 	question = strings.TrimSpace(question)

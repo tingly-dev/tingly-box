@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Box } from '@mui/material';
 import { Composer } from './Composer';
-import { ControlTooltip } from './ControlTooltip';
+import { ControlTooltip } from '@tingly/ui/components/ControlTooltip';
 import { EffortPicker } from './EffortPicker';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -96,18 +96,18 @@ describe('Composer send options', () => {
     const open = () => {
         render(<Composer placeholder="Reply" streaming sendWhileStreaming sendModes onStop={vi.fn()} onSend={vi.fn()} />);
         fireEvent.change(screen.getByPlaceholderText('Reply'), { target: { value: 'change course' } });
-        return screen.getByRole('button', { name: 'composer.sendOptions' });
+        return screen.getByRole('button', { name: 'sendOptions' });
     };
 
     it('shows its tooltip on hover and drops it once the menu is open', async () => {
         const trigger = open();
         await hover(trigger);
-        expect(tip()).toHaveTextContent('composer.sendOptions');
+        expect(tip()).toHaveTextContent('sendOptions');
 
         fireEvent.mouseDown(trigger);
         fireEvent.click(trigger);
         await waitFor(() => expect(tip()).not.toBeInTheDocument());
-        expect(screen.getByText('composer.sendNextTurnLabel')).toBeVisible();
+        expect(screen.getByText('sendNextTurnLabel')).toBeVisible();
 
         fireEvent.mouseOver(trigger);
         await stillHidden();

@@ -1,4 +1,4 @@
-import { MessageBookmarks } from '../../MessageBookmarks';
+import { BookmarkButton, MessageBookmarks } from '../../MessageBookmarks';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Button, Collapse, Paper, Stack, Typography } from '@mui/material';
 import Tag from '@tingly/ui/components/Tag';
@@ -7,9 +7,9 @@ import { ConfirmDialog } from '@tingly/ui';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { Attachment, Thread, ThreadEvent } from '../../../client';
-import type { SubagentSteps } from '../../../transcript/context';
+import type { SubagentSteps } from '@tingly/transcript/context';
 import { ImSourceBadge } from '../../im/ImSourceBadge';
-import { useReferences } from '../../../transcript/ReferenceLink';
+import { useReferences } from '@tingly/transcript/ReferenceLink';
 import { AttachmentChips, AttachmentGallery, uploadAttachments, type AttachmentActions } from '../../attachments';
 import { ThreadComposer, type ThreadComposerHandle } from '../../ThreadComposer';
 import { REVEAL_RETRY_MS, REVEAL_TRIES, revealAttachment } from '../library/PublishedFiles';
@@ -19,7 +19,7 @@ import { userInputHistory } from './inputHistory';
 import type { BtwAnswer, SendMode } from '../../Composer';
 import { ModelPicker } from '../../ModelPicker';
 import { EffortPicker } from '../../EffortPicker';
-import { ControlTooltip } from '../../ControlTooltip';
+import { ControlTooltip } from '@tingly/ui/components/ControlTooltip';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { useCustomCommands } from '../../../hooks/useCustomCommands';
 import { useHandler } from '../../../hooks/useHandler';
@@ -30,12 +30,12 @@ import { CodeBlock, Markdown } from '../../Markdown';
 import { useMessageDetail } from '../../../hooks/useMessageDetail';
 import { readingColumn, transcriptScaleSx, useTranscriptScale } from '../../../hooks/useTranscriptScale';
 import { MessageDetailControl } from '../../MessageDetailControl';
-import { useTranscriptHost } from '../../../transcript/context';
-import { DisclosureRow } from '../../common/Disclosure';
-import { HoverPreview, PreviewHint, PreviewSection, clip } from '../../../transcript/HoverPreview';
+import { useTranscriptHost } from '@tingly/transcript/context';
+import { DisclosureRow } from '@tingly/ui/components/Disclosure';
+import { HoverPreview, PreviewHint, PreviewSection, clip } from '@tingly/transcript/HoverPreview';
 import { LoadEarlier } from './LoadEarlier';
 import { NumberedTitle, ThreadNumber, ThreadStateMark, ThreadBadges, ThreadSubtitle } from '../threads/threadStatus';
-import { CardTime, MessageQuote, QuoteList, Transcript, blockAttachments, buildTranscript, type AttachmentsComponent, type TranscriptEntry } from '../../../transcript';
+import { CardTime, MessageQuote, QuoteList, Transcript, blockAttachments, buildTranscript, type AttachmentsComponent, type TranscriptEntry } from '@tingly/transcript';
 import { threadTranscript } from './threadTranscript';
 import { decisionSource, type DecisionAuto, type DecisionSourceFields, type DismissReason } from './decision';
 import { DecisionCard, ShowLink } from './DecisionCard';
@@ -44,7 +44,7 @@ import { LoadingPill, useShowAfter } from '../../common/LoadingPill';
 import { transition } from '@tingly/ui/theme/motion';
 import { elevation } from '@tingly/ui/theme/elevation';
 import { fontWeights } from '@tingly/ui/theme/text';
-import { chatColumn, chatFocusRing, chatMark, chatOpacity, chatRow, chatRule } from '../../../transcript/chatTokens';
+import { chatColumn, chatFocusRing, chatMark, chatOpacity, chatRow, chatRule } from '@tingly/transcript/chatTokens';
 
 /** The cards' payloads arrive parsed (the transcript adapter reads them); accept both shapes. */
 function parse<T>(payload: unknown): T | null {
@@ -696,6 +696,7 @@ export function ConversationPane({ bookmark, locateMessage, projectId, messages,
                             onRespond={noRespond}
                             codeBlock={CodeBlock}
                             attachments={attachments}
+                            messageAction={BookmarkButton}
                             messageSource={imMessageSource}
                             renderCustom={renderCustom}
                         />

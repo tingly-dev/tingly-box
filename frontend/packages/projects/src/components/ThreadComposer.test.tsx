@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ThreadComposer } from './ThreadComposer';
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => ({ 'composer.sendShort': 'Send' })[key] ?? key }) }));
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => ({ 'sendShort': 'Send' })[key] ?? key }) }));
 afterEach(() => {
     cleanup();
     window.localStorage.clear();

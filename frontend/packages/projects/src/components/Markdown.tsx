@@ -2,27 +2,19 @@ import { memo } from 'react';
 import { Box } from '@mui/material';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import { conversationMarkdown } from '../transcript/conversationStyles';
-import { MarkdownView, preloadMarkdown as preloadMarkdownView } from '../transcript/Markdown';
-import { lazyView } from '../utils/lazyView';
-import { chatLeading } from '../transcript/chatTokens';
+import { conversationMarkdown } from '@tingly/transcript/conversationStyles';
+import { MarkdownView, preloadMarkdown as preloadMarkdownView } from '@tingly/transcript/Markdown';
+import { CodeBlock, preloadCodeBlock } from '@tingly/transcript/CodeBlock';
 
-// The parser (transcript/MarkdownView, the one engine the transcript renders
-// with too) and the highlighter (CodeBlockView) are chunks of their own,
-// fetched when a page first shows a document or code; the thread and session
-// pages ask for them as they load (preloadMarkdown), next to their data.
-// Until they are there the text shows plain, in the same place.
-const { View: CodeBlockView, preload: preloadCodeBlock } = lazyView(() => import('./CodeBlockView'));
-
+// The parser (@tingly/transcript's MarkdownView, the one engine the transcript
+// renders with too) and the highlighter (its CodeBlock) are chunks of their
+// own, fetched when a page first shows a document or code; the thread and
+// session pages ask for them as they load (preloadMarkdown), next to their data.
 export const preloadMarkdown = () => Promise.all([preloadMarkdownView(), preloadCodeBlock()]);
 
-const plainCode = { m: 0, my: 1.5, p: 1.5, borderRadius: radius.row, border: 1, borderColor: 'divider', overflowX: 'auto', fontFamily: fontMono, fontSize: fontSizes.base, lineHeight: chatLeading.code } as const;
-const plainText = { whiteSpace: 'pre-wrap', wordBreak: 'break-word' } as const;
+export { CodeBlock };
 
-/** A fenced code block: highlighted, with a copy button (CodeBlockView). */
-export function CodeBlock({ code, language }: { code: string; language: string }) {
-    return <CodeBlockView code={code} language={language} fallback={<Box component="pre" sx={plainCode}>{code}</Box>} />;
-}
+const plainText = { whiteSpace: 'pre-wrap', wordBreak: 'break-word' } as const;
 
 /**
  * Renders assistant Markdown (GFM) with highlighted, copyable code blocks.
