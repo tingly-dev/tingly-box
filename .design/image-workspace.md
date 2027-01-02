@@ -14,7 +14,7 @@ TB 固定使用独立发行版的默认受管项目目录 `~/.tingly-design/proj
 
 ## 入口与创建
 
-- 桌面从 Design 一级入口进入，[手机](./mobile-ui.md)从「更多 → Design」进入。二级栏是两个组：**Image**（最近绘画；一条分隔线后是为绘画服务的**提示词助手**、**素材库**）与启用 SDK 时的**Design**（按更新时间取前八项；一条分隔线后是**全部设计**与**回收站**）。组头、行与分隔线与 Projects 侧栏同一套（`@tingly/ui` 的 `SidebarGroupHeader`、`sidebarRowSx`、`SIDEBAR_DIVIDER_SX`，宿主侧为 `frontend/src/layout/GroupedNav.tsx`）：组头左侧箭头折叠、按组记在本机，右侧 `+` 新建；行高 32px、16px 图标。组内分隔线只在两侧都有行时出现。Tingly-Design 使用独立的 `_global.design` 开关，默认开启（未设置时读作开，见 [power-ups.md](./power-ups.md)「Defaults」），可在扩展菜单、实验性功能设置中关闭；用户关过的保持关闭。Design 一级入口常驻（绘画仍在）。关闭后侧栏与手机切换器不再列出任何 Design 行，也不放启用按钮；项目深链接在页内说明已关闭并提供开启，不弹窗。关闭不删除项目，后端拒绝会话、文件、事件及原始资源请求。绘画和设计不迁移、不共享项目数据；`/image/api` 仍归网关。最近绘画按持久化的 `order/profiles` 插入顺序倒序，新建在前，点击、改名、编辑和重载不换位；不按自动保存会改变的 `updatedAt` 排序。普通绘画显示名称和首张参考图或调色板图标，不是结果图库。
+- 桌面从 Design 一级入口进入，[手机](./mobile-ui.md)从「更多 → Design」进入。二级栏是两个组：**Image**（最近绘画；一条分隔线后是为绘画服务的**提示词助手**、**素材库**）与启用 SDK 时的**Design**（按更新时间取前八项；一条分隔线后是**全部设计**与**回收站**）。组头、行与分隔线与 Projects 侧栏同一套（`@tingly/ui` 的 `SidebarGroupHeader`、`sidebarRowSx`、`SIDEBAR_DIVIDER_SX`，宿主侧为 `frontend/src/layout/GroupedNav.tsx`）：组头左侧箭头折叠、按组记在本机，右侧 `+` 新建；行高 32px、16px 图标。组内分隔线只在两侧都有行时出现。Tingly-Design 使用独立的 `_global.design` 开关，默认开启（未设置时读作开，见 [power-ups.md](./power-ups.md)「Defaults」），可在扩展菜单、实验性功能设置中关闭；用户关过的保持关闭。Design 一级入口常驻（绘画仍在）。关闭后侧栏与手机切换器不再列出任何 Design 行，也不放启用按钮；项目深链接在页内说明已关闭并提供开启，不弹窗。关闭不删除项目，后端拒绝会话、文件、事件及原始资源请求。绘画和设计不迁移、不共享项目数据；`/image/api` 仍归网关，Design 二级栏最顶部另放一个「Image API」快捷入口（与网关里同一条目定义、同一页面，便于绘画时快速调参）；从 Design 点进去仍停留在 Design 栏并高亮该项，从网关进入则停留在 Agent 栏。最近绘画按持久化的 `order/profiles` 插入顺序倒序，新建在前，点击、改名、编辑和重载不换位；不按自动保存会改变的 `updatedAt` 排序。普通绘画显示名称和首张参考图或调色板图标，不是结果图库。
 - `/image` 默认到 `/image/playground`，这是**起点页**，页上不输入：「生图」一排（第一张「自定义」，其后是风格卡）和启用 Tingly-Design 时的「设计」一排（SDK 的全部项目类型）。点生图卡就创建绘画（风格卡带着提示词，「自定义」为空白）并进入 `/image/profile/:id`，提示词与全部生成设置都在那里；点设计卡进入 `/design/new/blank?kind=`，直接打开该类型的新建对话框。`+` 也打开起点页，不预建记录。导入结果图或保存草稿同样创建绘画，名称可改。生成设置不折叠，全部直接显示。
 - `/image/profile/:profileId` 打开已有绘画。旧 Profile 原地沿用，不必导入；`/image/profile/new` 转回新建页。无 `profileId` 的旧请求和导入图归入 Default，新建页保持空白。
 - 图片和描述片段可跨绘画复用。只想得到文字时可直接用[提示词助手](./image-prompt-assistant.md)，不创建绘画。
@@ -32,7 +32,7 @@ TB 固定使用独立发行版的默认受管项目目录 `~/.tingly-design/proj
 
 ## 模型与接入
 
-Image 绘画工作区为内置常驻入口，桌面和手机均无需开启。原「扩展」开关已退役，旧隐藏偏好 `imagegen` 不再生效。两端都在[智能网关 → API](./ui-redesign.md#智能网关导航)配置 Image API，不在绘画列表重复展示；它以 `image-api` 单独记录置顶与隐藏偏好。`/image/api` 管理规则并提供试用入口；旧 `/agent/image`、`/agent/imagegen` 跳转到这里，`/agent/playground` 跳转到新建页。路由在 `frontend/src/routes/appRoutes.tsx`，侧栏在 `frontend/src/layout/useActivityItems.tsx`。
+Image 绘画工作区为内置常驻入口，桌面和手机均无需开启。原「扩展」开关已退役，旧隐藏偏好 `imagegen` 不再生效。两端都在[智能网关 → API](./ui-redesign.md#智能网关导航)配置 Image API，绘画列表里不重复展示（Design 顶部的快捷入口除外，且不受隐藏偏好影响）；它以 `image-api` 单独记录置顶与隐藏偏好。`/image/api` 管理规则并提供试用入口；旧 `/agent/image`、`/agent/imagegen` 跳转到这里，`/agent/playground` 跳转到新建页。路由在 `frontend/src/routes/appRoutes.tsx`，侧栏在 `frontend/src/layout/useActivityItems.tsx`。
 
 `ImageModelPicker` 展示服务商和模型。选择时先复用只路由到该组合的启用规则，否则按模型名创建规则并处理重名。多服务或启用有效智能路由的规则没有唯一组合，按规则名展示。请求中的 `model` 是规则名，不是绕过网关直调上游。
 
