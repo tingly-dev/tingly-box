@@ -176,6 +176,19 @@ present, else every `data.models[].id`. There is no embedded catalog entry:
 model ids are account- and region-specific, so a failed fetch shows an empty
 list rather than invented ids.
 
+### Responses
+
+WorkBuddy is a mixed gateway: some models are served on `/responses`, the rest
+only on chat completions, and `/v3/config` does not say which. The rule
+Endpoint toggle runs a Responses probe, and gateway traffic can force Responses
+per rule. `WorkBuddyClient.ResponsesNew` calls upstream `/responses` first and,
+only when the upstream answers 404/405/501 for the model, converts the request
+to chat, serves it through `ChatCompletionsNew` and maps the completion back to
+a Response. `ResponsesNewStreaming` makes the same attempt and fallback, with
+the chat stream converted to Responses events. Gateway traffic still resolves
+to Chat by default (the provider is created in Chat mode with no per-model
+catalog entry); a rule can force Responses.
+
 ### Conversation and user-turn IDs
 
 Chat requests carry `X-Conversation-ID`, `X-Conversation-Request-ID`,
