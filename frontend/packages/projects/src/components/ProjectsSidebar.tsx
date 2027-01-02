@@ -523,7 +523,8 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
             key: 'im',
             label: imRow?.label ?? t('im.title'),
             icon: imRow?.icon ?? <ChatBubble />,
-            end: botCount == null ? undefined : <Typography component="span" sx={{ fontSize: fontSizes.micro, color: 'text.disabled' }}>{t('im.bots', { count: botCount })}</Typography>,
+            // The count is a hover detail, not a second column: the label keeps the whole row.
+            title: botCount == null ? undefined : t('im.bots', { count: botCount }),
             to: paths.im,
             selected: imRow?.selected ?? location.pathname === paths.im,
         }],
