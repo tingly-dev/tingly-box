@@ -156,11 +156,12 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
             {path: '#add-team', label: t('layout.addTeam'), icon: <IconPlus sx={{fontSize: iconSize.lg}} />},
         ];
 
+        // One definition: Gateway → API lists it, and Design repeats it at the top for quick tuning.
+        const imageApiNav: NavItemBase = { path: '/image/api', label: t('layout.nav.useImageGen', { defaultValue: 'Image API' }), icon: <IconPlug /> };
+
         // Hidden agents stay in the list, flagged: the sidebar's edit mode
         // shows them (to un-hide), and drops them otherwise (see
         // withoutHidden in Layout).
-        // One definition: Gateway → API lists it, and Design repeats it at the top for quick tuning.
-        const imageApiNav: NavItemBase = { path: '/image/api', label: t('layout.nav.useImageGen', { defaultValue: 'Image API' }), icon: <IconPlug /> };
         type HideableScenario = { id: string; nav: NavItemBase };
         const hintOf = (id: string) => {
             const s = SCENARIOS.find(x => x.id === (id === 'image-api' ? 'imagegen' : id));
