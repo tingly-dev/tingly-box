@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/spinner"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/spinner"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // StepResult signals what the wizard should do after a step.
@@ -213,15 +213,17 @@ func (m *spinModel[T]) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var cmd tea.Cmd
 		m.spinner, cmd = m.spinner.Update(v)
 		return m, cmd
-	case tea.KeyMsg:
-		if v.Type == tea.KeyCtrlC {
+	case tea.KeyPressMsg:
+		if v.String() == "ctrl+c" {
 			return m, tea.Quit
 		}
 	}
 	return m, nil
 }
 
-func (m *spinModel[T]) View() string {
+func (m *spinModel[T]) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *spinModel[T]) render() string {
 	if m.done {
 		if m.err != nil {
 			return errorStyle.Render("✗ "+m.message) + "\n"
