@@ -176,6 +176,9 @@ var claudeCodeBodyExtraBetas = map[string]string{
 	"resumption":          betaResumption,
 	"program_use_case_id": betaProgramUseCaseIDs,
 	"thread":              betaMessageThreads,
+	// auto-mode server review; the generic chain forwards its beta only to
+	// Anthropic's own host (officialAnthropicBetas).
+	"safeguards": betaDangerousToolUse,
 }
 
 // claudeCacheControlExtraBetas pairs the cache_control members the SDK's
@@ -186,11 +189,10 @@ var claudeCacheControlExtraBetas = map[string]string{
 }
 
 // claudeCodeGatewayOnlyFields are members addressed to the gateway itself
-// (request routing tags, server-side classifier hints), never to an API
-// upstream: they and their betas must be stripped before any upstream.
+// (request routing tags), never to an API upstream: they and their betas must
+// be stripped before any upstream.
 var claudeCodeGatewayOnlyFields = map[string]struct{}{
-	"tags":       {},
-	"safeguards": {},
+	"tags": {},
 }
 
 // claudeCodeExtraParams is the extra-fields surface shared by the v1/beta

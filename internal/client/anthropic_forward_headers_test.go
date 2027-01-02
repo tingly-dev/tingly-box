@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -146,4 +147,66 @@ func TestAnthropicClient_CacheScopeFollowsForwardedBeta(t *testing.T) {
 	scope, header := run([]string{scopeBeta}, map[string]string{"Anthropic-Beta": "rule-beta"}, false)
 	assert.Empty(t, scope, "extra_headers replaced the beta, so the field goes too")
 	assert.Equal(t, "rule-beta", header)
+}
+
+// dangerous-tool-use is accepted only by Anthropic's own API; a third-party
+// Anthropic-compatible upstream rejects it, so only the official host gets it.
+func TestForwardableBetas_OfficialOnlyBetas(t *testing.T) {
+	official := &typ.Provider{APIBase: "https://api.anthropic.com", AuthType: ai.AuthTypeAPIKey}
+	thirdParty := &typ.Provider{APIBase: "https://relay.example.com", AuthType: ai.AuthTypeAPIKey}
+	oauth := &typ.Provider{APIBase: "https://api.anthropic.com", AuthType: ai.AuthTypeOAuth}
+
+	in := []string{betaDangerousToolUse, "claude-code-20250219", "made-up-beta-1"}
+	assert.Equal(t, []string{betaDangerousToolUse, "claude-code-20250219"}, allowlistedBetas(in, forwardableBetas(official)))
+	assert.Equal(t, []string{"claude-code-20250219"}, allowlistedBetas(in, forwardableBetas(thirdParty)))
+	assert.Nil(t, forwardableBetas(oauth), "only api_key chains forward inbound betas")
+}
+
+const safeguardsBody = `{"model":"claude-opus-4-8","max_tokens":64,
+"messages":[
+ {"role":"user","content":[{"type":"text","text":"run it"}]},
+ {"role":"assistant","content":[{"type":"tool_use","id":"toolu_01AbC-xyz_123","name":"Bash","input":{"command":"ls"}}]},
+ {"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_01AbC-xyz_123","content":"a.txt"}]}],
+"safeguards":[{"type":"dangerous_tool_use","classifier_context":{"v":1}}]}`
+
+// safeguards follows dangerous-tool-use through the generic api_key client: an
+// official host gets both, a third-party host neither. Tool-use ids are never
+// rewritten.
+func TestAnthropicClient_SafeguardsFollowForwardedBeta(t *testing.T) {
+	run := func(t *testing.T, apiBase string) (body []byte, beta string) {
+		var h http.Header
+		srv := captureServer(t, &body, &h)
+		t.Cleanup(srv.Close)
+		p := &typ.Provider{UUID: "p-sg", APIBase: apiBase, AuthType: ai.AuthTypeAPIKey, Token: "sk-x"}
+		if apiBase == "" {
+			p.APIBase = srv.URL
+		}
+		// NewAnthropicClient's assembly, dialing srv: the policy reads
+		// p.APIBase, so an official APIBase is exercised without the network.
+		c, err := newAnthropicClientWithTransport(p, srv.URL, anthropicProviderTransportChain(http.DefaultTransport, p), WireV1)
+		require.NoError(t, err)
+		c.forwardBetas = forwardableBetas(p)
+
+		var req anthropic.BetaMessageNewParams
+		require.NoError(t, json.Unmarshal([]byte(safeguardsBody), &req))
+		ctx := typ.WithAnthropicInboundHeaders(context.Background(), typ.AnthropicInboundHeaders{Betas: []string{betaDangerousToolUse}})
+		ctx = typ.WithClaudeCodeClientHints(ctx, typ.ClaudeCodeClientHints{BodyExtras: typ.ExtractClaudeCodeBodyExtras([]byte(safeguardsBody))})
+		_, err = c.BetaMessagesNew(ctx, &req)
+		require.NoError(t, err)
+		return body, h.Get("anthropic-beta")
+	}
+
+	t.Run("official", func(t *testing.T) {
+		up, beta := run(t, "https://api.anthropic.com")
+		assert.Contains(t, beta, betaDangerousToolUse)
+		assert.JSONEq(t, `[{"type":"dangerous_tool_use","classifier_context":{"v":1}}]`, gjson.GetBytes(up, "safeguards").Raw)
+		assert.Equal(t, "toolu_01AbC-xyz_123", gjson.GetBytes(up, "messages.1.content.0.id").String())
+		assert.Equal(t, "toolu_01AbC-xyz_123", gjson.GetBytes(up, "messages.2.content.0.tool_use_id").String())
+	})
+	t.Run("third-party", func(t *testing.T) {
+		up, beta := run(t, "")
+		assert.NotContains(t, beta, betaDangerousToolUse)
+		assert.False(t, gjson.GetBytes(up, "safeguards").Exists())
+		assert.Equal(t, "toolu_01AbC-xyz_123", gjson.GetBytes(up, "messages.1.content.0.id").String())
+	})
 }

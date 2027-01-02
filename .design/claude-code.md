@@ -21,10 +21,15 @@ In auto mode Claude Code can have the Anthropic server review actions inside
 the session's own model requests at no charge. That needs the gateway to pass
 the `anthropic-beta` header and the `safeguards` body field through, and
 `safeguard_results` back
-([doc](https://code.claude.com/docs/en/auto-mode-classifier-billing)). tb
-decodes requests into typed SDK params and converts across providers, so it
-cannot yet, and sessions pointed at it would show the "session isn't eligible"
-notice (holding the first checked action in the interactive CLI).
+([doc](https://code.claude.com/docs/en/auto-mode-classifier-billing)). The
+request half is in place: `safeguards` is a Claude Code member paired with
+`dangerous-tool-use-2026-09-03` (`.design/claude-code-oauth-compat.md` B9.6),
+so it reaches Anthropic's own API (the Claude OAuth profile, or an api_key
+provider on `api.anthropic.com`) and is dropped with its beta everywhere else.
+The client's value stays readable as `ClaudeCodeClientHints.Safeguards()`
+whatever the upstream got. `safeguard_results` is not returned yet, so sessions
+would still show the "session isn't eligible" notice (holding the first checked
+action in the interactive CLI).
 
 tb therefore sets `CLAUDE_CODE_AUTO_MODE_SERVER=0` by default: Claude Code
 sends its own classifier calls, which tb routes like any other request and
