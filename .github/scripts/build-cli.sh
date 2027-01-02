@@ -21,5 +21,5 @@ if [[ ${CGO_ENABLED:-0} == 1 ]]; then
   esac
 fi
 
-build/cli-go.sh build -tags=sqlite_omit_load_extension -ldflags="$flags" \
+build/cli-go.sh build -tags=sqlite_omit_load_extension,nomsgpack -ldflags="$flags" \
   -trimpath -o "dist/tingly-box$(go env GOEXE)" ./cli/tingly-box
