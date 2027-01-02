@@ -49,10 +49,82 @@ func (r *OpenAIChatCompletionRequest) UnmarshalJSON(data []byte) error {
 	r.ChatCompletionNewParams = new(openai.ChatCompletionNewParams)
 	r.Stream = aux.Stream
 
+	data, err := normalizeChatContentParts(data)
+	if err != nil {
+		return err
+	}
 	if err := json.Unmarshal(data, r.ChatCompletionNewParams); err != nil {
 		return err
 	}
 	return nil
+}
+
+// normalizeChatContentParts rewrites message content parts the SDK decoder
+// would lose. Its content-part unions silently drop a message's whole content
+// array when any element is not an object (a bare string part decodes to
+// {"role":"user"} with no content; a lone one on a system message to an empty
+// text part), and keep Responses-style input_text/output_text parts only as raw
+// JSON that typed converters cannot read. So:
+//   - a bare string part becomes {"type":"text","text":s};
+//   - an input_text/output_text part becomes a text part carrying its text and
+//     prompt_cache_breakpoint, the fields a Chat text part has (output_text
+//     annotations/logprobs have no Chat equivalent);
+//   - any other non-object part (null, number, bool, array) has no safe text
+//     form and fails the decode, so the caller answers 400 instead of sending
+//     the upstream an empty message.
+//
+// Parts of an unknown object type are left alone: the SDK keeps them verbatim
+// and an OpenAI-compatible upstream receives them as sent. A request with
+// nothing to rewrite is returned as is (no copy).
+func normalizeChatContentParts(data []byte) ([]byte, error) {
+	type edit struct {
+		path string
+		raw  string
+	}
+	var edits []edit
+	var bad error
+	gjson.GetBytes(data, "messages").ForEach(func(mi, msg gjson.Result) bool {
+		content := msg.Get("content")
+		if !content.IsArray() {
+			return true
+		}
+		content.ForEach(func(pi, part gjson.Result) bool {
+			path := fmt.Sprintf("messages.%d.content.%d", mi.Int(), pi.Int())
+			switch {
+			case part.Type == gjson.String:
+				raw, _ := sjson.Set(`{"type":"text"}`, "text", part.String())
+				edits = append(edits, edit{path, raw})
+			case part.IsObject():
+				switch part.Get("type").String() {
+				case "input_text", "output_text":
+					raw, _ := sjson.Set(`{"type":"text"}`, "text", part.Get("text").String())
+					if bp := part.Get("prompt_cache_breakpoint"); bp.Exists() {
+						raw, _ = sjson.SetRaw(raw, "prompt_cache_breakpoint", bp.Raw)
+					}
+					edits = append(edits, edit{path, raw})
+				}
+			default:
+				bad = fmt.Errorf("%s: content part must be an object or a string, got %s", path, part.Raw)
+				return false
+			}
+			return true
+		})
+		return bad == nil
+	})
+	if bad != nil {
+		return nil, bad
+	}
+	if len(edits) == 0 {
+		return data, nil
+	}
+	out := append([]byte(nil), data...)
+	for _, e := range edits {
+		var err error
+		if out, err = sjson.SetRawBytes(out, e.path, []byte(e.raw)); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // =============================================
