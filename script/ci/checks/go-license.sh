@@ -32,17 +32,20 @@ NOTICES="$ROOT/THIRD_PARTY_NOTICES.md"
 # Module paths whose licence the scanner cannot read from the tagged module.
 # The audit that established each one: .research/go-dependency-licenses.md.
 # - this repository's own 11 workspace modules: first party, not third party;
-# - go-localereader v0.0.1 has no LICENSE file (MIT on upstream master).
+# - go-localereader v0.0.1 has no LICENSE file (MIT on upstream master);
+# - segmentio/asm v1.2.1 is MIT-0 ("MIT No Attribution", SPDX MIT-0): permissive,
+#   but the scanner's classifier does not recognise it ("Did not find license").
 # Both still appear in the notices table, linked to their own licence file.
 IGNORE=(
   --ignore github.com/tingly-dev/tingly-box
   --ignore github.com/mattn/go-localereader
+  --ignore github.com/segmentio/asm
 )
 
 # Modules the scanner does not see, included in the table by hand. yaml.v2 is
 # in the module graph but not linked into any binary; go-localereader is
 # ignored above. The links point at their own licence/NOTICE files.
-EXCEPTION_MODULES="github.com/mattn/go-localereader gopkg.in/yaml.v2"
+EXCEPTION_MODULES="github.com/mattn/go-localereader github.com/segmentio/asm gopkg.in/yaml.v2"
 
 # weixin v2.4.12 (current main) ships no LICENSE file; #3147 bumps it to
 # v2.4.13, which adds MIT. Ignore it only while the pinned module still has no
@@ -57,6 +60,7 @@ fi
 exception_licence() {
   case "$1" in
     gopkg.in/yaml.v2) echo "MIT, Apache-2.0" ;;
+    github.com/segmentio/asm) echo "MIT-0" ;;
     *) echo "MIT" ;;
   esac
 }
@@ -65,6 +69,7 @@ exception_url() {
   case "$1" in
     gopkg.in/yaml.v2) echo "https://github.com/go-yaml/yaml/blob/v2.4.0/LICENSE" ;;
     github.com/mattn/go-localereader) echo "https://github.com/mattn/go-localereader/blob/master/LICENSE" ;;
+    github.com/segmentio/asm) echo "https://github.com/segmentio/asm/blob/v1.2.1/LICENSE" ;;
     github.com/tingly-dev/weixin/v2) echo "https://github.com/tingly-dev/weixin/blob/main/LICENSE" ;;
   esac
 }

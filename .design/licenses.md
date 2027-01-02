@@ -33,6 +33,7 @@ MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Unlicense, MPL-2.0, LicenseRef
 | 模块 | 原因 | 处理 |
 |---|---|---|
 | `github.com/mattn/go-localereader` v0.0.1 | tag 里没有 LICENSE；upstream master 有 MIT LICENSE | 表格行链接 upstream master 的 LICENSE |
+| `github.com/segmentio/asm` v1.2.1 | LICENSE 是 MIT-0（"MIT No Attribution"，SPDX `MIT-0`）：比 MIT 更宽松（连保留声明的义务都没有），但 go-licenses 的分类器不认，报 `Did not find license`（v1.1.3 是标准 MIT，升到 v1.2.1 后 CI 变红；经 `segmentio/encoding` ← MCP go-sdk 进入） | 表格行 License 列写 `MIT-0`，链接 v1.2.1 的 LICENSE；升级该模块后需复核许可证仍是 MIT-0 |
 
 `github.com/tingly-dev/weixin/v2`：main 上仍是 v2.4.12，tag 里没有 LICENSE（README 声明 MIT）。脚本只在**固定版本没有 LICENSE 文件**时临时 `--ignore` 它，并在表格里给一行（链接 upstream main 的 LICENSE）；PR #3147 把版本升到 v2.4.13（upstream 补了 MIT LICENSE）后，这个条件自动失效，门禁开始检查它自己的 LICENSE，不需要改脚本。
 
