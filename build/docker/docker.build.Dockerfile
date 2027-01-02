@@ -54,7 +54,7 @@ RUN cd frontend && \
     cp -R frontend/dist/* internal/web/dist/
 
 # The Alpine builder selects musl for the Alpine runtime.
-RUN ./build/cli-go.sh build -tags sqlite_omit_load_extension -o ./tingly ./cli/tingly-box
+RUN ./build/cli-go.sh build -tags sqlite_omit_load_extension,nomsgpack -trimpath -ldflags="-s -w" -o ./tingly ./cli/tingly-box
 
 # Stage 2: Runtime
 FROM alpine:latest
