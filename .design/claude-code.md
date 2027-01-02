@@ -48,6 +48,9 @@ server. The user's choice always wins over the default. Where the default is set
 - `agentboot/claude` `buildCleanEnv`, covering `@cc` and Projects threads
   (an exported variable, `CustomEnv`, `opts.Env` or a settings file override)
 
+Claude Code calls the variable temporary and may remove it; revisit when it
+does.
+
 ### Classifier model (`CLAUDE_CODE_AUTO_MODE_MODEL`)
 
 > **Expiry: the local classifier stops working on 2027-02-16 18:00 UTC**, when
@@ -65,7 +68,29 @@ the user then edits provider/model. Env key set by `ClaudeCodeSlotModels`
 (settings file, default env, Projects) and `ClaudeCodePrefs` (`Extra`/profile
 override wins).
 
-Claude Code calls the variable temporary and may remove it; revisit when it
-does.
+### Classifier reply shaping (`internal/autoclassify`)
+
+The local classifier's requests are recognised in `HandleAnthropicMessages`
+(system prompt starts "You are a security monitor for autonomous AI coding
+agents", no `tools`; `max_tokens` <= 256 is stage 1, else stage 2). The
+handler's whole reply, streaming or not, is buffered and rewritten to only
+`<severity>N</severity>` (+ `<category>` in stage 2): thinking/prose are
+dropped, the last tag wins, severity is clamped to 0-100. No parsable severity
+gives the fail-safe `75` (above Claude Code's 50 boundary, so never an allow).
+Non-2xx replies pass through unchanged. Streams are re-emitted as a short
+well-formed SSE stream, so classifier replies are not incrementally streamed.
+
+`safeguard_results` (server review) is opt-in and off by default: set the
+`anthropic` scenario extension `safeguard_results` to true. The shape is public
+(gateway docs from LiteLLM and others) and was checked against 2.1.358 with a
+mock server: `[{"type":"dangerous_tool_use","status":{"type":"available",
+"tool_uses":{"<id>":{"type":"evaluated","outcome":"not_flagged"}}}}]`, at the
+top level of a non-streaming message or in `delta` of the final `message_delta`
+(not beside `delta`). `flagged` (+ `explanation`) made the client deny the call;
+`unavailable` (+ `reason`) makes it ask or deny. A stream passes through live;
+only the final `message_delta` is held while the judge runs. No judge model is
+wired yet (`ProtocolHandler.safeguardJudge`), so every tool_use is `unavailable`
+and never reads as an allow. `autoclassify.ClassifierContextSource` is the seam for
+the stripped `classifier_context`; today the handler reads it from the raw body.
 
 Session lifecycle is in `agentboot-runtime.md`; wire identity in `claude-code-oauth-compat.md`.

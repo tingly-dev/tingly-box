@@ -77,6 +77,8 @@ the production endpoint:
 | `RegisterExtendedErrorMocks(reg)` | `virtual-fail-auth-{401,403}`, `virtual-fail-upstream-{502,503,504}`, `virtual-fail-invalid-400`, etc. — comprehensive error scenarios | Advanced testing with full error catalog |
 | `RegisterAllErrorMocks(reg)` | Combines both basic and extended error models | Convenience helper for full error catalog |
 
+| `anthropic.RegisterAutoModeMocks(reg)` | `virtual-auto-review-{allow,flag,unavailable,unsupported}` (play Anthropic's server-side auto-mode review: a harmless `echo` tool call plus `safeguard_results` when the request carries `safeguards`) and `virtual-auto-classifier-{clean,noisy,thinking,missing}` (fixed, messy replies to Claude Code's local classifier) | Auto-mode tests, or pointing a real Claude Code at the virtual server (`CLAUDE_CODE_AUTO_MODE_SERVER=1`). Verified with Claude Code 2.1.358: allow runs the tool, flag and unavailable deny it. |
+
 Both helpers live in each per-protocol sub-package (`anthropic.Register…` and
 `openai.Register…`), source their specs from the root `defaults_shared.go`,
 and are kept out of `RegisterDefaults` so production registries stay clean.
