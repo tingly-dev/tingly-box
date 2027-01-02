@@ -52,7 +52,7 @@ func TestOpenAIToAnthropicStream_VModelUsage(t *testing.T) {
 		},
 	})
 
-	w := &closeNotifyRecorder{httptest.NewRecorder()}
+	w := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder()}
 	c, _ := gin.CreateTestContext(w)
 	c.Request, _ = http.NewRequestWithContext(context.Background(), http.MethodPost, "/v1/messages", nil)
 
@@ -130,7 +130,7 @@ func TestOpenAIToAnthropicStream_VModelFullUsage(t *testing.T) {
 				},
 			})
 
-			w := &closeNotifyRecorder{httptest.NewRecorder()}
+			w := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder()}
 			c, _ := gin.CreateTestContext(w)
 			c.Request, _ = http.NewRequestWithContext(context.Background(), http.MethodPost, "/v1/messages", nil)
 
@@ -193,4 +193,48 @@ func splitSSEEventsByType(body string) map[string]string {
 		}
 	}
 	return out
+}
+
+// TestOpenAIToAnthropicStream_VModelEnvelope checks the Anthropic SSE envelope
+// (event order, JSON validity, Content-Type) for a text and a tool-call reply.
+// It replaces the key-gated TestOpenAIChatToAnthropicStream.
+func TestOpenAIToAnthropicStream_VModelEnvelope(t *testing.T) {
+	for _, tc := range []struct{ model, wantBlock string }{
+		{"virtual-gpt-4", "text"},
+		{"ask-user-question", "tool_use"},
+	} {
+		t.Run(tc.model, func(t *testing.T) {
+			stream := vmodelChatStream(t, tc.model, "hello")
+			w := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder()}
+			c, _ := gin.CreateTestContext(w)
+			c.Request, _ = http.NewRequestWithContext(context.Background(), http.MethodPost, "/v1/messages", nil)
+
+			_, err := writeAnthropicSSE(protocol.NewHandleContext(c, tc.model), NewOpenAIChatToAnthropicBetaConverter(stream, tc.model, nil))
+			require.NoError(t, err)
+
+			var order []string
+			var blockTypes []string
+			current := ""
+			for line := range strings.SplitSeq(w.Body.String(), "\n") {
+				switch {
+				case strings.HasPrefix(line, "event:"):
+					current = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
+					order = append(order, current)
+				case strings.HasPrefix(line, "data:"):
+					var data map[string]any
+					require.NoError(t, json.Unmarshal([]byte(strings.TrimPrefix(line, "data:")), &data), "%s data must be JSON", current)
+					assert.Equal(t, current, data["type"])
+					if cb, ok := data["content_block"].(map[string]any); ok {
+						blockTypes = append(blockTypes, cb["type"].(string))
+					}
+				}
+			}
+			require.NotEmpty(t, order)
+			assert.Equal(t, "message_start", order[0])
+			assert.Equal(t, "message_stop", order[len(order)-1])
+			assert.Contains(t, order, "content_block_delta")
+			assert.Contains(t, blockTypes, tc.wantBlock)
+			assert.Contains(t, w.Header().Get("Content-Type"), "text/event-stream")
+		})
+	}
 }

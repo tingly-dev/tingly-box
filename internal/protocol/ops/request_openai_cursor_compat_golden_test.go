@@ -3,7 +3,6 @@ package ops
 import (
 	"bytes"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,9 +10,11 @@ import (
 	"testing"
 
 	"github.com/openai/openai-go/v4"
+
+	"github.com/tingly-dev/tingly-box/internal/protocoltest/testkit"
 )
 
-var updateGolden = flag.Bool("update", false, "rewrite testdata golden files from the current output")
+var updateGolden = testkit.UpdateGolden
 
 // The cursor_compat goldens compare exact bytes of json.Marshal(req), not
 // canonical JSON. The marshaled request is what goes upstream, and providers

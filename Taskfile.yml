@@ -102,10 +102,6 @@ tasks:
       - task: web:dist
       - task: start
 
-  test:e2e:
-    cmds:
-      - go build ./... && go test -v -tags=e2e ./internal/protocol/transform -run TestE2E
-  
   start:
     aliases:
       - http

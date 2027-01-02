@@ -1,7 +1,4 @@
-//go:build e2e
-// +build e2e
-
-package test
+package transform_test
 
 import (
 	"strings"
@@ -525,19 +522,9 @@ func TestProviderModels_MultiTurnConversation(t *testing.T) {
 		MaxTokens: 4096,
 		Messages: []anthropic.MessageParam{
 			anthropic.NewUserMessage(anthropic.NewTextBlock("What is 2+2?")),
-			{
-				Role: "assistant",
-				Content: []anthropic.ContentBlockParamUnion{
-					{OfText: &anthropic.TextBlockParam{Text: "The answer is 4."}},
-				},
-			},
+			anthropic.NewAssistantMessage(anthropic.NewTextBlock("The answer is 4.")),
 			anthropic.NewUserMessage(anthropic.NewTextBlock("What about 3+3?")),
-			{
-				Role: "assistant",
-				Content: []anthropic.ContentBlockParamUnion{
-					{OfText: &anthropic.TextBlockParam{Text: "The answer is 6."}},
-				},
-			},
+			anthropic.NewAssistantMessage(anthropic.NewTextBlock("The answer is 6.")),
 			anthropic.NewUserMessage(anthropic.NewTextBlock("Thank you!")),
 		},
 	}
@@ -554,11 +541,11 @@ func TestProviderModels_MultiTurnConversation(t *testing.T) {
 	assert.Len(t, out.Messages, 5, "all 5 messages should be preserved")
 
 	// Verify message order
-	assert.Equal(t, "user", string(out.Messages[0].Role))
-	assert.Equal(t, "assistant", string(out.Messages[1].Role))
-	assert.Equal(t, "user", string(out.Messages[2].Role))
-	assert.Equal(t, "assistant", string(out.Messages[3].Role))
-	assert.Equal(t, "user", string(out.Messages[4].Role))
+	assert.NotNil(t, out.Messages[0].OfUser)
+	assert.NotNil(t, out.Messages[1].OfAssistant)
+	assert.NotNil(t, out.Messages[2].OfUser)
+	assert.NotNil(t, out.Messages[3].OfAssistant)
+	assert.NotNil(t, out.Messages[4].OfUser)
 
 	// Billing header should be injected
 	require.NotEmpty(t, out.System)
@@ -855,7 +842,7 @@ func TestProviderModels_EnabledThinkingModels(t *testing.T) {
 		shouldPreserve bool
 	}{
 		{"Opus 4.6 with Budget", "claude-opus-4-6-20250514", 5000, true},
-		{"Haiku with Budget", "claude-3-5-haiku-20241022", 2000, true},
+		{"Haiku (no thinking dialect) drops thinking", "claude-3-5-haiku-20241022", 2000, false},
 		{"Sonnet 4.6 with Budget", "claude-sonnet-4-6-20250514", 10000, true},
 	}
 
@@ -888,11 +875,13 @@ func TestProviderModels_EnabledThinkingModels(t *testing.T) {
 			out, ok := result.Request.(*anthropic.MessageNewParams)
 			require.True(t, ok)
 
-			// Explicitly enabled thinking should be preserved for all models
-			assert.NotNil(t, out.Thinking.OfEnabled, "%s should preserve explicitly enabled thinking", tt.model)
-			if tt.shouldPreserve {
-				assert.Equal(t, tt.budgetTokens, out.Thinking.OfEnabled.BudgetTokens)
+			// Explicitly enabled thinking is preserved unless the model has no thinking dialect.
+			if !tt.shouldPreserve {
+				assert.Nil(t, out.Thinking.OfEnabled, "%s has no thinking dialect", tt.model)
+				return
 			}
+			require.NotNil(t, out.Thinking.OfEnabled, "%s should preserve explicitly enabled thinking", tt.model)
+			assert.Equal(t, tt.budgetTokens, out.Thinking.OfEnabled.BudgetTokens)
 		})
 	}
 }
@@ -1039,7 +1028,7 @@ func newBetaRequest(model string, thinking anthropic.BetaThinkingConfigParamUnio
 		MaxTokens: 4096,
 		Thinking:  thinking,
 		Messages: []anthropic.BetaMessageParam{
-			{Role: anthropic.BetaMessageParamRoleUser, Content: []anthropic.BetaContentBlockParamUnion{anthropic.NewBetaTextBlock("test")}},
+			anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock("test")),
 		},
 	}
 }

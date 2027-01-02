@@ -3,7 +3,6 @@ package protocoltest
 import (
 	"bytes"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +10,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/tingly-dev/tingly-box/internal/protocoltest/testkit"
 )
 
 // Golden wire snapshots pin the exact bytes the gateway sends upstream and
@@ -20,7 +21,7 @@ import (
 //	go test ./internal/protocoltest -run TestGoldenWire -update
 //
 // and review the diff like any other code change.
-var updateGolden = flag.Bool("update", false, "rewrite golden files under testdata/golden")
+var updateGolden = testkit.UpdateGolden
 
 // Values that legitimately differ run to run. IDs are not blanked but
 // numbered by first appearance, so a response that must echo a request id
