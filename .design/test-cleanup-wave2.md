@@ -25,6 +25,18 @@ Skipped on a plain run: `TestBetaDecode`, `TestDecode` (protocolserver, fixture 
 `TestE2E_OpenCodeModelTable_MatchesLiveUpstream` (`OPENCODE_API_KEY`), `TestDesignAgentBrowserServer` (needs a running server),
 `TestLiveSearch` (opt-in).
 
+## Direction (user, after the survey)
+
+Cleanup and rationalisation first, not new coverage: track B is deferred. Work goes straight onto this PR, `server` and
+`protocol`-related modules first (`protocolserver`, `server`, `servertest`), commits split by kind.
+
+Done on this PR: deleted the two empty-fixture decode tests and the fixture; OpenCode live e2e now `-tags live`;
+`closeNotifyRecorder` in `protocolserver` and `server` is `testkit.ClosingRecorder`; the `e2e` tag on `server/module/imbot`
+`wechat_qr_test.go` dropped (24 plain unit tests were never running). #3537 fixes the `servertest` SSE Content-Type failure.
+Left on purpose: `TestDesignAgentBrowserServer` (a dev fixture server, not referenced from any script — needs a decision),
+the 1.1 s `time.Sleep`s in `configapply/handler_workbuddy_test.go` (second-granular backup names; a fix needs a clock in
+production code), and the `module/projects` harness tests (Projects area).
+
 ## Proposed PRs (independent, each off main; at most three tracks at a time)
 
 Track A — dead, live and flaky tests
