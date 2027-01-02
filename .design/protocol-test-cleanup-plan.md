@@ -1,8 +1,20 @@
 # Protocol test cleanup plan (`internal/protocol/...` + `internal/protocoltest/...`)
 
-Status: **revision 3 — implementation in progress.** Decisions 3 and 7 approved as recommended (§4); lint and the
+Status: **revision 4 — PR 1 (#3528) and PR 3 implemented; PR 2 dropped.** Decisions 3 and 7 approved as recommended (§4); lint and the
 `-short` gate change are **deferred** until after the three PRs are measured. Every change must stay human-reviewable:
 small mechanical edits, commits split by kind, new infrastructure as small as possible.
+
+**PR 2 dropped (user decision).** Reading the code showed its premises were wrong: the layered upstream already exists
+(`benchmark.NewModelServer()` = `virtualserver` + capture middleware; `NewServer(inner)` wraps any handler), so
+`vmodeltest.NewUpstream` would add nothing; Google on `virtualserver` needs a new vmodel→Google renderer (~200+ lines,
+over the 300-line glue budget once the matrix is adapted); and `bridge_matrix` / `bridge_equivalence` / `ir_roundtrip` /
+`roundtrip` test different layers (bridge vs transform chain, direct vs IR pipeline, gateway), so merging them would lose
+assertions. The standard upstream is therefore `NewModelServer()` + `NewScenarioServer()` (see test-infrastructure.md).
+
+**PR 3 as done:** Duo/Trio memory and backpressure tests left `go test` (the harness phases cover the same routes with
+larger bodies; `memory.yml` now also runs `harness trio --skip-func --skip-load` and drops its Go-test job);
+`TestTrioFunctionalAndLoad` became `TestTrioSmoke`; table-driven compaction only where the near-duplicates share a type
+(V1-vs-Beta pairs need different SDK types and stay separate).
 
 Corrections found while implementing PR 1 (the earlier text above is otherwise kept as written):
 - `protocol/test/benchmark_test.go` holds real Go benchmarks, not an empty file; it stays.

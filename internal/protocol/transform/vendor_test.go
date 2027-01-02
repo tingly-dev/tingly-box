@@ -354,112 +354,58 @@ func TestVendorTransform_AnthropicV1_UnsupportedModel_AdaptiveDisabled(t *testin
 	}
 }
 
-func TestVendorTransform_AnthropicV1_BillingHeaderPrepend(t *testing.T) {
-	vt := NewVendorTransform()
-
-	// Request with existing system prompt (no billing header)
-	req := &anthropic.MessageNewParams{
-		Model:     anthropic.Model("claude-3-5-haiku-20241022"),
-		MaxTokens: 4096,
-		System: []anthropic.TextBlockParam{
-			{Text: "You are a helpful assistant."},
-		},
-		Messages: []anthropic.MessageParam{
-			anthropic.NewUserMessage(anthropic.NewTextBlock("test")),
-		},
+// The billing header is prepended, replaces an existing one, or is added to an empty system.
+func TestVendorTransform_AnthropicV1_BillingHeader(t *testing.T) {
+	tests := []struct {
+		name     string
+		system   []string // system blocks on the incoming request
+		wantRest []string // blocks expected after the billing header
+		noOld    bool     // an old billing header must be replaced, not kept
+	}{
+		{"prepend", []string{"You are a helpful assistant."}, []string{"You are a helpful assistant."}, false},
+		{"replace", []string{"x-anthropic-billing-header: cc_version=old; cc_entrypoint=cli; cch=aaaaa;", "You are a helpful assistant."}, []string{"You are a helpful assistant."}, true},
+		{"no system prompt", nil, nil, false},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			vt := NewVendorTransform()
 
-	ctx := &TransformContext{
-		Provider: claudeCodeOAuthProvider("api.anthropic.com"),
-		Request:  req,
-		Extra: map[string]interface{}{
-			"device":  "device-id",
-			"user_id": "account-uuid",
-		},
+			req := &anthropic.MessageNewParams{
+				Model:     anthropic.Model("claude-3-5-haiku-20241022"),
+				MaxTokens: 4096,
+				Messages: []anthropic.MessageParam{
+					anthropic.NewUserMessage(anthropic.NewTextBlock("test")),
+				},
+			}
+			for _, text := range tt.system {
+				req.System = append(req.System, anthropic.TextBlockParam{Text: text})
+			}
+
+			ctx := &TransformContext{
+				Provider: claudeCodeOAuthProvider("api.anthropic.com"),
+				Request:  req,
+				Extra: map[string]interface{}{
+					"device":  "device-id",
+					"user_id": "account-uuid",
+				},
+			}
+
+			err := vt.Apply(ctx)
+			require.NoError(t, err)
+
+			result, ok := ctx.Request.(*anthropic.MessageNewParams)
+			require.True(t, ok)
+
+			require.Len(t, result.System, len(tt.wantRest)+1)
+			assert.Contains(t, result.System[0].Text, "x-anthropic-billing-header")
+			if tt.noOld {
+				assert.NotContains(t, result.System[0].Text, "old", "old billing header should be replaced")
+			}
+			for i, want := range tt.wantRest {
+				assert.Equal(t, want, result.System[i+1].Text)
+			}
+		})
 	}
-
-	err := vt.Apply(ctx)
-	require.NoError(t, err)
-
-	result, ok := ctx.Request.(*anthropic.MessageNewParams)
-	require.True(t, ok)
-
-	// Billing header should be prepended before existing system prompt
-	require.Len(t, result.System, 2, "should have billing header + existing system")
-	assert.Contains(t, result.System[0].Text, "x-anthropic-billing-header",
-		"first system block should be billing header")
-	assert.Equal(t, "You are a helpful assistant.", result.System[1].Text,
-		"second system block should be original prompt")
-}
-
-func TestVendorTransform_AnthropicV1_BillingHeaderReplace(t *testing.T) {
-	vt := NewVendorTransform()
-
-	// Request with existing billing header in system prompt
-	req := &anthropic.MessageNewParams{
-		Model:     anthropic.Model("claude-3-5-haiku-20241022"),
-		MaxTokens: 4096,
-		System: []anthropic.TextBlockParam{
-			{Text: "x-anthropic-billing-header: cc_version=old; cc_entrypoint=cli; cch=aaaaa;"},
-			{Text: "You are a helpful assistant."},
-		},
-		Messages: []anthropic.MessageParam{
-			anthropic.NewUserMessage(anthropic.NewTextBlock("test")),
-		},
-	}
-
-	ctx := &TransformContext{
-		Provider: claudeCodeOAuthProvider("api.anthropic.com"),
-		Request:  req,
-		Extra: map[string]interface{}{
-			"device":  "device-id",
-			"user_id": "account-uuid",
-		},
-	}
-
-	err := vt.Apply(ctx)
-	require.NoError(t, err)
-
-	result, ok := ctx.Request.(*anthropic.MessageNewParams)
-	require.True(t, ok)
-
-	// Old billing header should be replaced, not duplicated
-	require.Len(t, result.System, 2, "should still have 2 system blocks")
-	assert.Contains(t, result.System[0].Text, "x-anthropic-billing-header")
-	assert.NotContains(t, result.System[0].Text, "old", "old billing header should be replaced")
-	assert.Equal(t, "You are a helpful assistant.", result.System[1].Text)
-}
-
-func TestVendorTransform_AnthropicV1_NoSystemPrompt(t *testing.T) {
-	vt := NewVendorTransform()
-
-	req := &anthropic.MessageNewParams{
-		Model:     anthropic.Model("claude-3-5-haiku-20241022"),
-		MaxTokens: 4096,
-		// No System field
-		Messages: []anthropic.MessageParam{
-			anthropic.NewUserMessage(anthropic.NewTextBlock("test")),
-		},
-	}
-
-	ctx := &TransformContext{
-		Provider: claudeCodeOAuthProvider("api.anthropic.com"),
-		Request:  req,
-		Extra: map[string]interface{}{
-			"device":  "device-id",
-			"user_id": "account-uuid",
-		},
-	}
-
-	err := vt.Apply(ctx)
-	require.NoError(t, err)
-
-	result, ok := ctx.Request.(*anthropic.MessageNewParams)
-	require.True(t, ok)
-
-	// Billing header should be added to empty system slice
-	require.NotEmpty(t, result.System, "system should have billing header")
-	assert.Contains(t, result.System[0].Text, "x-anthropic-billing-header")
 }
 
 func TestVendorTransform_AnthropicV1_EnabledThinkingPreserved(t *testing.T) {
@@ -667,104 +613,58 @@ func TestVendorTransform_AnthropicBeta_UnsupportedModel_AdaptiveDisabled(t *test
 	}
 }
 
-func TestVendorTransform_AnthropicBeta_BillingHeaderPrepend(t *testing.T) {
-	vt := NewVendorTransform()
-
-	req := &anthropic.BetaMessageNewParams{
-		Model:     anthropic.Model("claude-3-5-haiku-20241022"),
-		MaxTokens: 4096,
-		System: []anthropic.BetaTextBlockParam{
-			{Text: "You are a helpful assistant."},
-		},
-		Messages: []anthropic.BetaMessageParam{
-			msgparam.NewBeta("user", []anthropic.BetaContentBlockParamUnion{anthropic.NewBetaTextBlock("test")}),
-		},
+// The billing header is prepended, replaces an existing one, or is added to an empty system.
+func TestVendorTransform_AnthropicBeta_BillingHeader(t *testing.T) {
+	tests := []struct {
+		name     string
+		system   []string // system blocks on the incoming request
+		wantRest []string // blocks expected after the billing header
+		noOld    bool     // an old billing header must be replaced, not kept
+	}{
+		{"prepend", []string{"You are a helpful assistant."}, []string{"You are a helpful assistant."}, false},
+		{"replace", []string{"x-anthropic-billing-header: cc_version=old; cc_entrypoint=cli; cch=aaaaa;", "You are a helpful assistant."}, []string{"You are a helpful assistant."}, true},
+		{"no system prompt", nil, nil, false},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			vt := NewVendorTransform()
 
-	ctx := &TransformContext{
-		Provider: claudeCodeOAuthProvider("api.anthropic.com"),
-		Request:  req,
-		Extra: map[string]interface{}{
-			"device":  "device-id",
-			"user_id": "account-uuid",
-		},
+			req := &anthropic.BetaMessageNewParams{
+				Model:     anthropic.Model("claude-3-5-haiku-20241022"),
+				MaxTokens: 4096,
+				Messages: []anthropic.BetaMessageParam{
+					msgparam.NewBeta("user", []anthropic.BetaContentBlockParamUnion{anthropic.NewBetaTextBlock("test")}),
+				},
+			}
+			for _, text := range tt.system {
+				req.System = append(req.System, anthropic.BetaTextBlockParam{Text: text})
+			}
+
+			ctx := &TransformContext{
+				Provider: claudeCodeOAuthProvider("api.anthropic.com"),
+				Request:  req,
+				Extra: map[string]interface{}{
+					"device":  "device-id",
+					"user_id": "account-uuid",
+				},
+			}
+
+			err := vt.Apply(ctx)
+			require.NoError(t, err)
+
+			result, ok := ctx.Request.(*anthropic.BetaMessageNewParams)
+			require.True(t, ok)
+
+			require.Len(t, result.System, len(tt.wantRest)+1)
+			assert.Contains(t, result.System[0].Text, "x-anthropic-billing-header")
+			if tt.noOld {
+				assert.NotContains(t, result.System[0].Text, "old", "old billing header should be replaced")
+			}
+			for i, want := range tt.wantRest {
+				assert.Equal(t, want, result.System[i+1].Text)
+			}
+		})
 	}
-
-	err := vt.Apply(ctx)
-	require.NoError(t, err)
-
-	result, ok := ctx.Request.(*anthropic.BetaMessageNewParams)
-	require.True(t, ok)
-
-	require.Len(t, result.System, 2)
-	assert.Contains(t, result.System[0].Text, "x-anthropic-billing-header")
-	assert.Equal(t, "You are a helpful assistant.", result.System[1].Text)
-}
-
-func TestVendorTransform_AnthropicBeta_BillingHeaderReplace(t *testing.T) {
-	vt := NewVendorTransform()
-
-	req := &anthropic.BetaMessageNewParams{
-		Model:     anthropic.Model("claude-3-5-haiku-20241022"),
-		MaxTokens: 4096,
-		System: []anthropic.BetaTextBlockParam{
-			{Text: "x-anthropic-billing-header: cc_version=old; cc_entrypoint=cli; cch=aaaaa;"},
-			{Text: "Original system prompt."},
-		},
-		Messages: []anthropic.BetaMessageParam{
-			msgparam.NewBeta("user", []anthropic.BetaContentBlockParamUnion{anthropic.NewBetaTextBlock("test")}),
-		},
-	}
-
-	ctx := &TransformContext{
-		Provider: claudeCodeOAuthProvider("api.anthropic.com"),
-		Request:  req,
-		Extra: map[string]interface{}{
-			"device":  "device-id",
-			"user_id": "account-uuid",
-		},
-	}
-
-	err := vt.Apply(ctx)
-	require.NoError(t, err)
-
-	result, ok := ctx.Request.(*anthropic.BetaMessageNewParams)
-	require.True(t, ok)
-
-	require.Len(t, result.System, 2)
-	assert.Contains(t, result.System[0].Text, "x-anthropic-billing-header")
-	assert.NotContains(t, result.System[0].Text, "old")
-	assert.Equal(t, "Original system prompt.", result.System[1].Text)
-}
-
-func TestVendorTransform_AnthropicBeta_NoSystemPrompt(t *testing.T) {
-	vt := NewVendorTransform()
-
-	req := &anthropic.BetaMessageNewParams{
-		Model:     anthropic.Model("claude-3-5-haiku-20241022"),
-		MaxTokens: 4096,
-		Messages: []anthropic.BetaMessageParam{
-			msgparam.NewBeta("user", []anthropic.BetaContentBlockParamUnion{anthropic.NewBetaTextBlock("test")}),
-		},
-	}
-
-	ctx := &TransformContext{
-		Provider: claudeCodeOAuthProvider("api.anthropic.com"),
-		Request:  req,
-		Extra: map[string]interface{}{
-			"device":  "device-id",
-			"user_id": "account-uuid",
-		},
-	}
-
-	err := vt.Apply(ctx)
-	require.NoError(t, err)
-
-	result, ok := ctx.Request.(*anthropic.BetaMessageNewParams)
-	require.True(t, ok)
-
-	require.NotEmpty(t, result.System)
-	assert.Contains(t, result.System[0].Text, "x-anthropic-billing-header")
 }
 
 func TestVendorTransform_AnthropicBeta_EnabledThinkingPreserved(t *testing.T) {

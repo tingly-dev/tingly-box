@@ -3,7 +3,9 @@ name: Memory regression
 run-name: 🧠 Memory regression (${{ github.event_name }}) ${{ github.sha }}
 
 # Scheduled memory check of the gateway: the duo memory phase (two real tb
-# processes, mock upstreams only, no model spend) plus the duo memory Go tests.
+# processes) and the trio memory phase (three, client in front), mock
+# upstreams only, no model spend. These are the only owners of the memory and
+# backpressure regressions; there are no such `go test` tests any more.
 # A per-request pin of the request body (#1255, #2899) shows as a post-GC
 # retention slope of hundreds to thousands of KB/request; healthy routes keep
 # under ~10. Either instance above --max-slope-kb fails the run.
@@ -11,8 +13,7 @@ run-name: 🧠 Memory regression (${{ github.event_name }}) ${{ github.sha }}
 #   duo-memory   `harness duo --skip-func --skip-usage` over the default memory routes
 #                (beta-to-chat, beta-to-chat-slow, v1-to-anthropic,
 #                v1-to-anthropic-web), JSON report, timeline CSVs, heap profiles
-#   go-test      TestDuoMemoryRegression, TestDuoAnthropicMemoryRegression,
-#                TestDuoBackpressure (otherwise run by no CI job)
+#                then `harness trio --skip-func --skip-load` (beta-to-chat-to-chat, plus -slow)
 #   report       scheduled runs only: one tracking issue, commented on while red,
 #                closed by the next green run
 #
@@ -126,6 +127,18 @@ jobs:
           cat out/summary.md
           exit "$rc"
 
+      - name: Run trio memory phase
+        if: always()
+        run: |
+          mkdir -p out/trio home
+          rc=0
+          HOME="$PWD/home" ./harness trio --skip-func --skip-load --json --max-slope-kb "$MAX_SLOPE_KB" \
+            --timeline-dir out/trio --profile-dir out/trio > out/trio/report.json 2> out/trio/harness.log || rc=$?
+          tail -n 50 out/trio/harness.log
+          if [ "$rc" = 0 ]; then verdict=pass; else verdict=FAIL; fi
+          printf '\n**Trio memory phase:** %s (max %s KB/request, report in the artifact)\n' "$verdict" "$MAX_SLOPE_KB" | tee -a out/summary.md >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+
       - name: Upload report, timelines and heap profiles
         if: always()
         uses: actions/upload-artifact@v7
@@ -135,54 +148,9 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-  go-test:
-    name: Duo memory Go tests
-    needs: gate
-    if: needs.gate.outputs.run == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-        with:
-          submodules: true
-
-      - name: Setup Go
-        uses: actions/setup-go@v7
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache-dependency-path: '**/go.sum'
-
-      - name: Test
-        run: |
-          mkdir -p out home
-          rc=0
-          HOME="$PWD/home" OOM_PROFILE_DIR="$PWD/out" go test ./internal/protocoltest/ -count=1 -v -timeout 15m \
-            -run '^(TestDuoMemoryRegression|TestDuoAnthropicMemoryRegression|TestDuoBackpressure)$' \
-            > out/test.log 2>&1 || rc=$?
-          {
-            echo '**Duo memory Go tests**'
-            echo
-            echo '```'
-            grep -E 'retention slope|slope [0-9.]+ KB/request|^(--- |ok |FAIL)' out/test.log || true
-            echo '```'
-          } > out/summary.md
-          cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
-          tail -n 80 out/test.log
-          exit "$rc"
-
-      - name: Upload test log and heap profiles
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: duo-memory-go-test
-          path: out/
-          retention-days: 14
-          if-no-files-found: ignore
-
   report:
     name: Tracking issue
-    needs: [gate, duo-memory, go-test]
+    needs: [gate, duo-memory]
     if: ${{ !cancelled() && github.event_name == 'schedule' && needs.gate.outputs.run == 'true' }}
     runs-on: ubuntu-latest
     permissions:
@@ -203,16 +171,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DUO: ${{ needs.duo-memory.result }}
-          GOTEST: ${{ needs.go-test.result }}
         run: |
           {
-            echo "Jobs: duo memory phase **$DUO**, duo memory Go tests **$GOTEST**."
+            echo "Job: duo and trio memory phases **$DUO**."
             echo
             cat artifacts/duo-memory/summary.md 2>/dev/null || true
-            echo
-            cat artifacts/duo-memory-go-test/summary.md 2>/dev/null || true
           } > summary.md
-          if [ "$DUO" = "success" ] && [ "$GOTEST" = "success" ]; then
+          if [ "$DUO" = "success" ]; then
             .github/scripts/duo-memory-issue.sh success summary.md
           else
             .github/scripts/duo-memory-issue.sh failure summary.md

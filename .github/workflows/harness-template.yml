@@ -163,7 +163,7 @@ jobs:
           # and the smart-routing scenarios are deterministic and CI-safe;
           # the memory phase (retention slopes) stays out of shared-runner CI
           # — noisy neighbors make slope thresholds flaky — and is guarded by
-          # TestDuoMemoryRegression in the Go suite instead.
+          # the scheduled `harness duo` / `harness trio` memory phases in memory.yml.
           - name: duo-functional
             tier: duo
             focus: duo

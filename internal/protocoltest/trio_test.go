@@ -49,7 +49,11 @@ func TestTrioMemoryReportIncludesClient(t *testing.T) {
 	}
 }
 
-func TestTrioFunctionalAndLoad(t *testing.T) {
+// TestTrioSmoke is the light in-process check of the three-process topology:
+// independent servers, one route's functional checks, usage recorded on every
+// hop, and a dead hop counted as a failure. All routes, the slow variants and
+// the repeated load rounds belong to `harness trio`.
+func TestTrioSmoke(t *testing.T) {
 	if testing.Short() {
 		t.Skip("three-process integration")
 	}
@@ -61,7 +65,7 @@ func TestTrioFunctionalAndLoad(t *testing.T) {
 	if env.TB1.pid() == env.TB2.pid() || env.TB2.pid() == env.TB3.pid() || len(env.instances) != 3 {
 		t.Fatal("expected three independent servers")
 	}
-	for _, r := range allTrioRoutesWithSlow() {
+	for _, r := range AllTrioRoutes()[:1] {
 		t.Run(r.Name, func(t *testing.T) {
 			for _, c := range env.RunFunctionalChecks(r, 64*1024) {
 				if !c.Pass {
@@ -94,15 +98,6 @@ func TestTrioFunctionalAndLoad(t *testing.T) {
 			t.Fatalf("%s was bypassed: %v %v", hop.Name, usage, err)
 		}
 	}
-	for round := 1; round <= 2; round++ {
-		report, err := env.RunTrioLoad(route, 64*1024, 2, 2, round, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if report.Failures != 0 || report.Requests != 4 || report.RequestsPerSecond <= 0 || report.P95MS <= 0 {
-			t.Fatalf("load: %+v", report)
-		}
-	}
 	// An unavailable intermediate must fail validation instead of being counted
 	// as successful throughput. Stop only the client to avoid gateway retries.
 	if err := env.TB3.cmd.Process.Kill(); err != nil {
@@ -112,35 +107,6 @@ func TestTrioFunctionalAndLoad(t *testing.T) {
 	report, err := env.RunTrioLoad(route, 1024, 1, 1, 3, 0)
 	if err != nil || report.Failures != 1 || report.RequestsPerSecond != 0 {
 		t.Fatalf("failed request counted as success: %+v %v", report, err)
-	}
-}
-
-func TestTrioMemoryRegression(t *testing.T) {
-	if testing.Short() {
-		t.Skip("three-process memory regression")
-	}
-	env, err := NewTrioEnv(DuoEnvConfig{Upstream: DuoUpstreamConfig{Stream: DuoStreamShape{SizeKB: 64, Delay: 20 * time.Millisecond}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer env.Close()
-	route, _ := FindTrioRoute("beta-to-chat-to-chat-slow")
-	report, err := env.RunMemoryPhase(DuoMemoryConfig{Route: &route, BodyBytes: 512 * 1024, Batch: 8, Workers: 2, PerWorker: 2, ReadDelay: time.Millisecond})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if report.TB3 == nil || len(report.Instances()) != 3 {
-		t.Fatal("client TB not observed")
-	}
-	assertDuoSlopes(t, report)
-	found := false
-	for _, s := range report.Timeline {
-		if s.PostGC && s.TB3HeapMB > 0 {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("client TB timeline missing")
 	}
 }
 
