@@ -23,3 +23,7 @@ import { radius } from '@tingly/ui/theme/radius';
 Keep tests beside their component. Use relative imports within the package. Export shared components and their prop types from `src/index.ts`. Map each public `./components/Name` to its source file in `package.json` so consumers can keep the same import when a file moves.
 
 Run `pnpm test packages/ui`, `pnpm typecheck` and `pnpm lint` from `frontend/`.
+
+## Packing
+
+`pnpm build` emits ESM + `.d.ts` into `dist/` (`vite.config.lib.ts`, `tsconfig.build.json`). In the workspace, `exports` point at `src/`; `publishConfig.exports` (derived by `scripts/sync-publish-exports.mjs`, checked on `prepack`) points the packed tarball at `dist/`. Consumers import the theme font themselves (`@fontsource-variable/inter/wght.css`) and need `@emotion/react` and `@emotion/styled` next to the peers. The package is still `"private": true`; remove that only once the release decisions are made.
