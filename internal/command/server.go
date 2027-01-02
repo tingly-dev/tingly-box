@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/pkg/browser"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
@@ -473,7 +473,7 @@ func printBanner(cfg BannerConfig) {
 		return
 	}
 
-	const (
+	var (
 		primary   = lipgloss.Color("#3B82F6")
 		success   = lipgloss.Color("#06B6D4")
 		muted     = lipgloss.Color("#64748B")
@@ -505,9 +505,11 @@ func printBanner(cfg BannerConfig) {
 	}
 	rows = append(rows, hintStyle.Render("Open the WebUI to get started"))
 
+	// lipgloss v2 always emits full-colour ANSI; its Println downsamples it to
+	// the terminal's colour profile and strips it when stdout is not a TTY.
 	fmt.Println()
 	for _, row := range rows {
-		fmt.Println(bar + row)
+		lipgloss.Println(bar + row)
 	}
 
 	if cfg.IsDaemon {

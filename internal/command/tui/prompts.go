@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/key"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // ErrRequired is returned by Input when a required field is left blank.
@@ -51,7 +51,7 @@ type confirmModel struct {
 func (m *confirmModel) Init() tea.Cmd { return nil }
 
 func (m *confirmModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if k, ok := msg.(tea.KeyMsg); ok {
+	if k, ok := msg.(tea.KeyPressMsg); ok {
 		switch {
 		case key.Matches(k, kY):
 			m.result = Result[bool]{Value: true, Action: ActionConfirm}
@@ -86,7 +86,9 @@ func (m *confirmModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *confirmModel) View() string {
+func (m *confirmModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *confirmModel) render() string {
 	if m.done {
 		// leave a single confirmed line behind in scrollback
 		ans := "no"
@@ -161,12 +163,16 @@ func Input(prompt string, opts ...InputOptions) (Result[string], error) {
 	ti.Placeholder = opt.Placeholder
 	ti.SetValue(opt.Initial)
 	ti.CharLimit = opt.CharLimit
-	ti.Width = 60
+	ti.SetWidth(60)
 	ti.Prompt = ""
-	ti.PromptStyle = lipgloss.NewStyle()
-	ti.TextStyle = lipgloss.NewStyle().Foreground(colText)
-	ti.PlaceholderStyle = lipgloss.NewStyle().Foreground(colSubtle)
-	ti.Cursor.Style = lipgloss.NewStyle().Foreground(colAccent)
+	st := ti.Styles()
+	for _, ss := range []*textinput.StyleState{&st.Focused, &st.Blurred} {
+		ss.Prompt = lipgloss.NewStyle()
+		ss.Text = lipgloss.NewStyle().Foreground(colText)
+		ss.Placeholder = lipgloss.NewStyle().Foreground(colSubtle)
+	}
+	st.Cursor.Color = colAccent
+	ti.SetStyles(st)
 	if opt.Mask {
 		ti.EchoMode = textinput.EchoPassword
 		ti.EchoCharacter = '•'
@@ -193,7 +199,7 @@ type inputModel struct {
 func (m *inputModel) Init() tea.Cmd { return textinput.Blink }
 
 func (m *inputModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if k, ok := msg.(tea.KeyMsg); ok {
+	if k, ok := msg.(tea.KeyPressMsg); ok {
 		switch {
 		case key.Matches(k, kEnter):
 			val := m.ti.Value()
@@ -228,7 +234,9 @@ func (m *inputModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m *inputModel) View() string {
+func (m *inputModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *inputModel) render() string {
 	if m.done {
 		ans := m.result.Value
 		if m.opts.Mask && ans != "" {
@@ -339,18 +347,18 @@ type selectModel[T any] struct {
 func (m *selectModel[T]) Init() tea.Cmd { return nil }
 
 func (m *selectModel[T]) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	k, ok := msg.(tea.KeyMsg)
+	k, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return m, nil
 	}
-	switch k.Type {
-	case tea.KeyCtrlC:
+	switch k.String() {
+	case "ctrl+c":
 		var zero T
 		m.result = Result[T]{Value: zero, Action: ActionCancel}
 		m.done = true
 		return m, tea.Quit
 
-	case tea.KeyEsc:
+	case "esc":
 		if m.filter != "" {
 			m.filter = ""
 			m.refilter()
@@ -363,7 +371,7 @@ func (m *selectModel[T]) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 
-	case tea.KeyEnter:
+	case "enter":
 		if len(m.visible) == 0 {
 			return m, nil
 		}
@@ -373,50 +381,52 @@ func (m *selectModel[T]) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.done = true
 		return m, tea.Quit
 
-	case tea.KeyUp:
+	case "up":
 		if m.cursor > 0 {
 			m.cursor--
 			m.scroll()
 		}
-	case tea.KeyDown:
+	case "down":
 		if m.cursor < len(m.visible)-1 {
 			m.cursor++
 			m.scroll()
 		}
-	case tea.KeyPgUp:
+	case "pgup":
 		m.cursor -= m.opts.PageSize
 		if m.cursor < 0 {
 			m.cursor = 0
 		}
 		m.scroll()
-	case tea.KeyPgDown:
+	case "pgdown":
 		m.cursor += m.opts.PageSize
 		if m.cursor >= len(m.visible) {
 			m.cursor = max(0, len(m.visible)-1)
 		}
 		m.scroll()
-	case tea.KeyHome:
+	case "home":
 		m.cursor = 0
 		m.scroll()
-	case tea.KeyEnd:
+	case "end":
 		m.cursor = max(0, len(m.visible)-1)
 		m.scroll()
 
-	case tea.KeyBackspace:
+	case "backspace":
 		if len(m.filter) > 0 {
 			runes := []rune(m.filter)
 			m.filter = string(runes[:len(runes)-1])
 			m.refilter()
 		}
 
-	case tea.KeyRunes:
-		m.filter += string(k.Runes)
-		m.cursor = 0
-		m.refilter()
-
-	case tea.KeySpace:
+	case "space":
 		m.filter += " "
 		m.refilter()
+
+	default:
+		if k.Text != "" {
+			m.filter += k.Text
+			m.cursor = 0
+			m.refilter()
+		}
 	}
 	return m, nil
 }
@@ -448,7 +458,9 @@ func (m *selectModel[T]) scroll() {
 	}
 }
 
-func (m *selectModel[T]) View() string {
+func (m *selectModel[T]) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *selectModel[T]) render() string {
 	if m.done {
 		var ans string
 		switch {
@@ -582,7 +594,7 @@ type multiModel[T any] struct {
 func (m *multiModel[T]) Init() tea.Cmd { return nil }
 
 func (m *multiModel[T]) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if k, ok := msg.(tea.KeyMsg); ok {
+	if k, ok := msg.(tea.KeyPressMsg); ok {
 		switch {
 		case key.Matches(k, kUp):
 			if m.cursor > 0 {
@@ -637,7 +649,9 @@ func (m *multiModel[T]) scroll() {
 	}
 }
 
-func (m *multiModel[T]) View() string {
+func (m *multiModel[T]) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *multiModel[T]) render() string {
 	selectedCount := 0
 	for _, it := range m.items {
 		if it.Selected {
@@ -733,14 +747,16 @@ type pauseModel struct {
 func (m *pauseModel) Init() tea.Cmd { return nil }
 
 func (m *pauseModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if _, ok := msg.(tea.KeyMsg); ok {
+	if _, ok := msg.(tea.KeyPressMsg); ok {
 		m.done = true
 		return m, tea.Quit
 	}
 	return m, nil
 }
 
-func (m *pauseModel) View() string {
+func (m *pauseModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *pauseModel) render() string {
 	if m.done {
 		return ""
 	}

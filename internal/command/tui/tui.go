@@ -7,10 +7,12 @@ package tui
 
 import (
 	"errors"
+	"image/color"
 	"io"
+	"os"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // Common navigation outcomes.
@@ -85,13 +87,19 @@ func run(m tea.Model) (tea.Model, error) {
 
 // ---------- theme ----------
 
+// lightDark picks the light or dark variant of a colour for the terminal's
+// background, detected once at start-up (lipgloss v2 no longer does it per
+// render). It assumes a dark background when stdin/stdout is not a terminal or
+// the terminal does not answer the query.
+var lightDark func(light, dark color.Color) color.Color = lipgloss.LightDark(lipgloss.HasDarkBackground(os.Stdin, os.Stdout))
+
 var (
-	colAccent  = lipgloss.AdaptiveColor{Light: "#7C3AED", Dark: "#B4BEFE"}
-	colSuccess = lipgloss.AdaptiveColor{Light: "#16A34A", Dark: "#A6E3A1"}
-	colDanger  = lipgloss.AdaptiveColor{Light: "#DC2626", Dark: "#F38BA8"}
-	colText    = lipgloss.AdaptiveColor{Light: "#1F2937", Dark: "#CDD6F4"}
-	colMuted   = lipgloss.AdaptiveColor{Light: "#6B7280", Dark: "#9099B0"}
-	colSubtle  = lipgloss.AdaptiveColor{Light: "#9CA3AF", Dark: "#585B70"}
+	colAccent  = lightDark(lipgloss.Color("#7C3AED"), lipgloss.Color("#B4BEFE"))
+	colSuccess = lightDark(lipgloss.Color("#16A34A"), lipgloss.Color("#A6E3A1"))
+	colDanger  = lightDark(lipgloss.Color("#DC2626"), lipgloss.Color("#F38BA8"))
+	colText    = lightDark(lipgloss.Color("#1F2937"), lipgloss.Color("#CDD6F4"))
+	colMuted   = lightDark(lipgloss.Color("#6B7280"), lipgloss.Color("#9099B0"))
+	colSubtle  = lightDark(lipgloss.Color("#9CA3AF"), lipgloss.Color("#585B70"))
 )
 
 var (
