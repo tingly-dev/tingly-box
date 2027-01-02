@@ -123,3 +123,19 @@ it('leaving with only a notification switch changed counts as unsaved changes', 
     expect(save()).toBeDisabled();
     expect(screen.getAllByRole('switch', { name: 'projectSettings.notifications.toggle' })[0]).toBeChecked();
 });
+
+it('lets a project reopen resolved threads without asking', async () => {
+    const autoReopen = () => screen.getByRole('switch', { name: 'projectSettings.automation.autoReopen' }) as HTMLInputElement;
+    open();
+    expect(autoReopen().checked).toBe(false);
+    expect(screen.getByRole('button', { name: 'projectSettings.automation.autoReopenHelp' })).toBeInTheDocument();
+    fireEvent.click(autoReopen());
+    fireEvent.click(save());
+    await patched({ auto_reopen: true });
+
+    open({ ...project, auto_reopen: true });
+    expect(autoReopen().checked).toBe(true);
+    fireEvent.click(autoReopen());
+    fireEvent.click(save());
+    await patched({ auto_reopen: false });
+});

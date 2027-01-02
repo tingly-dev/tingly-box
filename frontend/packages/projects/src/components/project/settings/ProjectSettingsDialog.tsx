@@ -847,6 +847,7 @@ function useAutomation(project: Project) {
         thread: src.thread_auto_answer || '',
         expiry: String(src.decision_expiry_hours ?? 0),
         autoStart: !!src.auto_start_requests,
+        autoReopen: !!src.auto_reopen,
         suggest: !!src.prompt_suggestions,
     });
     const saved = formOf(project);
@@ -854,29 +855,30 @@ function useAutomation(project: Project) {
     const [thread, setThread] = useState(saved.thread);
     const [expiry, setExpiry] = useState(saved.expiry);
     const [autoOn, setAutoOn] = useState(saved.autoStart);
+    const [autoReopenOn, setAutoReopenOn] = useState(saved.autoReopen);
     const [suggestOn, setSuggestOn] = useState(saved.suggest);
     const fill = (src: Project) => {
         const f = formOf(src);
         setCoordinator(f.coordinator); setThread(f.thread); setExpiry(f.expiry);
-        setAutoOn(f.autoStart); setSuggestOn(f.suggest);
+        setAutoOn(f.autoStart); setAutoReopenOn(f.autoReopen); setSuggestOn(f.suggest);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(() => fill(project), [project.coordinator_auto_answer, project.thread_auto_answer, project.decision_expiry_hours, project.auto_start_requests, project.prompt_suggestions]);
+    useEffect(() => fill(project), [project.coordinator_auto_answer, project.thread_auto_answer, project.decision_expiry_hours, project.auto_start_requests, project.auto_reopen, project.prompt_suggestions]);
 
     // Empty reads as 0: off.
     const expiryValue = expiry.trim() === '' ? 0 : /^\d+$/.test(expiry.trim()) ? Number(expiry) : NaN;
     const expiryInvalid = !(expiryValue >= 0 && expiryValue <= MAX_DECISION_EXPIRY_HOURS);
-    const dirty = coordinator !== saved.coordinator || thread !== saved.thread || expiryValue !== Number(saved.expiry) || autoOn !== saved.autoStart || suggestOn !== saved.suggest;
+    const dirty = coordinator !== saved.coordinator || thread !== saved.thread || expiryValue !== Number(saved.expiry) || autoOn !== saved.autoStart || autoReopenOn !== saved.autoReopen || suggestOn !== saved.suggest;
     const body: Patch = {
         coordinator_auto_answer: coordinator === 'off' ? '' : coordinator, thread_auto_answer: thread,
-        decision_expiry_hours: expiryValue, auto_start_requests: autoOn, prompt_suggestions: suggestOn,
+        decision_expiry_hours: expiryValue, auto_start_requests: autoOn, auto_reopen: autoReopenOn, prompt_suggestions: suggestOn,
     };
-    return { coordinator, setCoordinator, thread, setThread, expiry, setExpiry, autoOn, setAutoOn, suggestOn, setSuggestOn, expiryInvalid, dirty, body, fill };
+    return { coordinator, setCoordinator, thread, setThread, expiry, setExpiry, autoOn, setAutoOn, autoReopenOn, setAutoReopenOn, suggestOn, setSuggestOn, expiryInvalid, dirty, body, fill };
 }
 
 function AutomationCard({ form, reset }: { form: ReturnType<typeof useAutomation>; reset?: CardReset }) {
     const { t } = useTranslation('projects');
-    const { coordinator, setCoordinator, thread, setThread, expiry, setExpiry, autoOn, setAutoOn, suggestOn, setSuggestOn, expiryInvalid } = form;
+    const { coordinator, setCoordinator, thread, setThread, expiry, setExpiry, autoOn, setAutoOn, autoReopenOn, setAutoReopenOn, suggestOn, setSuggestOn, expiryInvalid } = form;
     return (
         <Card title={t('projectSettings.automation.title')} hint={t('projectSettings.automation.help')} reset={reset}>
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: `repeat(2, minmax(0, 1fr)) ${NUMERIC_WIDTH}px` }, gap: 2 }}>
@@ -892,6 +894,9 @@ function AutomationCard({ form, reset }: { form: ReturnType<typeof useAutomation
             <Divider />
             <SwitchRow label={t('projectSettings.automation.autoStart')} hint={t('projectSettings.automation.autoStartHelp')}
                 checked={autoOn} onChange={setAutoOn} />
+            <Divider />
+            <SwitchRow label={t('projectSettings.automation.autoReopen')} hint={t('projectSettings.automation.autoReopenHelp')}
+                checked={autoReopenOn} onChange={setAutoReopenOn} />
             <Divider />
             <SwitchRow label={t('projectSettings.automation.suggestNext')} hint={t('projectSettings.automation.suggestNextHelp')}
                 checked={suggestOn} onChange={setSuggestOn} />

@@ -3,6 +3,7 @@ package project
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -81,4 +82,34 @@ func TestSupersededCardSettlesTheChatCopy(t *testing.T) {
 	restated := sink.nextRestate(t)
 	assert.Contains(t, restated.text, "Expired on the web: A, B")
 	assert.Empty(t, svc.Relay.awaitingAll("telegram", "up"))
+}
+
+// A reopen card reaches a chat as a reopen offer, and the chat can take it.
+func TestReopenCardFromChat(t *testing.T) {
+	f, svc, sink := promptFixture(t, func(turn *enginetest.Turn) error { turn.Say("ok", 1, 1); return nil })
+	_, err := svc.BindChannel("telegram", "up", "", "", f.project.ID)
+	require.NoError(t, err)
+	now := time.Now()
+	th := &db.Thread{ProjectID: f.project.ID, ParentID: f.project.MainThreadID, Agent: db.AgentClaudeCode, Title: "Old", Status: db.ThreadResolved, ResolvedAt: &now}
+	require.NoError(t, f.store.CreateThread(th))
+
+	card, err := svc.Coordinator.ProposeCard(context.Background(), f.project, ProposalCard{
+		Suggestions: []Suggestion{{Title: "Start over", Task: "do it again"}},
+		Reopen:      &ReopenOffer{ThreadID: th.ID, Title: "Old", Message: "one more thing"},
+		Actions:     []CardAction{{ID: ActionReopen, Scope: "card"}, {ID: ActionStart, Scope: "item"}, {ID: ActionDismiss, Scope: "card"}},
+	})
+	require.NoError(t, err)
+	prompt := sink.nextPrompt(t)
+	assert.Contains(t, prompt.p.Text, "Reopen Old, or start a new thread:")
+	assert.Contains(t, choiceLabels(prompt.p.Choices), "Reopen Old")
+	assert.Contains(t, choiceLabels(prompt.p.Choices), "Start 1: Start over")
+
+	_, err = svc.AnswerFromChannel("telegram", "up", f.project.MainThreadID, card.ID, choiceReopen)
+	require.NoError(t, err)
+	got, err := f.store.GetThread(th.ID)
+	require.NoError(t, err)
+	assert.NotEqual(t, db.ThreadResolved, got.Status, "the chat reopened it")
+	pl := payloadOf(t, f.store, card.ID)
+	require.NotNil(t, pl.Reopen)
+	assert.True(t, pl.Reopen.Done)
 }

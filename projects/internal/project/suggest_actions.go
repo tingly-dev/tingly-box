@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/utils"
@@ -22,6 +23,9 @@ const (
 	ActionDismiss    = "dismiss"
 	ActionStartAll   = "start_all"
 	ActionDismissAll = "dismiss_all"
+	// ActionReopen continues the thread a card's reopen offer names, instead
+	// of starting its proposals: reopen_thread's card offers it.
+	ActionReopen = "reopen"
 )
 
 // CardAction is one button a proposal card offers. Scope is "item" (the
@@ -45,6 +49,78 @@ func (c *Coordinator) cardActionHandler(id string) CardActionHandler {
 	c.actionsMu.Lock()
 	defer c.actionsMu.Unlock()
 	return c.actions[id]
+}
+
+// proposeReopenCard posts reopen_thread's card: an offer to reopen a resolved
+// thread, with the new thread the coordinator would start instead when it
+// gave one. It is not superseded by other plans: it answers one follow-up.
+func (c *Coordinator) proposeReopenCard(p *db.Project, offer ReopenOffer, alternative Suggestion) (*db.ThreadEvent, error) {
+	if err := checkProposals(context.Background(), p, []Suggestion{alternative}); err != nil {
+		return nil, err
+	}
+	// Labels are the frontend's words (it localizes them), as the built-in
+	// start and dismiss actions already are.
+	card := ProposalCard{
+		Suggestions: []Suggestion{alternative},
+		Reopen:      &offer,
+		Actions: []CardAction{
+			{ID: ActionReopen, Style: "primary", Scope: "card"},
+			{ID: ActionStart, Style: "primary", Scope: "item"},
+			{ID: ActionDismiss, Style: "default", Scope: "card"},
+		},
+	}
+	m := c.addEvent(p.ID, &db.ThreadEvent{Kind: db.EvSuggestions, Payload: utils.JSONString(card)})
+	c.final(m)
+	return m, nil
+}
+
+// ReopenFromCard runs a proposal card's reopen action: the resolved thread
+// comes back and the card's message is sent to it. It is the user's click (or
+// an auto-answer) on reopen_thread's card, so it needs no other approval.
+func (c *Coordinator) ReopenFromCard(ctx context.Context, mainThreadID, eventID string, src Source) (*db.ThreadEvent, error) {
+	c.cards.Lock()
+	defer c.cards.Unlock()
+	main, m, pl, err := c.cardEvent(mainThreadID, eventID)
+	if err != nil {
+		return nil, err
+	}
+	if pl.Reopen == nil || pl.Reopen.Done || pl.Reopen.Dismissed {
+		return m, nil
+	}
+	t, err := c.store.GetThread(pl.Reopen.ThreadID)
+	if err != nil {
+		return nil, err
+	}
+	// A thread already open (a reopen that landed but whose message did not,
+	// or a second card) still gets the message: the card is not done until
+	// the follow-up reached the thread.
+	if t.Status == db.ThreadResolved {
+		if _, err := c.threads.Reopen(t.ID, src); err != nil {
+			return nil, err
+		}
+		// The user chose to continue this thread: the fresh proposal is over.
+		for i := range pl.Suggestions {
+			if pl.Suggestions[i].ThreadID == "" {
+				pl.Suggestions[i].Dismissed = true
+			}
+		}
+	}
+	if msg := strings.TrimSpace(pl.Reopen.Message); msg != "" {
+		// The words are the coordinator's, relayed: the thread is told so.
+		if _, _, err := c.threads.sendWith(ctx, t.ID, msg, nil, fromThread(m.ID), SendInsert); err != nil {
+			return nil, err
+		}
+	}
+	pl.Reopen.Done = true
+	m.Payload = utils.JSONString(pl)
+	if err := c.store.UpdateThreadEvent(m); err != nil {
+		return nil, err
+	}
+	c.publishEvent(main.ProjectID, m)
+	if c.OnCardSettled != nil {
+		c.OnCardSettled(*m, src)
+	}
+	return m, nil
 }
 
 // ProposeCard posts a proposal card to a project's conversation, offering
@@ -87,6 +163,11 @@ func (c *Coordinator) DismissSuggestions(mainThreadID, eventID string, indexes [
 		s.Superseded = false
 		changed = true
 	}
+	// A reopen card's dismiss declines the offer with its proposals.
+	if r := pl.Reopen; r != nil && !r.Done && !r.Dismissed {
+		r.Dismissed = true
+		changed = true
+	}
 	if !changed {
 		return m, nil
 	}
@@ -110,6 +191,8 @@ func (c *Coordinator) PerformCardAction(ctx context.Context, mainThreadID, event
 		return c.StartSuggestions(ctx, mainThreadID, eventID, indexes, src)
 	case ActionDismiss, ActionDismissAll:
 		return c.DismissSuggestions(mainThreadID, eventID, indexes, src)
+	case ActionReopen:
+		return c.ReopenFromCard(ctx, mainThreadID, eventID, src)
 	}
 	main, m, pl, err := c.cardEvent(mainThreadID, eventID)
 	if err != nil {

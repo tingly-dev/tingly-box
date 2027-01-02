@@ -100,7 +100,7 @@ func toolNames(tools []*mcp.Tool) []string {
 func TestToolsOfEachScope(t *testing.T) {
 	f := newToolsFixture(t)
 	coordinator := []string{"close_decision", "forget", "get_thread", "list_shared_files", "list_threads", "message_thread", "no_update", "propose_threads",
-		"read_conversation", "read_shared_file", "remember", "rename_thread", "request_decision", "resolve_thread",
+		"read_conversation", "read_shared_file", "remember", "rename_thread", "reopen_thread", "request_decision", "resolve_thread",
 		"schedule_create", "schedule_list", "schedule_update", "send_file", "start_thread", "stop_thread", "update_instructions"}
 	// The GitHub tools are the thread's own: they act on its checkout, which the
 	// coordinator does not have.
@@ -149,8 +149,9 @@ func TestCoordinatorToolListStaysSmall(t *testing.T) {
 	// added at the user's request; raised to 15500 when start_thread and
 	// propose_threads took cite (the user's words in a new thread's task).
 	// The readOnlyHint annotations (#3268) pushed it over; the descriptions
-	// were trimmed instead of raising it. Raise again on purpose, not by accident.
-	assert.Less(t, len(b), 15500)
+	// were trimmed instead of raising it. Raised to 17000 for reopen_thread and
+	// resolve_thread's cite. Raise again on purpose, not by accident.
+	assert.Less(t, len(b), 17000)
 }
 
 // A settings change refuses the coordinator's next tool call once; the retry
