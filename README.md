@@ -63,9 +63,8 @@ npm install -g tingly-box@latest   # --registry=<mirror> works here too
 tb start   # tb = tingly-box; runs in the background (--no-daemon for foreground)
 tb open    # open the web UI
 
-# update: reinstall, then restart to apply
-npm install -g tingly-box@latest
-tb restart
+# update: install the latest version, then restart the running server onto it
+tb update
 ```
 
 > if any trouble, please check tingly-box output, or call for an issue to help.

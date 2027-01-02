@@ -33,6 +33,8 @@ func TestCommandsThatMustNotOpenTheDatabase(t *testing.T) {
 	}{
 		{"version", []string{"version"}},
 		{"stop (not running)", []string{"stop"}},
+		// `update` from a non-npm install refuses before running anything.
+		{"update (non-npm)", []string{"update"}},
 		{"log --once (not running)", []string{"log", "--once"}},
 		{"vmodel (invalid port)", []string{"vmodel", "--port=-1"}},
 		// `open` on a running server is the interesting case, but it needs
@@ -121,6 +123,8 @@ func TestKongAllTopLevelSubcommandsRecognized(t *testing.T) {
 		{"stop", []string{"stop", "--help"}},
 		{"status", []string{"status", "--help"}},
 		{"restart", []string{"restart", "--help"}},
+		{"update", []string{"update", "--help"}},
+		{"upgrade-alias", []string{"upgrade", "--help"}},
 		{"open", []string{"open", "--help"}},
 		{"vmodel", []string{"vmodel", "--help"}},
 		{"provider-add", []string{"provider", "add", "--help"}},
